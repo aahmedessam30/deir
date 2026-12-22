@@ -25,18 +25,27 @@
 - **Local and open.** It runs on your machine with your repos and your own AI tools. Files are the source of
   truth, and it is MIT licensed.
 
-## Quick start
+## Install
 
-Requires Node.js 22.13+, git and an AI coding tool. The example below uses [Claude Code](https://claude.com/claude-code),
-which has the fullest integration today (hooks and gates); Codex, Gemini CLI, Cursor and other `AGENTS.md`
-tools work too ([runtimes](docs/overview.md#how-it-runs)). Deir runs from a clone until it is on npm
-([full install guide](docs/install.md)):
+Requires Node.js 22.13 or newer, git and an AI coding tool. Deir supports [Claude Code](https://claude.com/claude-code)
+with the fullest integration today (hooks and gates); Codex, Gemini CLI, Cursor and other `AGENTS.md` tools
+work too ([runtimes](docs/overview.md#how-it-runs)).
 
 ```sh
-git clone https://github.com/aahmedessam30/deir.git && cd deir && npm install && npm run build
-cd packages/cli && npm link && cd ../.. && deir service install   # the dashboard, always on
-cd /path/to/your/repo && deir init --project my-app && claude      # then: /feature "Contact form"
+npm i -g deir
+deir --version
 ```
+
+## First run
+
+```sh
+deir service install                           # the dashboard at http://deir.localhost:4417, always on
+cd /path/to/your/repo && deir init --project my-app
+claude                                         # or the AI coding tool you use
+```
+
+In Claude Code, type `/feature "Contact form"`: Horus names the lane, runs the flow and asks you at each gate.
+Updating, running from a clone, Windows and every option: [install guide](docs/install.md).
 
 ## Run with Docker
 

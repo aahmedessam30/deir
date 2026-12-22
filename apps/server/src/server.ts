@@ -16,6 +16,10 @@ import { jsonBody } from './common/http/request.js';
 import { defaultWebDir, pages } from './common/http/pages.js';
 import { shell } from './common/http/shell.js';
 import { startLinkRotation } from './modules/devices/link-rotation.js';
+import { startPushNotifier } from './modules/push/push-notifier.js';
+import { vapidKeys } from './modules/push/push-store.js';
+import type { PushFetch } from './modules/push/web-push.js';
+import { startSyncRunner } from './modules/sync/sync.runner.js';
 import type { ServerOptions } from './server-options.js';
 import { localToken, newToken, type OfficeMode, type RunningOffice, type StartOptions } from './start-options.js';
 
@@ -44,6 +48,8 @@ export interface ServerAppOptions {
   localHosts?: string[];
   /** Called after the dashboard changed a project's staff or flows, to render its agents again. */
   onProjectChanged?: (root: string) => void;
+  /** Server mode: how push notifications are posted (default: fetch). */
+  pushFetch?: PushFetch;
   /** The database file; ':memory:' in tests. Default: DEIR_HOME/deir.db. */
   database?: string;
 }
@@ -76,6 +82,7 @@ export async function createServerApp(opts: ServerAppOptions): Promise<ServerApp
       ...(opts.setupToken ? { setupToken: opts.setupToken } : {}),
       ...(opts.loginLimit ? { loginLimit: opts.loginLimit } : {}),
       ...(opts.onProjectChanged ? { onProjectChanged: opts.onProjectChanged } : {}),
+      ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
     };
     app = await NestFactory.create(AppModule.forRoot(options, db), new ExpressAdapter(), { bodyParser: false, logger: false, abortOnError: false });
     app.useGlobalFilters(new ErrorFilter());
@@ -171,6 +178,11 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
   }
   // A linked laptop renews its device token while the service runs.
   const stopRotation = mode === 'local' ? startLinkRotation(opts.home) : () => undefined;
+  // Server mode: the VAPID keys exist from the first start; new approvals and blocks go out as push notifications.
+  if (mode === 'server') vapidKeys(opts.home);
+  const stopPush = mode === 'server' ? startPushNotifier(opts.home) : () => undefined;
+  // A linked laptop sends its changes up and takes the server's decisions while the service runs.
+  const stopSync = mode === 'local' ? startSyncRunner(opts.home) : () => undefined;
   const base = mode === 'local' ? `http://127.0.0.1:${plain.port}` : `http://${urlHost(host)}:${plain.port}`;
   const httpsUrl = secure ? `https://${publicHost}${secure.port === 443 ? '' : `:${secure.port}`}/` : undefined;
   const homeUrl = httpsUrl ?? (opts.publicOrigin ? `${opts.publicOrigin}/` : `http://deir.localhost:${plain.port}/`);
@@ -184,6 +196,8 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
     port: plain.port,
     close: async () => {
       stopRotation();
+      stopPush();
+      stopSync();
       await Promise.all([plain.close(), secure?.close()]);
       await app.close();
     },

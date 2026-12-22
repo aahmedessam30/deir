@@ -48,7 +48,14 @@ const ASSET_TYPES: Record<string, string> = {
   '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary',
   '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
+
+/**
+ * Files of the build served from the site's root rather than /assets/: the web app manifest, and the service
+ * worker, which must sit at the root to look after every page.
+ */
+const ROOT_FILES = new Set(['/manifest.webmanifest', '/sw.js']);
 
 /** The built dashboard in apps/server/web-dist, or null when it is not built. */
 export function defaultWebDir(): string | null {
@@ -133,6 +140,11 @@ export function pages(opts: ServerOptions, webDir: string | null | undefined) {
     }
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const isAsset = p === '/assets' || p.startsWith('/assets/');
+    if (spa && ROOT_FILES.has(p)) {
+      if (!admit(opts, req, res, 'host')) return;
+      const file = readAsset({ ...spa, assets: path.dirname(spa.assets) }, p.slice(1));
+      return file ? send(res, 200, file.type, file.body) : notFound(res);
+    }
     if (spa && (isAsset || opts.mode === 'local')) {
       if (!admit(opts, req, res, 'host')) return;
       if (isAsset) return asset(res, p);

@@ -273,7 +273,7 @@ export const APPROVAL_KINDS = ['G1', 'G2', 'skill', 'budget', 'stack', 'release'
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 /** Where a human decision came from. Agents have no source of their own. */
-export const DECISION_SOURCES = ['chat', 'dashboard', 'cli'] as const;
+export const DECISION_SOURCES = ['chat', 'dashboard', 'cli', 'server'] as const;
 export type DecisionSource = (typeof DECISION_SOURCES)[number];
 
 export type Decision = 'approved' | 'rejected';

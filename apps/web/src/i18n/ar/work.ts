@@ -161,6 +161,7 @@ export const work: Dictionary = {
   'in chat': 'في المحادثة',
   'on the dashboard': 'من لوحة التحكم',
   'in a terminal': 'من الطرفية',
+  'on the server': 'على الخادم',
   'Approved {time}': 'تمت الموافقة {time}',
   'Sent back {time}': 'أُعيد {time}',
   'Flow graph': 'مخطط التدفق',

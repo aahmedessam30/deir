@@ -5,9 +5,9 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@deir/adapters": "0.1.0",
-    "@deir/core": "0.1.0",
-    "@deir/server": "0.1.0",
+    "@deir/adapters": "0.1.1",
+    "@deir/core": "0.1.1",
+    "@deir/server": "0.1.1",
     "@nestjs/common": "12.7.3"
   }
 }

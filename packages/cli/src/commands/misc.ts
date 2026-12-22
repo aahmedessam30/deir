@@ -187,6 +187,7 @@ export async function officeCommand(argv: string[]): Promise<number> {
     ...(domain && mode === 'local' ? { publicHost: domain } : {}),
     ...(config.domain && mode === 'local' ? { extraHosts: [config.domain] } : {}),
     ...(httpsOpt ? { https: httpsOpt } : {}),
+    log: (line) => out(line),
     onProjectChanged: (root) => {
       try {
         syncProject(loadContext(root, home), { githooks: false });

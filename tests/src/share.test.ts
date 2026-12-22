@@ -14,7 +14,7 @@ import {
   PAIRING_TTL_MS, PairingCodeInvalidError, PhoneAuthError, PHONE_UNUSED_TTL_MS, qrRows, qrTerminal, QrTooLongError, readQrCodewords, readShareState, redeemPairingCode,
   revokePhone, rsRemainder, setTailscaleConsent, shareAddresses, tailscaleCertificate, tailscaleConsent, versionBits, writeShareState,
 } from '@deir/core';
-import { API_ROUTES, localToken, PAIR_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES, startShareListener, type RunningShare } from '@deir/server';
+import { API_ROUTES, localToken, PAIR_ROUTES, PHONE_PUSH_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES, startShareListener, type RunningShare } from '@deir/server';
 import { officeApp } from './office-app.js';
 import { deir, sandbox, type Sandbox } from './helpers.js';
 
@@ -337,7 +337,7 @@ describe('share: the listener', () => {
   it('lists only real routes, and none of the owner routes, for the phone', () => {
     for (const r of [...PHONE_ROUTES, ...PAIR_ROUTES, ...SHARE_OWNER_ROUTES]) assert.ok(API_ROUTES.includes(r), r);
     for (const r of SHARE_OWNER_ROUTES) assert.ok(!PHONE_ROUTES.includes(r), r);
-    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide'));
+    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || PHONE_PUSH_ROUTES.includes(r)));
   });
 
   it('shuts a revoked phone out on its next request', async () => {
@@ -387,7 +387,7 @@ describe('share: the owner routes on this computer', () => {
   it('shows the share, makes pairing QR codes, stops it, and revokes phones', async () => {
     const app = officeApp({ home: sb.deirHome, token: TOKEN });
     let r = await app.request('/api/share', { headers: h });
-    assert.deepEqual(await r.json(), { sharing: false, addresses: [], phones: [] });
+    assert.deepEqual(await r.json(), { sharing: false, kept: false, addresses: [], phones: [] });
     r = await app.request('/api/share/pairing-code', { method: 'POST', headers: h });
     assert.equal(r.status, 409);
     assert.equal(((await r.json()) as { error: { code: string } }).error.code, 'share_not_running');
@@ -575,7 +575,7 @@ describe('share: humans only', () => {
       assert.match(r.stdout, /not sharing/);
       assert.match(r.stdout, /no paired phones/);
       r = deir(sb, ['share', 'list', '--json'], { cwd: sb.dir });
-      assert.deepEqual(JSON.parse(r.stdout), { sharing: false, phones: [] });
+      assert.deepEqual(JSON.parse(r.stdout), { sharing: false, kept: false, phones: [] });
       r = deir(sb, ['share', 'stop'], { cwd: sb.dir });
       assert.match(r.stdout, /not sharing/);
       r = deir(sb, ['share', 'revoke', 'ph-000000'], { cwd: sb.dir });

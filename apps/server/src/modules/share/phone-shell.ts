@@ -32,7 +32,8 @@ export function admitPhone(opts: ServerOptions, req: DeirRequest, res: ServerRes
   if (!hostAndOrigin(opts, req, res)) return false;
   if (need === 'host') return true;
   try {
-    authenticatePhone(getCookie(req, PHONE_COOKIE) ?? '', clientIp(req, false), opts.home);
+    const phone = authenticatePhone(getCookie(req, PHONE_COOKIE) ?? '', clientIp(req, false), opts.home);
+    req.phone = { id: phone.id, name: phone.name };
   } catch (e) {
     if (!(e instanceof PhoneAuthError)) throw e;
     refuse(res, 403, e.code, e.message);

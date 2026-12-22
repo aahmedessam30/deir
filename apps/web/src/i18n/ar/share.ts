@@ -33,4 +33,11 @@ export const share: Dictionary = {
   'This link has no pairing code. Scan the code on the computer again.': 'لا يحمل هذا الرابط رمز إقران. امسح الرمز الظاهر على الحاسوب مجددًا.',
   'Open the office': 'فتح المكتب',
   'One moment…': 'لحظة…',
+  "This phone is paired. It stays paired: no need to scan again.": "اقترن هذا الهاتف، ويبقى مقترنًا: لا حاجة إلى المسح مجددًا.",
+  "To get a notification when something waits on you:": "لتصلك الإشعارات حين ينتظرك شيء:",
+  "Tap Share in Safari, then Add to Home Screen.": "اضغط مشاركة في سفاري، ثم إضافة إلى الشاشة الرئيسية.",
+  "Open the browser menu, then Install app (or Add to Home screen).": "افتح قائمة المتصفح، ثم تثبيت التطبيق (أو إضافة إلى الشاشة الرئيسية).",
+  "Open Deir from the Home Screen, not from the browser.": "افتح دير من الشاشة الرئيسية، لا من المتصفح.",
+  "In Settings, Notifications, turn on Notify this device, and allow notifications.": "في الإعدادات، الإشعارات، فعّل \"أرسل الإشعارات إلى هذا الجهاز\"، واسمح بالإشعارات.",
+  "Notifications need an address the phone trusts. If the phone warned about the certificate, use the Tailscale code, or install the Deir certificate on the phone first.": "تحتاج الإشعارات إلى عنوان يثق به الهاتف. إن حذّرك الهاتف من الشهادة، فاستخدم رمز Tailscale، أو ثبّت شهادة دير على الهاتف أولًا.",
 };

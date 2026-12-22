@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { homeDb, type Database } from './db/database.js';
+import { readSetting, writeSetting } from './db/settings.js';
 import { deirHome } from './paths.js';
 import { sha256 } from './util/hash.js';
 
@@ -177,6 +178,32 @@ export interface ShareState {
   started_at: string;
   /** SHA-256 fingerprint of the certificate the share serves. */
   fingerprint: string;
+  /** 'office' when the running office keeps sharing ("deir share --keep"); a "deir share" terminal otherwise. */
+  by?: 'office' | 'terminal';
+  /** The network addresses the office shared on before this computer's address changed. */
+  moved_from?: string[];
+}
+
+/** "deir share --keep": the office shares whenever it runs, on this port, until "deir share stop". */
+export interface ShareKeep {
+  port: number;
+  tailscale: boolean;
+  /** The network addresses it shared on last (so a change of address can be told). */
+  last_hosts?: string[];
+}
+
+const KEEP_KEY = 'share:keep';
+
+/** The kept share, or null when sharing is not kept on. */
+export function shareKeep(home: string = deirHome()): ShareKeep | null {
+  const v = readSetting(home, KEEP_KEY) as Partial<ShareKeep> | null | undefined;
+  if (!v || typeof v.port !== 'number' || !Number.isInteger(v.port) || v.port < 1 || v.port > 65535) return null;
+  return { port: v.port, tailscale: v.tailscale !== false, ...(Array.isArray(v.last_hosts) ? { last_hosts: v.last_hosts.filter((h): h is string => typeof h === 'string') } : {}) };
+}
+
+/** Keeps sharing on (with its port), or turns it off (null). */
+export function setShareKeep(value: ShareKeep | null, home: string = deirHome()): void {
+  writeSetting(home, KEEP_KEY, value);
 }
 
 export function shareDir(home: string = deirHome()): string {

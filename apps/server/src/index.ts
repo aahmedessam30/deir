@@ -11,11 +11,12 @@ export { localToken, newToken, type OfficeMode, type RunningOffice, type StartOp
 export { HttpError } from './common/errors/http-error.js';
 export { OFFICE_RECENT, OFFICE_WINDOWS, officeStatuses, statusesOf, SUBAGENT_MAX_MS, subagentBusyRoles, type OfficeAgentStatus } from './modules/office/office-status.js';
 export { encryptPayload, generateVapidKeys, sendPush, vapidAuthorization, type PushFetch, type PushTarget, type VapidKeys } from './modules/push/web-push.js';
-export { addSubscription, endpointProblem, PUSH_SERVICE_HOSTS, subscriptionsOf, vapidKeys } from './modules/push/push-store.js';
-export { notifyKindOf, payloadFor, startPushNotifier, type NotifyKind, type PushPayload } from './modules/push/push-notifier.js';
+export { addSubscription, dropPhoneSubscriptions, endpointProblem, phoneHolder, PUSH_SERVICE_HOSTS, subscriptionsOf, vapidKeys } from './modules/push/push-store.js';
+export { livePhones, notifyKindOf, payloadFor, startPushNotifier, type NotifyKind, type PushPayload } from './modules/push/push-notifier.js';
 export { isOnline, ONLINE_WINDOW_MS } from './modules/presence/presence.controller.js';
 export { startShareListener, type RunningShare, type ShareBind, type ShareListenerStart } from './modules/share/share-listener.js';
-export { PAIR_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES } from './modules/share/phone-routes.js';
+export { PAIR_ROUTES, PHONE_PUSH_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES } from './modules/share/phone-routes.js';
+export { startShareKeeper, type ShareKeeperOptions } from './modules/share/share-keeper.js';
 export { PAIR_LIMIT, phoneName } from './modules/share/share.controller.js';
 export { BACKOFF_FIRST_MS, BACKOFF_MAX_MS, CYCLE_MS, startSyncRunner, SyncRunner, syncState, type CycleResult, type RunnerOptions, type SyncState } from './modules/sync/sync.runner.js';
 export { CALL_TIMEOUT_MS, HttpSyncTransport, TransportError, type SyncTransport } from './modules/sync/transport.js';

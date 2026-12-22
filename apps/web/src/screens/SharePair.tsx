@@ -1,16 +1,19 @@
 // /pair on the phone: the QR code opened this page with the one-time code in the fragment (#code=...), which
-// the browser never sends; the page posts it once, the office answers with the phone's cookie, and the
-// dashboard opens.
+// the browser never sends; the page posts it once and the office answers with the phone's cookie. The page
+// then shows the two steps to notifications (add Deir to the Home Screen, open it from there and turn them
+// on) and opens the dashboard.
 import { useEffect, useRef, useState } from 'react';
+import { isIos } from '../pwa/register';
 import { AuthLayout, AuthTitle } from '../components/AuthLayout';
 import { share } from '../components/share/api';
-import { ButtonLink } from '../components/ui/button';
+import { ButtonLink, buttonVariants } from '../components/ui/button';
 import { FormMessage } from '../components/ui/input';
 import { errorMessage } from '../lib/api';
 import { t } from '../lib/i18n';
 
 export default function SharePair() {
   const [error, setError] = useState<string | null>(null);
+  const [paired, setPaired] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -24,10 +27,7 @@ export default function SharePair() {
       return;
     }
     share.pair(code, '').then(
-      () => {
-        // A full load, so the dashboard starts with the phone's cookie.
-        window.location.replace('/');
-      },
+      () => setPaired(true),
       (e: unknown) => setError(errorMessage(e)),
     );
   }, []);
@@ -41,6 +41,25 @@ export default function SharePair() {
           <ButtonLink to="/" variant="secondary">
             {t('Open the office')}
           </ButtonLink>
+        </div>
+      ) : paired ? (
+        <div className="flex flex-col gap-4">
+          <p role="status" className="m-0 font-semibold text-malachite">
+            {t('This phone is paired. It stays paired: no need to scan again.')}
+          </p>
+          <p className="m-0 text-[13px] text-ink-2">{t('To get a notification when something waits on you:')}</p>
+          <ol className="m-0 flex list-decimal flex-col gap-2 ps-5 text-[13px]">
+            <li>{isIos() ? t('Tap Share in Safari, then Add to Home Screen.') : t('Open the browser menu, then Install app (or Add to Home screen).')}</li>
+            <li>{t('Open Deir from the Home Screen, not from the browser.')}</li>
+            <li>{t('In Settings, Notifications, turn on Notify this device, and allow notifications.')}</li>
+          </ol>
+          <p className="m-0 text-[13px] text-muted">
+            {t('Notifications need an address the phone trusts. If the phone warned about the certificate, use the Tailscale code, or install the Deir certificate on the phone first.')}
+          </p>
+          {/* A full load, so the dashboard starts with the phone's cookie. */}
+          <a href="/" className={buttonVariants({ variant: 'primary' })}>
+            {t('Open the office')}
+          </a>
         </div>
       ) : (
         <p className="m-0 text-muted">{t('One moment…')}</p>

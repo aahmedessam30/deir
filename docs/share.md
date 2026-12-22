@@ -25,10 +25,42 @@ Stop sharing with Ctrl+C, with `deir share stop` from another terminal, or with 
 | Command | What it does |
 | --- | --- |
 | `deir share [--port 4419] [--address <ip>] [--no-tailscale]` | Share until you stop it. `--address` picks one address when the computer has several. |
-| `deir share stop` | Stop sharing. |
+| `deir share --keep [--port 4419] [--no-tailscale]` | The office shares by itself whenever it runs, until `deir share stop`. Prints a pairing code. |
+| `deir share stop` | Stop sharing (and stop keeping it on). |
 | `deir share list [--json]` | Whether you are sharing, and the paired phones. |
 | `deir share revoke <id>` | Unpair a phone at once. |
 | `deir share tailscale [status\|reset]` | Whether Deir may run your Tailscale for a certificate; `reset` makes the next `deir share` ask again. |
+
+## Keep sharing
+
+`deir share` shares while it runs in a terminal. With `deir share --keep`, the running office (`deir
+office`, or the background service) shares by itself every time it starts, on the same port, until
+`deir share stop` or **Stop sharing** on the /share page. Pair a phone once; it then keeps working, and a
+tapped notification opens Deir, without running `deir share` again. A `deir share` in a terminal goes
+first while it runs.
+
+The phone reaches the office at this computer's address on your network. If that address changes (a new
+Wi-Fi, or the router hands out another one), the office moves to the new address within half a minute,
+and the /share page and Settings say so. Notifications still arrive, but a phone that added Deir to its Home
+Screen from the old address opens the old one: remove Deir from the Home Screen and scan a new code. To
+avoid this, reserve the computer's address in your router (often called a DHCP reservation), or use the
+Tailscale code, whose name never changes.
+
+## Notifications on your phone
+
+1. On the computer: `deir share --keep`, and scan the code with the phone's camera.
+2. Add Deir to the Home Screen: on iPhone, **Share** in Safari, then **Add to Home Screen**; on Android, the
+   Chrome menu, then **Install app**.
+3. Open Deir from the Home Screen. In Settings, Notifications, turn on **Notify this device** and allow
+   notifications.
+4. On the computer, Settings, Phones: **Send a test notification**.
+
+The phone must trust the address's certificate: a phone that showed the warning and was tapped through
+cannot turn notifications on. Use the Tailscale code with Tailscale's certificate (below), or install the
+Deir share certificate authority on the phone first (next section).
+
+A notification names the project and the feature, never the text of the request. A phone that is revoked,
+or unpaired after 30 days without use, gets no more notifications.
 
 ## The certificate warning
 

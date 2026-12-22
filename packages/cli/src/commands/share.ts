@@ -1,14 +1,15 @@
 // deir share | share stop | share list | share revoke <id>: open this computer's office on a phone. While
 // "deir share" runs, the office also listens (https only) on this computer's network address, and a phone
-// pairs once by scanning the QR code. Every form is for a human at a terminal: agent sessions are refused.
+// pairs once by scanning the QR code. "deir share --keep" leaves that to the running office instead, every
+// time it runs, until "deir share stop". Every form is for a human at a terminal: agent sessions are refused.
 import readline from 'node:readline';
 import {
   clearShareState, setTailscaleConsent, tailscaleCertificate, tailscaleConsent, createPairingCode, deirHome, encodeQr, ensureShareCert, listPhones, pairingUrl, processAlive, qrTerminal, readShareState, revokePhone,
-  SHARE_PORT, shareAddresses, shareStillWanted, writeShareState, type ShareAddress,
+  setShareKeep, SHARE_PORT, shareAddresses, shareKeep, shareStillWanted, writeShareState, findTailscale, type ShareAddress, type ShareState,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 
-const USAGE = 'usage: deir share [--port <n>] [--address <ip>] [--no-tailscale] | deir share stop | deir share list [--json] | deir share revoke <id> | deir share tailscale [status|reset]';
+const USAGE = 'usage: deir share [--keep] [--port <n>] [--address <ip>] [--no-tailscale] | deir share stop | deir share list [--json] | deir share revoke <id> | deir share tailscale [status|reset]';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,17 +38,56 @@ function askTailscale(): Promise<string | null> {
   });
 }
 
+/** Waits for the running office to share (it looks every 2 seconds), or null after `ms`. */
+async function officeShare(home: string, ms: number): Promise<ShareState | null> {
+  for (let waited = 0; waited <= ms; waited += 500) {
+    const s = readShareState(home);
+    if (s?.by === 'office') return s;
+    await sleep(500);
+  }
+  return null;
+}
+
+/** deir share --keep: the office shares whenever it runs, on the same port; this prints the pairing code. */
+async function keep(home: string, port: number, tailscale: boolean): Promise<number> {
+  // Asked here, at the terminal, once: the office never asks.
+  if (tailscale && findTailscale() && tailscaleConsent(home) === undefined) {
+    const answer = await askTailscale();
+    if (answer !== null) setTailscaleConsent(home, /^\s*y(?:es)?\s*$/i.test(answer) ? 'yes' : 'no');
+  }
+  const before = shareKeep(home);
+  setShareKeep({ port, tailscale, ...(before?.last_hosts ? { last_hosts: before.last_hosts } : {}) }, home);
+  const s = await officeShare(home, 10_000);
+  if (!s) {
+    out(
+      `Kept on: the office shares with your phones on port ${port} whenever it runs, until "deir share stop".`,
+      'The office is not running (or a "deir share" terminal shares now). Start it ("deir office", or "deir service install"), then run "deir share --keep" again for a pairing code.',
+    );
+    return 0;
+  }
+  out(
+    `Kept on: the office shares on ${s.addresses.map((x) => `https://${x.host}:${s.port}/`).join(' and ')} whenever it runs, until "deir share stop".`,
+    'Pair a phone once. It then stays paired, and gets notifications when you turn them on in Settings on the phone.',
+  );
+  printCode(home, s.addresses, s.port);
+  return 0;
+}
+
 async function start(argv: string[]): Promise<number> {
-  const a = parse(argv, { port: { type: 'string' }, address: { type: 'string' }, 'no-tailscale': { type: 'boolean' } });
+  const a = parse(argv, { port: { type: 'string' }, address: { type: 'string' }, 'no-tailscale': { type: 'boolean' }, keep: { type: 'boolean' } });
   if (a.positionals.length) throw new UsageError(USAGE);
   const home = deirHome();
-  const running = readShareState(home);
-  if (running) {
-    err(`already sharing (process ${running.pid}, port ${running.port}). Stop it first: deir share stop`);
-    return 1;
-  }
   const port = a.str('port') === undefined ? SHARE_PORT : Number(a.str('port'));
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new UsageError('--port must be a port number (1-65535)');
+  if (a.bool('keep')) {
+    if (a.str('address')) throw new UsageError('--keep shares on every network address of this computer, so it follows a change of address; leave out --address');
+    return keep(home, port, !a.bool('no-tailscale'));
+  }
+  const running = readShareState(home);
+  if (running) {
+    err(`already sharing (${running.by === 'office' ? 'the office keeps sharing' : `process ${running.pid}`}, port ${running.port}). Stop it first: deir share stop`);
+    return 1;
+  }
   let addresses = shareAddresses();
   if (a.bool('no-tailscale')) addresses = addresses.filter((x) => x.kind !== 'tailscale');
   const pick = a.str('address');
@@ -123,13 +163,20 @@ async function start(argv: string[]): Promise<number> {
 async function stopShare(argv: string[]): Promise<number> {
   parse(argv, {});
   const home = deirHome();
+  const kept = shareKeep(home) !== null;
+  setShareKeep(null, home);
   const s = readShareState(home);
   if (!s) {
     clearShareState(home);
-    out('not sharing; nothing to stop');
+    out(kept ? 'Stopped keeping the share on. Paired phones stay paired (deir share list).' : 'not sharing; nothing to stop');
     return 0;
   }
   clearShareState(home);
+  // The office stops its share by itself when the state file is gone; it is never killed.
+  if (s.by === 'office') {
+    out('Stopped sharing: the office no longer shares. Paired phones stay paired (deir share list); deir share revoke <id> unpairs one.');
+    return 0;
+  }
   for (let i = 0; i < 50 && processAlive(s.pid); i++) await sleep(100);
   if (processAlive(s.pid)) {
     try {
@@ -148,10 +195,12 @@ function list(argv: string[]): number {
   const s = readShareState(home);
   const phones = listPhones(home);
   if (a.bool('json')) {
-    outJson({ sharing: s !== null, ...(s ? { port: s.port, addresses: s.addresses, started_at: s.started_at } : {}), phones });
+    outJson({ sharing: s !== null, kept: shareKeep(home) !== null, ...(s ? { port: s.port, addresses: s.addresses, started_at: s.started_at, ...(s.moved_from ? { moved_from: s.moved_from } : {}) } : {}), phones });
     return 0;
   }
-  out(s ? `sharing on ${s.addresses.map((x) => `https://${x.host}:${s.port}/`).join(' and ')} since ${s.started_at}` : 'not sharing (start with: deir share)');
+  const kept = shareKeep(home);
+  out(s ? `sharing on ${s.addresses.map((x) => `https://${x.host}:${s.port}/`).join(' and ')} since ${s.started_at}${s.by === 'office' ? ' (the office keeps it on)' : ''}` : kept ? `kept on (port ${kept.port}): the office shares when it runs` : 'not sharing (start with: deir share, or deir share --keep)');
+  if (s?.moved_from?.length) out(`this computer's address changed from ${s.moved_from.join(', ')}: a phone that added Deir to its home screen from the old address needs the new one (scan a new code)`);
   if (!phones.length) out('no paired phones');
   for (const p of phones) out(`${p.id}  ${p.name}  paired ${p.created_at}  last seen ${p.last_seen_at ?? 'never'}${p.last_ip ? ` from ${p.last_ip}` : ''}`);
   return 0;

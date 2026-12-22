@@ -1,6 +1,8 @@
-// Notifications for "waits on you" and "blocked". Server mode: Web Push through the service worker, so they
-// reach a phone with the app closed. Local mode (or a browser without push): notifications from the open tab,
-// while a Deir tab is open. The rule for which events count matches the server's (push-notifier.ts).
+// Notifications for "waits on you" and "blocked". Web Push through the service worker, so they reach a phone
+// with the app closed: in server mode, and on a phone paired with this computer's office ("deir share").
+// Otherwise (this computer in local mode, or a browser without push): notifications from the open tab, while
+// a Deir tab is open. The rule for which events count matches the server's (push-notifier.ts).
+import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { currentLocale, t } from '../lib/i18n';
 import { paths } from '../lib/paths';
@@ -24,6 +26,8 @@ export function notifyKindOf(e: Pick<DeirStreamEvent, 'type' | 'data'>): NotifyK
 export interface PushStatus {
   available: boolean;
   mode: 'local' | 'server';
+  /** Local mode: true on a phone paired with this office ("deir share"). */
+  phone?: boolean;
   public_key?: string;
   subscriptions?: number;
 }
@@ -34,6 +38,23 @@ export const pushApi = {
   unsubscribe: (endpoint: string) => api<{ removed: boolean }>('/api/push/unsubscribe', { method: 'POST', body: { endpoint } }),
   test: () => api<{ sent: number; failed: number }>('/api/push/test', { method: 'POST', body: {} }),
 };
+
+/** True on a phone paired with the local office (asked once per page; false on this computer and in server mode). */
+export function useOnPhone(mode: 'local' | 'server' | undefined): boolean {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    if (mode !== 'local') return;
+    let live = true;
+    void pushApi
+      .status()
+      .then((s) => live && setPhone(Boolean(s.available && s.phone)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [mode]);
+  return phone;
+}
 
 /** True when this browser can take Web Push: a service worker, PushManager and notifications. */
 export function pushSupported(): boolean {

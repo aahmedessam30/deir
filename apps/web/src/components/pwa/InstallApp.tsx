@@ -7,7 +7,7 @@ import { t } from '../../lib/i18n';
 import { rich } from '../../lib/rich';
 import { Button } from '../ui/button';
 
-export function InstallApp({ mode }: { mode: 'local' | 'server' | undefined }) {
+export function InstallApp({ mode, phone }: { mode: 'local' | 'server' | undefined; phone: boolean }) {
   const state = useSyncExternalStore(subscribeInstall, installState, installState);
   const [busy, setBusy] = useState(false);
 
@@ -46,9 +46,9 @@ export function InstallApp({ mode }: { mode: 'local' | 'server' | undefined }) {
           <li>{t('Computer: Chrome and Edge show an install button in the address bar.')}</li>
         </ul>
       )}
-      {mode === 'local' ? (
+      {mode === 'local' && !phone ? (
         <p className="m-0 text-[13px] text-muted">
-          {t('This office runs in local mode and answers this computer only, so a phone cannot reach it. To use Deir on your phone, run it in server mode behind HTTPS.')}
+          {t('This office runs in local mode and answers this computer only. To use Deir on your phone, run "deir share --keep" in a terminal here and scan the code with the phone.')}
         </p>
       ) : null}
     </div>

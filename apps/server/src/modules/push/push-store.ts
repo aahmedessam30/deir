@@ -1,12 +1,16 @@
-// Push notifications, what the server keeps (server mode): the VAPID key pair, made on first start and kept in
-// the settings table of DEIR_HOME/deir.db, and each person's push subscriptions under their own key. A
+// Push notifications, what the office keeps: the VAPID key pair, made the first time it is needed and kept in
+// the settings table of DEIR_HOME/deir.db, and the push subscriptions: each person's under their own key
+// (server mode), each paired phone's under the phone's (local mode, "deir share"). A
 // subscription's endpoint must be a known push service over HTTPS, so the server never posts to an address a
 // browser made up.
-import { homeDb, listUsers } from '@deir/core';
+import { homeDb, listPhones, listUsers } from '@deir/core';
 import { generateVapidKeys, type PushTarget, type VapidKeys } from './web-push.js';
 
 const VAPID_KEY = 'push.vapid';
 const subsKey = (userId: string) => `push.subscriptions.${userId}`;
+
+/** Who a phone's subscriptions are kept under (local mode): never a person's id, which has no colon. */
+export const phoneHolder = (phoneId: string): string => `phone:${phoneId}`;
 
 /** At most this many browsers per person; the oldest goes first. */
 export const MAX_SUBSCRIPTIONS = 10;
@@ -64,10 +68,10 @@ export function subscriptionsOf(userId: string, home: string): StoredSubscriptio
   return Array.isArray(v) ? (v as StoredSubscription[]) : [];
 }
 
-/** Saves a browser's subscription for this person (and takes it off anybody else who had that browser). */
+/** Saves a browser's subscription for this person or phone (and takes it off anybody else who had that browser). */
 export function addSubscription(userId: string, sub: Omit<StoredSubscription, 'created_at'>, home: string): void {
-  for (const u of listUsers(home)) {
-    if (u.id !== userId) removeSubscription(u.id, sub.endpoint, home);
+  for (const holder of [...listUsers(home).map((u) => u.id), ...listPhones(home).map((p) => phoneHolder(p.id))]) {
+    if (holder !== userId) removeSubscription(holder, sub.endpoint, home);
   }
   const rest = subscriptionsOf(userId, home).filter((s) => s.endpoint !== sub.endpoint);
   write(home, subsKey(userId), [...rest, { ...sub, created_at: new Date().toISOString() }].slice(-MAX_SUBSCRIPTIONS));
@@ -80,4 +84,17 @@ export function removeSubscription(userId: string, endpoint: string, home: strin
   if (rest.length === subs.length) return false;
   write(home, subsKey(userId), rest);
   return true;
+}
+
+/** Drops the subscriptions of every phone not in `keep` (revoked, or unpaired for disuse). */
+export function dropPhoneSubscriptions(keep: readonly string[], home: string): number {
+  const keepKeys = new Set(keep.map((id) => subsKey(phoneHolder(id))));
+  const rows = homeDb(home).all<{ key: string }>("SELECT key FROM settings WHERE key LIKE 'push.subscriptions.phone:%'");
+  let dropped = 0;
+  for (const { key } of rows) {
+    if (keepKeys.has(key)) continue;
+    homeDb(home).run('DELETE FROM settings WHERE key = ?', key);
+    dropped++;
+  }
+  return dropped;
 }

@@ -1,13 +1,16 @@
-// Opening the office on a phone. On this computer's dashboard (the /share page, local mode): the running
-// share, a pairing code with its QR codes, stopping the share, and the paired phones to revoke. Starting a
+// Opening the office on a phone. On this computer's dashboard (the /share page and Settings, local mode): the
+// running share, a pairing code with its QR codes, stopping the share, and the paired phones to revoke or
+// send a test notification to. Starting a
 // share is not here: only the owner starts it, with "deir share" in a terminal. On the share listener: a
 // phone trades a one-time pairing code for its HttpOnly cookie (rate-limited).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
 import {
   asRecord, clearShareState, createPairingCode, encodeQr, hitRateLimit, listPhones, PairingCodeInvalidError, pairingUrl, qrRows, readShareState, redeemPairingCode,
-  revokePhone, TooManyPhonesError,
+  revokePhone, setShareKeep, shareKeep, TooManyPhonesError,
 } from '@deir/core';
+import { deliver, livePhones, testPayload } from '../push/push-notifier.js';
+import { dropPhoneSubscriptions, phoneHolder, subscriptionsOf } from '../push/push-store.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { setCookie } from '../../common/http/cookies.js';
 import { clientIp } from '../../common/http/request.js';
@@ -37,8 +40,17 @@ export class ShareController {
     const s = readShareState(this.home);
     return {
       sharing: s !== null,
-      ...(s ? { port: s.port, started_at: s.started_at, fingerprint: s.fingerprint, addresses: s.addresses.map((a) => ({ ...a, url: `https://${a.host}:${s.port}/` })) } : { addresses: [] }),
-      phones: listPhones(this.home),
+      kept: shareKeep(this.home) !== null,
+      ...(s
+        ? {
+            port: s.port,
+            started_at: s.started_at,
+            fingerprint: s.fingerprint,
+            addresses: s.addresses.map((a) => ({ ...a, url: `https://${a.host}:${s.port}/` })),
+            ...(s.moved_from?.length ? { moved_from: s.moved_from } : {}),
+          }
+        : { addresses: [] }),
+      phones: listPhones(this.home).map((p) => ({ ...p, notifications: subscriptionsOf(phoneHolder(p.id), this.home).length > 0 })),
     };
   }
 
@@ -60,7 +72,8 @@ export class ShareController {
   stop(): unknown {
     this.localOnly();
     const s = readShareState(this.home);
-    // The running share watches its state file and stops when it is gone.
+    // The running share watches its state file and stops when it is gone; the office stops keeping it.
+    setShareKeep(null, this.home);
     clearShareState(this.home);
     return { stopped: s !== null };
   }
@@ -70,6 +83,16 @@ export class ShareController {
   revoke(@Param('id') id: string): void {
     this.localOnly();
     if (!revokePhone(id, this.home)) throw new AppError(404, 'phone_not_found', `no paired phone ${id}`);
+    dropPhoneSubscriptions(livePhones(this.home), this.home);
+  }
+
+  @Post('share/phones/:id/test')
+  @HttpCode(200)
+  async testPhone(@Param('id') id: string): Promise<unknown> {
+    this.localOnly();
+    if (!livePhones(this.home).includes(id)) throw new AppError(404, 'phone_not_found', `no paired phone ${id}`);
+    if (!subscriptionsOf(phoneHolder(id), this.home).length) throw new AppError(409, 'push_not_subscribed', 'notifications are not on for that phone: turn them on in Settings on the phone');
+    return deliver(phoneHolder(id), testPayload, this.home, this.options.pushFetch);
   }
 
   @Post('share/pair')

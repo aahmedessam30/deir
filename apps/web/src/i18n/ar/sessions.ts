@@ -29,6 +29,8 @@ export const sessions: Dictionary = {
   'Agents used': 'الوكلاء المستخدمون',
   'None yet': 'لا أحد بعد',
   Session: 'الجلسة',
+  '{where} · {time}': '{where} · {time}',
+  '{where} · {id}': '{where} · {id}',
   merged: 'مدموج',
   closed: 'مغلق',
   draft: 'مسودة',

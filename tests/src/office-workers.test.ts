@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { buildSessionBoard, eventStore, loadContext, messagesOf, readSessionTitle, roleForAgentType, sessionNames } from '@deir/core';
+import { buildSessionBoard, claudeTranscriptPath, eventStore, loadContext, messagesOf, nameUnnamedSessions, readSessionTitle, roleForAgentType, runningSubagents, sessionNames } from '@deir/core';
 import { officeStatuses, subagentBusyRoles } from '@deir/server';
 import { deir, hook, initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -49,12 +49,40 @@ describe('office workers: sessions by name, sub-agents by role', () => {
     assert.equal(readSessionTitle('', 'x'), null);
   });
 
+  it("a session nobody named: Claude Code's made-up title, but a given name always wins", () => {
+    const id = 'c0ffee00-1111-4222-8333-444455556666';
+    const file = transcript(id, [{ type: 'ai-title', aiTitle: 'Northwind invoices', sessionId: id }, { type: 'user', message: { content: SECRET } }]);
+    assert.equal(readSessionTitle(file, id), 'Northwind invoices');
+    fs.appendFileSync(file, JSON.stringify({ type: 'custom-title', customTitle: 'NW · Northwind API', sessionId: id }) + '\n' + JSON.stringify({ type: 'ai-title', aiTitle: 'Later guess', sessionId: id }) + '\n');
+    assert.equal(readSessionTitle(file, id), 'NW · Northwind API');
+  });
+
+  it('the board names a session its hooks never named, from where Claude Code keeps its transcript (read once)', () => {
+    const conf = path.join(sb.dir, 'claude-config');
+    const id = 'd00dfeed-1111-4222-8333-444455556666';
+    const cwd = path.join(sb.dir, 'work', 'northwind');
+    const file = claudeTranscriptPath(conf, cwd, id);
+    assert.ok(file.startsWith(path.join(conf, 'projects')) && file.endsWith(`${id}.jsonl`));
+    assert.equal(path.basename(path.dirname(file)), cwd.replace(/[^A-Za-z0-9]/g, '-'));
+    assert.equal(claudeTranscriptPath(conf, cwd, '../x'), '');
+    const cards = [{ id, cwd }, { id: 'no-transcript-here', cwd }, { id: S1, cwd, name: 'Kept as it is' }];
+    assert.deepEqual(nameUnnamedSessions(repo, cards, { configDir: conf, record: false }).map((c) => c.name), [undefined, undefined, 'Kept as it is']);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ type: 'custom-title', customTitle: 'OPS · Release 1.3', sessionId: id }) + '\n');
+    assert.equal(nameUnnamedSessions(repo, cards, { configDir: conf, record: false })[0]!.name, 'OPS · Release 1.3');
+    assert.equal(sessionNames(repo).has(id), false, 'a viewer reads it, nothing is recorded');
+    nameUnnamedSessions(repo, cards, { configDir: conf });
+    assert.equal(sessionNames(repo).get(id), 'OPS · Release 1.3');
+    nameUnnamedSessions(repo, [{ id, cwd }], { configDir: conf });
+    assert.equal(eventStore(repo).list({ type: 'session.named' }).filter((e) => e.session === id).length, 1, 'recorded once');
+  });
+
   it('session hooks record the name once and again when it changes; the board and messages carry it', () => {
     const t1 = path.join(tdir, `${S1}.jsonl`);
     assert.equal(hook(sb, 'session-start', { session_id: S1, transcript_path: t1, source: 'startup' }, repo).status, 0);
     assert.equal(hook(sb, 'user-prompt-submit', { session_id: S1, transcript_path: t1, prompt: SECRET }, repo).status, 0);
     assert.equal(hook(sb, 'session-start', { session_id: S2, transcript_path: path.join(tdir, `${S2}.jsonl`) }, repo).status, 0);
-    const named = () => eventStore(repo).list({ type: 'session.named' });
+    const named = () => eventStore(repo).list({ type: 'session.named' }).filter((e) => e.session === S1 || e.session === S2);
     assert.equal(named().length, 2, 'one name per session, not one per prompt');
     fs.appendFileSync(t1, JSON.stringify({ type: 'custom-title', customTitle: 'Northwind API v2', sessionId: S1 }) + '\n');
     assert.equal(hook(sb, 'stop', { session_id: S1, transcript_path: t1 }, repo).status, 0);
@@ -90,10 +118,16 @@ describe('office workers: sessions by name, sub-agents by role', () => {
     let busy = subagentBusyRoles(eventStore(repo).list());
     assert.deepEqual([...busy], ['code-reviewer']);
     assert.equal(officeStatuses(roles, eventStore(repo).list(), new Set(), Date.now(), busy).get('code-reviewer')?.status, 'working');
+    assert.deepEqual(runningSubagents(eventStore(repo).list()), [{ role: 'code-reviewer', session: S1 }]);
+    const ctx = loadContext(repo);
+    const runningIn = (id: string) => buildSessionBoard(ctx.project, { home: sb.deirHome, prLookup: () => null }).cards.find((c) => c.id === id)?.running;
+    assert.deepEqual(runningIn(S1), ['code-reviewer'], 'the board knows which session the sub-agent runs in');
+    assert.deepEqual(runningIn(S2), []);
 
     assert.equal(hook(sb, 'subagent-stop', { session_id: S1, agent_id: 'agent-a1', agent_type: 'maat', ...extra }, repo).status, 0);
     busy = subagentBusyRoles(eventStore(repo).list());
     assert.equal(busy.size, 0);
+    assert.deepEqual(runningIn(S1), []);
     assert.equal(officeStatuses(roles, eventStore(repo).list(), new Set(), Date.now(), busy).get('code-reviewer')?.status, 'done');
     const comms = messagesOf(null, 'willow-studio', eventStore(repo).list());
     assert.ok(comms.some((m) => m.event === 'agent.started' && m.to === 'code-reviewer' && m.session_name === 'Northwind API v2'));

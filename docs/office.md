@@ -173,6 +173,11 @@ history. Revoking the laptop on the server stops sync at once; the laptop keeps 
 it again sends nothing twice. API: `POST /api/sync/push`, `GET /api/sync/pull?cursor=`, `GET /api/sync/stream`
 (device token only) on the server; `GET /api/sync/status` on the laptop.
 
+To keep one project on the laptop, turn on **Don't sync this project** on its page (owners and admins of the
+project; the switch shows once the laptop is linked), or run `deir project sync off`. Its changes then stay
+here; turning it back on sends what waited, each change once. API: `POST .../projects/<id>/sync` with
+`{ "on": false }` on the laptop.
+
 ### Roles
 
 Per organization. The workspace owner is owner of every organization.

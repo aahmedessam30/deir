@@ -4,7 +4,7 @@
 
 `deir init [--new] | sync | stack detect [--merge]|propose|set|catalog [<search>] | feature new|classify|status|preview|list | handoff |
 gate | approval request|list|decide | release new|add|ship|list | cap list|add|swap|add-skill|verify|lock |
-budget [set] | graph | githooks install | hook <event> | office | workspace import | project list|move |
+budget [set] | graph | githooks install | hook <event> | office | workspace import | project list|move|sync |
 user add|list|passwd|reset-link | member add|remove|list [--org <id> | --project <id>] |
 session start|list|board|close|cleanup | chat <agent> | heavy run|status|release |
 skills install|status|find|proposals|accept|reject|sources | prefs [language|persona|name] |
@@ -31,6 +31,10 @@ server stores only its sha256. The local service renews the token every 30 days;
 stops working. The token reaches only the sync routes. On the server, the Devices list shows your laptops
 (owners and admins also see their organization's members' laptops) with when and from where each was last
 seen, and **Revoke** stops a token at once. `deir link` and `deir unlink` are for a human at a terminal.
+
+`deir project sync [<project>]` shows whether a project goes up to the linked server; `deir project sync off`
+keeps it on this laptop and `deir project sync on` sends what waited, each change once (`--org <id>` or
+`--none` when the id is in several places). `on` and `off` are for a human at a terminal.
 
 ## State
 

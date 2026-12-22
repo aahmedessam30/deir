@@ -46,7 +46,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 export async function boot({ W = 1200, H = 700, webgl = true, load = 'ok', reducedMotion = false, plan, demo, theme = 'light' } = {}) {
   const raf = [];
   const feed = [], states = [];
-  let needs = [], closed = [];
+  let needs = [], closed = [], tags = [];
   const selects = [], approvals = [];
   const host = makeEl('div', 'scene');
   host.clientWidth = W; host.clientHeight = H;
@@ -65,11 +65,11 @@ export async function boot({ W = 1200, H = 700, webgl = true, load = 'ok', reduc
   };
   const loadThree = load === 'ok' ? async () => threeStub() : load === 'error' ? async () => { throw new Error('no three'); } : load;
   const engine = createOfficeEngine({ host, env, plan, demo, theme, reduced: reducedMotion, view: '3d', loadThree,
-    on: { feed: (f) => feed.push(f), needs: (n) => { needs = n; }, state: (s) => states.push(s), closed: (c) => { closed = c; }, select: (s) => selects.push(s), approval: (id) => approvals.push(id) } });
+    on: { feed: (f) => feed.push(f), needs: (n) => { needs = n; }, state: (s) => states.push(s), closed: (c) => { closed = c; }, select: (s) => selects.push(s), approval: (id) => approvals.push(id), tags: (r) => { tags = r; } } });
   await tick(); await tick();
   let t = 1000;
   const step = (n, ms = 16) => { for (let i = 0; i < n; i++) { t += ms; const f = raf.shift(); if (!f) return; f(t); } };
-  return { api: engine.test, engine, host, step, feed, states, selects, approvals, get needs() { return needs; }, get closed() { return closed; }, get cancelled() { return cancelled; }, get observers() { return observers; }, raf };
+  return { api: engine.test, engine, host, step, feed, states, selects, approvals, get needs() { return needs; }, get closed() { return closed; }, get tags() { return tags; }, get cancelled() { return cancelled; }, get observers() { return observers; }, raf };
 }
 
 export const rectOverlap = (a, b, gap = 0) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;

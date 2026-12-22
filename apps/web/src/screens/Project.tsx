@@ -12,6 +12,7 @@ import { BudgetDialog } from '../components/work/BudgetEditor';
 import { FlowsCard, RepoCard } from '../components/project/ProjectRepo';
 import { StaffingCard } from '../components/project/Staffing';
 import { GuardCard } from '../components/project/GuardCard';
+import { SyncCard } from '../components/project/SyncCard';
 import { ActivityList } from '../components/work/ActivityList';
 import {
   AgentAvatar, approvalKindLabel, budgetLabel, EmptyState, ErrorState, laneLabel, LoadingState, Meter, requesterLabel, stageLabel, usd, usdShort, useLiveReload,
@@ -150,6 +151,7 @@ export default function Project() {
             </CardRow>
           ) : null}
           <GuardCard data={data} />
+          <SyncCard key={`${org ?? ''}/${project}`} data={data} org={org} project={project} />
           <Card>
             <CardHeader title={t('Activity')} note={t('Latest events in this project')} />
             {activity.data?.events.length ? <ActivityList events={activity.data.events} showWhere={false} byDay /> : <p className="m-0 text-[13px] text-muted">{activity.error ?? t('No events yet.')}</p>}

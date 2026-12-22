@@ -24,6 +24,7 @@ export const PUBLIC_ROUTES: readonly string[] = [
 export const DEVICE_ROUTES: readonly string[] = [
   'POST /api/devices/rotate',
   'POST /api/devices/unlink',
+  'POST /api/devices/heartbeat',
   'GET /api/sync/projects',
   'POST /api/sync/push',
   'GET /api/sync/pull',

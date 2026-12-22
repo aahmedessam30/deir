@@ -505,6 +505,12 @@ export const work: Dictionary = {
   'Works from your phone. You review and merge it on GitHub.': 'يعمل من الهاتف، وتراجعه وتدمجه على GitHub.',
   'Not committed: you review them in git yourself. At the computer only.': 'دون commit: تراجعها بنفسك في git. من الحاسوب فقط.',
   'Nothing was installed.': 'لم يُثبَّت شيء.',
+  'the scan stopped {n} until you read them': { zero: 'لم يوقف الفحص أي مهارة', one: 'أوقف الفحص مهارة واحدة حتى تقرأها', two: 'أوقف الفحص مهارتين حتى تقرأهما', few: 'أوقف الفحص {n} مهارات حتى تقرأها', many: 'أوقف الفحص {n} مهارة حتى تقرأها', other: 'أوقف الفحص {n} مهارة حتى تقرأها' },
+  '{n} come with Laravel Boost': { zero: 'لا شيء يأتي مع Laravel Boost', one: 'واحدة تأتي مع Laravel Boost', two: 'اثنتان تأتيان مع Laravel Boost', few: '{n} تأتي مع Laravel Boost', many: '{n} تأتي مع Laravel Boost', other: '{n} تأتي مع Laravel Boost' },
+  '{n} could not install': { zero: 'لا شيء تعذّر تثبيته', one: 'واحدة تعذّر تثبيتها', two: 'اثنتان تعذّر تثبيتهما', few: '{n} تعذّر تثبيتها', many: '{n} تعذّر تثبيتها', other: '{n} تعذّر تثبيتها' },
+  'The scan stopped it: {findings}': 'أوقفها الفحص: {findings}',
+  'Its package makes it in the project: in a Laravel app, run php artisan boost:install.': 'تُنشئها حزمتها داخل المشروع: في تطبيق Laravel شغّل php artisan boost:install.',
+  'I read it: install': 'قرأتها: ثبّتها',
   'Install {n}': { zero: 'تثبيت', one: 'تثبيت مهارة', two: 'تثبيت مهارتين', few: 'تثبيت {n}', many: 'تثبيت {n}', other: 'تثبيت {n}' },
   'Installed {n} skills · pull request opened in {project}': {
     zero: 'لم تُثبَّت مهارات',

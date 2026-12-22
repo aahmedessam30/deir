@@ -466,6 +466,15 @@ export interface SkillInstallItem {
   ref: string | null;
   status: 'new' | 'update' | 'installed' | 'in-pr';
   agents: { role: string; name: string; department: string; department_index: number }[];
+  /** Why it did not install the last time, until it does. */
+  problem: SkillInstallProblem | null;
+}
+
+/** flagged: the scan stopped it until a person allows it; template: its package makes it in the project. */
+export interface SkillInstallProblem {
+  kind: 'flagged' | 'template' | 'other';
+  message: string;
+  flagged?: { name: string; findings: string[] }[];
 }
 
 /** An install started from the dashboard. */
@@ -478,7 +487,7 @@ export interface SkillInstallJob {
   current: string | null;
   status: 'running' | 'done' | 'failed';
   installed: string[];
-  problems: { id: string; message: string }[];
+  problems: ({ id: string } & SkillInstallProblem)[];
   branch: string | null;
   pr_url: string | null;
   compare_url: string | null;
@@ -566,8 +575,8 @@ export const workApi = {
   addSkill: (org: string | null, project: string, cap: string, skill: SkillInput) =>
     api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/skills`, { method: 'POST', body: skill }),
   skillsCard: (org: string | null, project: string) => api<ProjectSkillsCard>(`${projectBase(org, project)}/skills`),
-  installSkills: (org: string | null, project: string, ids: string[], mode: 'branch' | 'local') =>
-    api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install`, { method: 'POST', body: { ids, mode } }),
+  installSkills: (org: string | null, project: string, ids: string[], mode: 'branch' | 'local', allowFlagged: string[] = []) =>
+    api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install`, { method: 'POST', body: allowFlagged.length ? { ids, mode, allow_flagged: allowFlagged } : { ids, mode } }),
   installJob: (org: string | null, project: string, id: string) => api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install/${e(id)}`),
   setOptionalSkill: (org: string | null, project: string, cap: string, on: boolean) =>
     api<{ ok: true; capability: string; on: boolean }>(`${projectBase(org, project)}/optional-skills/${e(cap)}`, { method: 'POST', body: { on } }),

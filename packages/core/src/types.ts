@@ -164,6 +164,8 @@ export interface ProjectConfig {
   flows?: Partial<Record<'feature' | 'fix', 'deir' | 'repo' | 'merge'>>;
   /** Per capability: "catalog" to use the catalog skill even where the repo has its own ("repo" is the default). */
   skill_sources?: Record<string, 'repo' | 'catalog'>;
+  /** Optional capabilities switched on here (capabilities.yaml marks them `optional: true`; they are off elsewhere). */
+  optional_capabilities?: string[];
   /** Departments switched on or off for this project only (e.g. { marketing: true }). */
   departments?: Record<string, boolean>;
   /**
@@ -324,6 +326,8 @@ export interface CapabilityDef {
   by_stack: Record<string, CapabilityBinding>;
   /** A project-level pin; wins over everything else. */
   pin?: CapabilityBinding;
+  /** Off unless the project switches it on (project.yaml optional_capabilities, "deir cap on"). */
+  optional?: boolean;
 }
 
 export interface SkillScan {

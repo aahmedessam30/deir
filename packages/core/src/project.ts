@@ -251,6 +251,8 @@ export function loadProject(root: string): Project {
   if (Object.keys(fl).length) project.flows = fl;
   const srcs = Object.entries(asRecord(cfg.skill_sources)).filter(([, v]) => v === 'repo' || v === 'catalog');
   if (srcs.length) project.skill_sources = Object.fromEntries(srcs) as Record<string, 'repo' | 'catalog'>;
+  const optionalCaps = asStringList(cfg.optional_capabilities).map((c) => c.trim()).filter(Boolean);
+  if (optionalCaps.length) project.optional_capabilities = [...new Set(optionalCaps)];
   const deps = Object.entries(asRecord(cfg.departments)).filter(([, v]) => typeof v === 'boolean');
   if (deps.length) project.departments = Object.fromEntries(deps) as Record<string, boolean>;
   if (cfg.git_exclude === true) project.git_exclude = true;
@@ -287,6 +289,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
   if (cfg.departments && Object.keys(cfg.departments).length) data.departments = cfg.departments;
   if (cfg.flows && Object.keys(cfg.flows).length) data.flows = cfg.flows;
   if (cfg.skill_sources && Object.keys(cfg.skill_sources).length) data.skill_sources = cfg.skill_sources;
+  if (cfg.optional_capabilities?.length) data.optional_capabilities = cfg.optional_capabilities;
   if (cfg.git_exclude) data.git_exclude = true;
   if (cfg.preview) data.preview = cfg.preview;
   if (cfg.heavy) data.heavy = cfg.heavy;
@@ -307,6 +310,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'departments (optional): departments switched on or off for this project, e.g. { marketing: true } ("deir staff enable marketing").',
       'flows (optional): per flow (feature, fix) when the repo has its own: deir, repo or merge ("deir flow use"). Absent: merge.',
       'skill_sources (optional): per capability, catalog to use the catalog skill where the repo has its own (repo is the default).',
+      'optional_capabilities (optional): optional capabilities switched on here, e.g. [lean-build, terse-output] ("deir cap on|off").',
       'git_exclude (optional): true in a team repo: Deir lists its own files in .git/info/exclude (local, never committed).',
       'preview (optional): a preview link template per feature, {slug} {branch} {branch_slug}, e.g. https://{branch_slug}.preview.example.com.',
       'heavy (optional): the commands that run one session at a time under the heavy lock (deir heavy run). Absent: the defaults; [] switches it off.',

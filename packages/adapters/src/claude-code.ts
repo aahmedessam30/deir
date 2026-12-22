@@ -1,7 +1,7 @@
 // Claude Code adapter (first-class): subagents in .claude/agents, skills in .claude/skills, the /feature
 // command, and hooks for PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStart,
 // SubagentStop and Stop.
-import { agentInstructions, featureFlowSkill, handoffSkill } from './content.js';
+import { agentInstructions, featureFlowSkill, handoffSkill, preloadSkills } from './content.js';
 import { GENERATED_MARK, type Adapter, type FileWrite, type HookMatcherGroup, type HookSettings, type RenderContext } from './types.js';
 
 /** Hook events and the CLI subcommand each one runs. */
@@ -19,7 +19,10 @@ function agentFile(ctx: RenderContext, agentIndex: number): FileWrite {
   const agent = ctx.agents[agentIndex];
   if (!agent) throw new Error('agent index out of range');
   const lines = ['---', `name: ${agent.slug}`, `description: ${JSON.stringify(`${agent.name}, ${agent.role} at ${ctx.company.name}. ${agent.description}`)}`];
-  if (agent.tools.length) lines.push(`tools: ${agent.tools.join(', ')}`);
+  // No tools line means every tool, Skill included. A tools line gets Skill, so the agent can run its skills.
+  if (agent.tools.length) lines.push(`tools: ${[...agent.tools, ...(agent.tools.includes('Skill') ? [] : ['Skill'])].join(', ')}`);
+  const skills = preloadSkills(agent, ctx);
+  if (skills.length) lines.push('skills:', ...skills.map((s) => `  - ${s}`));
   lines.push(`model: ${agent.tier}`, '---', '', GENERATED_MARK, '', agentInstructions(agent, ctx), '');
   return { path: `.claude/agents/${agent.slug}.md`, content: lines.join('\n'), mode: 'replace' };
 }

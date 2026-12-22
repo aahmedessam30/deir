@@ -114,10 +114,17 @@ function trackedSet(root: string): Set<string> | null {
   return new Set(String(r.stdout).split(/\r?\n/).filter(Boolean));
 }
 
-/** Scan a repo for its own skills, commands and agents (Deir's generated files are left out). */
+/** Folders "deir skills install" put in the repo (from .deir/skills.lock.json): catalog skills, not the repo's own. */
+function deirInstalledPaths(root: string): Set<string> {
+  const installed = asRecord(asRecord(readJson(path.join(projectPaths(root).dir, 'skills.lock.json'), {})).installed);
+  return new Set(Object.values(installed).flatMap((r) => asArray(asRecord(r).skills).map((s) => asString(asRecord(s).path)).filter(Boolean)));
+}
+
+/** Scan a repo for its own skills, commands and agents (Deir's generated files and installed skills are left out). */
 export function scanRepo(root: string): RepoScan {
   const skills: RepoSkill[] = [];
   const tracked = trackedSet(root);
+  const installed = deirInstalledPaths(root);
   const seen = new Set<string>();
   const add = (s: RepoSkill) => {
     const key = `${s.kind}:${s.name}`;
@@ -130,7 +137,7 @@ export function scanRepo(root: string): RepoScan {
     const dir = path.join(root, ...base.split('/'));
     if (!fs.existsSync(dir)) continue;
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!e.isDirectory() || e.name.startsWith('deir-')) continue;
+      if (!e.isDirectory() || e.name.startsWith('deir-') || installed.has(`${base}/${e.name}`)) continue;
       const file = path.join(dir, e.name, 'SKILL.md');
       if (!fs.existsSync(file)) continue;
       const text = readText(file);

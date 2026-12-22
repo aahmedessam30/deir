@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderRuntimes, type RenderContext, type RenderReport } from '@deir/adapters';
-import { describeGuard, enabledAgents, writeDeirGitignore, projectPaths, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, readLock, refreshRepoSkills, resolveAll, type CliInvocation, type ProjectContext } from '@deir/core';
+import { describeGuard, enabledAgents, writeDeirGitignore, projectPaths, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, readInstalled, readLock, refreshRepoSkills, resolveAll, type CliInvocation, type ProjectContext } from '@deir/core';
 
 /** Absolute path of the CLI entry (dist/main.js). */
 export function cliEntry(): string {
@@ -36,6 +36,10 @@ export function renderContext(ctx: ProjectContext): RenderContext {
     cli: cliInvocation(),
     deirCommand: deirCommand(),
     repo: refreshRepoSkills(ctx.project.root),
+    installed: Object.values(readInstalled(ctx.project.root)).map((r) => ({
+      ...r,
+      skills: r.skills.filter((s) => fs.existsSync(path.join(ctx.project.root, ...s.path.split('/'), 'SKILL.md'))),
+    })),
     ...(fs.existsSync(path.join(projectPaths(ctx.project.root).dir, 'flow.md')) ? { projectFlow: true } : {}),
   };
 }

@@ -1,6 +1,6 @@
 // Text shared by every runtime: agent instructions, the orchestration skill for the chief of staff,
 // and one handoff skill per agent.
-import { applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, laneFor, loadLane, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
+import { applicableSteps, bindingLabel, memberId, builderRoles, describeBudget, flowMode, laneFor, loadLane, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
 import type { AgentDef } from '@deir/core';
 import type { RenderContext } from './types.js';
 
@@ -39,6 +39,47 @@ export function skillLines(agent: AgentDef, ctx: RenderContext): string[] {
     }
   }
   return lines;
+}
+
+/** Most skills preloaded into one agent: each one's full text is loaded every time the agent starts. */
+export const MAX_PRELOADED_SKILLS = 3;
+
+/**
+ * The skills to preload into an agent (Claude Code's `skills:` field): only folders that are in
+ * .claude/skills now and allowed here (the repo's own skills, or catalog skills Deir installed whose
+ * review is approved). One skill per capability first, optional capabilities the project switched on
+ * first, at most MAX_PRELOADED_SKILLS.
+ */
+export function preloadSkills(agent: AgentDef, ctx: RenderContext): string[] {
+  const on = new Set(ctx.project.optional_capabilities ?? []);
+  const caps = [...agent.capabilities.filter((c) => on.has(c)), ...agent.capabilities.filter((c) => !on.has(c))];
+  const perCap: string[][] = [];
+  for (const cap of caps) {
+    const r = ctx.capabilities.find((c) => c.id === cap);
+    if (!r) continue;
+    const own = ctx.repo ? repoSkillsFor(ctx.project, ctx.repo, cap) : [];
+    if (own.length) {
+      perCap.push(own.filter((n) => ctx.repo?.skills.some((s) => s.kind === 'skill' && s.name === n && s.path.startsWith('.claude/skills/'))));
+      continue;
+    }
+    const locked = ctx.lock.capabilities[cap]?.skills ?? [];
+    const names: string[] = [];
+    for (const m of r.binding.skills) {
+      const l = locked.find((x) => memberId(x) === memberId(m) && (x.ref ?? '') === (m.ref ?? '') && (x.path ?? '') === (m.path ?? ''));
+      if (!l || l.review !== 'approved' || l.scan.status === 'flagged') continue;
+      const rec = ctx.installed?.find((i) => i.id === memberId(m));
+      for (const s of rec?.skills ?? []) if (s.scan.status !== 'flagged') names.push(s.name);
+    }
+    perCap.push(names);
+  }
+  const out: string[] = [];
+  for (let round = 0; out.length < MAX_PRELOADED_SKILLS && perCap.some((l) => l.length > round); round++) {
+    for (const list of perCap) {
+      const name = list[round];
+      if (name && !out.includes(name) && out.length < MAX_PRELOADED_SKILLS) out.push(name);
+    }
+  }
+  return out;
 }
 
 /** The agent that usually comes after this one in the project's default lane. */

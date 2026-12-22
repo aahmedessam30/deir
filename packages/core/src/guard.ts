@@ -46,6 +46,7 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('installing a skill or plugin (ask for it with "deir cap swap"; the human approves)', /(?:\bskills(?:@[\w.-]+)?\s+add\b|\bplugin\s+(?:install|marketplace\s+add)\b|\bimpeccable\s+install\b|\/plugin\s+install\b|\blibrary-skills\s+install\b)/i),
   re('recording a human decision (the human answers in chat or on the dashboard)', /\bapprovals?\s+decide\b/i),
   re('re-locking reviewed skills (only the human runs "deir cap lock")', /\bcap\s+lock\b/i),
+  re('switching optional skills on or off (only the human runs "deir cap on|off")', new RegExp(DEIR + String.raw`cap\s+(?:on|off)\b`, 'i')),
   re('installing skills (the human runs "deir skills install --yes" in their own terminal after reading the plan)', new RegExp(DEIR + String.raw`skills\s+install\b[^;&|\n]*\s--yes\b`, 'i')),
   re('changing the skill sources or accepting a discovered skill (the human decides)', new RegExp(DEIR + String.raw`skills\s+(?:sources\s+(?:add|remove|rm)|accept|reject)\b`, 'i')),
   re('managing Deir accounts or members (a human runs "deir user" and "deir member" in their own terminal)', new RegExp(DEIR + String.raw`(?:user|member)s?\s+(?:add|list|ls|passwd|password|remove|rm|del|delete|reset-link|reset|profile|sessions?|revoke)\b`, 'i')),

@@ -6,14 +6,14 @@ export const m0009Share: Migration = {
   version: 9,
   name: '0009_share',
   sql: `
-    CREATE TABLE share_pairing_codes (
+    CREATE TABLE IF NOT EXISTS share_pairing_codes (
       code_hash TEXT PRIMARY KEY,
       created_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       used_at TEXT
     ) STRICT;
 
-    CREATE TABLE share_phones (
+    CREATE TABLE IF NOT EXISTS share_phones (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       token_hash TEXT NOT NULL UNIQUE,

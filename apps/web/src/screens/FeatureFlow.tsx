@@ -23,7 +23,7 @@ const PROGRESS_LABELS: Record<string, string> = { ready: 'Ready', working: 'Work
 /** Where a decision was made: "in chat", "on the dashboard" or "in a terminal". */
 function sourceLabel(source: string | null | undefined): string {
   if (!source) return '';
-  return source === 'chat' ? t('in chat') : source === 'dashboard' ? t('on the dashboard') : t('in a terminal');
+  return source === 'chat' ? t('in chat') : source === 'dashboard' ? t('on the dashboard') : source === 'server' ? t('on the server') : t('in a terminal');
 }
 
 /** "Approved 2 hours ago in chat: “note”". */

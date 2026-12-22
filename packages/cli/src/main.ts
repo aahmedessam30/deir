@@ -22,6 +22,7 @@ import { dataCommand } from './commands/data.js';
 import { guardCommand } from './commands/guard.js';
 import { linkCommand, unlinkCommand } from './commands/link.js';
 import { shareCommand } from './commands/share.js';
+import { deirVersion } from '@deir/core';
 
 const HELP = `deir: an AI company of agents (v0)
 
@@ -31,6 +32,7 @@ Set up
                                     no --company: a standalone project (no organization, its own budget only)
                                     --new: no code yet; the stack is --stack, or the architect proposes one
                                     --repo takes Windows (C:\\x, C:/x), WSL (/mnt/c/x), macOS and Linux paths
+  deir --version                    the installed version
   deir sync                         re-render agents, skills, hooks and git hooks
   deir stack detect [--merge] [--repo <path>] | propose --stack "<layer=ids;...>" [--note <text>]
   deir stack catalog [<search>] [--layer <l>] [--popular] [--json]   every stack by layer, or a search
@@ -137,6 +139,10 @@ async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
     out(HELP);
+    return 0;
+  }
+  if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
+    out(deirVersion());
     return 0;
   }
   const handler = COMMANDS[cmd];

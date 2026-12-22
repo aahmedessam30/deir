@@ -26,6 +26,8 @@ The first release, v0.1.0.
   run `deir link <server-url>` or use Settings, Server link. The laptop keeps its device token encrypted, the
   token only reaches the sync routes, it renews every 30 days, and Devices on the server can revoke it.
   HTTPS is required except for `localhost`. `deir link status` and `deir unlink` show and remove the link.
+- **Install from npm.** `npm i -g deir` installs the `deir` command with the office server and the dashboard in
+  one package (Node.js 22.13 or newer). `deir --version` prints the installed version.
 - **Docker.** A server-mode image (non-root, data on a `/data` volume, health check on `/api/health`) and a
   `compose.yaml` with Caddy for HTTPS. See "Run with Docker" in the README.
 - **Guard rules per project.** A `guard:` block in `.deir/project.yaml` sets the protected branches and switches

@@ -13,20 +13,40 @@ const USAGE = 'usage: deir share [--keep] [--port <n>] [--address <ip>] [--no-ta
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function printCode(home: string, addresses: ShareAddress[], port: number): void {
+/** Tailscale first: recommended for an iPhone (no certificate step when Tailscale's certificate is used). */
+const ordered = (addresses: ShareAddress[]) => [...addresses].sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'tailscale' ? -1 : 1));
+
+/**
+ * Prints one QR code only, so a small terminal never shows two big codes one under the other: the
+ * recommended one by default, `which` picks another. The other ways in are listed as one line each.
+ */
+function printCode(home: string, addresses: ShareAddress[], port: number, which = 0): void {
   const { code, expires_at } = createPairingCode(home);
   const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
-  // Tailscale first: recommended for an iPhone (no certificate step when Tailscale's certificate is used).
-  const ordered = [...addresses].sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'tailscale' ? -1 : 1));
-  for (const a of ordered) {
-    const url = pairingUrl(a, port, code);
-    const label =
-      a.kind === 'lan'
-        ? 'Same Wi-Fi: scan with the phone camera. For notifications the phone must trust the Deir share certificate first (see "deir share" docs).'
-        : 'Tailscale, recommended for iPhone (works from anywhere on your tailnet): scan with the phone camera';
-    out('', label, '', qrTerminal(encodeQr(url), { color }), '', `  ${url}`);
+  const list = ordered(addresses);
+  const shown = list[which % Math.max(list.length, 1)];
+  if (!shown) return;
+  const title = (a: ShareAddress) =>
+    a.kind === 'lan' ? 'Same Wi-Fi' : 'Tailscale (recommended for iPhone, works from anywhere on your tailnet)';
+  const url = pairingUrl(shown, port, code);
+  out(
+    '',
+    `>>> Scan this code with the phone camera: ${title(shown)}`,
+    ...(shown.kind === 'lan' ? ['    For notifications the phone must trust the Deir share certificate first (see "deir share" docs).'] : []),
+    '',
+    qrTerminal(encodeQr(url), { color }),
+    '',
+    `  ${url}`,
+  );
+  const others = list.filter((a) => a !== shown);
+  const time = new Date(expires_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+  out('', `This code works once, until ${time}.${process.stdin.isTTY ? ' Press Enter for a new one.' : ''}`);
+  if (others.length) {
+    out(
+      `Other way in: ${others.map(title).join(', ')}.${process.stdin.isTTY ? ' Type w and press Enter to show its code instead.' : ''}`,
+      'The /share page of the dashboard shows every code side by side.',
+    );
   }
-  out('', `This code works once, until ${new Date(expires_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}.${process.stdin.isTTY ? ' Press Enter for a new one.' : ''}`);
 }
 
 /** Asks once, at a terminal, whether Deir may run the installed tailscale command. Enter means no. */
@@ -130,7 +150,7 @@ async function start(argv: string[]): Promise<number> {
     `the Deir share certificate authority on it: ${cert.caCert}`,
     `Certificate fingerprint (SHA-256): ${cert.fingerprint}`,
     ...(ts ? [`On Tailscale the office uses Tailscale's certificate for ${ts.name}: no warning there.`] : []),
-    'The /share page of the dashboard shows the same code, and the paired phones.',
+    'The /share page of the dashboard shows the codes, and the paired phones.',
   );
   printCode(home, addresses, listener.port);
   out('', 'Ctrl+C (or "deir share stop") stops sharing. Paired phones stay paired until you revoke them.');
@@ -154,9 +174,11 @@ async function start(argv: string[]): Promise<number> {
     process.once('SIGINT', () => void stop('Stopped sharing.'));
     process.once('SIGTERM', () => void stop('Stopped sharing.'));
     if (process.stdin.isTTY) {
-      process.stdin.on('data', () => {
+      let which = 0;
+      process.stdin.on('data', (chunk) => {
         try {
-          printCode(home, addresses, listener.port);
+          if (/^\s*w\s*$/i.test(String(chunk))) which += 1;
+          printCode(home, addresses, listener.port, which);
         } catch (e) {
           err(e instanceof Error ? e.message : String(e));
         }

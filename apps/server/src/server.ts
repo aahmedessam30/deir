@@ -16,7 +16,7 @@ import { jsonBody } from './common/http/request.js';
 import { defaultWebDir, pages } from './common/http/pages.js';
 import { shell } from './common/http/shell.js';
 import { startLinkRotation } from './modules/devices/link-rotation.js';
-import type { ServerOptions } from './server-options.js';
+import type { ServerOptions, ShareListenerOptions } from './server-options.js';
 import { localToken, newToken, type OfficeMode, type RunningOffice, type StartOptions } from './start-options.js';
 
 /** Options of createServerApp. */
@@ -46,6 +46,8 @@ export interface ServerAppOptions {
   onProjectChanged?: (root: string) => void;
   /** The database file; ':memory:' in tests. Default: DEIR_HOME/deir.db. */
   database?: string;
+  /** The share listener ("deir share"): paired phones only, on these addresses. */
+  share?: ShareListenerOptions;
 }
 
 /** A built server app, not listening: `handler` serves HTTP requests. */
@@ -76,6 +78,7 @@ export async function createServerApp(opts: ServerAppOptions): Promise<ServerApp
       ...(opts.setupToken ? { setupToken: opts.setupToken } : {}),
       ...(opts.loginLimit ? { loginLimit: opts.loginLimit } : {}),
       ...(opts.onProjectChanged ? { onProjectChanged: opts.onProjectChanged } : {}),
+      ...(opts.share ? { share: opts.share } : {}),
     };
     app = await NestFactory.create(AppModule.forRoot(options, db), new ExpressAdapter(), { bodyParser: false, logger: false, abortOnError: false });
     app.useGlobalFilters(new ErrorFilter());

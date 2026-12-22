@@ -22,6 +22,15 @@ export interface ServerOptions {
   loginLimit?: { max: number; windowMs: number };
   /** Called after the dashboard changed a project's staff or flows. */
   onProjectChanged?: (root: string) => void;
+  /** Set on the share listener ("deir share") only: the addresses it answers to; paired phones only. */
+  share?: ShareListenerOptions;
+}
+
+/** The share listener's own options. */
+export interface ShareListenerOptions {
+  hosts: string[];
+  /** Called when a phone pairs (the terminal says so). */
+  onPair?: (phone: { id: string; name: string; ip: string }) => void;
 }
 
 /** Injection token of the ServerOptions. */

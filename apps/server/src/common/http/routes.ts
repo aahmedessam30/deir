@@ -135,6 +135,12 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/server-link',
   'POST /api/server-link',
   'DELETE /api/server-link',
+  // Opening the office on a phone: the owner's /share page, and pairing on the share listener
+  'GET /api/share',
+  'POST /api/share/pairing-code',
+  'POST /api/share/stop',
+  'DELETE /api/share/phones/:id',
+  'POST /api/share/pair',
   // The event stream (the pages and /assets/ are answered by pages.ts, before any route)
   'GET /api/events',
 ];

@@ -163,7 +163,10 @@ export function revokePhone(id: string, home: string = deirHome(), now = Date.no
 /** One address the share listens on: the local network, or a tailnet (Tailscale, installed by the user). */
 export interface ShareAddress {
   kind: 'lan' | 'tailscale';
+  /** What the link names: an IPv4 address, or the computer's Tailscale name (with a Tailscale certificate). */
   host: string;
+  /** The address listened on, when `host` is a name. */
+  bind?: string;
 }
 
 /** What a running "deir share" writes for the dashboard and "deir share stop". */

@@ -2,9 +2,9 @@ import type { Migration } from './index.js';
 
 // Phones paired with the local office ("deir share"). A pairing code lives 5 minutes and works once; a phone
 // token is long-lived. Both are stored as sha256, never in plain text.
-export const m0008Share: Migration = {
-  version: 8,
-  name: '0008_share',
+export const m0009Share: Migration = {
+  version: 9,
+  name: '0009_share',
   sql: `
     CREATE TABLE share_pairing_codes (
       code_hash TEXT PRIMARY KEY,

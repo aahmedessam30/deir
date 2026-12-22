@@ -6,11 +6,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
   authenticatePhone, checkCommand, createPairingCode, decideToolCall, encodeQr, ensureShareCert, formatBits, homeDb, listPhones, MAX_OPEN_PAIRING_CODES,
   PAIRING_TTL_MS, PairingCodeInvalidError, PhoneAuthError, PHONE_UNUSED_TTL_MS, qrRows, qrTerminal, QrTooLongError, readQrCodewords, readShareState, redeemPairingCode,
-  revokePhone, rsRemainder, shareAddresses, versionBits, writeShareState,
+  revokePhone, rsRemainder, setTailscaleConsent, shareAddresses, tailscaleCertificate, tailscaleConsent, versionBits, writeShareState,
 } from '@deir/core';
 import { API_ROUTES, localToken, PAIR_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES, startShareListener, type RunningShare } from '@deir/server';
 import { officeApp } from './office-app.js';
@@ -253,7 +255,7 @@ describe('share: the listener', () => {
   before(async () => {
     sb = sandbox();
     const cert = ensureShareCert(sb.deirHome, ['127.0.0.1']);
-    share = await startShareListener({ home: sb.deirHome, hosts: ['127.0.0.1'], port: 0, cert: cert.cert, key: cert.key, webDir: null, onPair: (p) => paired.push(p) });
+    share = await startShareListener({ home: sb.deirHome, binds: [{ address: '127.0.0.1', cert: cert.cert, key: cert.key }], port: 0, webDir: null, onPair: (p) => paired.push(p) });
     port = share.port;
   });
   after(async () => {
@@ -263,8 +265,8 @@ describe('share: the listener', () => {
 
   it('never listens on every address', async () => {
     const cert = ensureShareCert(sb.deirHome, ['127.0.0.1']);
-    await assert.rejects(startShareListener({ home: sb.deirHome, hosts: ['0.0.0.0'], port: 0, cert: cert.cert, key: cert.key, webDir: null }), /given addresses only/);
-    await assert.rejects(startShareListener({ home: sb.deirHome, hosts: [], port: 0, cert: cert.cert, key: cert.key, webDir: null }), /no address/);
+    await assert.rejects(startShareListener({ home: sb.deirHome, binds: [{ address: '0.0.0.0', cert: cert.cert, key: cert.key }], port: 0, webDir: null }), /given addresses only/);
+    await assert.rejects(startShareListener({ home: sb.deirHome, binds: [], port: 0, webDir: null }), /no address/);
   });
 
   it('answers to its own address only', async () => {
@@ -353,9 +355,20 @@ describe('share: the listener', () => {
     assert.ok(limited);
   });
 
+  it('answers to the name it was given for an address, not to the address', async () => {
+    const cert = ensureShareCert(sb.deirHome, ['127.0.0.1']);
+    const named = await startShareListener({ home: sb.deirHome, binds: [{ address: '127.0.0.1', host: 'laptop.example.ts.net', cert: cert.cert, key: cert.key }], port: 0, webDir: null });
+    try {
+      assert.equal(code(await call(named.port, 'GET', '/api/home', { host: `laptop.example.ts.net:${named.port}` })), 'phone_not_paired');
+      assert.equal(code(await call(named.port, 'GET', '/api/home')), 'host_not_allowed');
+    } finally {
+      await named.close();
+    }
+  });
+
   it('listens only while it runs', async () => {
     const cert = ensureShareCert(sb.deirHome, ['127.0.0.1']);
-    const other = await startShareListener({ home: sb.deirHome, hosts: ['127.0.0.1'], port: 0, cert: cert.cert, key: cert.key, webDir: null });
+    const other = await startShareListener({ home: sb.deirHome, binds: [{ address: '127.0.0.1', cert: cert.cert, key: cert.key }], port: 0, webDir: null });
     assert.equal(await connects(other.port), true);
     await other.close();
     assert.equal(await connects(other.port), false);
@@ -414,6 +427,123 @@ describe('share: the owner routes on this computer', () => {
   });
 });
 
+/** A fake tailscale command in its own folder (never the real one): it logs its arguments, answers status, copies a certificate. */
+function fakeTailscale(): { dir: string; log: string; env(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv; cleanup(): void } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-fake-ts-'));
+  const log = path.join(dir, 'calls.log');
+  const script = path.join(dir, 'fake.mjs');
+  fs.writeFileSync(
+    script,
+    [
+      "import fs from 'node:fs';",
+      'const args = process.argv.slice(2);',
+      "fs.appendFileSync(process.env.FAKE_TS_LOG, args.join(' ') + '\\n');",
+      "if (process.env.FAKE_TS_FAIL === '1') process.exit(1);",
+      "if (args[0] === 'status') console.log(JSON.stringify({ Self: { DNSName: 'laptop.example-tailnet.ts.net.' } }));",
+      "if (args[0] === 'cert') { fs.copyFileSync(process.env.FAKE_TS_CERT, args[args.indexOf('--cert-file') + 1]); fs.copyFileSync(process.env.FAKE_TS_KEY, args[args.indexOf('--key-file') + 1]); }",
+    ].join('\n'),
+  );
+  if (process.platform === 'win32') fs.writeFileSync(path.join(dir, 'tailscale.cmd'), `@"${process.execPath}" "${script}" %*\r\n`);
+  else fs.writeFileSync(path.join(dir, 'tailscale'), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
+  const certHome = path.join(dir, 'cert-home');
+  const pair = ensureShareCert(certHome, ['100.101.102.103']);
+  const base: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!/^path$/i.test(k)) base[k] = v;
+  return {
+    dir,
+    log,
+    env: (extra = {}) => ({ ...base, PATH: dir, FAKE_TS_LOG: log, FAKE_TS_CERT: pair.cert, FAKE_TS_KEY: pair.key, ...extra }),
+    cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+describe('share: a Tailscale certificate, with consent', () => {
+  let fake: ReturnType<typeof fakeTailscale>;
+  before(() => {
+    fake = fakeTailscale();
+  });
+  after(() => fake.cleanup());
+  const calls = () => (fs.existsSync(fake.log) ? fs.readFileSync(fake.log, 'utf8').trim().split('\n').filter(Boolean) : []);
+  const fresh = () => {
+    fs.rmSync(fake.log, { force: true });
+    return sandbox();
+  };
+
+  it('does nothing when tailscale is not installed', async () => {
+    const sb = fresh();
+    try {
+      let asked = 0;
+      const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-no-ts-'));
+      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env({ PATH: empty }), ask: async () => (asked++, 'y') }), null);
+      assert.equal(asked, 0);
+      fs.rmSync(empty, { recursive: true, force: true });
+    } finally {
+      sb.cleanup();
+    }
+  });
+
+  it('never runs it without consent', async () => {
+    const sb = fresh();
+    try {
+      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env() }), null);
+      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask: async () => null }), null);
+      assert.equal(tailscaleConsent(sb.deirHome), undefined);
+      assert.deepEqual(calls(), []);
+    } finally {
+      sb.cleanup();
+    }
+  });
+
+  it('asks once, remembers yes, and gets the certificate of the tailnet name', async () => {
+    const sb = fresh();
+    try {
+      let asked = 0;
+      const ask = async () => (asked++, 'y');
+      const first = await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask });
+      assert.equal(first?.name, 'laptop.example-tailnet.ts.net');
+      assert.ok(first && fs.existsSync(first.cert) && fs.existsSync(first.key));
+      assert.deepEqual(calls().map((c) => c.split(' ')[0]), ['status', 'cert']);
+      assert.ok(calls()[1]!.endsWith('laptop.example-tailnet.ts.net'));
+      const second = await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask });
+      assert.equal(second?.name, 'laptop.example-tailnet.ts.net');
+      assert.equal(asked, 1);
+      setTailscaleConsent(sb.deirHome, null);
+      await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask });
+      assert.equal(asked, 2);
+    } finally {
+      sb.cleanup();
+    }
+  });
+
+  it('remembers no (Enter is no) and then never runs it', async () => {
+    for (const answer of ['n', '']) {
+      const sb = fresh();
+      try {
+        let asked = 0;
+        const ask = async () => (asked++, answer);
+        assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask }), null);
+        assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask }), null);
+        assert.equal(asked, 1);
+        assert.equal(tailscaleConsent(sb.deirHome), 'no');
+        assert.deepEqual(calls(), []);
+      } finally {
+        sb.cleanup();
+      }
+    }
+  });
+
+  it('falls back quietly when the command fails', async () => {
+    const sb = fresh();
+    try {
+      setTailscaleConsent(sb.deirHome, 'yes');
+      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env({ FAKE_TS_FAIL: '1' }) }), null);
+      assert.deepEqual(calls(), ['status --json']);
+    } finally {
+      sb.cleanup();
+    }
+  });
+});
+
 describe('share: humans only', () => {
   it('refuses agent sessions in every form', () => {
     const sb = sandbox();
@@ -424,6 +554,7 @@ describe('share: humans only', () => {
         [['share', 'stop'], { CLAUDECODE: '1' }],
         [['share', 'list'], { CLAUDECODE: '1' }],
         [['share', 'revoke', 'ph-000000'], { CODEX_SANDBOX: '1' }],
+        [['share', 'tailscale', 'reset'], { CLAUDECODE: '1' }],
       ];
       for (const [args, env] of runs) {
         const r = deir(sb, args, { cwd: sb.dir, env });
@@ -449,6 +580,12 @@ describe('share: humans only', () => {
       assert.match(r.stdout, /not sharing/);
       r = deir(sb, ['share', 'revoke', 'ph-000000'], { cwd: sb.dir });
       assert.equal(r.status, 1);
+      r = deir(sb, ['share', 'tailscale'], { cwd: sb.dir });
+      assert.match(r.stdout, /Not asked yet/);
+      setTailscaleConsent(sb.deirHome, 'no');
+      r = deir(sb, ['share', 'tailscale', 'reset'], { cwd: sb.dir });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(tailscaleConsent(sb.deirHome), undefined);
       r = deir(sb, ['share', 'nonsense'], { cwd: sb.dir });
       assert.equal(r.status, 64);
     } finally {
@@ -462,5 +599,18 @@ describe('share: humans only', () => {
       assert.ok(decideToolCall({ tool_name: 'PowerShell', tool_input: { command: cmd } }), cmd);
     }
     assert.equal(checkCommand('deir session list'), null);
+  });
+
+  it('the guard blocks agents touching DEIR_HOME/share (the share keys)', () => {
+    const bash = (command: string) => decideToolCall({ tool_name: 'Bash', tool_input: { command } }, { branchAt: () => 'feat/x' });
+    for (const cmd of ['cat ~/.deir/share/tls/ca-key.pem', 'type %USERPROFILE%\\.deir\\share\\tls\\ca-key.pem', 'cp D:/deir-home/share/tls/ca-key.pem /tmp/k', 'echo {} > $DEIR_HOME/share/state.json']) assert.ok(bash(cmd), cmd);
+    for (const cmd of ['git commit -m "share page"', 'ls src/share']) assert.equal(bash(cmd), null, cmd);
+    for (const tool of ['Read', 'Write', 'Edit']) {
+      assert.ok(decideToolCall({ tool_name: tool, tool_input: { file_path: '/home/a/.deir/share/tls/ca-key.pem' } }), tool);
+      assert.ok(decideToolCall({ tool_name: tool, tool_input: { file_path: '/home/a/.deir/share/state.json' } }), tool);
+    }
+    assert.ok(decideToolCall({ tool_name: 'Read', tool_input: { file_path: 'D:\\deir-home\\share\\tls\\ca-key.pem' } }));
+    assert.ok(decideToolCall({ tool_name: 'Grep', tool_input: { pattern: 'x', path: '/home/a/.deir/share' } }));
+    assert.equal(decideToolCall({ tool_name: 'Read', tool_input: { file_path: 'apps/web/src/screens/Share.tsx' } }), null);
   });
 });

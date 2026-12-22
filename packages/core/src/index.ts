@@ -50,6 +50,7 @@ export * from './identity.js';
 export * from './local-cert.js';
 export * from './share.js';
 export * from './share-cert.js';
+export * from './share-tailscale.js';
 export * from './share-qr.js';
 export * from './db/database.js';
 export * from './db/migrations/index.js';

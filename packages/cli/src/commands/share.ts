@@ -1,13 +1,14 @@
 // deir share | share stop | share list | share revoke <id>: open this computer's office on a phone. While
 // "deir share" runs, the office also listens (https only) on this computer's network address, and a phone
 // pairs once by scanning the QR code. Every form is for a human at a terminal: agent sessions are refused.
+import readline from 'node:readline';
 import {
-  clearShareState, createPairingCode, deirHome, encodeQr, ensureShareCert, listPhones, pairingUrl, processAlive, qrTerminal, readShareState, revokePhone,
+  clearShareState, setTailscaleConsent, tailscaleCertificate, tailscaleConsent, createPairingCode, deirHome, encodeQr, ensureShareCert, listPhones, pairingUrl, processAlive, qrTerminal, readShareState, revokePhone,
   SHARE_PORT, shareAddresses, shareStillWanted, writeShareState, type ShareAddress,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 
-const USAGE = 'usage: deir share [--port <n>] [--address <ip>] [--no-tailscale] | deir share stop | deir share list [--json] | deir share revoke <id>';
+const USAGE = 'usage: deir share [--port <n>] [--address <ip>] [--no-tailscale] | deir share stop | deir share list [--json] | deir share revoke <id> | deir share tailscale [status|reset]';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -19,6 +20,21 @@ function printCode(home: string, addresses: ShareAddress[], port: number): void 
     out('', a.kind === 'lan' ? 'Same Wi-Fi: scan with the phone camera' : 'Tailscale (from anywhere on your tailnet): scan with the phone camera', '', qrTerminal(encodeQr(url), { color }), '', `  ${url}`);
   }
   out('', `This code works once, until ${new Date(expires_at).toLocaleTimeString()}.${process.stdin.isTTY ? ' Press Enter for a new one.' : ''}`);
+}
+
+/** Asks once, at a terminal, whether Deir may run the installed tailscale command. Enter means no. */
+function askTailscale(): Promise<string | null> {
+  if (!process.stdin.isTTY) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
+    rl.question(
+      'Tailscale is installed. May Deir run your "tailscale cert" command to get a proper certificate for this computer\'s tailnet name, so the phone shows no warning there? The answer is remembered ("deir share tailscale reset" asks again). [y/N] ',
+      (answer) => {
+        rl.close();
+        resolve(answer);
+      },
+    );
+  });
 }
 
 async function start(argv: string[]): Promise<number> {
@@ -47,13 +63,18 @@ async function start(argv: string[]): Promise<number> {
     return 1;
   }
   const cert = ensureShareCert(home, addresses.map((x) => x.host));
+  // The Tailscale address gets Tailscale's own certificate for its name, when the owner allowed it once.
+  const tailnet = addresses.find((x) => x.kind === 'tailscale');
+  const ts = tailnet ? await tailscaleCertificate({ home, ask: askTailscale }) : null;
+  if (tailnet && ts) {
+    tailnet.bind = tailnet.host;
+    tailnet.host = ts.name;
+  }
   const { startShareListener } = await import('@deir/server');
   const listener = await startShareListener({
     home,
-    hosts: addresses.map((x) => x.host),
+    binds: addresses.map((x) => (x.bind && ts ? { address: x.bind, host: x.host, cert: ts.cert, key: ts.key } : { address: x.host, cert: cert.cert, key: cert.key })),
     port,
-    cert: cert.cert,
-    key: cert.key,
     onPair: (p) => out('', `A phone paired: ${p.name} (${p.id}) from ${p.ip}. Not yours? deir share revoke ${p.id}`),
   });
   writeShareState({ pid: process.pid, port: listener.port, addresses, started_at: new Date().toISOString(), fingerprint: cert.fingerprint }, home);
@@ -62,6 +83,7 @@ async function start(argv: string[]): Promise<number> {
     'Only paired phones get in. The phone warns about the certificate the first time, unless you install',
     `the Deir share certificate authority on it: ${cert.caCert}`,
     `Certificate fingerprint (SHA-256): ${cert.fingerprint}`,
+    ...(ts ? [`On Tailscale the office uses Tailscale's certificate for ${ts.name}: no warning there.`] : []),
     'The /share page of the dashboard shows the same code, and the paired phones.',
   );
   printCode(home, addresses, listener.port);
@@ -147,7 +169,23 @@ function revoke(argv: string[]): number {
   return 0;
 }
 
-/** deir share [stop | list | revoke <id>] */
+/** deir share tailscale [status|reset]: the remembered answer about running the installed tailscale command. */
+function tailscale(argv: string[]): number {
+  const a = parse(argv, {});
+  const [what = 'status', extra] = a.positionals;
+  if (extra !== undefined || (what !== 'status' && what !== 'reset')) throw new UsageError('usage: deir share tailscale [status|reset]');
+  const home = deirHome();
+  if (what === 'reset') {
+    setTailscaleConsent(home, null);
+    out('Forgot the answer: the next "deir share" asks again before running tailscale.');
+    return 0;
+  }
+  const c = tailscaleConsent(home);
+  out(c === 'yes' ? 'Deir may run your tailscale command for a certificate ("deir share tailscale reset" to ask again).' : c === 'no' ? 'Deir does not run your tailscale command ("deir share tailscale reset" to ask again).' : 'Not asked yet: "deir share" asks when Tailscale is installed.');
+  return 0;
+}
+
+/** deir share [stop | list | revoke <id> | tailscale [status|reset]] */
 export async function shareCommand(argv: string[]): Promise<number> {
   if (isAgentSession()) {
     err('deir share is for a human at a terminal, not for an agent session: it opens the office to the network.');
@@ -158,5 +196,6 @@ export async function shareCommand(argv: string[]): Promise<number> {
   if (sub === 'stop') return stopShare(rest);
   if (sub === 'list') return list(rest);
   if (sub === 'revoke') return revoke(rest);
+  if (sub === 'tailscale') return tailscale(rest);
   throw new UsageError(USAGE);
 }

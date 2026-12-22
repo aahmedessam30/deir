@@ -28,6 +28,7 @@ Stop sharing with Ctrl+C, with `deir share stop` from another terminal, or with 
 | `deir share stop` | Stop sharing. |
 | `deir share list [--json]` | Whether you are sharing, and the paired phones. |
 | `deir share revoke <id>` | Unpair a phone at once. |
+| `deir share tailscale [status\|reset]` | Whether Deir may run your Tailscale for a certificate; `reset` makes the next `deir share` ask again. |
 
 ## The certificate warning
 
@@ -72,3 +73,16 @@ Away from your Wi-Fi, the phone cannot reach your computer by itself. If you use
 [Tailscale](https://tailscale.com) on both the computer and the phone, `deir share` finds it (it looks for
 the Tailscale network address; it runs nothing) and shows a second QR code for that address, which works
 wherever both devices are online. `--no-tailscale` leaves it out.
+
+### A proper certificate on Tailscale
+
+Tailscale can issue a real certificate for your computer's tailnet name (`laptop.your-tailnet.ts.net`)
+when HTTPS certificates are turned on for your tailnet in the Tailscale admin console. The first time
+`deir share` finds the `tailscale` command on your PATH, it asks whether it may run it (`tailscale
+status` and `tailscale cert`); the default is no. Your answer is remembered. With yes, the Tailscale QR
+code uses that name and certificate, so the phone shows no warning there. If the command is missing or
+fails, `deir share` goes on with its own certificate, as before. Deir never downloads or installs
+Tailscale.
+
+`deir share tailscale` shows the remembered answer, and `deir share tailscale reset` forgets it so the
+next `deir share` asks again. `deir share --no-tailscale` skips Tailscale for that run, without asking.

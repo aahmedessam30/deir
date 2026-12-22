@@ -9,14 +9,21 @@ import { defaultWebDir } from '../../common/http/pages.js';
 import { newToken } from '../../start-options.js';
 import type { ShareListenerOptions } from '../../server-options.js';
 
-export interface ShareListenerStart {
-  home: string;
-  /** The addresses to listen on (never 0.0.0.0 or ::). */
-  hosts: string[];
-  port: number;
-  /** PEM files of the certificate for the addresses. */
+/** One address to listen on, with the certificate it serves. */
+export interface ShareBind {
+  /** The address listened on (never 0.0.0.0 or ::). */
+  address: string;
+  /** The name the links use for it, when not the address (a Tailscale name with its own certificate). */
+  host?: string;
+  /** PEM files of the certificate. */
   cert: string;
   key: string;
+}
+
+export interface ShareListenerStart {
+  home: string;
+  binds: ShareBind[];
+  port: number;
   onPair?: ShareListenerOptions['onPair'];
   webDir?: string | null;
   pollMs?: number;
@@ -31,18 +38,17 @@ export interface RunningShare {
 const ANY = new Set(['0.0.0.0', '::', '']);
 
 export async function startShareListener(opts: ShareListenerStart): Promise<RunningShare> {
-  if (!opts.hosts.length) throw new Error('no address to share on');
-  const wildcard = opts.hosts.find((h) => ANY.has(h));
-  if (wildcard !== undefined) throw new Error('the share listens on given addresses only, never on every address');
+  if (!opts.binds.length) throw new Error('no address to share on');
+  if (opts.binds.some((b) => ANY.has(b.address))) throw new Error('the share listens on given addresses only, never on every address');
+  const hosts = [...new Set(opts.binds.map((b) => (b.host ?? b.address).toLowerCase()))];
   const app = await createServerApp({
     home: opts.home,
     mode: 'local',
     token: newToken(),
     webDir: opts.webDir === undefined ? defaultWebDir() : opts.webDir,
-    share: { hosts: opts.hosts, ...(opts.onPair ? { onPair: opts.onPair } : {}) },
+    share: { hosts, ...(opts.onPair ? { onPair: opts.onPair } : {}) },
     ...(opts.pollMs ? { pollMs: opts.pollMs } : {}),
   });
-  const tls = { key: fs.readFileSync(opts.key), cert: fs.readFileSync(opts.cert) };
   const servers: https.Server[] = [];
   let port = opts.port;
   const closeAll = async () => {
@@ -57,8 +63,9 @@ export async function startShareListener(opts: ShareListenerStart): Promise<Runn
     );
   };
   try {
-    for (const host of opts.hosts) {
-      const server = https.createServer(tls, app.handler);
+    for (const bind of opts.binds) {
+      const host = bind.address;
+      const server = https.createServer({ key: fs.readFileSync(bind.key), cert: fs.readFileSync(bind.cert) }, app.handler);
       await new Promise<void>((resolve, reject) => {
         server.once('error', (e: NodeJS.ErrnoException) => reject(e.code === 'EADDRINUSE' ? new Error(`port ${port} on ${host} is already in use: use another one with deir share --port <n>`) : e));
         server.listen(port, host, () => resolve());
@@ -74,7 +81,7 @@ export async function startShareListener(opts: ShareListenerStart): Promise<Runn
   }
   return {
     port,
-    hosts: [...opts.hosts],
+    hosts,
     close: async () => {
       await closeAll();
       await app.close();

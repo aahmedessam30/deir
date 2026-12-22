@@ -56,6 +56,7 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('linking this laptop to a server or unlinking it (the human runs "deir link" and "deir unlink" in their own terminal)', new RegExp(DEIR + String.raw`(?:link\s+(?!status\b)\S|unlink\b)`, 'i')),
   re('opening the office on a phone or managing paired phones (the human runs "deir share" in their own terminal)', new RegExp(DEIR + String.raw`share\b`, 'i')),
   re("touching the key of this laptop's server link (DEIR_HOME/link.key)", /(?:^|[\s"'=/\\])link\.key\b/i),
+  re("touching the phone share's keys and state (DEIR_HOME/share)", /(?:\.deir|DEIR_HOME\}?)[/\\]share\b|(?:^|[\s"'=/\\])share[/\\]tls\b/i),
   re('touching Deir login data (DEIR_HOME/auth)', /(?:\.deir|DEIR_HOME\}?)[/\\]auth\b|(?:^|[\s"'=/\\])auth[/\\](?:users|sessions|members|resets)\.json\b/i),
   { why: 'reading .env secrets', test: (c) => /(?:^|[\s"'=<>/\\:(])\.env(?:\.(?!example\b)[\w-]+)?(?=$|[\s"';|&)>])/i.test(c) },
   re('skipping permission checks', /--dangerously-skip-permissions\b|\bbypassPermissions\b/),
@@ -114,6 +115,13 @@ export function isAuthPath(p: string): boolean {
   return /(?:^|\/)\.deir\/auth(?:\/|$)/.test(norm) || /(?:^|\/)auth\/(?:users|sessions|members|resets)\.json$/.test(norm);
 }
 
+/** True for the phone share's keys and state: DEIR_HOME/share/ (its certificate authority key above all). */
+export function isSharePath(p: string): boolean {
+  if (!p) return false;
+  const norm = p.replace(/\\/g, '/');
+  return /(?:^|\/)\.deir\/share(?:\/|$)/.test(norm) || /(?:^|\/)share\/tls\/[^/]+\.(?:pem|crt)$/.test(norm);
+}
+
 // Connector tools that act outside the repo in the human's name. Agents draft; the human sends.
 const MCP_ACTION =
   /(?:^|_)(send|reply|forward|post|publish|schedule|tweet|share|invite|write|create_?(?:campaign|contact|deal|invoice|charge|payment|post|event|envelope)|update_?(?:contact|deal|campaign)|delete|charge|pay|refund|sign|submit|merge|approve)(?:_|$)/i;
@@ -142,6 +150,8 @@ export function decideToolCall(
   if (FILE_TOOLS.has(tool) && isSecretPath(fp)) return 'reading or editing .env secrets';
   if (FILE_TOOLS.has(tool) && isAuthPath(fp)) return 'reading or writing Deir login data (DEIR_HOME/auth)';
   if ((tool === 'Grep' || tool === 'Glob') && isAuthPath(asString(ti.path))) return 'reading Deir login data (DEIR_HOME/auth)';
+  if (FILE_TOOLS.has(tool) && isSharePath(fp)) return "reading or writing the phone share's keys and state (DEIR_HOME/share)";
+  if ((tool === 'Grep' || tool === 'Glob') && isSharePath(asString(ti.path))) return "reading the phone share's keys and state (DEIR_HOME/share)";
   if (WRITE_TOOLS.has(tool) && isProtectedPath(fp)) return 'writing a file only deir writes (approvals, ledger, skills lock, project config, capability overrides, company budgets, hook settings)';
   if ((tool === 'Grep' || tool === 'Glob') && isSecretPath(asString(ti.path))) return 'reading .env secrets';
   if (tool.startsWith('mcp__')) {

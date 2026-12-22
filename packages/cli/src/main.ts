@@ -87,6 +87,7 @@ Open this office on your phone (humans at a terminal only)
   deir share [--port 4419] [--address <ip>] [--no-tailscale]   https on this computer's network address while it
                                     runs; scan the QR code to pair a phone (one-time code, 5 minutes)
   deir share stop | list [--json] | revoke <id>   stop sharing, the paired phones, unpair one
+  deir share tailscale [status|reset]   whether Deir may run your installed tailscale for a certificate (asked once)
 
 Accounts (server mode; humans at a terminal only)
   deir user add --email <e> [--name <n>] [--workspace-owner] | list | passwd --email <e>

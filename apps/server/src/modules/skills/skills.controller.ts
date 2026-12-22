@@ -334,7 +334,7 @@ export class SkillsController {
   private installCard(user: Principal, req: DeirRequest, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, enabled: ReturnType<typeof allAgents>) {
     const items = installStatus(ctx.project, ctx.company, this.home);
     let pr = readSkillsPr(this.home, org, project);
-    if (pr && pr.ids.every((id) => items.find((i) => i.id === id)?.status !== 'new')) {
+    if (pr && pr.ids.every((id) => items.find((i) => i.id === id)?.status === 'installed')) {
       writeSkillsPr(this.home, org, project, null);
       pr = null;
     }

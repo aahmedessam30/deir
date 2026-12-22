@@ -284,6 +284,43 @@ export function lockCapabilities(project: Project, company: Company, home: strin
   return next;
 }
 
+/**
+ * Record the human's install of catalog skills as their review: each capability member whose id is in `ids`
+ * is locked as approved at what resolves now (a skill waiting for a "skill" approval keeps that state). The
+ * other members keep their entries. Returns the capabilities whose lock changed.
+ */
+export function reviewInstalled(project: Project, company: Company, home: string, ids: Iterable<string>): string[] {
+  const want = new Set(ids);
+  const lock = readLock(project.root);
+  const changed: string[] = [];
+  for (const r of resolveAll(project, company, home)) {
+    if (!r.binding.skills.some((m) => want.has(memberId(m)))) continue;
+    const old = lock.capabilities[r.id]?.skills ?? [];
+    let touched = false;
+    const skills: SkillLockEntry[] = [];
+    for (const m of r.binding.skills) {
+      const exact = old.find((o) => sameMember(o, m));
+      if (!want.has(memberId(m)) || exact?.review === 'pending-review' || exact?.review === 'approved') {
+        const keep = exact ?? old.find((o) => memberId(o) === memberId(m));
+        if (keep) skills.push(keep);
+        continue;
+      }
+      skills.push(skillEntry(project.root, m, 'approved'));
+      touched = true;
+    }
+    if (!touched) continue;
+    lock.capabilities[r.id] = capEntry(skills);
+    changed.push(r.id);
+  }
+  if (changed.length) writeLock(project.root, lock);
+  return changed;
+}
+
+/** True when the lock has an entry for exactly this member of the capability (any review state). */
+export function memberLocked(lock: CapabilityLock, cap: string, m: SkillRef): boolean {
+  return !!lock.capabilities[cap]?.skills.some((o) => sameMember(o, m));
+}
+
 /** Result of comparing the lock with what resolves now. Multi-skill items are named "<cap>/<skill>". */
 export interface VerifyReport {
   ok: boolean;

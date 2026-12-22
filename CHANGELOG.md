@@ -6,6 +6,11 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Agents load their installed skills from the start again after the catalog moves a capability to another
+  skill or version: the skill shows **Update**, and installing it records your review.
+
 ### Added
 
 - **Install skills from the dashboard.** The project page's Skills card says how many skills are new or

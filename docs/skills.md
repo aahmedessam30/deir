@@ -25,7 +25,10 @@ from an **allowed source** (the catalog's own, plus the ones you add in `DEIR_HO
 
 ## What each agent loads
 
-Each agent loads up to three installed skills from the start (Claude Code's `skills:` list in its agent file).
+Each agent loads up to three installed skills from the start (Claude Code's `skills:` list in its agent file),
+once they are reviewed: installing a skill, from the dashboard or `deir skills install --yes`, is that review.
+When the catalog moves a capability to another skill or version, its skill shows **Update** until you install
+it again; until then agents still call it on demand.
 Every other installed skill stays on call: any agent can use it when it needs one, and it costs tokens only
 when used. The project page's **Skills** card shows both, per agent, and which skills load only once
 installed.

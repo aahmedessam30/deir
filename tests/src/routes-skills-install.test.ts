@@ -19,6 +19,7 @@ interface Item { id: string; names: string[]; source: string; ref: string | null
 interface Job { id: string; status: string; done: number; total: number; installed: string[]; problems: { id: string; message: string }[]; pr_url: string | null; branch: string | null; message: string | null }
 interface Card {
   installed_count: number;
+  agents: { role: string; skills: { name: string; installed: boolean }[] }[];
   install: { items: Item[]; modes: string[]; git_exclude: boolean; branch_block: string | null; can_install: boolean; pr: { url: string; branch: string } | null; running: Job | null };
 }
 
@@ -116,6 +117,26 @@ describe('installing skills in place', () => {
     assert.equal(c.installed_count, 1);
     // macOS: the temp folder is a link (/var to /private/var); the office names the real path.
     assert.ok(changed.map((r) => fs.realpathSync(r)).includes(fs.realpathSync(root)), 'the agents are rendered again');
+  });
+
+  it('treats an installed skill the lock reviewed at another version as an update, and its install as the review', async () => {
+    const id = ponytailId(await card(app));
+    // A lock from an older catalog: the capability was reviewed with another skill name and no pinned version.
+    const lockFile = path.join(root, '.deir', 'capabilities.lock.json');
+    const lock = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+    const entry = lock.capabilities['lean-build'].skills[0];
+    entry.skill = 'ponytail';
+    delete entry.ref;
+    fs.writeFileSync(lockFile, JSON.stringify(lock, null, 2));
+    const loaded = (c: Card) => c.agents.flatMap((a) => a.skills).find((s) => s.name === 'ponytail')?.installed;
+    let c = await card(app);
+    assert.equal(c.install.items.find((i) => i.id === id)?.status, 'update');
+    assert.equal(loaded(c), false, 'agents do not load a skill the lock did not review');
+    const job = await finished(app, (await install(app, { ids: [id], mode: 'local' })).job!.id);
+    assert.equal(job.status, 'done');
+    c = await card(app);
+    assert.equal(c.install.items.find((i) => i.id === id)?.status, 'installed');
+    assert.equal(loaded(c), true, 'the install is the review: agents load it from the start');
   });
 
   it('reports a source with nothing to install as a problem, not a crash', async () => {

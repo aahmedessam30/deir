@@ -1,0 +1,12 @@
+# Small change. Same reviews, tests and Definition of Done as the full lane, no spec or plan gates.
+name: fast
+description: Small change, straight to build; same reviews and Definition of Done.
+steps:
+  - { id: brief,    role: chief-of-staff,    reads: [],                                       writes: [brief.md] }
+  - { id: build,    role: builders,          reads: [brief.md],                               writes: [build-log.md] }
+  - { id: review,   role: code-reviewer,     reads: [brief.md, build-log.md],                 writes: [review.md] }
+  - { id: qa,       role: qa-tester,         reads: [brief.md, build-log.md],                 writes: [qa.md] }
+  - { id: security, role: security-reviewer, reads: [build-log.md],                           writes: [security.md] }
+  - { id: docs,     role: tech-writer,       reads: [build-log.md],                           writes: [docs.md] }
+  - { id: dod,      check: dod,              reads: [review.md, qa.md, security.md, docs.md], writes: [], gate: DoD }
+  - { id: merge,    role: human,             reads: [],                                       writes: [] }

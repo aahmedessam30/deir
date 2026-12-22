@@ -1,0 +1,66 @@
+# A Deir workspace file: organizations and their projects, and standalone projects (top-level
+# "projects:", no organization). Import it with
+#   deir workspace import docs/workspace.example.yaml
+# Import is idempotent and makes no network calls. A project with only repo.url is registered as
+# "not cloned yet"; once you clone it, set repo.path and import again, then run "deir init" in the clone
+# (the stack below is what you declare; "deir init" detects the real one from the code).
+#
+# Keep your real workspace file outside any public repo. This repo ignores workspace.local.yaml and
+# *.private.yaml anywhere, for people who keep one next to the code.
+#
+# Budgets are optional and unlimited by default (spend is still recorded). An organization or a project
+# can be capped:  budget: { mode: limited, monthly_usd: 100, daily_usd: 10 }   (daily_usd optional)
+#
+# A standalone project belongs to no organization: it uses the workspace roster (DEIR_HOME/workspace/),
+# only its own budget applies, and the workspace owner and its project members reach it. Move it into an
+# organization later with "deir project move <id> --org <org>" (and back with --none).
+#
+# Stack ids come from packages/core/data/stacks.yaml ("deir stack catalog <search>"); labels and aliases
+# such as "Next.js" or "postgresql" are read as their ids.
+#
+# repo.path may be written for any OS: C:\Users\me\acme-web, C:/Users/me/acme-web, /mnt/c/Users/me/acme-web
+# (WSL), /Users/me/acme-web (macOS) or /home/me/acme-web (Linux). Deir stores it as given plus a
+# normalized form, and translates Windows and WSL forms when it runs on the other side.
+organizations:
+  - id: acme
+    name: Acme
+    git_owner: acme-inc            # GitHub/GitLab/Bitbucket owner; informational, never called
+    budget: { mode: unlimited }
+    projects:
+      - id: acme-web
+        name: Acme website
+        status: active             # active | planned
+        repo:
+          url: https://git.example.com/acme-inc/acme-web
+          path: ../../acme-web     # optional; relative paths are resolved from this file's folder
+        stack:
+          frontend: [react, typescript, tailwind]
+          backend: [node]
+          database: [postgres]
+          qa: [vitest, playwright]
+          devops: [github-actions]
+      - id: acme-api
+        name: Acme API
+        status: planned
+        repo:
+          url: https://git.example.com/acme-inc/acme-api
+        notes: Repo not created yet.
+      - id: acme-landing
+        name: Acme landing page
+        status: new                # no code yet: "deir init --new", then the architect proposes a stack
+        repo:
+          url: https://git.example.com/acme-inc/acme-landing
+          path: 'C:\Users\me\code\acme-landing'
+        budget: { mode: limited, monthly_usd: 40, daily_usd: 5 }
+  - id: acme-labs
+    name: Acme Labs
+    projects: []
+
+projects:                          # standalone projects: no organization
+  - id: side-notes
+    name: Side notes app
+    status: new
+    repo:
+      url: https://git.example.com/me/side-notes
+    stack: { frontend: [nextjs, tailwind], database: [supabase], ai: [claude-api] }
+    budget: { mode: limited, monthly_usd: 15 }

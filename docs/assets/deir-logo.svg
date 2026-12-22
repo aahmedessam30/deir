@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="72" viewBox="0 0 260 72" role="img" aria-label="Deir">
+  <g transform="translate(4 4) scale(2)" fill="none" stroke="#C9973A" stroke-width="2" stroke-linejoin="round">
+    <path d="M5 28 8 5h16l3 23z"/>
+    <path d="M13 28v-8a3 3 0 0 1 6 0v8"/>
+    <path d="M7 10h18"/>
+  </g>
+  <text x="84" y="52" fill="#C9973A" font-family="Marcellus, Georgia, 'Times New Roman', serif" font-size="46">Deir</text>
+</svg>

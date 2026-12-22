@@ -1,0 +1,6 @@
+# Marketing for one release, only when the human asks for it. Drafts only; the human publishes.
+name: marketing-release
+description: Positioning, announcement and copy for a shipped release, on request.
+steps:
+  - { id: marketing, role: marketer, reads: [releases/<version>.yaml, releases/<version>-release.md], writes: [releases/<version>-marketing.md], gate: marketing }
+  - { id: publish,   role: human,    reads: [releases/<version>-marketing.md], writes: [] }

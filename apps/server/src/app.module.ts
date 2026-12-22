@@ -1,0 +1,38 @@
+import { Module, type DynamicModule } from '@nestjs/common';
+import { Database } from '@deir/core';
+import { HealthController } from './modules/health/health.controller.js';
+import { SettingsController } from './modules/settings/settings.controller.js';
+import { StaffingController } from './modules/staffing/staffing.controller.js';
+import { OrganizationsController } from './modules/organizations/organizations.controller.js';
+import { ProjectSetupController } from './modules/project-setup/project-setup.controller.js';
+import { ProjectsController } from './modules/projects/projects.controller.js';
+import { ApprovalsController } from './modules/approvals/approvals.controller.js';
+import { BudgetController } from './modules/budget/budget.controller.js';
+import { SkillsController } from './modules/skills/skills.controller.js';
+import { OfficeController } from './modules/office/office.controller.js';
+import { CommunicationsController } from './modules/communications/communications.controller.js';
+import { AccountController } from './modules/auth/account.controller.js';
+import { AuthController } from './modules/auth/auth.controller.js';
+import { AuthState } from './modules/auth/auth-state.js';
+import { InvitesController } from './modules/members/invites.controller.js';
+import { MembersController } from './modules/members/members.controller.js';
+import { EventsController } from './modules/events/events.controller.js';
+import { DevicesController } from './modules/devices/devices.controller.js';
+import { ServerLinkController } from './modules/devices/server-link.controller.js';
+import { SERVER_OPTIONS, type ServerOptions } from './server-options.js';
+
+@Module({})
+export class AppModule {
+  /** The app for one run: its options and its open database. */
+  static forRoot(options: ServerOptions, db: Database): DynamicModule {
+    return {
+      module: AppModule,
+      controllers: [HealthController, SettingsController, StaffingController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, EventsController],
+      providers: [
+        { provide: SERVER_OPTIONS, useValue: options },
+        { provide: Database, useValue: db },
+        { provide: AuthState, useValue: new AuthState(options.setupToken, options.loginLimit) },
+      ],
+    };
+  }
+}

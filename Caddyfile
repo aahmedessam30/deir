@@ -1,0 +1,4 @@
+# Replace example.com with your domain (its DNS must point at this host); Caddy gets the certificate itself.
+example.com {
+	reverse_proxy deir:4417
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deir office - reset password</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 3rem auto; max-width: 24rem; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; } label { display: block; margin: .8rem 0 .2rem; }
+  input { width: 100%; padding: .4rem; box-sizing: border-box; } button { margin-top: 1rem; padding: .4rem 1rem; }
+  li button { margin: 0 0 0 .5rem; padding: .1rem .6rem; } .muted { color: #777; } .error { color: #b00020; } .ok { color: #2e7d32; }
+</style>
+</head>
+<body>
+<h1>Choose a new password</h1>
+<p class="muted">Placeholder page. The link works once, for 30 minutes. Setting a new password signs you out everywhere.</p>
+<form id="form">
+  <label for="password">New password (at least 10 characters)</label>
+  <input id="password" type="password" autocomplete="new-password" minlength="10" required>
+  <label for="again">New password again</label>
+  <input id="again" type="password" autocomplete="new-password" minlength="10" required>
+  <button type="submit">Set the password</button>
+  <p id="msg" role="status"></p>
+</form>
+<p><a href="/login">Log in</a></p>
+<script>
+  // The token stays in this page: it is sent in the request body, never in another URL.
+  const token = new URLSearchParams(location.search).get('token') || '';
+  history.replaceState(null, '', '/reset');
+  document.getElementById('form').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const msg = document.getElementById('msg');
+    const password = document.getElementById('password').value;
+    if (password !== document.getElementById('again').value) { msg.className = 'error'; msg.textContent = 'The two passwords differ.'; return; }
+    const res = await fetch('/api/auth/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, password }) });
+    const body = await res.json().catch(() => ({}));
+    msg.className = res.ok ? 'ok' : 'error';
+    msg.textContent = res.ok ? 'Password set. You can log in now.' : (body.error || 'Reset failed.');
+  };
+</script>
+</body>
+</html>

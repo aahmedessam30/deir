@@ -1,0 +1,189 @@
+/* Deir design tokens and base styles. Values come from the approved mockups (deir-design/screens and
+   look.html). Light: true white ground and neutral greys, never tinted. Dark: neutral graphite.
+   Pharaonic colour only in accents, one colour = one meaning:
+     lapis     actions (buttons, links, focus)
+     gold      anything waiting on the human (approvals, gates), the mark and the frieze
+     faience   live work (agents working, the live stream)
+     malachite success
+     ochre     danger and errors */
+
+@import "tailwindcss";
+
+/* Fonts, bundled with the app (no font CDN at runtime). Each file loads only the scripts it needs
+   (unicode-range), so the Cyrillic or Greek files are fetched only if such text shows. */
+@import "@fontsource/marcellus/400.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+
+/* "dark:" utilities follow the resolved theme on <html data-theme>. Prefer the tokens below, which
+   switch by themselves; use dark: only for the rare one-off. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+:root {
+  color-scheme: light;
+  --bg: #ffffff;            /* page ground */
+  --side: #ffffff;          /* sidebar */
+  --surface: #ffffff;       /* cards, inputs */
+  --subtle: #f9fafb;        /* table heads, info panels, disabled inputs */
+  --band: #f3f4f6;          /* chips, bars, code */
+  --active: #f3f4f6;        /* current nav item, account button */
+  --ink: #111827;           /* text */
+  --ink-2: #374151;         /* labels, nav items */
+  --muted: #4b5563;         /* secondary text */
+  --faint: #9ca3af;         /* icons and dividers only: too light for text */
+  --placeholder: #6b7280;   /* input placeholders (4.8:1 on white) */
+  --line: #e5e7eb;          /* borders, dividers */
+  --line-strong: #d1d5db;   /* input and secondary-button borders */
+  --lapis: #1f3f95;
+  --lapis-hover: #172f70;
+  --lapis-ink: #1f3f95;     /* lapis text on lapis-bg */
+  --on-lapis: #ffffff;
+  --lapis-bg: #ebeff9;
+  --gold: #c9993a;          /* gold fills: counts, avatar */
+  --gold-ink: #8a6514;      /* gold text and strokes: the mark, the frieze, "needs you" */
+  --on-gold: #111827;
+  --gold-bg: #fbf3df;
+  --faience: #0f7373;
+  --on-faience: #ffffff;
+  --faience-bg: #e3f5f4;
+  --malachite: #1f7a4d;
+  --on-malachite: #ffffff;
+  --malachite-bg: #e7f5ed;
+  --ochre: #b13a26;
+  --on-ochre: #ffffff;
+  --ochre-bg: #fdecea;
+  --card-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+}
+
+/* Dark: the same tokens on graphite. Written twice: for the system setting before the app's script has
+   run, and for an explicit choice. Keep both blocks equal. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    color-scheme: dark;
+    --bg: #0f1115; --side: #0b0d10; --surface: #171a21; --subtle: #13161c; --band: #1f232b; --active: #1a1e26;
+    --ink: #e8eaee; --ink-2: #c4c9d2; --muted: #9aa1ad; --faint: #6b7280; --line: #262a33; --line-strong: #363b46;
+    --lapis: #8aa4f0; --lapis-hover: #a8bcf5; --lapis-ink: #a8bcf5; --on-lapis: #0b1230; --lapis-bg: #1a2340;
+    --gold: #e0b252; --gold-ink: #e0b252; --on-gold: #111827; --gold-bg: #2b2412;
+    --faience: #4fc6bc; --faience-bg: #0f2a28; --malachite: #5fc48f; --malachite-bg: #142a1f; --ochre: #ec8770; --ochre-bg: #331913; --placeholder: #8a919d; --on-faience: #0f1115; --on-malachite: #0f1115; --on-ochre: #0f1115;
+    --card-shadow: 0 0 #0000;
+  }
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #0f1115; --side: #0b0d10; --surface: #171a21; --subtle: #13161c; --band: #1f232b; --active: #1a1e26;
+  --ink: #e8eaee; --ink-2: #c4c9d2; --muted: #9aa1ad; --faint: #6b7280; --line: #262a33; --line-strong: #363b46;
+  --lapis: #8aa4f0; --lapis-hover: #a8bcf5; --lapis-ink: #a8bcf5; --on-lapis: #0b1230; --lapis-bg: #1a2340;
+  --gold: #e0b252; --gold-ink: #e0b252; --on-gold: #111827; --gold-bg: #2b2412;
+  --faience: #4fc6bc; --faience-bg: #0f2a28; --malachite: #5fc48f; --malachite-bg: #142a1f; --ochre: #ec8770; --ochre-bg: #331913; --placeholder: #8a919d; --on-faience: #0f1115; --on-malachite: #0f1115; --on-ochre: #0f1115;
+  --card-shadow: 0 0 #0000;
+}
+
+/* Tailwind reads the tokens: bg-surface, text-muted, border-line, bg-lapis, text-gold-ink, ...
+   The default palette is switched off so only these meanings exist. */
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-band: var(--band);
+  --color-active: var(--active);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-lapis: var(--lapis);
+  --color-lapis-hover: var(--lapis-hover);
+  --color-lapis-ink: var(--lapis-ink);
+  --color-on-lapis: var(--on-lapis);
+  --color-lapis-bg: var(--lapis-bg);
+  --color-gold: var(--gold);
+  --color-gold-ink: var(--gold-ink);
+  --color-on-gold: var(--on-gold);
+  --color-gold-bg: var(--gold-bg);
+  --color-faience: var(--faience);
+  --color-faience-bg: var(--faience-bg);
+  --color-malachite: var(--malachite);
+  --color-malachite-bg: var(--malachite-bg);
+  --color-ochre: var(--ochre);
+  --color-ochre-bg: var(--ochre-bg);
+
+  --font-display: Marcellus, Georgia, "Times New Roman", serif;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-arabic: "IBM Plex Sans Arabic", Tahoma, sans-serif;
+
+  --radius-btn: 9px;
+  --radius-card: 14px;
+  --shadow-card: var(--card-shadow);
+}
+
+@layer base {
+  html, body { background: var(--bg); color: var(--ink); }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 400; }
+  code, kbd, pre, samp { font-family: var(--font-mono); }
+  [lang="ar"], :lang(ar) { font-family: var(--font-arabic); }
+  a { color: var(--lapis); }
+  a:hover { color: var(--lapis-hover); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  ::placeholder { color: var(--placeholder); opacity: 1; }
+  :focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+  ::selection { background: var(--lapis-bg); }
+
+  /*
+   * One thin scrollbar for every scrolling panel (Live events, Needs you, Inbox, the Sessions board, tables):
+   * 6px, no arrow buttons, a rounded thumb in the muted color on a transparent track, brighter on hover.
+   * The muted token is themed, so light and dark look alike. The side follows the panel's direction:
+   * right in English, left in Arabic (RTL), by the browser itself.
+   * Chromium ignores ::-webkit-scrollbar once scrollbar-color is set, and its "thin" is wider than 6px, so the
+   * standard properties go only to browsers without webkit scrollbars (Firefox).
+   */
+  :root {
+    --scroll-thumb: color-mix(in srgb, var(--muted) 38%, transparent);
+    --scroll-thumb-hover: color-mix(in srgb, var(--muted) 65%, transparent);
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--scroll-thumb-hover); }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+    *:hover { scrollbar-color: var(--scroll-thumb-hover) transparent; }
+  }
+}
+
+/* Data tables, as in the mockups (Team, Profile sessions). */
+@layer components {
+  .data-table { width: 100%; border-collapse: collapse; }
+  .data-table th, .data-table td { padding: 12px 16px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: middle; }
+  .data-table thead th { background: var(--subtle); font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .data-table tbody tr:last-child td, .data-table tbody tr:last-child th { border-bottom: 0; }
+  .data-table tbody th { font-weight: 400; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-dot { animation: deir-pulse 1.6s ease-in-out infinite; }
+}
+/* Reduced motion: no slides, spins or fades anywhere (the drawer, chevrons, button transitions). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+@keyframes deir-pulse { 50% { opacity: 0.35; } }

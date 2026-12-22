@@ -1,0 +1,330 @@
+// Installing the skills a project's capabilities resolve to. Until now the catalog and the lock named
+// skills but nothing put them on disk. "deir skills install" shows the plan (every skill, its source and
+// the ref it would pin) and, only with --yes from a human at a terminal, fetches each source at one
+// commit, copies the named skill folders into <repo>/.claude/skills/<name>/, scans them, and records the
+// commit and a content hash per skill in .deir/skills.lock.json. Agents never install (the CLI refuses
+// agent sessions and the guard blocks the command); "deir skills status" re-hashes what is installed.
+import { readRepoSkills, repoSkillsFor } from './repo-skills.js';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { memberId, resolveAll } from './capabilities.js';
+import { projectPaths } from './paths.js';
+import { scanSkill } from './skill-scan.js';
+import { asArray, asRecord, asString, isRecord } from './util/coerce.js';
+import { nowIso, readJson, readText, writeJson } from './util/fs.js';
+import { hashPath, listFilesRecursive } from './util/hash.js';
+import type { Company, Project, SkillScan } from './types.js';
+
+/** One source+skill to install, with every capability that uses it. */
+export interface InstallItem {
+  /** source#skill, as in the capabilities lock. */
+  id: string;
+  capabilities: string[];
+  /** The skill as the catalog names it: "pack:a,b" or "pack". */
+  skill: string;
+  /** Skill folder names to install; empty = every skill the source has. */
+  names: string[];
+  source: string;
+  /** Ref from the catalog ("to-pin" or absent means the default branch, pinned at install). */
+  ref?: string;
+  /** github: fetched and installed; manual: a source Deir cannot fetch (a docs page, a package). */
+  kind: 'github' | 'manual';
+  /** Fetch URL, ref to fetch and folder inside the repo, for github sources. */
+  repoUrl?: string;
+  fetchRef?: string;
+  subpath?: string;
+  note?: string;
+}
+
+/** A skill folder installed in the repo. */
+export interface InstalledSkill {
+  name: string;
+  /** Repo-relative path, e.g. .claude/skills/tdd. */
+  path: string;
+  sha256: string;
+  scan: SkillScan;
+}
+
+/** What one install of one item left on disk. */
+export interface InstallRecord {
+  id: string;
+  skill: string;
+  source: string;
+  capabilities: string[];
+  /** The commit the source was fetched at: the pinned version. */
+  commit: string;
+  skills: InstalledSkill[];
+  installed_at: string;
+}
+
+/** The outcome of installing one item. */
+export interface InstallResult {
+  item: InstallItem;
+  status: 'installed' | 'up-to-date' | 'manual' | 'not-found' | 'flagged' | 'failed';
+  commit?: string;
+  installed: InstalledSkill[];
+  /** Names asked for that the source does not have. */
+  missing: string[];
+  /** Skills not installed because the scan flagged them, with the findings. */
+  flagged: { name: string; findings: string[] }[];
+  /** Skills not installed because another skill of that name is already there. */
+  conflicts: string[];
+  message?: string;
+}
+
+const LOCK_FILE = 'skills.lock.json';
+
+function lockFile(root: string): string {
+  return path.join(projectPaths(root).dir, LOCK_FILE);
+}
+
+/** Read .deir/skills.lock.json. */
+/** The folders "deir skills install" copied into this repo (e.g. .claude/skills/tdd), for .git/info/exclude. */
+export function installedSkillPaths(root: string): string[] {
+  return Object.values(readInstalled(root)).flatMap((r) => r.skills.map((s) => s.path));
+}
+
+export function readInstalled(root: string): Record<string, InstallRecord> {
+  const raw = asRecord(asRecord(readJson(lockFile(root), {})).installed);
+  const out: Record<string, InstallRecord> = {};
+  for (const [id, v] of Object.entries(raw)) {
+    if (!isRecord(v)) continue;
+    out[id] = {
+      id,
+      skill: asString(v.skill),
+      source: asString(v.source),
+      capabilities: asArray(v.capabilities).map((c) => asString(c)).filter(Boolean),
+      commit: asString(v.commit),
+      skills: asArray(v.skills).filter(isRecord).map((s) => ({
+        name: asString(s.name),
+        path: asString(s.path),
+        sha256: asString(s.sha256),
+        scan: { status: asRecord(s.scan).status === 'flagged' ? 'flagged' : asRecord(s.scan).status === 'clean' ? 'clean' : 'not-scanned', findings: asArray(asRecord(s.scan).findings).map((f) => asString(f)) },
+      })),
+      installed_at: asString(v.installed_at),
+    };
+  }
+  return out;
+}
+
+function writeInstalled(root: string, installed: Record<string, InstallRecord>): void {
+  writeJson(lockFile(root), { version: 1, note: 'Written by "deir skills install". Each source is pinned to one commit; sha256 is the content hash of the installed folder.', installed });
+}
+
+/** Split "pack:a,b" into its skill names; a bare pack name means every skill of the source. */
+export function skillNames(skill: string): string[] {
+  const at = skill.indexOf(':');
+  if (at < 0) return [];
+  return skill
+    .slice(at + 1)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Parse a GitHub source: https://github.com/<owner>/<repo>[/tree/<ref>/<path>]. */
+export function parseGithubSource(source: string): { owner: string; repo: string; ref?: string; subpath?: string } | null {
+  const m = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([^/]+)(?:\/(.+?))?)?\/?$/.exec(source.trim());
+  if (!m || !m[1] || !m[2]) return null;
+  return { owner: m[1], repo: m[2], ...(m[3] ? { ref: m[3] } : {}), ...(m[4] ? { subpath: m[4] } : {}) };
+}
+
+/** Capabilities the repo's own skills cover (so no catalog skill is installed for them), with those skills. */
+export function repoCoveredCapabilities(project: Project, company: Company, home: string): { capability: string; repo: string[] }[] {
+  const scan = readRepoSkills(project.root);
+  return resolveAll(project, company, home)
+    .map((r) => ({ capability: r.id, repo: repoSkillsFor(project, scan, r.id) }))
+    .filter((x) => x.repo.length);
+}
+
+/**
+ * Every skill the project's staffed agents use, one item per source+skill, with what install would fetch.
+ * Capabilities the repo's own skills cover are left out (the agents use the repo's skills there).
+ */
+export function installPlan(project: Project, company: Company, home: string): InstallItem[] {
+  const items = new Map<string, InstallItem>();
+  const covered = new Set(repoCoveredCapabilities(project, company, home).map((c) => c.capability));
+  for (const r of resolveAll(project, company, home)) {
+    if (covered.has(r.id)) continue;
+    for (const m of r.binding.skills) {
+      const id = memberId(m);
+      const have = items.get(id);
+      if (have) {
+        have.capabilities.push(r.id);
+        continue;
+      }
+      const item: InstallItem = { id, capabilities: [r.id], skill: m.skill, names: skillNames(m.skill), source: m.source ?? '', kind: 'manual' };
+      if (m.ref && m.ref !== 'to-pin') item.ref = m.ref;
+      const gh = m.source ? parseGithubSource(m.source) : null;
+      if (gh) {
+        item.kind = 'github';
+        item.repoUrl = `https://github.com/${gh.owner}/${gh.repo}.git`;
+        item.fetchRef = item.ref ?? gh.ref ?? 'HEAD';
+        if (gh.subpath) item.subpath = gh.subpath;
+      } else {
+        item.note = m.source ? 'not a GitHub repository: install it by hand from its page' : 'no source in the catalog';
+      }
+      items.set(id, item);
+    }
+  }
+  return [...items.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Fetches one ref of a git repo into a folder and returns the commit. Replaced in tests. */
+export type Fetcher = (repoUrl: string, ref: string, dest: string, subpath?: string) => string;
+
+function git(args: string[], cwd: string): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** Default fetcher: a shallow fetch of exactly one ref (a commit, a branch or HEAD) with git. */
+export const gitFetch: Fetcher = (repoUrl, ref, dest, subpath) => {
+  fs.mkdirSync(dest, { recursive: true });
+  git(['init', '--quiet'], dest);
+  // A big repo with its skills in one folder (vercel/next.js): fetch only that folder's files.
+  if (subpath) git(['sparse-checkout', 'set', '--no-cone', `/${subpath}/`], dest);
+  git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', repoUrl, ref], dest);
+  git(['checkout', '--quiet', 'FETCH_HEAD'], dest);
+  return git(['rev-parse', 'HEAD'], dest);
+};
+
+/** Skill folders (with a SKILL.md) under a checkout, by folder name and by the name in the front matter. */
+export function findSkillFolders(base: string): { dir: string; folder: string; name: string }[] {
+  const out: { dir: string; folder: string; name: string }[] = [];
+  if (!fs.existsSync(base)) return out;
+  for (const rel of listFilesRecursive(base)) {
+    const parts = rel.split(/[\\/]/);
+    if (parts[parts.length - 1] !== 'SKILL.md' || parts.includes('.git') || parts.includes('node_modules')) continue;
+    const dir = path.join(base, ...parts.slice(0, -1));
+    const folder = path.basename(dir);
+    const fm = /^---\s*\n([\s\S]*?)\n---/.exec(readText(path.join(dir, 'SKILL.md')).replace(/\r\n/g, '\n'));
+    const name = (fm && /^name:\s*["']?([^"'\n]+?)["']?\s*$/m.exec(fm[1] ?? '')?.[1]) || folder;
+    out.push({ dir, folder, name: name.trim() });
+  }
+  return out;
+}
+
+function copyDir(src: string, dst: string): void {
+  fs.rmSync(dst, { recursive: true, force: true });
+  fs.cpSync(src, dst, { recursive: true, filter: (p) => !p.split(/[\\/]/).includes('.git') });
+}
+
+export interface InstallOptions {
+  /** Fetch function (tests pass a fake). */
+  fetch?: Fetcher;
+  /** Install these skills even though the scan flagged them (after a human read them). */
+  allowFlagged?: string[];
+}
+
+/**
+ * Install every item of the plan into the repo (a human ran this with --yes). Sources are cached in
+ * DEIR_HOME/cache/skills/<owner>__<repo>/<commit>/. Folders already in .claude/skills that Deir did not
+ * install are never overwritten.
+ */
+export function installSkills(project: Project, company: Company, home: string, opts: InstallOptions = {}): InstallResult[] {
+  const fetch = opts.fetch ?? gitFetch;
+  const allow = new Set(opts.allowFlagged ?? []);
+  const installed = readInstalled(project.root);
+  const ours = new Set(Object.values(installed).flatMap((r) => r.skills.map((s) => s.name)));
+  const results: InstallResult[] = [];
+  const skillsDir = path.join(project.root, '.claude', 'skills');
+  for (const item of installPlan(project, company, home)) {
+    const res: InstallResult = { item, status: 'manual', installed: [], missing: [], flagged: [], conflicts: [] };
+    results.push(res);
+    if (item.kind !== 'github' || !item.repoUrl) {
+      res.message = item.note;
+      continue;
+    }
+    const gh = parseGithubSource(item.source);
+    const cacheRoot = path.join(home, 'cache', 'skills', `${gh?.owner}__${gh?.repo}`);
+    let checkout: string;
+    try {
+      const prev = installed[item.id];
+      const cachedPin = item.ref && fs.existsSync(path.join(cacheRoot, item.ref)) ? path.join(cacheRoot, item.ref) : null;
+      if (cachedPin) {
+        checkout = cachedPin;
+        res.commit = item.ref;
+      } else {
+        const tmp = path.join(cacheRoot, `tmp-${process.pid}-${Date.now()}`);
+        const commit = fetch(item.repoUrl, item.fetchRef ?? 'HEAD', tmp, item.subpath);
+        checkout = path.join(cacheRoot, commit);
+        if (fs.existsSync(checkout)) fs.rmSync(tmp, { recursive: true, force: true });
+        else fs.renameSync(tmp, checkout);
+        res.commit = commit;
+      }
+      if (prev && prev.commit === res.commit && prev.skills.every((s) => fs.existsSync(path.join(project.root, s.path)) && hashPath(path.join(project.root, s.path)).sha256 === s.sha256)) {
+        res.status = 'up-to-date';
+        res.installed = prev.skills;
+        continue;
+      }
+    } catch (e) {
+      res.status = 'failed';
+      res.message = `could not fetch ${item.repoUrl} at ${item.fetchRef}: ${(e as Error).message.split('\n')[0]}`;
+      continue;
+    }
+    const found = findSkillFolders(item.subpath ? path.join(checkout, item.subpath) : checkout);
+    const wanted = item.names.length ? item.names : found.map((f) => f.folder);
+    const record: InstallRecord = { id: item.id, skill: item.skill, source: item.source, capabilities: item.capabilities, commit: res.commit ?? '', skills: [], installed_at: nowIso() };
+    for (const name of wanted) {
+      const hit = found.find((f) => f.folder === name) ?? found.find((f) => f.name === name);
+      if (!hit) {
+        res.missing.push(name);
+        continue;
+      }
+      const scan = scanSkill(hit.dir);
+      if (scan.status === 'flagged' && !allow.has(hit.folder)) {
+        res.flagged.push({ name: hit.folder, findings: scan.findings });
+        continue;
+      }
+      const dst = path.join(skillsDir, hit.folder);
+      if (fs.existsSync(dst) && !ours.has(hit.folder)) {
+        res.conflicts.push(hit.folder);
+        continue;
+      }
+      copyDir(hit.dir, dst);
+      ours.add(hit.folder);
+      const rel = path.relative(project.root, dst).split(path.sep).join('/');
+      record.skills.push({ name: hit.folder, path: rel, sha256: hashPath(dst).sha256, scan });
+    }
+    res.installed = record.skills;
+    if (record.skills.length) {
+      installed[item.id] = record;
+      res.status = 'installed';
+    } else res.status = res.flagged.length ? 'flagged' : 'not-found';
+    if (!found.length) res.message = 'the source has no SKILL.md folders (it may install its skills its own way)';
+    const templated = res.missing.filter((n) => hasTemplate(checkout, n));
+    if (templated.length) res.message = `${templated.join(', ')} ${templated.length === 1 ? 'is a template' : 'are templates'} (SKILL.blade.php) that the package renders into the project itself, e.g. "php artisan boost:install"`;
+  }
+  writeInstalled(project.root, installed);
+  return results;
+}
+
+/** True when a folder named `name` under the checkout holds a templated skill (SKILL.blade.php and the like). */
+function hasTemplate(checkout: string, name: string): boolean {
+  const walk = (dir: string, depth: number): boolean => {
+    if (depth > 8) return false;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!e.isDirectory() || e.name === '.git' || e.name === 'node_modules') continue;
+      const p = path.join(dir, e.name);
+      if (e.name === name && fs.readdirSync(p).some((f) => /^SKILL\..+\.(php|njk|hbs|tmpl)$/.test(f))) return true;
+      if (walk(p, depth + 1)) return true;
+    }
+    return false;
+  };
+  return fs.existsSync(checkout) && walk(checkout, 0);
+}
+
+/** Installed skills whose files changed (or vanished) since install. */
+export function verifyInstalled(root: string): { changed: string[]; missing: string[]; total: number } {
+  const out = { changed: [] as string[], missing: [] as string[], total: 0 };
+  for (const rec of Object.values(readInstalled(root))) {
+    for (const s of rec.skills) {
+      out.total++;
+      const abs = path.join(root, s.path);
+      if (!fs.existsSync(abs)) out.missing.push(s.name);
+      else if (hashPath(abs).sha256 !== s.sha256) out.changed.push(s.name);
+    }
+  }
+  return out;
+}

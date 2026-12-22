@@ -1,0 +1,154 @@
+# Projects, stacks and workspaces
+
+## The stack catalog
+
+`packages/core/data/stacks.yaml` lists 153 mainstream stacks in ten layers:
+
+| Layer | Stacks | Examples |
+| --- | --: | --- |
+| frontend | 26 | React, Next.js, Remix / React Router, Vue, Nuxt, Angular, Svelte, SvelteKit, Solid, Qwik, Astro, Preact, Lit, Alpine.js, htmx, Blade, Livewire, Inertia, Tailwind, Bootstrap, shadcn/ui, Material UI, Three.js, plain HTML/CSS/JS, TypeScript |
+| backend | 32 | Laravel, Symfony, plain PHP, Node.js, Express, NestJS, Fastify, Hono, Koa, AdonisJS, Django, Flask, FastAPI, Rails, Sinatra, Go (net/http), Gin, Echo, Fiber, Spring Boot, Quarkus, Micronaut, Ktor, ASP.NET Core, Phoenix, Axum, Actix, Deno, Bun, GraphQL, gRPC, tRPC |
+| mobile | 8 | Flutter, React Native, Expo, SwiftUI / iOS, Kotlin / Jetpack Compose, Kotlin Multiplatform, Ionic / Capacitor, .NET MAUI |
+| desktop | 3 | Electron, Tauri, WPF / WinUI |
+| database | 23 | PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, MongoDB, Redis, DynamoDB, Firestore, Supabase, Firebase, Elasticsearch / OpenSearch, Cassandra, Neo4j, ClickHouse, Prisma, Drizzle, TypeORM, Eloquent, Doctrine, SQLAlchemy, Entity Framework Core |
+| qa | 18 | Playwright, Cypress, Selenium, Vitest, Jest, Mocha, Pest, PHPUnit, pytest, JUnit, xUnit / NUnit, Go test, RSpec, Flutter test, Detox, Maestro, mobile E2E, k6 |
+| devops (infra) | 21 | Docker, Kubernetes, Helm, Terraform, Pulumi, Ansible, GitHub Actions, GitLab CI, Bitbucket Pipelines, Jenkins, CircleCI, Azure DevOps, AWS, Google Cloud, Azure, Cloudflare Workers, Vercel, Netlify, Fly.io, Railway, Nginx |
+| ai (AI/ML) | 11 | Claude API / Agent SDK, OpenAI API, LangChain, LlamaIndex, PyTorch, TensorFlow, Hugging Face, pgvector, Pinecone, Qdrant, Weaviate |
+| cms (CMS, e-commerce) | 8 | WordPress, Strapi, Sanity, Contentful, Payload, Shopify, WooCommerce, Magento |
+| game | 3 | Unity, Godot, Unreal Engine |
+
+- Each stack has `layer`, `label`, `aliases`, `icon` (a short slug, the Simple Icons one where it exists,
+  e.g. `nextdotjs`, for the UI to draw; there are no images) and `popular: true` on the 33 most common.
+  Detection rules (`detect`) are given only where the signal is reliable (a package dependency, a config
+  file, a line in go.mod, pom.xml, Cargo.toml or a .csproj); the rest are chosen by hand or proposed by the
+  architect. Tailwind, for example, is detected from a `tailwindcss`/`@tailwindcss/*` dependency or a
+  `tailwind.config.*` file. Projects that were detected before detect the same stack now.
+- `primary` and `fallback` skill packs are given only where a real pack exists. A stack without one gets
+  the generic skills of its layer (`layer_defaults`), then the `always` skills; capability resolution
+  likewise falls back to the capability's default when `capabilities.yaml` has no `by_stack` entry for it.
+- Ids typed by hand may be labels or aliases: `--stack "frontend=Next.js;database=postgresql"` stores
+  `nextjs` and `postgres`.
+- Builders by layer: backend, database, ai and cms go to the backend builder; frontend, desktop and game to
+  the frontend builder; mobile to the mobile builder. A desktop app counts as having a UI (e2e and a11y
+  evidence), and the Definition of Done asks for a `desktop` or `game` test row when the stack has that layer
+  (and a `backend` row for ai and cms work).
+- `deir stack catalog [<search>] [--layer <l>] [--popular] [--json]` prints it; `GET /api/stacks` returns
+  it grouped by layer (each group with its `label`; each stack with `label`, `aliases`, `icon`, `popular`,
+  its skills and `skills_from`: stack, layer or always). `?q=next` searches labels, aliases and ids
+  (case and punctuation ignored: "next.js", "postgresql", "k8s", "c#"), best match first, and adds a flat
+  `results` list; `?layer=ai` and `?popular=1` narrow it.
+
+## Standalone projects
+
+A project does not have to belong to an organization. A standalone project lives at the workspace level
+(`org: null` in the office, `company: null` in `.deir/project.yaml`, registered in
+`DEIR_HOME/workspace/projects.yaml`):
+
+- **Create one**: `deir init --project side-notes` with no `--company`, a top-level `projects:` list in a
+  workspace file, or `POST /api/projects` without `org`. Re-running `deir init` keeps a project's
+  organization; it refuses to switch organizations.
+- **Agents**: the workspace roster: `DEIR_HOME/workspace/` has its own `company.yaml` (template, name),
+  `roster.yaml` and optional `capabilities.yaml`, made on first use; the agents are rendered from the
+  default template unless you change those files.
+- **Budget**: only its own (`budget:` in the registry or `.deir/project.yaml`), unlimited by default.
+  There is no organization budget above it, and a `budget:` in the workspace's company.yaml is never read.
+  Set it with `deir budget set limited --monthly 20 --project side-notes` (no `--org`), or
+  `PUT /api/projects/side-notes/budget`.
+- **Who can reach it**: the workspace owner, and people given a role on that project. Project
+  membership works for any project and uses the same roles (owner, admin, member, viewer): on a project
+  of an organization, the stronger of a person's organization role and project role counts; on a
+  standalone project, only the project role. `deir member add --project side-notes --email sara@example.com --role admin`
+  (add `--org <id>` for a project of an organization), or `GET|POST /api/projects/<id>/members` and
+  `DELETE /api/projects/<id>/members/<userId>` (the same under `/api/companies/<org>/projects/<id>/`).
+  Project memberships are stored beside organization memberships in `DEIR_HOME/deir.db`.
+- **Move it later**: `deir project move side-notes --org northwind` (into an organization),
+  `deir project move side-notes --none` (out of one), or `--org other` (between two). Inside the repo the
+  project argument can be left out; `--from <org>` or `--from-none` picks the project when the same id is in
+  several places. The registry entry moves with every field (path, URL, status, notes, declared stack,
+  its own budget), project members move with it, a cloned repo's `.deir/project.yaml` gets the new
+  organization and its agents are re-rendered from that roster, and a `project.move` event is recorded.
+  Spend already in the ledger stays recorded under the old scope. It is plumbing for humans only: it
+  refuses agent sessions and the guard blocks it.
+- `deir project list [--json]` shows every project with its organization or "(standalone)".
+
+## Workspaces: organizations and projects from one file
+
+An organization (a "company" in the CLI and the files) is one business with its own roster, budget and
+members, for example Northwind or Sinai Soft. Each organization has projects, one git repo each. A workspace file
+lists them all so a fresh install can be set up in one step:
+
+```sh
+deir workspace import docs/workspace.example.yaml
+```
+
+```yaml
+organizations:
+  - id: acme                    # lowercase letters, digits, dashes
+    name: Acme
+    git_owner: acme-inc         # optional, informational
+    projects:
+      - id: acme-web
+        name: Acme website
+        status: active          # active | planned
+        repo: { url: https://git.example.com/acme-inc/acme-web, path: ../acme-web }
+        stack: { frontend: [react, typescript], backend: [node] }   # optional, ids from data/stacks.yaml
+        budget: { mode: limited, monthly_usd: 40 }                  # optional; unlimited by default
+        notes: optional text
+    budget: { mode: unlimited }  # optional, for the whole organization
+projects:                        # optional: standalone projects (no organization)
+  - id: side-notes
+    status: new
+    repo: { url: https://git.example.com/me/side-notes }
+    stack: { frontend: [nextjs], ai: [claude-api] }
+    budget: { mode: limited, monthly_usd: 15 }
+```
+
+A file may have `organizations:`, a top-level `projects:` list, or both. A top-level project has no
+organization (an `org:` on it is refused); see "Standalone projects".
+
+`status` is `active`, `planned` or `new` (no code yet). `repo.path` may be written for any OS: a Windows
+path (`C:\Users\me\site` or `C:/Users/me/site`), WSL (`/mnt/c/Users/me/site`), macOS or Linux. Deir stores
+it as given plus a normalized form (`path_normalized`), and translates between Windows and WSL when it runs
+on the other side. Relative paths and `~` are resolved from the file's folder.
+
+- The import creates missing organizations (from the software-company template) and adds or updates
+  projects in `DEIR_HOME/companies/<org>/projects.yaml`. Nothing is deleted, and fields the file leaves out
+  keep their stored values (the path `deir init` wrote stays). A second run changes no file.
+- No network calls and no cloning. A project with only `repo.url` is registered as "not cloned yet"; the
+  office lists it and answers 409 for its details. After you clone it, add `repo.path`, import again, and run
+  `deir init` in the clone, which detects the real stack from the code (the `stack` in the file is only
+  what you declared).
+- The whole file is checked first (ids, status, stack ids per layer, budgets); a bad file changes nothing.
+- Keep your real workspace file outside the repo. `.gitignore` ignores `workspace.local.yaml` and
+  `*.private.yaml` anywhere, as a second line of defense.
+
+## Team repos: their own skills, flows and git
+
+**The repo's own skills win.** `deir init` and `deir sync` scan `.claude/skills`, `.claude/commands`,
+`.claude/agents`, `.agents/skills`, AGENTS.md, CLAUDE.md and Spec Kit (`.specify`). Each skill is mapped to
+the capability whose job it does (`deir skills install` shows `= backend-build: this repo's own ...`). For
+those capabilities the agents use the repo's skills and Deir installs nothing; the rest show on the Skills
+page under "From this repo". `skill_sources: { <capability>: catalog }` in project.yaml picks the catalog
+anyway. Deir never overwrites a file it did not make: when a name is taken (the team's own
+`.claude/commands/feature.md`), Deir writes its copy as `deir-feature.md` and says so.
+
+**One flow per kind of work.** When the repo has its own feature flow or issue flow, `deir flow` (and the
+project page) puts it next to Deir's lane, with what each does better and a recommendation. You choose per
+flow: `deir flow use feature merge|repo|deir` (merge, the default: Deir's steps and approvals, done with the
+repo's tools, branches and PR rules). The agents follow that one only. The fix lane is Deir's issue flow.
+
+**Who works here.** `deir staff` lists it. Departments that work per release (marketing: a lead, Hapi, and
+six specialists) stay off in a project until you switch them on: `deir staff enable marketing`, the project
+page's Staffing card, or tell Horus in chat ("شغّل الماركتنج على المشروع ده", "enable marketing"). Roles:
+`deir staff add|remove <role>`. A backend with Firebase (or any database) never brings in the mobile builder.
+
+**Keep Deir out of a team's git.** `deir sync --git-exclude` lists `.deir/` and every file Deir made that git
+does not track in `.git/info/exclude` (local to the clone, never committed, never .gitignore) and keeps the
+list current on each sync. `--no-git-exclude` takes the block out.
+
+**Worktrees.** A worktree shares the clone's `.git/info/exclude` but not its untracked files: Deir's agents,
+hooks and `.deir/` state are not in a new worktree. Run the flow (Horus, approvals, the board) in the main
+clone and use worktrees for parallel builders; run `deir sync --no-githooks` in a worktree only if agents
+there need Deir's files (its `.deir/` is then its own). The guard never blocks the team's own git work:
+feature-branch pushes, `gh pr create`, `git worktree add`, merging origin/develop into a feature branch.
+What it refuses there is the project's own setting ("Guard rules per project" in [overview.md](overview.md)).

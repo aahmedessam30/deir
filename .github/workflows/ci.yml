@@ -1,0 +1,54 @@
+# Optional. Deir's gates run locally (Claude Code hooks and git hooks); this workflow only builds and
+# tests Deir itself on each operating system and Node version.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: node scripts/check-public-tree.mjs
+      - run: npm ci
+      - run: npm test
+  docker:
+    # Builds the image and checks that it starts in server mode, turns healthy and serves the dashboard.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config -q
+      - run: docker build -t deir:ci .
+      - name: Start the image (read-only root, /data on a volume, as in compose.yaml)
+        run: docker run -d --name deir --read-only --tmpfs /tmp -v deir-data:/data -p 8080:4417 deir:ci
+      - name: Wait for the health check
+        run: |
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' deir)
+            echo "health: $status"
+            [ "$status" = healthy ] && exit 0
+            [ "$status" = unhealthy ] && break
+            sleep 3
+          done
+          docker logs deir
+          exit 1
+      - name: Smoke test
+        run: |
+          curl -fsS http://127.0.0.1:8080/api/health | tee health.json
+          grep -q '"mode":"server"' health.json
+          curl -fsS http://127.0.0.1:8080/login | grep -q '<div id="root">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/home)" = 401
+          test "$(docker exec deir id -u)" != 0
+      - if: always()
+        run: docker logs deir || true

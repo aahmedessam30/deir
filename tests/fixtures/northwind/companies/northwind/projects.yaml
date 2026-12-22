@@ -1,0 +1,14 @@
+# Registry written by "deir init" and "deir workspace import": project id -> name, the repo path as given
+# (Windows, WSL, macOS or Linux form) and its normalized form, and an optional budget that wins over the
+# one in the repo's .deir/project.yaml.
+projects:
+  willow-studio:
+    name: Willow Studio website
+    path: /path/to/northwind/sites/willow-studio
+    path_normalized: /path/to/northwind/sites/willow-studio
+  northwind-web:
+    name: Northwind website
+    status: new
+    path: 'C:\Users\me\code\northwind-web'
+    path_normalized: C:/Users/me/code/northwind-web
+    budget: { mode: limited, monthly_usd: 30 }

@@ -1,0 +1,494 @@
+// Typed calls and types for the work screens (home, organization, project, feature, approvals, budget,
+// skills, settings, add organization). The routes are in apps/server/src/modules, one module per screen
+// or group.
+import { api, type Mode, type Role } from '../../lib/api';
+
+const e = encodeURIComponent;
+
+export type BudgetMode = 'unlimited' | 'limited';
+export interface BudgetPolicy {
+  mode: BudgetMode;
+  monthly_usd?: number;
+  daily_usd?: number;
+  per_agent?: { daily_usd?: number; monthly_usd?: number };
+}
+
+export type ApprovalKind = 'G1' | 'G2' | 'skill' | 'budget' | 'stack' | 'release' | 'marketing' | 'other';
+
+export interface Approval {
+  id: string;
+  kind: ApprovalKind;
+  title: string;
+  feature?: string;
+  ref?: string;
+  data?: Record<string, unknown>;
+  requested_by: string;
+  requested_at: string;
+  status: 'pending' | 'approved' | 'rejected';
+  decided_at?: string;
+  source?: 'chat' | 'dashboard' | 'cli';
+  decided_by?: string;
+  note?: string;
+}
+
+/** An approval with where it lives and whether the person may decide it. */
+export interface ApprovalRow extends Approval {
+  company: string | null;
+  project: string;
+  org_name?: string | null;
+  feature_title?: string | null;
+  canDecide: boolean;
+}
+
+export type Stack = Partial<Record<string, string[]>>;
+
+export interface WorkingAgent {
+  role: string;
+  name: string;
+  status: 'ready' | 'working';
+  feature: string;
+  title: string;
+  stage: string;
+  lane: string;
+  since: string;
+  note?: string;
+}
+
+export interface BlockedAgent {
+  role: string;
+  name: string;
+  feature: string;
+  title: string;
+  status: string;
+  at: string;
+  note?: string;
+}
+
+export interface ProjectView {
+  id: string;
+  name: string;
+  org: string | null;
+  org_name: string | null;
+  role: Role | null;
+  status: string;
+  registry_status: string | null;
+  cloned: boolean;
+  initialized: boolean;
+  url: string | null;
+  notes: string | null;
+  stack: Stack | null;
+  /** The core stack, for the Stack card (language, framework, database and cache, tests, CI and infra). */
+  core_stack: Stack | null;
+  /** The Stack card row by row: the runtime, then each layer, with labels and versions. */
+  stack_card?: { layer: string; label: string; items: { id: string; label: string; version?: string }[] }[];
+  features: { total: number; in_flight: number; done: number; blocked: number; waiting: number };
+  release: string | null;
+  working: WorkingAgent[];
+  blocked: BlockedAgent[];
+  pending_approvals: number;
+  budget: BudgetPolicy;
+  budget_summary: string;
+  budget_source: 'registry' | 'project.yaml' | 'none';
+  spent_today_usd: number;
+  spent_month_usd: number;
+  daily_limit_usd: number | null;
+  monthly_limit_usd: number | null;
+  stop_day: number | null;
+  blocked_by_budget: string | null;
+  can_manage_budget: boolean;
+}
+
+export interface OrgSummary {
+  id: string;
+  name: string;
+  template: string;
+  git_owner: { owner: string; kind: 'user' | 'org' } | null;
+  role: Role | null;
+  can_manage: boolean;
+  budget: BudgetPolicy;
+  budget_summary: string;
+  spent_today_usd: number;
+  spent_month_usd: number;
+  monthly_limit_usd: number | null;
+  daily_limit_usd: number | null;
+  stop_day: number | null;
+  pending_approvals: number;
+  blocked: number;
+  agents: number;
+  enabled_agents: number;
+  departments: number;
+  projects: ProjectView[];
+}
+
+export interface ActivityEvent {
+  at: string;
+  type: string;
+  actor?: string;
+  feature?: string;
+  data?: Record<string, unknown>;
+  company: string | null;
+  org_name: string | null;
+  project: string;
+  actor_name: string | null;
+  feature_title: string | null;
+}
+
+export interface HomeData {
+  mode: Mode;
+  user: { id: string; name: string; workspaceOwner: boolean };
+  stats: {
+    done_this_week: number;
+    in_progress: number;
+    in_progress_by_org: Record<string, number>;
+    waiting_on_you: number;
+    gates_waiting: number;
+    blocked: number;
+    blocked_projects: string[];
+    agents_working: number;
+    working_projects: number;
+    spend_today_usd: number;
+    spend_month_usd: number;
+  };
+  needs_you: { approvals: ApprovalRow[]; blocked: (BlockedAgent & { company: string | null; org_name: string | null; project: string })[] };
+  working: (WorkingAgent & { company: string | null; org_name: string | null; project: string })[];
+  organizations: OrgSummary[];
+  standalone: ProjectView[];
+  shared: ProjectView[];
+  activity: ActivityEvent[];
+  can_add_org: boolean;
+}
+
+export interface OrgAgent {
+  role: string;
+  name: string;
+  description: string;
+  tier: string;
+  runtime: string;
+  enabled: boolean;
+  perRelease: boolean;
+  working: { project: string; feature: string; title: string; stage: string }[];
+  spent_month_usd: number;
+}
+
+export interface OrgOverviewData extends Omit<OrgSummary, 'departments'> {
+  can_manage_members: boolean;
+  can_add_project: boolean;
+  departments: { id: string; name: string; agents: OrgAgent[] }[];
+}
+
+export interface FeatureRow {
+  slug: string;
+  title: string;
+  kind: 'feature' | 'fix' | 'docs' | 'design';
+  lane: string;
+  size: 'small' | 'large';
+  affects: string[];
+  stage: string;
+  branch: string;
+  release?: string;
+  created_at: string;
+  updated_at: string;
+  gates: Record<string, string>;
+  agents: Record<string, { status: string; at: string; note?: string }>;
+  state: 'done' | 'blocked' | 'waiting' | 'working' | 'idle';
+}
+
+export interface Release {
+  version: string;
+  title: string;
+  status: 'draft' | 'shipped';
+  features: string[];
+  marketing: 'none' | 'requested' | 'done';
+  created_at: string;
+  shipped_at?: string;
+}
+
+export interface ProjectAgent {
+  role: string;
+  name: string;
+  department: string;
+  /** The department's id (its office room colour). */
+  department_id?: string;
+  description: string;
+  tier: string;
+  runtime: string;
+  enabled: boolean;
+  /** Off here because this project does not need it (its stack, or a department left off). */
+  unstaffed?: boolean;
+  /** A core agent (research, QA, docs): disabled and restored here rather than removed and added. */
+  core?: boolean;
+  perRelease: boolean;
+  spent_today_usd: number;
+  spent_month_usd: number;
+}
+
+export interface LaneInfo {
+  name: string;
+  description: string;
+  gates: string[];
+  steps: string[];
+}
+
+export interface ProjectOverview {
+  project: ProjectView;
+  config: { lanes: { allowed: string[]; default_for: Record<string, string> }; has_ui: boolean; runtimes: string[]; stack_pending: boolean } | null;
+  features: FeatureRow[];
+  releases: Release[];
+  approvals: Approval[];
+  org_budget: { budget: BudgetPolicy; summary: string } | null;
+  lanes: LaneInfo[];
+  agents: ProjectAgent[];
+  can: { decide: boolean; swap: boolean; edit: boolean; manage_budget: boolean };
+  repo?: RepoInfo | null;
+  repo_skills?: RepoSkillsView | null;
+  departments?: DepartmentView[];
+  guard?: GuardView | null;
+}
+
+/** A project's guard rules ("deir guard show"). */
+export interface GuardView {
+  source: 'project' | 'default';
+  protected_branches: string[];
+  rules: { id: string; label: string; on: boolean; default_on: boolean }[];
+  extra: { pattern: string; why: string }[];
+  error?: string;
+}
+
+/** The clone on this machine: remote, branches, last commit, distance from its upstream. */
+export interface RepoInfo {
+  path: string;
+  remote: string | null;
+  web_url: string | null;
+  default_branch: string | null;
+  current_branch: string | null;
+  last_commit: { sha: string; subject: string; author: string; date: string } | null;
+  upstream: string | null;
+  ahead: number | null;
+  behind: number | null;
+  changed_files: number;
+}
+
+export type FlowMode = 'deir' | 'repo' | 'merge';
+export interface FlowComparison {
+  flow: 'feature' | 'fix';
+  repo: string[];
+  mode: FlowMode;
+  decided: boolean;
+  recommended: FlowMode;
+  repo_strengths: string[];
+  deir_strengths: string[];
+  reason: string;
+}
+export interface RepoSkill {
+  name: string;
+  path: string;
+  kind: 'skill' | 'command' | 'agent';
+  description: string;
+  capability?: string;
+  flow?: 'feature' | 'fix';
+  tracked?: boolean;
+}
+export interface RepoSkillsView {
+  skills: RepoSkill[];
+  tools: { speckit: boolean; constitution?: string; agents_md: boolean; claude_md: boolean };
+  covers: Record<string, string[]>;
+  flows: FlowComparison[];
+  skill_sources: Record<string, 'repo' | 'catalog'>;
+}
+export interface DepartmentView {
+  id: string;
+  name: string;
+  /** The project's own setting: true (on), false (off) or null (the default). */
+  setting: boolean | null;
+  on: boolean;
+  per_release: boolean;
+}
+
+export interface GraphNode {
+  id: string;
+  type: 'agent' | 'file' | 'gate' | 'human';
+  label: string;
+  status: string;
+  step?: string;
+  role?: string;
+}
+export interface GraphEdge {
+  from: string;
+  to: string;
+  kind: 'reads' | 'writes' | 'gate' | 'handoff';
+  observed: boolean;
+}
+export interface FeatureGraph {
+  company: string | null;
+  project: string;
+  feature: string;
+  lane: string;
+  stage: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface BudgetProject extends ProjectView {
+  pending_raises: ApprovalRow[];
+  agents: { role: string; name: string; runtime: string; tier: string; enabled: boolean; spent_today_usd: number; spent_month_usd: number }[];
+}
+
+export interface BudgetOverview {
+  today: string;
+  days_in_month: number;
+  totals: { spend_today_usd: number; spend_month_usd: number; limits_set: number; nearest_stop: { org: string | null; project: string; day: number | null } | null };
+  organizations: (Omit<OrgSummary, 'projects'> & { projects: BudgetProject[] })[];
+  standalone: BudgetProject[];
+  shared: BudgetProject[];
+}
+
+export interface SkillRow {
+  skill: string;
+  source?: string;
+  ref?: string;
+  license?: string;
+  path?: string;
+  sha256?: string;
+  hash_of?: 'content' | 'descriptor';
+  scan?: { status: 'clean' | 'flagged' | 'not-scanned'; findings: string[] };
+  review: 'approved' | 'pending-review' | 'rejected' | 'unlocked';
+  approval_id?: string | null;
+  locked_at?: string;
+}
+
+export interface CapabilityRow {
+  id: string;
+  description: string;
+  via: string;
+  review: 'approved' | 'pending-review' | 'rejected' | 'unlocked';
+  skills: SkillRow[];
+  used_by: { role: string; name: string }[];
+  pending: ApprovalRow[];
+}
+
+export interface SkillsProject {
+  org: string | null;
+  org_name: string | null;
+  project: string;
+  name: string;
+  can_swap: boolean;
+  can_decide: boolean;
+  verify: { ok: boolean; changed: string[]; rebound: string[]; unlocked: string[]; pending: string[]; flagged: string[] };
+  /** Skills on disk ("deir skills install"): counts, and installed skills whose files changed or vanished. */
+  installed: { total: number; changed: string[]; missing: string[]; sources_planned: number; sources_installed: number; manual: string[] };
+  capabilities: CapabilityRow[];
+  pending: ApprovalRow[];
+  /** The repo's own skills, commands and agents (they win over the catalog for the capabilities they cover). */
+  repo?: Omit<RepoSkillsView, 'flows'>;
+}
+
+export interface SkillSource {
+  url: string;
+  added_by: 'catalog' | 'human';
+  added_at?: string;
+  note?: string;
+}
+
+export interface SkillProposal {
+  id: string;
+  source: string;
+  name: string;
+  description: string;
+  stars?: number;
+  installs?: number;
+  license?: string;
+  updated_at?: string;
+  skill?: string;
+  registries: string[];
+  queries: string[];
+  projects: string[];
+  status: 'proposed' | 'accepted' | 'rejected';
+  found_at: string;
+  capability?: string;
+  approval_id?: string;
+}
+
+export interface DiscoveryData {
+  sources: SkillSource[];
+  can_manage_sources: boolean;
+  proposals: SkillProposal[];
+}
+
+export interface DiscoveryRun {
+  project: string;
+  queries: string[];
+  found: SkillProposal[];
+  errors: string[];
+}
+
+export interface SettingsData {
+  mode: Mode;
+  user: { id: string; name: string; workspaceOwner: boolean };
+  runtimes: { id: 'claude-code' | 'codex' | 'generic'; agents: { org: string; org_name: string; role: string; name: string }[] }[];
+  sources: { source: string; skills: string[]; projects: string[]; pinned: number; unpinned: number }[];
+}
+
+export interface TemplateSummary {
+  id: string;
+  label: string;
+  agents: number;
+  enabledAgents: number;
+  departments: { id: string; name: string; agents: { role: string; name: string; enabled: boolean; perRelease: boolean }[] }[];
+}
+
+export interface SkillInput {
+  skill: string;
+  source: string;
+  ref?: string;
+  path?: string;
+}
+
+/** The API base of one project: of an organization, or standalone. */
+export function projectBase(org: string | null, project: string): string {
+  return org ? `/api/companies/${e(org)}/projects/${e(project)}` : `/api/projects/${e(project)}`;
+}
+
+export const workApi = {
+  home: () => api<HomeData>('/api/home'),
+  activity: (q: { org?: string | null; project?: string; feature?: string; limit?: number } = {}) => {
+    const p = new URLSearchParams();
+    if (q.org !== undefined) p.set('org', q.org ?? 'none');
+    if (q.project) p.set('project', q.project);
+    if (q.feature) p.set('feature', q.feature);
+    if (q.limit) p.set('limit', String(q.limit));
+    const s = p.toString();
+    return api<{ events: ActivityEvent[] }>(`/api/activity${s ? `?${s}` : ''}`);
+  },
+  orgOverview: (org: string) => api<OrgOverviewData>(`/api/companies/${e(org)}/overview`),
+  projectOverview: (org: string | null, project: string) => api<ProjectOverview>(`${projectBase(org, project)}/overview`),
+  setDepartment: (org: string | null, project: string, department: string, on: boolean | null) =>
+    api<{ ok: true }>(`${projectBase(org, project)}/staff`, { method: 'POST', body: { department, on } }),
+  setRole: (org: string | null, project: string, role: string, on: boolean) =>
+    api<{ ok: true }>(`${projectBase(org, project)}/staff`, { method: 'POST', body: { role, on } }),
+  setFlow: (org: string | null, project: string, flow: 'feature' | 'fix', mode: FlowMode) =>
+    api<{ ok: true }>(`${projectBase(org, project)}/flows`, { method: 'POST', body: { flow, mode } }),
+  graph: (org: string | null, project: string, feature: string) => api<FeatureGraph>(`${projectBase(org, project)}/features/${e(feature)}/graph`),
+  approvals: (status?: 'pending' | 'approved' | 'rejected') => api<ApprovalRow[]>(`/api/approvals${status ? `?status=${status}` : ''}`),
+  decide: (id: string, decision: 'approve' | 'reject', note?: string) =>
+    api<Approval>(`/api/approvals/${e(id)}/decide`, { method: 'POST', body: { decision, ...(note ? { note } : {}) } }),
+  budget: () => api<BudgetOverview>('/api/budget/overview'),
+  setOrgBudget: (org: string, policy: BudgetPolicy) => api<{ budget: BudgetPolicy; summary: string }>(`/api/companies/${e(org)}/budget`, { method: 'PUT', body: policy }),
+  setProjectBudget: (org: string | null, project: string, policy: BudgetPolicy) =>
+    api<{ budget: BudgetPolicy; summary: string }>(`${projectBase(org, project)}/budget`, { method: 'PUT', body: policy }),
+  skills: () => api<{ projects: SkillsProject[] }>('/api/skills'),
+  swapSkill: (org: string | null, project: string, cap: string, body: { skills: SkillInput[]; description?: string; member?: string; stack?: string } | (SkillInput & { description?: string; member?: string })) =>
+    api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/swap`, { method: 'POST', body }),
+  addSkill: (org: string | null, project: string, cap: string, skill: SkillInput) =>
+    api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/skills`, { method: 'POST', body: skill }),
+  discovery: () => api<DiscoveryData>('/api/skills/discovery'),
+  discover: (org: string | null, project: string) => api<DiscoveryRun>('/api/skills/discover', { method: 'POST', body: { org, project } }),
+  acceptProposal: (id: string, body: { org: string | null; project: string; capability: string; skill: string; ref?: string }) =>
+    api<{ proposal: SkillProposal; approval: Approval }>(`/api/skills/proposals/${e(id)}/accept`, { method: 'POST', body }),
+  rejectProposal: (id: string) => api<SkillProposal>(`/api/skills/proposals/${e(id)}/reject`, { method: 'POST' }),
+  addSource: (url: string, note?: string) => api<SkillSource>('/api/skills/sources', { method: 'POST', body: { url, ...(note ? { note } : {}) } }),
+  removeSource: (url: string) => api<{ removed: boolean }>(`/api/skills/sources?url=${e(url)}`, { method: 'DELETE' }),
+  settings: () => api<SettingsData>('/api/settings'),
+  templates: () => api<{ templates: TemplateSummary[]; default: string }>('/api/templates'),
+  createOrg: (body: { id: string; name: string; template?: string; git_owner?: string; git_owner_kind?: 'user' | 'org'; budget?: BudgetPolicy }) =>
+    api<{ id: string; name: string }>('/api/companies', { method: 'POST', body }),
+};

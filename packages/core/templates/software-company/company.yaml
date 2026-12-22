@@ -1,0 +1,24 @@
+# Software company template. "deir init" copies this file to DEIR_HOME/companies/<id>/company.yaml,
+# where you can edit it. Departments and agents come from departments.yaml (rename or switch agents
+# off in the company's roster.yaml, not here).
+template: software-company
+name: My Company
+approvers: [owner]          # the people who answer approvals in chat or on the dashboard
+languages:
+  docs: en
+  ui: [en]
+  chat: en
+# Budget of this organization (all its projects together). The default is unlimited: nothing is ever
+# blocked, and spend is still recorded in DEIR_HOME/deir.db ("deir budget" shows it). To cap it:
+#   budget: { mode: limited, monthly_usd: 200, daily_usd: 20 }      # daily_usd is optional
+# Optional caps per agent, in either mode: per_agent: { daily_usd: 5, monthly_usd: 60 }
+# Over a cap, the PreToolUse hook stops every tool call (hard stop) and asks the human for a "budget"
+# approval in chat; an approved raise adds the cap's amount for that day or month. A project can have its
+# own budget too ("deir budget set --project <id> ..." or budget: in a workspace file).
+budget:
+  mode: unlimited
+# USD per million tokens, used to estimate spend from Claude Code transcripts. Check current prices.
+prices:
+  opus:   { input: 5,  output: 25 }
+  sonnet: { input: 3,  output: 15 }
+  haiku:  { input: 1,  output: 5 }

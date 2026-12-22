@@ -1,0 +1,38 @@
+// A quick static scan of a skill's files for risky instructions. It is a tripwire for review, not a
+// security guarantee: a flagged skill needs a human to read it before it is approved.
+import fs from 'node:fs';
+import path from 'node:path';
+import { listFilesRecursive } from './util/hash.js';
+import { readText } from './util/fs.js';
+import type { SkillScan } from './types.js';
+
+const RISKS: { why: string; re: RegExp }[] = [
+  { why: 'pipes a download into a shell', re: /\b(?:curl|wget|iwr|Invoke-WebRequest)\b[^\n|]*\|\s*(?:ba|z)?sh\b|\biex\b/i },
+  { why: 'deletes recursively from a root or home path', re: /\brm\s+-[a-z]*r[a-z]*f?\s+(?:\/|~)/i },
+  { why: 'decodes base64 payloads', re: /base64\s+(?:-d|--decode)|FromBase64String/i },
+  { why: 'turns off permission checks', re: /--dangerously-skip-permissions|bypassPermissions/ },
+  { why: 'installs or defines hooks', re: /"hooks"\s*:|hooks\.json/ },
+  { why: 'reads .env secrets', re: /(?:^|[\s"'/])\.env(?![.\w-]*example)\b/ },
+  { why: 'auto-confirms installs', re: /\b(?:npx|pnpm dlx|uvx|pip install)\b[^\n]*\s(?:-y|--yes)\b/ },
+  { why: 'sends data to a webhook or paste site', re: /webhook\.site|pastebin\.com|requestbin|ngrok\.io/i },
+];
+
+const SCRIPT_EXT = new Set(['.sh', '.ps1', '.bat', '.cmd', '.py', '.js', '.mjs', '.ts']);
+
+/** Scan a skill folder (or a single SKILL.md). */
+export function scanSkill(target: string): SkillScan {
+  if (!fs.existsSync(target)) return { status: 'not-scanned', findings: [] };
+  const isDir = fs.statSync(target).isDirectory();
+  const root = isDir ? target : path.dirname(target);
+  const files = isDir ? listFilesRecursive(target) : [path.basename(target)];
+  const findings: string[] = [];
+  let scripts = 0;
+  for (const rel of files) {
+    if (SCRIPT_EXT.has(path.extname(rel).toLowerCase())) scripts += 1;
+    const text = readText(path.join(root, rel));
+    for (const r of RISKS) if (r.re.test(text)) findings.push(`${rel}: ${r.why}`);
+  }
+  const flagged = findings.length > 0;
+  if (scripts) findings.push(`info: ships ${scripts} script file(s); read them before approving`);
+  return { status: flagged ? 'flagged' : 'clean', findings };
+}

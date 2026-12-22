@@ -1,0 +1,38 @@
+# Deir's office in server mode behind Caddy, which gets and renews the HTTPS certificate.
+# 1. Point your domain's DNS at this host and put the domain in Caddyfile (in place of example.com).
+# 2. docker compose up -d --build
+# 3. docker compose logs deir   shows the one-time link that creates the owner account; open it on your domain.
+services:
+  deir:
+    build: .
+    image: deir:local
+    restart: unless-stopped
+    environment:
+      DEIR_TRUST_PROXY: "1"   # trust Caddy's X-Forwarded-* headers (secure cookies, the client's address)
+    volumes:
+      - deir-data:/data       # deir.db, avatars and logs
+    read_only: true
+    tmpfs:
+      - /tmp
+    expose:
+      - "4417"                # reached by Caddy only; nothing is published on the host
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      deir:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  deir-data:
+  caddy-data:
+  caddy-config:

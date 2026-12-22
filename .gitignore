@@ -1,0 +1,21 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.deir/local/
+.deir/githooks/
+# private workspace files, wherever they are (keep real ones outside the repo)
+workspace.local.yaml
+*.private.yaml
+# the dashboard build ("npm run build" makes it; the office serves it)
+apps/server/web-dist/
+# the state database (it lives in DEIR_HOME; never commit one, wherever DEIR_HOME points) and old state files kept
+# beside their place after the one-time import
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.migrated-*
+# agent and local working folders, screenshots taken while working (never part of the repo)
+.claude/
+.shots/
+*.local.json

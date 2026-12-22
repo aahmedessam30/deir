@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deir office - profile</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 3rem auto; max-width: 40rem; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; } label { display: block; margin: .8rem 0 .2rem; }
+  input { width: 100%; padding: .4rem; box-sizing: border-box; } button { margin-top: 1rem; padding: .4rem 1rem; }
+  li button { margin: 0 0 0 .5rem; padding: .1rem .6rem; } .muted { color: #777; } .error { color: #b00020; } .ok { color: #2e7d32; }
+</style>
+</head>
+<body>
+<h1>Your profile</h1>
+<p class="muted">Placeholder page. The designed profile screen comes with the React dashboard. Profiles exist in server mode only.</p>
+<p><a href="/">Back</a></p>
+<form id="profile">
+  <label for="name">Name</label>
+  <input id="name" autocomplete="name" required>
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="email" required>
+  <label for="avatar">Avatar path (relative, e.g. avatars/me.png; empty for none)</label>
+  <input id="avatar">
+  <button type="submit">Save profile</button>
+</form>
+<h2>Change password</h2>
+<form id="password">
+  <label for="current">Current password</label>
+  <input id="current" type="password" autocomplete="current-password" required>
+  <label for="next">New password (at least 10 characters)</label>
+  <input id="next" type="password" autocomplete="new-password" minlength="10" required>
+  <button type="submit">Change password</button>
+</form>
+<h2>Your sessions</h2>
+<ul id="sessions"></ul>
+<button id="others" type="button">Sign out everywhere else</button>
+<button id="logout" type="button">Sign out</button>
+<p id="msg" role="status"></p>
+<script>
+  const msg = (text, ok) => { const m = document.getElementById('msg'); m.className = ok ? 'ok' : 'error'; m.textContent = text; };
+  const api = async (path, init = {}) => {
+    const res = await fetch(path, { ...init, headers: { 'content-type': 'application/json' } });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) msg(body.error || 'Request failed.', false);
+    return res.ok ? body : null;
+  };
+  async function load() {
+    const p = await api('/api/me/profile');
+    if (p) { for (const k of ['name', 'email', 'avatar']) document.getElementById(k).value = p.user[k] || ''; }
+    const s = await api('/api/me/sessions');
+    const ul = document.getElementById('sessions');
+    ul.textContent = '';
+    for (const x of (s && s.sessions) || []) {
+      const li = document.createElement('li');
+      li.textContent = `${x.userAgent || 'unknown browser'}, since ${x.createdAt}${x.current ? ' (this one)' : ''}`;
+      const b = document.createElement('button');
+      b.textContent = x.current ? 'Sign out' : 'Revoke';
+      b.onclick = async () => { const r = await api(`/api/me/sessions/${encodeURIComponent(x.id)}`, { method: 'DELETE' }); if (r && r.signedOut) location.href = '/login'; else load(); };
+      li.append(b);
+      ul.append(li);
+    }
+  }
+  document.getElementById('profile').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const body = Object.fromEntries(['name', 'email', 'avatar'].map((k) => [k, document.getElementById(k).value]));
+    if (await api('/api/me/profile', { method: 'PATCH', body: JSON.stringify(body) })) msg('Profile saved.', true);
+  };
+  document.getElementById('password').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const body = { current: document.getElementById('current').value, password: document.getElementById('next').value };
+    if (await api('/api/me/password', { method: 'POST', body: JSON.stringify(body) })) { msg('Password changed. Your other sessions were ended.', true); load(); }
+  };
+  document.getElementById('others').onclick = async () => { if (await api('/api/me/sessions', { method: 'DELETE' })) { msg('Signed out everywhere else.', true); load(); } };
+  document.getElementById('logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
+  load();
+</script>
+</body>
+</html>

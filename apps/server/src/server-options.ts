@@ -1,0 +1,28 @@
+import type { Mailer } from '@deir/core';
+import type { OfficeMode } from './start-options.js';
+
+/** What the Nest app needs to know about this run (the office's options, read by the shell and the routes). */
+export interface ServerOptions {
+  home: string;
+  mode: OfficeMode;
+  /** Local mode: the per-run token. */
+  token: string;
+  /** Server mode: trust X-Forwarded-Proto, -Host and -For from a reverse proxy. */
+  trustProxy: boolean;
+  /** Server mode: more origins accepted on writes (the request's own origin always is). */
+  allowedOrigins: string[];
+  /** Local mode: more host names this office answers to (names under .localhost always are). */
+  localHosts: string[];
+  /** How often the event stream looks for new events, in ms. */
+  pollMs: number;
+  mailer?: Mailer;
+  /** Server mode: the one-time token for making the first account, while none exists. */
+  setupToken?: string;
+  /** Server mode: failed logins allowed per address+email in the window (default 5 in 15 minutes). */
+  loginLimit?: { max: number; windowMs: number };
+  /** Called after the dashboard changed a project's staff or flows. */
+  onProjectChanged?: (root: string) => void;
+}
+
+/** Injection token of the ServerOptions. */
+export const SERVER_OPTIONS = Symbol('SERVER_OPTIONS');

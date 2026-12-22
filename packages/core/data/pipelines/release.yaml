@@ -1,0 +1,7 @@
+# A release groups features that passed their Definition of Done. Files live in .deir/releases/.
+name: release
+description: Group done features into a release, prepare release steps, ship on the human's approval.
+steps:
+  - { id: collect, role: chief-of-staff, reads: [features/*/status.json], writes: [releases/<version>.yaml] }
+  - { id: prepare, role: devops,         reads: [releases/<version>.yaml], writes: [releases/<version>-release.md] }
+  - { id: ship,    role: human,          reads: [releases/<version>-release.md], writes: [], gate: release }

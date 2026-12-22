@@ -1,0 +1,31 @@
+# Definition of Done. A feature is ready for the human to merge only when every line here holds.
+# "deir gate" checks it; the Stop hooks print what is missing; the local git hooks (pre-push,
+# pre-merge-commit) refuse to put a feature on main while it fails. No git host feature is needed.
+
+approvals:                    # gates of the feature's lane that must be approved (from the approvals in deir.db)
+  from_lane: true             # every gate named G1/G2 in the lane's steps
+
+reviews:                      # files in the feature folder that must end with "Verdict: PASS"
+  - review.md                 # code review, on a different model from the builders
+  - qa.md                     # QA: acceptance criteria and the test evidence below
+  - security.md               # security review
+
+tests:                        # rows the "## Test evidence" table in qa.md must have, each PASS
+  backend:  { when: "stack has backend|ai|cms" }   # server code, AI/ML code, CMS or shop platform code
+  frontend: { when: "stack has frontend" }
+  e2e:      { when: "has_ui" }                  # the main user flows in a real browser (or the desktop app)
+  a11y:     { when: "has_ui" }                  # automated accessibility check (axe or equivalent)
+  mobile:   { when: "stack has mobile" }
+  desktop:  { when: "stack has desktop" }       # the desktop app's own tests (Electron, Tauri, WPF/WinUI)
+  game:     { when: "stack has game" }          # engine tests (Unity Test Framework, GUT for Godot, Unreal automation)
+  # Format, one row per suite, in qa.md:
+  # ## Test evidence
+  # | suite | command | result |
+  # | --- | --- | --- |
+  # | backend | php artisan test | PASS (118 passed) |
+  # A repo with no test framework (or project.yaml "tests: none") shows build, lint and typecheck rows instead,
+  # each PASS or "N/A (no lint in this project)", at least one PASS; qa.md then suggests the first tests.
+
+docs:                         # docs.md must exist and name what was updated
+  file: docs.md
+  must_contain: "Docs updated:"

@@ -1,0 +1,23 @@
+# Only the sources go into the build; everything made by a build or an install is made again inside it.
+.git
+.github
+.claude
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+apps/server/web-dist
+tests/dist
+docs
+/*.md
+.deir/local
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+workspace.local.yaml
+*.private.yaml
+.env
+.env.*
+Dockerfile
+compose.yaml
+Caddyfile

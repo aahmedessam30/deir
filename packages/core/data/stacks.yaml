@@ -1,0 +1,1276 @@
+# The stack catalog: every mainstream stack, by layer, with detection rules and the best skills for each.
+# Skills researched 2026-12-19 from each repo page or README; the catalog was widened the same day to the
+# mainstream stacks of every layer. "deir init" detects a project's stack with these rules (a stack with
+# no detect rule is chosen by hand or proposed by the architect); capabilities.yaml binds each agent's
+# capability to a skill for the project's stack.
+#
+# Fields of a stack:
+#   layer     frontend | backend | mobile | desktop | database | services (realtime, queues, search, storage,
+#             mail, push, payments, monitoring) | qa | devops (infra, CI, hosting) |
+#             ai (AI/ML and vector databases) | cms (CMS and e-commerce) | game
+#   label     display name;  aliases: other names people type (search, and ids typed by hand)
+#   icon      a short slug for the UI to draw: the Simple Icons slug where one exists (no images here;
+#             the UI falls back to the label's initials when it has no icon for the slug)
+#   popular   true on the ~30 most common stacks (shown first in pickers)
+#   detect    npm / composer / python / gem package names, env (DB_CONNECTION, a compose image, or
+#             broadcast:/queue:/disk:/mail: with the .env.example value), files
+#             (globs), text ({ file, contains }); any match counts. Only where the signal is reliable.
+#   primary / fallback: skill packs, only where a real pack exists. A stack without them uses the
+#             generic skills of its layer (layer_defaults below), then "always".
+#   tier: official (the framework's own org), vendor (a major company), community.
+#   custom: a Deir skill to write where nothing good exists.   risk: read before installing.
+
+layers: [frontend, backend, mobile, desktop, database, services, qa, devops, ai, cms, game]
+
+always:   # every engineering agent, whatever the stack
+  - { pack: anthropic-official, skills: "code-review, security-guidance, code-simplifier, <language>-lsp", license: Apache-2.0, tier: official, note: "Claude Code plugins (hooks, commands, LSP), not SKILL.md skills: a human installs them with /plugin" }
+  - { pack: mattpocock-skills, skills: "tdd, code-review, to-spec, diagnosing-bugs", license: MIT, tier: community }
+
+# Generic skills of a layer, for stacks that have no pack of their own.
+layer_defaults:
+  frontend: [{ pack: modern-web-guidance, skills: "modern-web-guidance (guides: html, css, accessibility, performance, forms)", license: Apache-2.0, tier: vendor }]
+  backend:  [{ pack: superpowers, skills: "systematic-debugging, test-driven-development", license: MIT, tier: community },
+             { pack: anthropic-official, skills: "<language>-lsp", license: Apache-2.0, tier: official }]
+  mobile:   [{ pack: anthropic-official, skills: "swift-lsp, kotlin-lsp", license: Apache-2.0, tier: official }]
+  desktop:  [{ pack: anthropic-official, skills: "typescript-lsp, csharp-lsp", license: Apache-2.0, tier: official },
+             { pack: modern-web-guidance, skills: "html, css, accessibility", license: "docs CC-BY-4.0, code Apache-2.0", tier: vendor }]
+  database: [{ pack: superpowers, skills: systematic-debugging, license: MIT, tier: community }]
+  qa:       [{ pack: superpowers, skills: "test-driven-development, verification-before-completion", license: MIT, tier: community }]
+  devops:   [{ pack: docker-skills, skills: "docker-project-foundations, docker-destructive-guardrails", license: Apache-2.0, tier: official },
+             { pack: sentry-skills, skills: gha-security-review, license: Apache-2.0, tier: official }]
+  ai:       [{ pack: anthropic-skills, skills: "claude-api, mcp-builder", license: Apache-2.0, tier: official }]
+  cms:      [{ pack: superpowers, skills: systematic-debugging, license: MIT, tier: community },
+             { pack: anthropic-official, skills: php-lsp, license: Apache-2.0, tier: official }]
+  game:     [{ pack: superpowers, skills: "systematic-debugging, test-driven-development", license: MIT, tier: community },
+             { pack: anthropic-official, skills: csharp-lsp, license: Apache-2.0, tier: official }]
+
+stacks:
+  # ---------- frontend ----------
+  react:
+    layer: frontend
+    label: React
+    aliases: [reactjs, react.js]
+    icon: react
+    popular: true
+    primary: [{ pack: vercel-agent-skills, skills: "react-best-practices, composition-patterns, web-design-guidelines", license: MIT, tier: vendor }]
+    fallback: { pack: anthropic-official, skills: typescript-lsp, license: Apache-2.0 }
+    detect: { npm: [react] }
+  nextjs:
+    layer: frontend
+    label: Next.js
+    aliases: [next, next.js]
+    icon: nextdotjs
+    popular: true
+    primary: [{ pack: nextjs-official, skills: "next-dev-loop, next-performance, next-cache-components-optimizer", license: MIT, tier: official,
+                note: "Next 16.2+ ships version-matched docs in node_modules/next/dist/docs; Vercel's evals found them better than skills, so the agent reads them first" }]
+    fallback: { pack: vercel-plugin, skills: "vercel-functions, routing-middleware, runtime-cache", license: Apache-2.0, risk: "SessionStart hooks and a skill-usage telemetry hook" }
+    avoid: "vercel-labs/next-skills (deprecated, moved into vercel/next.js)"
+    detect: { npm: [next], files: [next.config.js, next.config.mjs, next.config.ts] }
+  remix:
+    layer: frontend
+    label: Remix / React Router
+    aliases: [react-router, react router, remix-run, react router 7]
+    icon: reactrouter
+    primary: [{ pack: vercel-agent-skills, skills: "react-best-practices, composition-patterns", license: MIT, tier: vendor, note: "React skills; no Remix or React Router pack yet" }]
+    detect: { npm: ["@remix-run/react", "@remix-run/node", "@react-router/dev"], files: [react-router.config.ts, react-router.config.js, remix.config.js] }
+  vue:
+    layer: frontend
+    label: Vue
+    aliases: [vuejs, vue.js, vue 3]
+    icon: vuedotjs
+    popular: true
+    primary: [{ pack: vuejs-ai, skills: "vue-best-practices, vue-router-best-practices, vue-pinia-best-practices, vue-testing-best-practices", license: MIT, tier: community, note: "README calls it an experiment, not yet in the Vue org" }]
+    fallback: { pack: antfu-skills, skills: "vue, pinia, vite", license: MIT }
+    detect: { npm: [vue] }
+  nuxt:
+    layer: frontend
+    label: Nuxt
+    aliases: [nuxtjs, nuxt.js]
+    icon: nuxt
+    primary: [{ pack: antfu-skills, skills: "nuxt, vue, pinia, vitest", license: MIT, tier: community }]
+    fallback: { pack: nuxt-skills, skills: "nuxt, nuxt-ui, nuxt-seo, nuxt-i18n", license: "MIT (bundled skills keep their own)" }
+    gap: "No official Nuxt skills repo yet (only an RFC)."
+    detect: { npm: [nuxt], files: [nuxt.config.ts, nuxt.config.js] }
+  angular:
+    layer: frontend
+    label: Angular
+    aliases: [angularjs]
+    icon: angular
+    popular: true
+    primary: [{ pack: angular-skills, skills: "angular-developer, angular-new-app", license: "not shown on repo page: check LICENSE", tier: official }]
+    detect: { npm: ["@angular/core"], files: [angular.json] }
+  svelte:
+    layer: frontend
+    label: Svelte
+    aliases: [sveltejs]
+    icon: svelte
+    primary: [{ pack: svelte-ai-tools, skills: "svelte-code-writer, svelte-core-bestpractices", license: MIT, tier: official, risk: "the plugin starts a local Svelte MCP server" }]
+    detect: { npm: [svelte, "@sveltejs/kit"], files: [svelte.config.js] }
+  sveltekit:
+    layer: frontend
+    label: SvelteKit
+    aliases: [svelte kit]
+    icon: svelte
+    primary: [{ pack: svelte-ai-tools, skills: "svelte-code-writer, svelte-core-bestpractices", license: MIT, tier: official, risk: "the plugin starts a local Svelte MCP server" }]
+    detect: { npm: ["@sveltejs/kit"] }
+  solid:
+    layer: frontend
+    label: Solid
+    aliases: [solidjs, solid.js, solidstart]
+    icon: solid
+    detect: { npm: [solid-js, "@solidjs/start"] }
+  qwik:
+    layer: frontend
+    label: Qwik
+    aliases: [qwik city]
+    icon: qwik
+    detect: { npm: ["@builder.io/qwik", "@qwik.dev/core"] }
+  astro:
+    layer: frontend
+    label: Astro
+    icon: astro
+    primary: [{ pack: modern-web-guidance, skills: "modern-web-guidance (guides: html, css, accessibility, performance, forms)", license: Apache-2.0, tier: vendor }]
+    fallback: { pack: astrolicious-skills, skills: astro, license: "none stated", risk: "tiny repo, no license" }
+    custom: { name: deir-astro, covers: "islands and client directives, content collections, routing, SSR adapters, images and performance, i18n" }
+    detect: { npm: [astro], files: [astro.config.mjs, astro.config.ts] }
+  preact:
+    layer: frontend
+    label: Preact
+    icon: preact
+    detect: { npm: [preact] }
+  lit:
+    layer: frontend
+    label: Lit
+    aliases: [lit-element, web components]
+    icon: lit
+    detect: { npm: [lit, lit-element] }
+  alpine:
+    layer: frontend
+    label: Alpine.js
+    aliases: [alpinejs, alpine]
+    icon: alpinedotjs
+    detect: { npm: [alpinejs] }
+  htmx:
+    layer: frontend
+    label: htmx
+    aliases: [htmx.org]
+    icon: htmx
+    detect: { npm: [htmx.org] }
+  blade:
+    layer: frontend
+    label: Blade
+    aliases: [laravel blade]
+    icon: laravel
+    primary: [{ pack: laravel-boost, skills: "Laravel core guidelines (Blade), fluxui-development, folio-routing", license: MIT, tier: official }]
+    custom: { name: deir-blade, covers: "components and slots, layouts, escaping and XSS, @vite, partials" }
+    detect: { composer: [laravel/framework], files: ["resources/views/**/*.blade.php"] }
+  livewire:
+    layer: frontend
+    label: Livewire
+    aliases: [laravel livewire, volt]
+    icon: livewire
+    primary: [{ pack: laravel-boost, skills: "livewire-development, volt-development", license: MIT, tier: official }]
+    detect: { composer: [livewire/livewire] }
+  inertia:
+    layer: frontend
+    label: Inertia
+    aliases: [inertiajs, inertia.js]
+    icon: inertia
+    primary: [{ pack: laravel-boost, skills: "inertia-react-development, inertia-vue-development, inertia-svelte-development, wayfinder-development", license: MIT, tier: official }]
+    detect: { composer: [inertiajs/inertia-laravel], npm: ["@inertiajs/react", "@inertiajs/vue3", "@inertiajs/svelte"] }
+  tailwind:
+    layer: frontend
+    label: Tailwind CSS
+    aliases: [tailwindcss, tailwind]
+    icon: tailwindcss
+    popular: true
+    primary: [{ pack: laravel-boost, skills: tailwindcss-development, license: MIT, tier: official, note: "Laravel projects only" }]
+    fallback: { pack: wshobson-agents, skills: tailwind-design-system, license: MIT, risk: "not opened in detail" }
+    custom: { name: deir-tailwind-v4, covers: "CSS-first config with @theme, tokens, dark mode, no arbitrary-value sprawl, class order" }
+    detect: { npm: [tailwindcss, "@tailwindcss/vite", "@tailwindcss/postcss", "@tailwindcss/cli"], files: [tailwind.config.js, tailwind.config.ts, tailwind.config.cjs, tailwind.config.mjs],
+              text: [{ file: "**/*.css", contains: '@import "tailwindcss"' }, { file: "**/*.css", contains: "@import 'tailwindcss'" }] }   # v4 needs no config file
+  bootstrap:
+    layer: frontend
+    label: Bootstrap
+    aliases: [twitter bootstrap]
+    icon: bootstrap
+    detect: { npm: [bootstrap], composer: [twbs/bootstrap] }
+  shadcn:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: frontend
+    label: shadcn/ui
+    aliases: [shadcn, shadcn ui]
+    icon: shadcnui
+    primary: [{ pack: shadcn-official, skills: "shadcn, migrate-radix-to-base", license: MIT, tier: official }]
+    fallback: { pack: vercel-agent-skills, skills: "composition-patterns, web-design-guidelines", license: MIT }
+    detect: { text: [{ file: components.json, contains: "ui.shadcn.com" }] }
+  mui:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: frontend
+    label: Material UI
+    aliases: [mui, material-ui, material ui]
+    icon: mui
+    detect: { npm: ["@mui/material"] }
+  threejs:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: frontend
+    label: Three.js
+    aliases: [three, three.js, react three fiber, r3f, webgl]
+    icon: threedotjs
+    detect: { npm: [three, "@react-three/fiber"] }
+  html-css-js:
+    layer: frontend
+    label: HTML / CSS / JavaScript
+    aliases: [html, css, javascript, js, vanilla js, plain html, static site]
+    icon: html5
+    popular: true
+    primary: [{ pack: modern-web-guidance, skills: "html, css, accessibility, performance, forms", license: "docs CC-BY-4.0, code Apache-2.0", tier: vendor }]
+    fallback: { pack: web-quality-skills, skills: "web-quality-audit, core-web-vitals, accessibility, seo", license: MIT }
+    detect: { files: [index.html] }
+  a11y:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: frontend
+    label: Accessibility (WCAG)
+    aliases: [accessibility, wcag, axe]
+    icon: accessibility
+    primary: [{ pack: modern-web-guidance, skills: accessibility, license: "docs CC-BY-4.0", tier: vendor },
+              { pack: vercel-agent-skills, skills: web-design-guidelines, license: MIT, tier: vendor }]
+    fallback: { pack: accessibility-agents, skills: "web-accessibility-wizard", license: MIT, risk: "installs hooks that block UI edits until review, and an MCP server: only for a dedicated audit" }
+    custom: { name: deir-a11y-wcag22, covers: "short WCAG 2.2 AA checklist plus an axe check in Playwright, no blocking hooks" }
+    always_with: frontend          # added to every project that has a frontend
+  typescript:
+    layer: frontend
+    label: TypeScript
+    aliases: [ts]
+    icon: typescript
+    popular: true
+    primary: [{ pack: anthropic-official, skills: typescript-lsp, license: Apache-2.0, tier: official }]
+    fallback: { pack: mcollina-skills, skills: typescript-magician, license: "not shown" }
+    custom: { name: deir-typescript, covers: "strict tsconfig, no any, type-only imports, discriminated unions, zod at boundaries" }
+    detect: { files: [tsconfig.json] }
+
+  # ---------- backend ----------
+  vite:
+    layer: frontend
+    label: Vite
+    aliases: [vitejs]
+    icon: vite
+    detect: { files: [vite.config.ts, vite.config.js, vite.config.mjs, vite.config.mts] }   # not the npm package: Vitest brings it too
+  laravel:
+    layer: backend
+    label: Laravel
+    icon: laravel
+    popular: true
+    primary: [{ pack: laravel-boost, skills: "laravel-best-practices, testing-best-practices, infer-conventions, MCP (schema, logs, docs)", license: MIT, tier: official,
+                risk: "boost:install writes CLAUDE.md, AGENTS.md and .mcp.json: review the diff" }]
+    fallback: { pack: anthropic-official, skills: php-lsp, license: Apache-2.0 }
+    detect: { composer: [laravel/framework] }
+  symfony:
+    layer: backend
+    label: Symfony
+    icon: symfony
+    fallback: { pack: anthropic-official, skills: php-lsp, license: Apache-2.0 }
+    detect: { composer: [symfony/framework-bundle], files: [symfony.lock] }
+  php:
+    layer: backend
+    label: PHP
+    aliases: [plain php, vanilla php, php8]
+    icon: php
+    detect: { files: [composer.json] }   # the language of every Composer project, with or without a framework
+    primary: [{ pack: anthropic-official, skills: php-lsp, license: Apache-2.0, tier: official }]
+  node:
+    layer: backend
+    label: Node.js
+    aliases: [nodejs, node.js]
+    icon: nodedotjs
+    popular: true
+    primary: [{ pack: mcollina-skills, skills: "node, nodejs-core, typescript-magician", license: MIT, tier: community, note: "by the Fastify lead and a Node TSC member" }]
+    fallback: { pack: wshobson-agents, skills: "nodejs-backend-patterns, typescript-advanced-types", license: MIT }
+    custom: { name: deir-express, covers: "router layout, async error middleware, helmet and cors, validation, graceful shutdown" }
+    detect: { npm: [express, fastify, koa, hono] }
+  express:
+    layer: backend
+    label: Express
+    aliases: [expressjs, express.js, node express]
+    icon: express
+    popular: true
+    primary: [{ pack: mcollina-skills, skills: "node, nodejs-core", license: "not shown", tier: community }]
+    custom: { name: deir-express, covers: "router layout, async error middleware, helmet and cors, validation, graceful shutdown" }
+    detect: { npm: [express] }
+  nestjs:
+    layer: backend
+    label: NestJS
+    aliases: [nest, nest.js]
+    icon: nestjs
+    popular: true
+    primary: [{ pack: jeffallan-skills, skills: nestjs-expert, license: MIT, tier: community, note: "big bundle; install only this skill" }]
+    fallback: { pack: nestjs-agent-skills, skills: nestjs-best-practices, license: "not shown", risk: "no license visible" }
+    custom: { name: deir-nestjs, covers: "modules and providers, DTO validation, guards and interceptors, config, Jest e2e, CQRS module" }
+    detect: { npm: ["@nestjs/core"] }
+  fastify:
+    layer: backend
+    label: Fastify
+    icon: fastify
+    primary: [{ pack: mcollina-skills, skills: "fastify, node", license: MIT, tier: community, note: "by the Fastify lead" }]
+    detect: { npm: [fastify] }
+  hono:
+    layer: backend
+    label: Hono
+    aliases: [honojs]
+    icon: hono
+    detect: { npm: [hono] }
+  koa:
+    layer: backend
+    label: Koa
+    aliases: [koajs]
+    icon: koa
+    detect: { npm: [koa] }
+  adonis:
+    layer: backend
+    label: AdonisJS
+    aliases: [adonis]
+    icon: adonisjs
+    detect: { npm: ["@adonisjs/core"] }
+  django:
+    layer: backend
+    label: Django
+    aliases: [django rest framework, drf]
+    icon: django
+    popular: true
+    primary: [{ pack: django-ai-plugins, skills: "django-expert, django-safe-migration, django-reviewer, cdrf-expert", license: MIT, tier: community }]
+    fallback: { pack: sentry-skills, skills: "django-perf-review, django-access-review", license: Apache-2.0 }
+    detect: { python: [django], files: [manage.py] }
+  flask:
+    layer: backend
+    label: Flask
+    icon: flask
+    fallback: { pack: wshobson-agents, skills: "python-development, python-testing-patterns", license: MIT }
+    detect: { python: [flask] }
+  fastapi:
+    layer: backend
+    label: FastAPI
+    icon: fastapi
+    popular: true
+    primary: [{ pack: fastapi-library-skill, skills: fastapi, license: MIT, tier: official, risk: "installed with uvx library-skills, which copies files" }]
+    fallback: { pack: wshobson-agents, skills: "python-development, python-testing-patterns", license: MIT }
+    detect: { python: [fastapi] }
+  rails:
+    layer: backend
+    label: Ruby on Rails
+    aliases: [ruby on rails, ror]
+    icon: rubyonrails
+    primary: [{ pack: jeffallan-skills, skills: rails-expert, license: MIT, tier: community }]
+    fallback: { pack: rails-agent-skills, skills: "apply-code-conventions, write-tests, review-migration", license: MIT, risk: "low adoption, setup scripts, SessionStart hook" }
+    custom: { name: deir-rails, covers: "Rails 8 defaults, Hotwire, Solid Queue, strong params, tests, migration safety" }
+    detect: { gem: [rails] }
+  sinatra:
+    layer: backend
+    label: Sinatra
+    aliases: [ruby sinatra]
+    icon: ruby
+    detect: { gem: [sinatra] }
+  go:
+    layer: backend
+    label: Go (net/http)
+    aliases: [golang, net/http, go stdlib]
+    icon: go
+    popular: true
+    primary: [{ pack: samber-golang, skills: "golang-code-style, golang-error-handling, golang-concurrency, golang-testing, golang-security, golang-project-layout", license: MIT, tier: community }]
+    fallback: { pack: anthropic-official, skills: gopls-lsp, license: Apache-2.0 }
+    detect: { files: [go.mod] }
+  gin:
+    layer: backend
+    label: Gin
+    aliases: [go gin, gin-gonic]
+    icon: gin
+    primary: [{ pack: samber-golang, skills: "golang-code-style, golang-error-handling, golang-testing, golang-security", license: MIT, tier: community, note: "Go skills; no Gin pack" }]
+    detect: { text: [{ file: go.mod, contains: github.com/gin-gonic/gin }] }
+  echo:
+    layer: backend
+    label: Echo
+    aliases: [go echo, labstack echo]
+    icon: go
+    primary: [{ pack: samber-golang, skills: "golang-code-style, golang-error-handling, golang-testing, golang-security", license: MIT, tier: community, note: "Go skills; no Echo pack" }]
+    detect: { text: [{ file: go.mod, contains: github.com/labstack/echo }] }
+  fiber:
+    layer: backend
+    label: Fiber
+    aliases: [go fiber, gofiber]
+    icon: go
+    primary: [{ pack: samber-golang, skills: "golang-code-style, golang-error-handling, golang-testing, golang-security", license: MIT, tier: community, note: "Go skills; no Fiber pack" }]
+    detect: { text: [{ file: go.mod, contains: github.com/gofiber/fiber }] }
+  spring:
+    layer: backend
+    label: Spring Boot
+    aliases: [spring-boot, springboot, spring, java spring]
+    icon: springboot
+    popular: true
+    primary: [{ pack: sivalabs-skills, skills: "spring-boot, java-code-review", license: MIT, tier: community, risk: "skip its curl|bash installer" }]
+    fallback: { pack: anthropic-official, skills: jdtls-lsp, license: Apache-2.0 }
+    custom: { name: deir-spring-boot, covers: "layering, records and DTOs, validation, JPA pitfalls, Testcontainers, Actuator" }
+    detect: { text: [{ file: pom.xml, contains: spring-boot }, { file: build.gradle, contains: spring-boot }, { file: build.gradle.kts, contains: spring-boot }] }
+  quarkus:
+    layer: backend
+    label: Quarkus
+    icon: quarkus
+    fallback: { pack: anthropic-official, skills: jdtls-lsp, license: Apache-2.0 }
+    detect: { text: [{ file: pom.xml, contains: io.quarkus }, { file: build.gradle, contains: io.quarkus }, { file: build.gradle.kts, contains: io.quarkus }] }
+  micronaut:
+    layer: backend
+    label: Micronaut
+    icon: micronaut
+    fallback: { pack: anthropic-official, skills: jdtls-lsp, license: Apache-2.0 }
+    detect: { text: [{ file: pom.xml, contains: io.micronaut }, { file: build.gradle, contains: io.micronaut }, { file: build.gradle.kts, contains: io.micronaut }] }
+  ktor:
+    layer: backend
+    label: Kotlin Ktor
+    aliases: [ktor]
+    icon: ktor
+    fallback: { pack: anthropic-official, skills: kotlin-lsp, license: Apache-2.0 }
+    detect: { text: [{ file: build.gradle.kts, contains: io.ktor }, { file: build.gradle, contains: io.ktor }] }
+  dotnet:
+    layer: backend
+    label: ASP.NET Core
+    aliases: [.net, dotnet, asp.net, aspnet, c#, csharp, .net core]
+    icon: dotnet
+    popular: true
+    primary: [{ pack: dotnet-skills, skills: "dotnet-webapi, optimizing-ef-core-queries, test-authoring", license: MIT, tier: official }]
+    fallback: { pack: anthropic-official, skills: "csharp-lsp, microsoft-docs", license: Apache-2.0 }
+    custom: { name: deir-dotnet-cqrs, covers: "commands, queries and handlers, validation pipeline, EF Core with SQL Server" }
+    detect: { files: ["*.csproj", "*.sln"] }
+  phoenix:
+    layer: backend
+    label: Phoenix (Elixir)
+    aliases: [elixir, phoenix framework, phoenix liveview]
+    icon: phoenixframework
+    detect: { text: [{ file: mix.exs, contains: ":phoenix" }] }
+  axum:
+    layer: backend
+    label: Rust Axum
+    aliases: [rust, axum]
+    icon: rust
+    detect: { text: [{ file: Cargo.toml, contains: axum }] }
+  actix:
+    layer: backend
+    label: Actix Web
+    aliases: [actix-web, rust actix]
+    icon: actix
+    detect: { text: [{ file: Cargo.toml, contains: actix-web }] }
+  deno:
+    layer: backend
+    label: Deno
+    aliases: [deno deploy, fresh]
+    icon: deno
+    detect: { files: [deno.json, deno.jsonc] }
+  bun:
+    layer: backend
+    label: Bun
+    aliases: [bunjs, elysia]
+    icon: bun
+    detect: { files: [bun.lockb, bun.lock, bunfig.toml] }
+  graphql:
+    layer: backend
+    label: GraphQL
+    aliases: [apollo, apollo server, lighthouse, graphene, strawberry]
+    icon: graphql
+    detect: { npm: [graphql, "@apollo/server", graphql-yoga], composer: [nuwave/lighthouse, webonyx/graphql-php], python: [graphene, strawberry-graphql] }
+  grpc:
+    layer: backend
+    label: gRPC
+    aliases: [protobuf, protocol buffers]
+    icon: grpc
+    detect: { npm: ["@grpc/grpc-js"], python: [grpcio], files: ["*.proto"] }
+  trpc:
+    layer: backend
+    label: tRPC
+    icon: trpc
+    detect: { npm: ["@trpc/server"] }
+
+  # ---------- mobile ----------
+  flutter:
+    layer: mobile
+    label: Flutter
+    aliases: [dart]
+    icon: flutter
+    popular: true
+    primary: [{ pack: flutter, skills: "flutter-apply-architecture-best-practices, flutter-build-responsive-layout, flutter-setup-declarative-routing, flutter-add-widget-test, flutter-add-integration-test", license: BSD-3-Clause, tier: official }]
+    gap: "No Riverpod or Bloc skill."
+    detect: { files: [pubspec.yaml] }
+  react-native:
+    layer: mobile
+    label: React Native
+    aliases: [rn, reactnative]
+    icon: react
+    popular: true
+    primary: [{ pack: expo-skills, skills: "expo-router, expo-ui, expo-data-fetching, eas-workflows", license: MIT, tier: official },
+              { pack: callstack, skills: "react-native-best-practices, react-navigation, react-native-testing", license: MIT, tier: vendor }]
+    fallback: { pack: vercel-agent-skills, skills: react-native-skills, license: MIT }
+    detect: { npm: [react-native, expo] }
+  expo:
+    layer: mobile
+    label: Expo
+    aliases: [eas, expo router]
+    icon: expo
+    primary: [{ pack: expo-skills, skills: "expo-router, expo-ui, expo-data-fetching, eas-workflows", license: MIT, tier: official }]
+    detect: { npm: [expo], files: [eas.json] }
+  ios:
+    layer: mobile
+    label: SwiftUI / iOS
+    aliases: [swift, swiftui, ios, uikit, xcode]
+    icon: swift
+    primary: [{ pack: swiftui-pro, skills: swiftui-pro, license: MIT, tier: community }]
+    fallback: { pack: anthropic-official, skills: swift-lsp, license: Apache-2.0 }
+    detect: { files: [Package.swift, "*.xcodeproj"] }
+  android:
+    layer: mobile
+    label: Kotlin / Jetpack Compose
+    aliases: [android, kotlin, jetpack compose, compose]
+    icon: jetpackcompose
+    primary: [{ pack: android-skills, skills: "adaptive, jetpack-compose-performance, navigation-3, anr-audit-and-fix, android-permissions-security, testing-setup", license: Apache-2.0, tier: official }]
+    fallback: { pack: anthropic-official, skills: kotlin-lsp, license: Apache-2.0 }
+    detect: { files: ["app/build.gradle.kts", "app/build.gradle", "android/app/build.gradle"] }
+  kmp:
+    layer: mobile
+    label: Kotlin Multiplatform
+    aliases: [kotlin multiplatform, compose multiplatform, kmm]
+    icon: kotlin
+    fallback: { pack: android-skills, skills: "adaptive, testing-setup", license: Apache-2.0 }
+    detect: { text: [{ file: build.gradle.kts, contains: 'kotlin("multiplatform")' }, { file: build.gradle.kts, contains: org.jetbrains.kotlin.multiplatform }] }
+  ionic:
+    layer: mobile
+    label: Ionic / Capacitor
+    aliases: [ionic, capacitor, cordova]
+    icon: ionic
+    detect: { npm: ["@ionic/core", "@ionic/angular", "@ionic/react", "@ionic/vue", "@capacitor/core"], files: [capacitor.config.ts, capacitor.config.json] }
+  maui:
+    layer: mobile
+    label: .NET MAUI
+    aliases: [maui, xamarin, dotnet maui]
+    icon: dotnet
+    primary: [{ pack: dotnet-skills, skills: "dotnet-test", license: MIT, tier: official, note: ".NET skills; no MAUI pack" }]
+    fallback: { pack: anthropic-official, skills: csharp-lsp, license: Apache-2.0 }
+    detect: { text: [{ file: "*.csproj", contains: UseMaui }] }
+
+  # ---------- desktop ----------
+  electron:
+    layer: desktop
+    label: Electron
+    aliases: [electronjs, electron forge]
+    icon: electron
+    primary: [{ pack: modern-web-guidance, skills: "modern-web-guidance (guides: html, css, accessibility, performance, forms)", license: Apache-2.0, tier: vendor, note: "web skills; no Electron pack" }]
+    detect: { npm: [electron] }
+  tauri:
+    layer: desktop
+    label: Tauri
+    aliases: [tauri 2]
+    icon: tauri
+    detect: { npm: ["@tauri-apps/api", "@tauri-apps/cli"], files: [tauri.conf.json] }
+  wpf:
+    layer: desktop
+    label: WPF / WinUI
+    aliases: [wpf, winui, winforms, windows desktop, windows app sdk]
+    icon: windows
+    fallback: { pack: anthropic-official, skills: csharp-lsp, license: Apache-2.0 }
+    detect: { text: [{ file: "*.csproj", contains: UseWPF }, { file: "*.csproj", contains: UseWinUI }, { file: "*.csproj", contains: UseWindowsForms }] }
+
+  # ---------- database ----------
+  postgres:
+    layer: database
+    label: PostgreSQL
+    aliases: [postgresql, pg, psql]
+    icon: postgresql
+    popular: true
+    primary: [{ pack: supabase-skills, skills: supabase-postgres-best-practices, license: MIT, tier: vendor }]
+    fallback: { pack: planetscale-database-skills, skills: postgres, license: MIT }
+    detect: { env: [pgsql, postgres], npm: [pg, postgres], python: [psycopg, psycopg2] }
+  mysql:
+    layer: database
+    label: MySQL
+    icon: mysql
+    popular: true
+    primary: [{ pack: planetscale-database-skills, skills: mysql, license: MIT, tier: vendor }]
+    custom: { name: deir-mysql, covers: "InnoDB indexing, EXPLAIN, utf8mb4, safe online migrations, Eloquent N+1" }
+    detect: { env: [mysql, mariadb], npm: [mysql2] }
+  mariadb:
+    layer: database
+    label: MariaDB
+    icon: mariadb
+    primary: [{ pack: planetscale-database-skills, skills: mysql, license: MIT, tier: vendor, note: "MySQL skills (InnoDB, indexes, EXPLAIN, migrations)" }]
+    detect: { env: [mariadb], npm: [mariadb] }
+  sqlite:
+    layer: database
+    label: SQLite
+    aliases: [sqlite3, libsql, turso]
+    icon: sqlite
+    detect: { env: [sqlite], npm: [better-sqlite3, sqlite3, "@libsql/client"] }
+  sqlserver:
+    layer: database
+    label: SQL Server
+    aliases: [mssql, microsoft sql server, t-sql, azure sql]
+    icon: microsoftsqlserver
+    primary: [{ pack: dotnet-skills, skills: dotnet-data, license: MIT, tier: official }]
+    custom: { name: deir-sqlserver, covers: "T-SQL style, indexes and execution plans, isolation and locking, migrations, EF Core with SQL Server" }
+    detect: { env: [sqlsrv], text: [{ file: "*.csproj", contains: EntityFrameworkCore.SqlServer }] }
+  oracle:
+    layer: database
+    label: Oracle Database
+    aliases: [oracle, oracledb, plsql]
+    icon: oracle
+    detect: { env: [oracle], npm: [oracledb], python: [oracledb, cx-oracle, cx_oracle] }
+  mongodb:
+    layer: database
+    label: MongoDB
+    aliases: [mongo, mongoose]
+    icon: mongodb
+    popular: true
+    primary: [{ pack: mongodb-skills, skills: "mongodb-schema-design, mongodb-query-optimizer, mongodb-connection", license: Apache-2.0, tier: official }]
+    detect: { npm: [mongodb, mongoose], python: [pymongo] }
+  redis:
+    layer: database
+    label: Redis
+    aliases: [valkey]
+    icon: redis
+    popular: true
+    primary: [{ pack: redis-skills, skills: "redis-core, redis-connections, redis-security", license: MIT, tier: official }]
+    detect: { env: [redis], npm: [redis, ioredis], composer: [predis/predis] }
+  dynamodb:
+    layer: database
+    label: DynamoDB
+    aliases: [amazon dynamodb, aws dynamodb]
+    icon: amazondynamodb
+    primary: [{ pack: aws-agent-plugins, skills: aws-serverless, license: Apache-2.0, tier: official }]
+    detect: { npm: ["@aws-sdk/client-dynamodb", "@aws-sdk/lib-dynamodb", dynamoose] }
+  firestore:
+    layer: database
+    label: Cloud Firestore
+    aliases: [firestore]
+    icon: firebase
+    detect: { npm: ["@google-cloud/firestore"], python: [google-cloud-firestore] }
+  supabase:
+    layer: database
+    label: Supabase
+    icon: supabase
+    popular: true
+    primary: [{ pack: supabase-skills, skills: supabase-postgres-best-practices, license: MIT, tier: vendor }]
+    detect: { npm: ["@supabase/supabase-js", "@supabase/ssr"], python: [supabase], files: [supabase/config.toml] }
+  firebase:
+    layer: database
+    label: Firebase
+    aliases: [firebase auth, realtime database]
+    icon: firebase
+    detect: { npm: [firebase, firebase-admin], python: [firebase-admin], composer: [kreait/laravel-firebase, kreait/firebase-php], files: [firebase.json] }
+  elasticsearch:
+    layer: database
+    label: Elasticsearch / OpenSearch
+    aliases: [elastic, elasticsearch, opensearch]
+    icon: elasticsearch
+    detect: { env: [elasticsearch], npm: ["@elastic/elasticsearch", "@opensearch-project/opensearch"], python: [elasticsearch, opensearch-py], composer: [elasticsearch/elasticsearch] }
+  cassandra:
+    layer: database
+    label: Apache Cassandra
+    aliases: [cassandra, scylladb]
+    icon: apachecassandra
+    detect: { env: [cassandra], npm: [cassandra-driver], python: [cassandra-driver] }
+  neo4j:
+    layer: database
+    label: Neo4j
+    aliases: [graph database, cypher]
+    icon: neo4j
+    detect: { env: [neo4j], npm: [neo4j-driver], python: [neo4j] }
+  clickhouse:
+    layer: database
+    label: ClickHouse
+    icon: clickhouse
+    detect: { env: [clickhouse], npm: ["@clickhouse/client"], python: [clickhouse-connect, clickhouse-driver] }
+  prisma:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: database
+    label: Prisma
+    aliases: [prisma orm]
+    icon: prisma
+    detect: { npm: [prisma, "@prisma/client"], files: [schema.prisma] }
+  drizzle:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: database
+    label: Drizzle ORM
+    aliases: [drizzle]
+    icon: drizzle
+    detect: { npm: [drizzle-orm] }
+  typeorm:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: database
+    label: TypeORM
+    icon: typeorm
+    detect: { npm: [typeorm] }
+  eloquent:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: database
+    label: Eloquent (Laravel ORM)
+    aliases: [eloquent orm, laravel eloquent]
+    icon: laravel
+    primary: [{ pack: laravel-boost, skills: "Laravel core guidelines (Eloquent)", license: MIT, tier: official }]
+    note: "Comes with Laravel; not detected on its own, so a Laravel project's database layer stays the database engine."
+  doctrine:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: database
+    label: Doctrine ORM
+    aliases: [doctrine]
+    icon: doctrine
+    detect: { composer: [doctrine/orm] }
+  sqlalchemy:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: database
+    label: SQLAlchemy
+    aliases: [sql alchemy, alembic, sqlmodel]
+    icon: sqlalchemy
+    detect: { python: [sqlalchemy, sqlmodel] }
+  ef-core:
+    core: false   # not on the Stack card (a UI kit, a library, an ORM or a practice); still binds skills
+    layer: database
+    label: Entity Framework Core
+    aliases: [entity framework, ef core, efcore, ef]
+    icon: dotnet
+    primary: [{ pack: dotnet-skills, skills: dotnet-data, license: MIT, tier: official }]
+    detect: { text: [{ file: "*.csproj", contains: Microsoft.EntityFrameworkCore }] }
+
+  # ---------- services: what the app talks to (no agent is staffed for them; the Stack card shows them) ----------
+  reverb:
+    layer: services
+    label: Laravel Reverb
+    aliases: [reverb]
+    icon: laravel
+    detect: { composer: [laravel/reverb], env: ["broadcast:reverb"] }
+  pusher:
+    layer: services
+    label: Pusher
+    aliases: [pusher channels]
+    icon: pusher
+    detect: { composer: [pusher/pusher-php-server], env: ["broadcast:pusher"] }   # pusher-js alone is Echo's client, also for Reverb
+  socketio:
+    layer: services
+    label: Socket.IO
+    aliases: [socket.io]
+    icon: socketdotio
+    detect: { npm: [socket.io, socket.io-client] }
+  ably:
+    layer: services
+    label: Ably
+    icon: ably
+    detect: { npm: [ably], composer: [ably/ably-php] }
+  horizon:
+    layer: services
+    label: Laravel Horizon (queues)
+    aliases: [horizon]
+    icon: laravel
+    detect: { composer: [laravel/horizon] }
+  bullmq:
+    layer: services
+    label: BullMQ (queues)
+    aliases: [bull]
+    icon: redis
+    detect: { npm: [bullmq, bull] }
+  sqs:
+    layer: services
+    label: Amazon SQS
+    aliases: [sqs]
+    icon: amazonsqs
+    detect: { npm: ["@aws-sdk/client-sqs"], env: ["queue:sqs"] }
+  rabbitmq:
+    layer: services
+    label: RabbitMQ
+    aliases: [amqp]
+    icon: rabbitmq
+    detect: { npm: [amqplib], composer: [php-amqplib/php-amqplib], python: [pika], env: [rabbitmq] }
+  meilisearch:
+    layer: services
+    label: Meilisearch
+    icon: meilisearch
+    detect: { npm: [meilisearch], composer: [meilisearch/meilisearch-php], python: [meilisearch], env: [meilisearch] }
+  algolia:
+    layer: services
+    label: Algolia
+    icon: algolia
+    detect: { npm: [algoliasearch], composer: [algolia/algoliasearch-client-php], python: [algoliasearch] }
+  typesense:
+    layer: services
+    label: Typesense
+    icon: typesense
+    detect: { npm: [typesense], composer: [typesense/typesense-php], env: [typesense] }
+  s3:
+    layer: services
+    label: Amazon S3 (storage)
+    aliases: [s3, object storage]
+    icon: amazons3
+    detect: { npm: ["@aws-sdk/client-s3"], composer: [league/flysystem-aws-s3-v3], python: [boto3], env: ["disk:s3"] }
+  minio:
+    layer: services
+    label: MinIO (storage)
+    icon: minio
+    detect: { env: [minio] }
+  cloudinary:
+    layer: services
+    label: Cloudinary
+    icon: cloudinary
+    detect: { npm: [cloudinary, next-cloudinary], composer: [cloudinary-labs/cloudinary-laravel, cloudinary/cloudinary_php] }
+  smtp:
+    layer: services
+    label: SMTP (mail)
+    aliases: [mail, email]
+    icon: maildotru
+    detect: { env: ["mail:smtp"] }
+  ses:
+    layer: services
+    label: Amazon SES (mail)
+    icon: amazonses
+    detect: { npm: ["@aws-sdk/client-ses"], composer: [aws/aws-sdk-php], env: ["mail:ses"] }
+  mailgun:
+    layer: services
+    label: Mailgun
+    icon: mailgun
+    detect: { npm: [mailgun.js], composer: [symfony/mailgun-mailer], env: ["mail:mailgun"] }
+  postmark:
+    layer: services
+    label: Postmark
+    icon: postmark
+    detect: { npm: [postmark], composer: [symfony/postmark-mailer], env: ["mail:postmark"] }
+  resend:
+    layer: services
+    label: Resend
+    icon: resend
+    detect: { npm: [resend], composer: [resend/resend-laravel, resend/resend-php], env: ["mail:resend"] }
+  sendgrid:
+    layer: services
+    label: SendGrid
+    icon: sendgrid
+    detect: { npm: ["@sendgrid/mail"], composer: [sendgrid/sendgrid] }
+  fcm:
+    layer: services
+    label: Firebase Cloud Messaging (push)
+    aliases: [fcm, push notifications]
+    icon: firebase
+    detect: { composer: [laravel-notification-channels/fcm, kreait/laravel-firebase] }   # the web SDK counts when the code imports firebase/messaging
+  stripe:
+    layer: services
+    label: Stripe
+    icon: stripe
+    detect: { npm: [stripe, "@stripe/stripe-js"], composer: [stripe/stripe-php, laravel/cashier], python: [stripe] }
+  paytabs:
+    layer: services
+    label: PayTabs
+    icon: paytabs
+    detect: { composer: [paytabscom/laravel_paytabs] }
+  sentry:
+    layer: services
+    label: Sentry
+    icon: sentry
+    detect: { npm: ["@sentry/nextjs", "@sentry/react", "@sentry/node", "@sentry/vue"], composer: [sentry/sentry-laravel], python: [sentry-sdk] }
+  pulse:
+    layer: services
+    label: Laravel Pulse (monitoring)
+    icon: laravel
+    detect: { composer: [laravel/pulse] }
+
+  # ---------- qa (test runners) ----------
+  playwright:
+    layer: qa
+    label: Playwright
+    icon: playwright
+    popular: true
+    primary: [{ pack: playwright-cli, skills: playwright-cli, license: Apache-2.0, tier: official },
+              { pack: currents-playwright, skills: playwright-best-practices, license: MIT, tier: vendor, note: "test authoring: locators, fixtures, flake" }]
+    fallback: { pack: anthropic-skills, skills: webapp-testing, license: Apache-2.0 }
+    detect: { npm: ["@playwright/test"], files: [playwright.config.ts, playwright.config.js] }
+  cypress:
+    layer: qa
+    label: Cypress
+    icon: cypress
+    primary: [{ pack: cypress-toolkit, skills: "cypress-author, cypress-explain, cypress-docs", license: MIT, tier: official }]
+    detect: { npm: [cypress] }
+  selenium:
+    layer: qa
+    label: Selenium
+    aliases: [webdriver, selenium webdriver]
+    icon: selenium
+    detect: { npm: [selenium-webdriver], python: [selenium] }
+  vitest:
+    layer: qa
+    label: Vitest
+    icon: vitest
+    primary: [{ pack: antfu-skills, skills: vitest, license: MIT, tier: community }]
+    detect: { npm: [vitest] }
+  jest:
+    layer: qa
+    label: Jest
+    icon: jest
+    popular: true
+    primary: [{ pack: awesome-copilot, skills: javascript-typescript-jest, license: MIT, tier: vendor }]
+    detect: { npm: [jest] }
+  mocha:
+    layer: qa
+    label: Mocha
+    aliases: [mocha chai, chai]
+    icon: mocha
+    detect: { npm: [mocha] }
+  pest:
+    layer: qa
+    label: Pest
+    aliases: [pestphp]
+    icon: pest
+    primary: [{ pack: laravel-boost, skills: testing-best-practices, license: MIT, tier: official, note: "replaced pest-testing in Boost" }]
+    detect: { composer: [pestphp/pest, phpunit/phpunit] }
+  phpunit:
+    layer: qa
+    label: PHPUnit
+    icon: php
+    primary: [{ pack: laravel-boost, skills: testing-best-practices, license: MIT, tier: official, note: "Laravel projects; covers Pest and PHPUnit" }]
+    detect: { files: [phpunit.xml, phpunit.xml.dist] }
+  pytest:
+    layer: qa
+    label: pytest
+    icon: pytest
+    popular: true
+    primary: [{ pack: wshobson-agents, skills: python-testing-patterns, license: MIT, tier: community }]
+    custom: { name: deir-pytest, covers: "fixtures, parametrize, factories, pytest-django and httpx, coverage gates" }
+    avoid: "LambdaTest pytest-skill (steers to its paid cloud)"
+    detect: { python: [pytest], files: [pytest.ini, conftest.py] }
+  junit:
+    layer: qa
+    label: JUnit
+    aliases: [junit5, junit 5]
+    icon: junit5
+    fallback: { pack: sivalabs-skills, skills: spring-boot, license: MIT, risk: "skip its curl|bash installer" }
+    detect: { text: [{ file: pom.xml, contains: junit }, { file: build.gradle, contains: junit }, { file: build.gradle.kts, contains: junit }] }
+  xunit:
+    layer: qa
+    label: xUnit / NUnit
+    aliases: [xunit, nunit, mstest]
+    icon: dotnet
+    primary: [{ pack: dotnet-skills, skills: "dotnet-test, dotnet-test-migration", license: MIT, tier: official }]
+    custom: { name: deir-xunit, covers: "xUnit v3 facts and theories, fixtures, WebApplicationFactory with Testcontainers" }
+    detect: { text: [{ file: "*.csproj", contains: xunit }, { file: "*.csproj", contains: NUnit }] }
+  go-test:
+    layer: qa
+    label: Go test
+    aliases: [go testing, testify]
+    icon: go
+    primary: [{ pack: samber-golang, skills: "golang-testing, golang-stretchr-testify", license: MIT, tier: community }]
+    detect: { files: [go.mod] }
+  rspec:
+    layer: qa
+    label: RSpec
+    aliases: [rspec-rails]
+    icon: ruby
+    detect: { gem: [rspec, rspec-rails], files: [.rspec] }
+  flutter-test:
+    layer: qa
+    label: Flutter test
+    aliases: [flutter_test, widget tests]
+    icon: flutter
+    primary: [{ pack: flutter, skills: "flutter-add-widget-test, flutter-add-integration-test", license: BSD-3-Clause, tier: official }]
+    detect: { files: [pubspec.yaml] }
+  detox:
+    layer: qa
+    label: Detox
+    icon: detox
+    detect: { npm: [detox] }
+  maestro:
+    layer: qa
+    label: Maestro
+    aliases: [maestro mobile]
+    icon: maestro
+    primary: [{ pack: maestro-skill, skills: maestro-mobile-testing, license: MIT, tier: community, risk: "small single-author repo" }]
+    detect: { files: [".maestro"] }
+  mobile-e2e:
+    layer: qa
+    label: Mobile E2E (Maestro or Detox)
+    aliases: [mobile e2e]
+    icon: testinglibrary
+    primary: [{ pack: maestro-skill, skills: maestro-mobile-testing, license: MIT, tier: community, risk: "small single-author repo" }]
+    custom: { name: deir-mobile-e2e, covers: "Maestro flows with a Detox fallback, testID conventions, CI" }
+    detect: { files: [".maestro"], npm: [detox] }
+  k6:
+    layer: qa
+    label: k6 (load testing)
+    aliases: [k6, grafana k6, load testing]
+    icon: k6
+
+  # ---------- devops / infra (containers, IaC, CI, clouds, hosting) ----------
+  docker:
+    layer: devops
+    label: Docker
+    aliases: [docker compose, dockerfile, containers]
+    icon: docker
+    popular: true
+    primary: [{ pack: docker-skills, skills: "docker-project-foundations, docker-build-strategies, docker-compose-patterns, docker-destructive-guardrails", license: Apache-2.0, tier: official }]
+    detect: { files: [Dockerfile, docker-compose.yml, compose.yaml] }
+  kubernetes:
+    layer: devops
+    label: Kubernetes
+    aliases: [k8s, kustomize]
+    icon: kubernetes
+    primary: [{ pack: wshobson-agents, skills: "k8s-manifest-generator, helm-chart-scaffolding, gitops-workflow, k8s-security-policies", license: MIT, tier: community }]
+    custom: { name: deir-k8s, covers: "probes, resources, securityContext, Helm or Kustomize, NetworkPolicy" }
+    detect: { files: [Chart.yaml, kustomization.yaml] }
+  helm:
+    layer: devops
+    label: Helm
+    aliases: [helm charts]
+    icon: helm
+    primary: [{ pack: wshobson-agents, skills: "k8s-manifest-generator, helm-chart-scaffolding, gitops-workflow, k8s-security-policies", license: MIT, tier: community }]
+    detect: { files: [Chart.yaml] }
+  terraform:
+    layer: devops
+    label: Terraform
+    aliases: [opentofu, hcl, iac]
+    icon: terraform
+    primary: [{ pack: hashicorp, skills: "terraform-style-guide and the terraform plugin", license: MPL-2.0, tier: official }]
+    detect: { files: ["*.tf"] }
+  pulumi:
+    layer: devops
+    label: Pulumi
+    icon: pulumi
+    detect: { files: [Pulumi.yaml, Pulumi.yml] }
+  ansible:
+    layer: devops
+    label: Ansible
+    aliases: [ansible playbooks]
+    icon: ansible
+    detect: { files: [ansible.cfg] }
+  github-actions:
+    layer: devops
+    label: GitHub Actions
+    aliases: [gha, github ci]
+    icon: githubactions
+    popular: true
+    primary: [{ pack: awesome-copilot, skills: github-actions-hardening, license: MIT, tier: vendor }]
+    fallback: { pack: sentry-skills, skills: gha-security-review, license: Apache-2.0 }
+    custom: { name: deir-ci-github-actions, covers: "reusable workflows, caching, matrix, OIDC deploys, pinned action SHAs" }
+    detect: { files: [".github/workflows"] }
+  gitlab-ci:
+    layer: devops
+    label: GitLab CI
+    aliases: [gitlab, gitlab pipelines]
+    icon: gitlab
+    detect: { files: [.gitlab-ci.yml] }
+  bitbucket-pipelines:
+    layer: devops
+    label: Bitbucket Pipelines
+    aliases: [bitbucket]
+    icon: bitbucket
+    detect: { files: [bitbucket-pipelines.yml] }
+  jenkins:
+    layer: devops
+    label: Jenkins
+    aliases: [jenkinsfile]
+    icon: jenkins
+    detect: { files: [Jenkinsfile] }
+  circleci:
+    layer: devops
+    label: CircleCI
+    aliases: [circle ci]
+    icon: circleci
+    detect: { files: [.circleci/config.yml] }
+  azure-devops:
+    layer: devops
+    label: Azure DevOps
+    aliases: [azure pipelines, ado]
+    icon: azuredevops
+    detect: { files: [azure-pipelines.yml, azure-pipelines.yaml] }
+  aws:
+    layer: devops
+    label: AWS
+    aliases: [amazon web services, cdk, sam, lambda, serverless framework]
+    icon: amazonwebservices
+    popular: true
+    primary: [{ pack: aws-agent-plugins, skills: "deploy-on-aws, aws-serverless", license: Apache-2.0, tier: official }]
+    detect: { files: [cdk.json, serverless.yml, template.yaml] }
+  gcp:
+    layer: devops
+    label: Google Cloud
+    aliases: [gcp, google cloud platform, cloud run, app engine]
+    icon: googlecloud
+    detect: { files: [cloudbuild.yaml, cloudbuild.yml] }
+  azure:
+    layer: devops
+    label: Microsoft Azure
+    aliases: [azure, azure functions, azure app service]
+    icon: microsoftazure
+    detect: { files: [azure.yaml, host.json] }
+  cloudflare:
+    layer: devops
+    label: Cloudflare Workers
+    aliases: [cloudflare, workers, wrangler, cloudflare pages]
+    icon: cloudflareworkers
+    primary: [{ pack: cloudflare-skills, skills: "workers-best-practices, wrangler, web-perf", license: Apache-2.0, tier: official }]
+    detect: { files: [wrangler.toml, wrangler.jsonc] }
+  vercel:
+    layer: devops
+    label: Vercel
+    icon: vercel
+    popular: true
+    primary: [{ pack: vercel-agent-skills, skills: "deploy-to-vercel, vercel-optimize", license: MIT, tier: vendor, note: "no hooks; vercel-plugin has telemetry" }]
+    detect: { files: [vercel.json] }
+  netlify:
+    layer: devops
+    label: Netlify
+    icon: netlify
+    detect: { files: [netlify.toml] }
+  fly:
+    layer: devops
+    label: Fly.io
+    aliases: [flyio, fly]
+    icon: flydotio
+    detect: { files: [fly.toml] }
+  railway:
+    layer: devops
+    label: Railway
+    icon: railway
+    detect: { files: [railway.json, railway.toml] }
+  nginx:
+    layer: devops
+    label: Nginx
+    aliases: [reverse proxy]
+    icon: nginx
+    detect: { files: [nginx.conf, "nginx/*.conf", "docker/**/nginx*.conf"], text: [{ file: Dockerfile, contains: nginx }] }
+
+  # ---------- ai / ml ----------
+  claude-api:
+    layer: ai
+    label: Claude API / Agent SDK
+    aliases: [claude, anthropic, anthropic sdk, claude agent sdk, agent sdk, mcp]
+    icon: anthropic
+    popular: true
+    primary: [{ pack: anthropic-skills, skills: "claude-api, mcp-builder", license: Apache-2.0, tier: official }]
+    detect: { npm: ["@anthropic-ai/sdk", "@anthropic-ai/claude-agent-sdk"], python: [anthropic, claude-agent-sdk] }
+  openai:
+    layer: ai
+    label: OpenAI API
+    aliases: [openai, gpt, openai agents sdk]
+    icon: openai
+    popular: true
+    detect: { npm: [openai, "@openai/agents"], python: [openai, openai-agents] }
+  langchain:
+    layer: ai
+    label: LangChain
+    aliases: [langgraph, langsmith]
+    icon: langchain
+    detect: { npm: [langchain, "@langchain/core", "@langchain/langgraph"], python: [langchain, langchain-core, langgraph] }
+  llamaindex:
+    layer: ai
+    label: LlamaIndex
+    aliases: [llama index, llama-index]
+    icon: llamaindex
+    detect: { npm: [llamaindex], python: [llama-index, llama_index, llama-index-core] }
+  pytorch:
+    layer: ai
+    label: PyTorch
+    aliases: [torch]
+    icon: pytorch
+    detect: { python: [torch, pytorch-lightning, lightning] }
+  tensorflow:
+    layer: ai
+    label: TensorFlow
+    aliases: [keras, tfjs, tensorflow.js]
+    icon: tensorflow
+    detect: { python: [tensorflow, keras], npm: ["@tensorflow/tfjs", "@tensorflow/tfjs-node"] }
+  huggingface:
+    layer: ai
+    label: Hugging Face
+    aliases: [transformers, hf, hugging face hub]
+    icon: huggingface
+    detect: { python: [transformers, huggingface-hub, datasets, diffusers], npm: ["@huggingface/inference", "@huggingface/transformers"] }
+  pgvector:
+    layer: ai
+    label: pgvector
+    aliases: [postgres vector, vector search]
+    icon: postgresql
+    primary: [{ pack: supabase-skills, skills: supabase-postgres-best-practices, license: MIT, tier: vendor, note: "Postgres skills" }]
+    detect: { python: [pgvector], npm: [pgvector] }
+  pinecone:
+    layer: ai
+    label: Pinecone
+    icon: pinecone
+    detect: { python: [pinecone, pinecone-client], npm: ["@pinecone-database/pinecone"] }
+  qdrant:
+    layer: ai
+    label: Qdrant
+    icon: qdrant
+    detect: { python: [qdrant-client], npm: ["@qdrant/js-client-rest"] }
+  weaviate:
+    layer: ai
+    label: Weaviate
+    icon: weaviate
+    detect: { python: [weaviate-client], npm: [weaviate-client, weaviate-ts-client] }
+
+  # ---------- cms / e-commerce ----------
+  wordpress:
+    layer: cms
+    label: WordPress
+    aliases: [wp, wordpress plugin, wordpress theme, gutenberg]
+    icon: wordpress
+    popular: true
+    fallback: { pack: anthropic-official, skills: php-lsp, license: Apache-2.0 }
+    detect: { files: [wp-config.php, wp-config-sample.php, wp-content], composer: [johnpbloch/wordpress, roots/wordpress] }
+  strapi:
+    layer: cms
+    label: Strapi
+    icon: strapi
+    detect: { npm: ["@strapi/strapi"] }
+  sanity:
+    layer: cms
+    label: Sanity
+    aliases: [sanity studio, sanity.io]
+    icon: sanity
+    detect: { npm: [sanity, "@sanity/client", next-sanity], files: [sanity.config.ts, sanity.config.js] }
+  contentful:
+    layer: cms
+    label: Contentful
+    icon: contentful
+    detect: { npm: [contentful, contentful-management] }
+  payload:
+    layer: cms
+    label: Payload CMS
+    aliases: [payload, payloadcms]
+    icon: payloadcms
+    detect: { npm: [payload], files: [payload.config.ts] }
+  shopify:
+    layer: cms
+    label: Shopify
+    aliases: [shopify theme, shopify app, hydrogen, liquid]
+    icon: shopify
+    detect: { npm: ["@shopify/hydrogen", "@shopify/shopify-api", "@shopify/shopify-app-remix"], files: [shopify.app.toml, layout/theme.liquid] }
+  woocommerce:
+    layer: cms
+    label: WooCommerce
+    aliases: [woo]
+    icon: woocommerce
+    fallback: { pack: anthropic-official, skills: php-lsp, license: Apache-2.0 }
+    detect: { composer: [woocommerce/woocommerce, wpackagist-plugin/woocommerce] }
+  magento:
+    layer: cms
+    label: Magento / Adobe Commerce
+    aliases: [magento, adobe commerce]
+    icon: magento
+    fallback: { pack: anthropic-official, skills: php-lsp, license: Apache-2.0 }
+    detect: { composer: [magento/product-community-edition, magento/framework, magento/magento2-base] }
+
+  # ---------- game ----------
+  unity:
+    layer: game
+    label: Unity
+    aliases: [unity3d, unity engine]
+    icon: unity
+    fallback: { pack: anthropic-official, skills: csharp-lsp, license: Apache-2.0 }
+    detect: { files: [ProjectSettings/ProjectVersion.txt] }
+  godot:
+    layer: game
+    label: Godot
+    aliases: [godot engine, gdscript]
+    icon: godotengine
+    detect: { files: [project.godot] }
+  unreal:
+    layer: game
+    label: Unreal Engine
+    aliases: [unreal, ue5, ue]
+    icon: unrealengine
+    detect: { files: ["*.uproject"] }

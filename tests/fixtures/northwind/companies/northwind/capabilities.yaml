@@ -1,0 +1,5 @@
+# Company-level capability overrides (optional). Later layers win: template, then this file, then the
+# repo's .deir/capabilities.yaml. Example: Northwind pins Arabic-first copy for marketing.
+capabilities:
+  marketing:
+    default: { skill: "marketingskills:copywriting,copy-editing", source: https://github.com/coreyhaines31/marketingskills, license: MIT }

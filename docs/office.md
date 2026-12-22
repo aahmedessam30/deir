@@ -1,0 +1,232 @@
+# The office and the dashboard
+
+## The office, always on (per user, no admin)
+
+Deir is not on npm yet: run it from the clone (`node <clone>/packages/cli/dist/main.js`, or `npm link` in
+`packages/cli` for a `deir` command). Then:
+
+**Windows** (PowerShell)
+```powershell
+node <clone>\packages\cli\dist\main.js service install     # starts now and at every sign-in, hidden
+node <clone>\packages\cli\dist\main.js office              # opens http://deir.localhost:4417 in the browser
+```
+**macOS** / **Linux**
+```sh
+node <clone>/packages/cli/dist/main.js service install        # a LaunchAgent / a systemd --user unit
+node <clone>/packages/cli/dist/main.js office                 # opens http://deir.localhost:4417
+```
+
+- One fixed link, http://deir.localhost:4417, with no token in it. The first time in a browser, `deir office`
+  opens it with the token once; the office then remembers that browser (an HttpOnly, SameSite=Strict cookie)
+  and the token leaves the address bar. The token is kept in `DEIR_HOME/office/local-token`, so restarts,
+  sign-outs and rebuilds keep you in. It listens on 127.0.0.1 only. `*.localhost` names go to this machine in
+  every current browser, with no hosts entry.
+- After `npm run build`, a refresh shows the new dashboard. After a change to the server code:
+  `deir service restart`.
+- `deir service status` shows whether it starts at sign-in, whether it runs and answers, and the log
+  (`DEIR_HOME/logs/office.log`). If it stops (a crash, a kill), its supervisor starts it again within seconds.
+- Another port: `deir service install --port 4517` (or `deir office --port`). A port that is taken gives a
+  clear error with the fix.
+- Undo: `deir service uninstall` (removes the sign-in entry and stops it; the token and settings stay in
+  `DEIR_HOME/office`).
+
+What it changes: Windows `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeirOffice` (runs
+`DEIR_HOME/office/start-hidden.vbs`); macOS `~/Library/LaunchAgents/dev.deir.office.plist`; Linux
+`~/.config/systemd/user/deir-office.service` (for a start at boot before login: `loginctl enable-linger`).
+
+**Optional: a local domain with https** (`https://deir.test:4418`). Deir needs no Laragon, Laravel,
+mkcert or openssl for it: it makes its own local CA and a certificate with Node's crypto, in
+`DEIR_HOME/office/tls`. The CA only signs `.test` and `.localhost` names (a name constraint), so it cannot
+vouch for a real site.
+
+```sh
+deir service domain deir.test          # the certificate, and the hosts entry when the file is writable
+deir service restart
+```
+
+It prints the two one-time steps that are yours: the hosts line (`127.0.0.1 deir.test`, which needs admin
+rights; without them keep using http://deir.localhost:4417, which needs none) and trusting the CA
+(`certutil -user -addstore Root ...` on Windows, no admin, Windows asks you to confirm; `security
+add-trusted-cert` on macOS; the browser's certificate settings on Linux). The https port is 4418 by
+default (`--https-port 443` when nothing else, such as Laragon or IIS, uses 443). Undo: `deir service
+domain --remove`.
+
+## The office: local mode and server mode
+
+`deir office` serves the dashboard API and the React dashboard.
+
+**The React dashboard** (`apps/web`: Vite, React, Tailwind CSS) is built by `npm run build` into
+`apps/server/web-dist/`, and the office serves it: its files under `/assets/` (public code, no data, no
+token or session needed; the local Host check still applies), and its `index.html` for every page route,
+with a strict Content-Security-Policy (scripts, styles, fonts and API calls from the office itself only).
+The token, session, Origin and Host checks of the API are unchanged. Without a build, the office serves
+the old placeholder pages. For work on the dashboard, `npm run dev:web` starts Vite with hot reload on
+http://127.0.0.1:5173 and forwards `/api` to an office on 127.0.0.1:4417 (`DEIR_OFFICE_URL` for another);
+in local mode open it with `?token=<the office's token>`. See `apps/web/README.md`.
+
+In local mode the dashboard takes the token from the printed link once, keeps it for the tab
+(sessionStorage) and removes it from the address bar. Page routes answer with the app's `index.html`
+without the token (it holds no data; the local Host check still applies), so a browser reload works and the
+app sends the kept token on every API call. Every `/api` route and the event stream still need the token. A
+new tab has no token yet: open the printed link again.
+
+**Local mode** (default): `deir office`. Listens on 127.0.0.1 only (it refuses `--host 0.0.0.0`). No login:
+the person who runs it acts as the workspace owner. Every request still needs the per-run token from the
+printed link, and the Host header must be local, so other websites open in the browser cannot drive it.
+
+**Server mode**: `deir office --mode server --host 0.0.0.0` (or `DEIR_OFFICE_MODE=server`,
+`DEIR_OFFICE_HOST=0.0.0.0`). For a team on a shared machine or a server.
+
+- First run with no accounts prints a one-time setup link (`/setup?token=...`). It creates the owner
+  account, who owns every organization of the install (the "workspace owner"). The link works once, only
+  while no account exists, and a new link is made only by restarting while there is still no account.
+- Login with email and password (`/login`). Passwords are hashed with scrypt and a random salt
+  (`node:crypto`); sessions are random tokens of which only a sha256 is stored. Sessions last 7 days;
+  `deir user passwd` ends all of a user's sessions.
+- **Your account** (`/profile`, a placeholder page): change your name, email and avatar path
+  (`PATCH /api/me/profile`); change your password, which needs the current one and ends your other sessions
+  (`POST /api/me/password`); list your sessions with their browser and revoke one (`GET /api/me/sessions`,
+  `DELETE /api/me/sessions/<id>`), sign out everywhere else (`DELETE /api/me/sessions`), or sign out
+  (`POST /api/auth/logout`). Local mode has no accounts: these routes answer 409 there.
+- **Forgot password** (`/forgot`, `/reset`): a reset token is single-use, lasts 30 minutes, and only its
+  sha256 is stored (in `DEIR_HOME/deir.db`); a newer token replaces an older one, and using it ends every
+  session of the account. Sending email is out of scope in v0: the workspace owner runs
+  `deir user reset-link <email> [--base-url https://office.example.com]`, which prints the link to pass on.
+  `POST /api/auth/forgot` answers the same for any email; it sends a link only when the office is given a
+  `Mailer` (an interface in `@deir/core`; the default delivers nothing). `POST /api/auth/reset` takes the
+  token and the new password, rate-limited like logins.
+- The session cookie is HttpOnly and SameSite=Strict, and Secure when the request came over https. Behind
+  a reverse proxy that terminates TLS, pass `--trust-proxy` (or `DEIR_TRUST_PROXY=1`) so the office reads
+  `X-Forwarded-Proto`, `-Host` and `-For`. Serve it over https: plain http on a network sends the cookie
+  in the clear.
+- CSRF: besides SameSite=Strict, every POST and DELETE must carry an `Origin` header equal to the office's
+  own origin (or one given with `--origin`/`DEIR_OFFICE_ORIGINS`).
+- Failed logins are rate-limited in memory: 5 per address and email, 50 per address, per 15 minutes (the
+  counter resets when the office restarts).
+- Every API route checks `can(user, action, org)` for the organization involved, or, for a project,
+  `canProject(user, action, org, project)` (organization role or project role; for a standalone project the
+  workspace owner and project members only); lists show only what the person can read. Dashboard decisions record the deciding user's id (`by` in
+  the approvals table, `decided_by` in the API) and source `dashboard`. Chat and terminal decisions record
+  `local`, the person at this machine.
+
+Accounts live in `DEIR_HOME/deir.db` (users, members, sign-in sessions and reset links; the file is mode
+0600), never in a repo. Older `DEIR_HOME/auth/*.json` files are imported once. Add people in a terminal:
+
+```sh
+deir user add --email sara@example.com --name Sara      # asks for the password (or reads stdin)
+deir member add --org northwind --email sara@example.com --role admin
+deir member list --org northwind
+deir user passwd --email sara@example.com
+deir user reset-link sara@example.com --base-url https://office.example.com   # single-use, 30 minutes
+```
+
+The team page (`/team`) and `GET|POST /api/companies/<org>/members`, `DELETE .../members/<userId>` show
+and change roles; the account must exist first. Roles on one project: `deir member add --project <id>`
+and the project's `/members` routes (see [Standalone projects](projects.md#standalone-projects)).
+
+Projects in the office:
+
+- `GET /api/workspace`: a summary for the home page: the organizations you can read (with their project
+  counts), projects (total, standalone, in organizations, by status, cloned or not), pending approvals,
+  today's spend and the catalog size.
+- `GET /api/projects`: every project you can read, each with `org` (null when standalone), `org_name` and
+  your `role`; `?org=<id>` or `?org=none` filters.
+- `POST /api/projects`: register a project, `{ id, name, org?, status?, repo: { url?, path? }, stack?, budget?, notes? }`,
+  checked like a workspace file (no network calls, no cloning; `repo.path` must be absolute). With `org`, the
+  organization's owner; without it (standalone), the workspace owner. 409 when the id is taken in that scope.
+- A project's routes exist under `/api/companies/<org>/projects/<id>` and, for a standalone project, under
+  `/api/projects/<id>` (which also takes `?org=<id>`): details, `features/<slug>/graph`, `budget` (PUT,
+  DELETE), `capabilities` (and `/swap`, `/skills`) and `members`.
+- In approvals, budgets and events, `company` is null for a standalone project.
+- For the dashboard's screens: `GET /api/home` (stat counts, what needs you, who holds work, organizations
+  with their projects, recent activity), `GET /api/activity` (`?org=`, `?project=`, `?feature=`, `?limit=`),
+  `GET /api/companies/<org>/overview`, `GET .../projects/<id>/overview` (both scopes), `GET /api/budget/overview`
+  (every registered project, cloned or not, with spend, limits including approved raises, a forecast stop day
+  and pending raises), `GET /api/skills` (capabilities per project with their locks and pending swaps),
+  `GET /api/settings`, `GET /api/templates`, and `POST /api/companies` (the workspace owner creates an
+  organization: `{ id, name, template?, git_owner?, git_owner_kind?, budget? }`; Unlimited unless a limit is given).
+  Each lists only what you can read and answers 403 or 404 like the routes above.
+
+### Roles
+
+Per organization. The workspace owner is owner of every organization.
+
+| Action | viewer | member | admin | owner |
+| --- | :-: | :-: | :-: | :-: |
+| read (projects, features, approvals, budget, events) | yes | yes | yes | yes |
+| request_approval | | yes | yes | yes |
+| edit_project | | yes | yes | yes |
+| decide_approval (approve or reject a gate, a skill, a budget raise, a release) | | | yes | yes |
+| swap_capability (swap a skill; the swap still waits for an approval) | | | yes | yes |
+| manage_members | | | | yes |
+| manage_org (budgets, rename, delete) | | | | yes |
+
+The rules are one table in `packages/core/src/permissions.ts` (`can`, `roleAllows`). Today the office checks
+read, decide_approval, swap_capability, manage_members and manage_org (setting budgets:
+`PUT /api/companies/<org>/budget`, `PUT|DELETE /api/companies/<org>/projects/<id>/budget`); request_approval
+and edit_project have no office route yet (agents request approvals through the CLI in the repo, and there is no delete).
+Roles apply to the office only: in a terminal or in Claude Code you act as the local owner, as before.
+
+## The Office floor
+
+The Office page draws the project as a floor, in 2D and 3D. It is built from data: the layout engine
+(`apps/web/src/office/layout.ts`) places every room, desk and corridor from the project's departments and
+agents, and the drawing (`engine.ts`) only draws what it gets. The order is fixed:
+
+- At the top, in the middle: your office, alone and the largest room. Right below it, on the same axis, the
+  smaller Leadership room (Horus), its door facing yours. No empty desks.
+- Below them, every other department in two even rows, in the company's order, with one straight corridor
+  between the rows. Every team room has the same size (that of the team with the most people on), so the grid
+  stays even; when a room gains people, it grows, your office grows with it, and the spacing stays even.
+- A department that is off for the project keeps its place and size, dimmed, its door closed, labeled
+  "Marketing · Off" ("التسويق · مقفول"), with a button to switch the team on.
+- In each room the desks are centered and evenly spaced: one row for up to 3 people, two for up to 6, then
+  three.
+- The floor redraws by itself when an agent or a department is switched on or off.
+
+To add to it, change data only:
+
+- **An agent**: add `{ role: <role>, name: <Name> }` to its department in
+  `packages/core/templates/software-company/departments.yaml` (and the card in `agents/<role>.md`). Its desk
+  appears when the agent is on for the project. A figure attribute (Horus's falcon, Maat's feather) is one line
+  in `ROLE_ATTR` in `apps/web/src/office/floor-config.ts`; without it the figure is plain.
+- **A department (a room)**: add it to `departments.yaml`, in the place it should take in the grid. It gets the
+  next colour of the rotation; for its own colour and floor, add its id to `DEPARTMENT_STYLES` in
+  `floor-config.ts`. The room that sits beside your office is the first id of `LEAD_DEPARTMENTS` found.
+- **Sizes** (desk spacing, corridor width, the gap between rooms, the rows a room may have) are `SIZES` in
+  `floor-config.ts`.
+
+The tests in `apps/web/test/` check every layout the engine makes: rooms that do not touch, desks inside their room,
+walks that cross no wall or desk.
+
+## Language and persona
+
+The dashboard speaks English and Arabic (right to left, IBM Plex Sans Arabic, Western digits). Switch it
+with **EN / ع** in the top bar or in Profile; the browser remembers it. The same switch sets the language
+the agents use with you: Horus's lane line, briefs, questions and reports follow it, while specs, plans,
+code and commits stay in English. Approval replies count in either language.
+
+The **persona** is on by default and deliberately light: Horus introduces himself once per session, and
+what another agent says reaches you signed, for example "Ptah · Backend builder:". No role-play beyond the
+names. Change both in Settings, Profile, or the terminal:
+
+```bash
+deir prefs                       # language: en, persona: on
+deir prefs language ar           # the agents talk to you in Arabic from the next session
+deir prefs persona off
+```
+
+The setting is per machine (in `DEIR_HOME/deir.db`) and only the workspace owner changes it.
+
+## Profile and your name
+
+**Profile** (the menu under your name, at the foot of the sidebar) holds what is yours: your name, the color of your
+initials avatar (gold, lapis blue, faience green, malachite or ochre), the dashboard's language and the agents' persona.
+One Save applies them at once: the greeting, the sidebar and the language change without a reload. In local
+mode it works with no login.
+
+The greeting uses the name you gave. Without one it uses git's `user.name`, then the name of your OS account,
+and when all are empty it says "Good morning, Boss" ("صباح الخير يا مدير"). It never shows "Local" or a god's
+name. The first time, the dashboard asks for your name once; `deir prefs name "Your name"` sets it from the
+terminal. Under your name the sidebar says "Owner" ("صاحب المكتب") when you own the workspace, which you always do in
+local mode, and your role otherwise.

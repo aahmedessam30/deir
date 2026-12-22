@@ -1,0 +1,18 @@
+# New feature, from brief to the human's merge. "builders" = the builders the project's stack needs.
+# Steps whose agent is switched off fall back to the chief of staff. "when: has_ui" skips UI-only steps.
+name: full
+description: New feature from brief to human merge, with spec (G1) and plan (G2) approvals.
+steps:
+  - { id: brief,         role: chief-of-staff,    reads: [],                                       writes: [brief.md] }
+  - { id: research,      role: researcher,        reads: [brief.md],                               writes: [research.md] }
+  - { id: spec,          role: product-manager,   reads: [brief.md, research.md],                  writes: [spec.md], gate: G1 }
+  - { id: design,        role: ui-designer,       reads: [spec.md, research.md],                   writes: [design.md], when: has_ui }
+  - { id: design-review, role: design-critic,     reads: [design.md, spec.md],                     writes: [design-review.md], when: has_ui }
+  - { id: plan,          role: architect,         reads: [spec.md, design.md, design-review.md],   writes: [plan.md], gate: G2 }
+  - { id: build,         role: builders,          reads: [plan.md, design.md],                     writes: [build-log.md] }
+  - { id: review,        role: code-reviewer,     reads: [spec.md, plan.md, build-log.md],         writes: [review.md] }
+  - { id: qa,            role: qa-tester,         reads: [spec.md, build-log.md],                  writes: [qa.md] }
+  - { id: security,      role: security-reviewer, reads: [plan.md, build-log.md],                  writes: [security.md] }
+  - { id: docs,          role: tech-writer,       reads: [spec.md, build-log.md, qa.md],           writes: [docs.md] }
+  - { id: dod,           check: dod,              reads: [review.md, qa.md, security.md, docs.md], writes: [], gate: DoD }
+  - { id: merge,         role: human,             reads: [],                                       writes: [] }

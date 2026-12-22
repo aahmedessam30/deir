@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deir office</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 52rem; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; } li { margin: .4rem 0; } button { margin-left: .4rem; }
+  .muted { color: #777; } code { background: #f3f3f3; padding: 0 .3rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>Deir office</h1>
+<p class="muted">Placeholder page. The full dashboard comes after the design review. The JSON API is live under <code>/api</code>.</p>
+<p><span id="who" class="muted"></span> <a id="team" href="/team">Team</a> <button id="logout" hidden>Log out</button></p>
+<h2>Pending approvals</h2>
+<ul id="approvals"><li class="muted">Loading...</li></ul>
+<h2>Live events</h2>
+<ul id="events"></ul>
+<script>
+  const token = new URLSearchParams(location.search).get('token') || '';
+  const api = (path, init = {}) => fetch(path, { ...init, headers: { 'x-deir-token': token, 'content-type': 'application/json' } }).then((r) => r.json());
+  function render(items) {
+    const ul = document.getElementById('approvals');
+    ul.textContent = '';
+    if (!items.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'Nothing waiting.'; ul.append(li); return; }
+    for (const a of items) {
+      const li = document.createElement('li');
+      li.textContent = `${a.company}/${a.project} - ${a.kind}${a.feature ? ' ' + a.feature : ''}: ${a.title} `;
+      for (const d of a.canDecide === false ? [] : ['approve', 'reject']) {
+        const b = document.createElement('button');
+        b.textContent = d === 'approve' ? 'Approve' : 'Reject';
+        b.onclick = async () => {
+          const note = d === 'reject' ? (prompt('Reason') || '') : '';
+          await api(`/api/approvals/${a.id}/decide`, { method: 'POST', body: JSON.stringify({ decision: d, note }) });
+          load();
+        };
+        li.append(b);
+      }
+      ul.append(li);
+    }
+  }
+  function load() { api('/api/approvals?status=pending').then(render); }
+  document.getElementById('team').href = token ? `/team?token=${encodeURIComponent(token)}` : '/team';
+  api('/api/auth/me').then((me) => {
+    document.getElementById('who').textContent = me.mode === 'server' ? `Signed in as ${me.user.name}.` : 'Local mode: you act as the workspace owner.';
+    const out = document.getElementById('logout');
+    out.hidden = me.mode !== 'server';
+    out.onclick = () => api('/api/auth/logout', { method: 'POST' }).then(() => { location.href = '/login'; });
+  });
+  load();
+  const es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
+  es.addEventListener('deir', (m) => {
+    const e = JSON.parse(m.data);
+    const li = document.createElement('li');
+    li.textContent = `${e.at} ${e.project} ${e.type}${e.feature ? ' ' + e.feature : ''}${e.actor ? ' by ' + e.actor : ''}`;
+    document.getElementById('events').prepend(li);
+    if (e.type.startsWith('approval.')) load();
+  });
+</script>
+</body>
+</html>

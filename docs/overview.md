@@ -1,0 +1,187 @@
+# How Deir works
+
+An AI company whose staff are AI agents, working with the AI coding tools you use (Claude Code, Codex,
+Gemini CLI, Cursor, or a mix). One install holds several companies; each company has
+departments with named agents (Horus, Thoth, Ptah, Maat, ...) and projects (git repos) with a detected
+stack, or, for a project with no code yet, a stack the architect proposes and you approve. A project can
+also stand alone, outside any organization, and move into one later. Horus decides
+what each request is (a feature, a fix, docs or design), tells you the lane in one line, and you can
+override it. A feature goes brief → spec (G1) → plan (G2) → build → code review on a different model →
+QA with test evidence per layer → security review → Definition of Done → the human merges; a fix skips
+the spec gate and needs G2 only when it is large. Work ships in releases; marketing runs per release
+when you ask for it. Budgets are optional: unlimited unless you cap them, with spend always recorded.
+
+**Status: v0.** The core, the CLI, the Claude Code hooks, the git hooks, the office API, accounts and
+roles, budgets, lanes per work item, new projects, standalone projects, the full stack catalog, multi-skill
+capabilities, account self-service and workspace import work and are tested (`npm test`). It has not yet run a real feature end to end
+with live agents, and server mode has not been run behind a real reverse proxy. The React dashboard
+(`apps/web`) is complete in English and Arabic, light and dark, desktop and phone: Home, organizations,
+projects, feature flows, approvals, budget, skills, team, communications, the live Office floor with its
+sessions board, settings and profile, plus sign-in, setup and password reset.
+
+## How it runs
+
+- **Claude Code** has the fullest integration. `deir init` renders `.claude/agents/*.md` (one subagent per enabled
+  agent, model from its tier), `.claude/skills/deir-feature-flow` (the chief of staff's flow),
+  `.claude/skills/deir-handoff-<agent>` (one per agent), the `/feature` command, and merges six hooks
+  (PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStop, Stop) into
+  `.claude/settings.local.json` in exec form. Your other settings are kept.
+- **Codex** gets an `AGENTS.md` section and `.agents/skills`. **Cursor, OpenCode, Gemini CLI** and other
+  tools that read `AGENTS.md` and Agent Skills use the `generic` runtime. They have no Deir hooks.
+- **Gates are local.** The PreToolUse guard and git hooks (`core.hooksPath=.deir/githooks`, pre-push and
+  pre-merge-commit) work with any git host or none: no protected branches, no required CI, no `gh`.
+- **Files are the source of truth.** YAML, Markdown and JSONL in `DEIR_HOME` (default `~/.deir`) and in each
+  repo's `.deir/`. No database in v0 (events go through an `EventStore` interface so SQLite can come later).
+
+## Work items and lanes
+
+A project has no single lane. `.deir/project.yaml` lists the lanes it allows and the default lane for each
+kind of work item:
+
+```yaml
+lanes:
+  allowed: [full, fix, docs, design, release]
+  default_for: { feature: full, fix: fix, docs: docs, design: design }
+```
+
+- **Horus classifies every request** and tells you the lane in one line ("Treating this as a fix: lane fix").
+  Words decide it, in English and Egyptian Arabic: "fix", "bug", "crash", "مشكلة", "صلّح", "باظ" → fix;
+  "docs", "README", "توثيق" → docs; "design", "mockup", "تصميم" → design; anything else → feature.
+  `deir feature classify "<request>"` shows the guess.
+- **You can override it** at any time: "make it a fix", "treat it as a feature", "خليها fix". The
+  UserPromptSubmit hook records it on the open item while it has not been built yet. Horus passes
+  `deir feature new "<title>" --kind fix` for a new one. A lane the project does not allow is refused.
+- Each item records `kind` (feature, fix, docs, design), `lane`, `size` (small or large) and `affects` (the
+  layers it touches).
+- **fix lane**: brief → reproduce and plan (Imhotep) → build with a regression test → code review → QA for the
+  affected layers only (`--affects backend`) → security review of what the fix touches → Definition of Done →
+  your merge. No G1; G2 only for a large fix (`--size large`). No docs.md needed.
+- **docs lane**: brief → the tech writer writes the docs → the code reviewer checks them against the code →
+  Definition of Done (review.md and docs.md only) → your merge.
+- **full** (features) and **design** work as before. `fast` still exists for a project that allows it.
+- A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs }`).
+
+## New projects without code
+
+`deir init --company northwind --project northwind-web --new` (or `status: new` in a workspace file) sets up a
+project that has no code yet. No stack is detected:
+
+- Declare it with `--stack "frontend=react,tailwind;backend=laravel"`, or
+- leave it empty. Project config then says `stack: { proposed_by: architect }`, and the first step of the
+  flow is Imhotep proposing a stack from the catalog (`deir stack catalog [<search>]`, or `GET /api/stacks`
+  in the office; see [The stack catalog](projects.md#the-stack-catalog)) with `deir stack propose --stack "..." --note "..."`. That is an approval of
+  kind `stack`: you answer in chat ("approve stack", "موافق على الستاك"), and deir writes the stack into
+  `.deir/project.yaml` and re-renders the agents. Until then deir refuses to hand work to a builder.
+- After the builders scaffold the code, `deir stack detect --merge` adds what the code shows (nothing is
+  removed) and marks the project active.
+- `deir stack set --stack "..."` writes a stack directly; it is for you at a terminal (it refuses agent
+  sessions and the guard blocks it).
+
+## How approvals work
+
+You approve in the conversation, in your own words, from a terminal or from your phone (Claude Code remote).
+
+1. Horus registers the gate (`deir approval request --kind G1 --feature <slug>`) and asks you.
+2. You answer: `approve G2`, `موافق`, `تمام وافق`, `reject G1: needs a phone field`, or an approval id like `ap-3f9c1a`.
+3. The UserPromptSubmit hook reads your prompt text (the model cannot write it) and records the decision
+   with source `chat`. If several approvals are pending and you named none, it records nothing and tells
+   Horus to ask which one. Questions ("should I approve?") never count.
+
+The dashboard (`deir office`) has Approve and Reject buttons (source `dashboard`; in server mode only
+admins and owners of that organization see and can use them). `deir approval decide`
+exists for a human at a terminal (source `cli`); it refuses to run inside an agent session, and the guard
+blocks agents from running it or from writing the state database `deir.db`, `capabilities.lock.json`,
+`.deir/capabilities.yaml` or the hook settings.
+
+## What the guard and gates enforce
+
+- Blocked for agents in every project: `--no-verify`, changing `core.hooksPath`, approving a pull request,
+  skill or plugin installs, `.env` reads, permission-bypass flags, recording approvals, re-locking
+  skills, `deir user ...` (including `reset-link`) and `deir member ...` (which also refuse to run in an agent
+  session), `deir budget set`, `deir stack set`, `deir guard set` and `deir project move`, reading or writing `DEIR_HOME/auth/`,
+  writing `.deir/project.yaml` or the company files in `DEIR_HOME/companies/` and `DEIR_HOME/workspace/`, and
+  connector (MCP) tools that send, post, pay or delete.
+- Each project's own guard rules (see "Guard rules per project" below). By default: a merge, commit or push
+  into main or master, force push, `git reset --hard`, discarding changes (`git checkout --`, `git restore`,
+  `git clean -f`) and deploys.
+- A handoff that would skip an unapproved G1 or G2 of the item's lane is refused (`deir handoff`), and so is a
+  handoff to a builder while a new project's stack waits for your approval.
+- `deir gate` checks the Definition of Done (`packages/core/data/dod.yaml`, which a lane can narrow): the
+  lane's gates approved, `review.md`, `qa.md` and `security.md` ending in `Verdict: PASS`, a PASS test
+  evidence row per required layer (backend, frontend, e2e, a11y, mobile, desktop, game, from the stack; the fix lane only
+  for the affected layers), and `docs.md`. The Stop hooks print what is missing.
+  A repo with no test framework yet (none found in package.json, composer.json, pytest, Cargo, Go or a
+  tests folder; or `tests: none` in `.deir/project.yaml`) passes on `build`, `lint` and `typecheck` rows
+  instead: each PASS, or `N/A` when the project has no such check, at least one PASS. `qa.md` then lists
+  the first tests to add. `tests: present` always asks for the suites.
+- The pre-push and pre-merge-commit hooks refuse to put a feature on main/master while its DoD fails.
+  A feature is found by its branch (`deir/<slug>`) or a `Deir-Feature: <slug>` commit trailer.
+- Budget: optional. Stop/SubagentStop hooks estimate spend from Claude Code transcripts into
+  the ledger in `~/.deir/deir.db`, always, whatever the budget. See "Budgets" below.
+- Skills: agents name capabilities; `capabilities.yaml` binds them to one skill or to several used together,
+  per stack (template, then company, then project). `.deir/capabilities.lock.json` records, skill by skill,
+  the reviewed reference and ref, a sha256 of a local skill folder and a static scan. A swap or an added skill
+  is pending until you approve it; SessionStart warns when a reviewed skill changed. See "Capabilities with
+  several skills" below.
+
+## Guard rules per project
+
+The PreToolUse hook refuses some git and shell commands for agents. Deir's defaults are generic; a project
+sets its own in the `guard:` block of `.deir/project.yaml`, which only `deir guard set` writes (a human at a
+terminal; agents are refused):
+
+```yaml
+guard:
+  protected_branches: [develop, main]   # absent: main, master; [] protects none
+  block: [stash, pr-merge]              # rules to switch on
+  allow: [deploy]                       # rules to switch off
+  extra:                                # the project's own refusals: a pattern on the command line
+    - { pattern: '\bnpm\s+publish\b', why: 'publishing a package (the release job publishes)' }
+```
+
+| Rule | Default | What it refuses |
+| --- | --- | --- |
+| `force-push` | on | `git push --force`, `--force-with-lease`, `+refspec` |
+| `reset-hard` | on | `git reset --hard` |
+| `discard` | on | `git checkout --` / `.` / `-f`, `git restore` (not `--staged`), `git switch --discard-changes`, `git clean -f` |
+| `deploy` | on | `wrangler deploy`, `vercel --prod`, `terraform apply`, `kubectl apply`, `fly deploy` and the like |
+| `stash` | off | `git stash` (not `list` or `show`) |
+| `pr-merge` | off | `gh pr merge`, `glab mr merge` |
+
+A merge, commit or push into a protected branch is refused. The branch is the one checked out where the
+command runs: the session's directory, a `cd <dir> &&`, `git -C <dir>`, or a variable the same line sets.
+A push goes where its refspec says, or `@{push}` when it names none. What the guard cannot read from the
+text is refused. A session started in a sibling worktree of the project follows the project's rules too.
+`deir guard show` prints the rules in effect; the project page in the dashboard shows them. A `guard:` block
+with a mistake (an unknown rule, a pattern that does not compile) makes the guard refuse every call until it
+is fixed, and `deir sync` says so.
+
+```sh
+deir guard set --protect develop,main --block stash,pr-merge   # a team that merges everything by pull request
+deir guard set --allow deploy                                   # agents may deploy here
+deir guard set --reset                                          # back to Deir's defaults
+```
+
+## Budgets
+
+An organization (in `company.yaml`) and a project (in the DEIR_HOME registry, else in `.deir/project.yaml`)
+each have a budget:
+
+```yaml
+budget: { mode: unlimited }                                   # the default: nothing is ever blocked
+budget: { mode: limited, monthly_usd: 200, daily_usd: 20 }    # daily_usd is optional
+budget: { mode: unlimited, per_agent: { daily_usd: 5 } }      # per-agent caps are optional in both modes
+```
+
+- Spend is recorded in the ledger either way. `deir budget` shows today's and this month's spend and says
+  "unlimited" when there is no cap; `GET /api/budget` in the office does the same.
+- The hard stop applies only to a cap: the organization's or the project's monthly or daily cap, or an agent's
+  cap. At a cap the PreToolUse hook blocks every tool call and registers one `budget` approval for that cap and
+  period. When you approve it in chat ("approve budget"), the cap is raised by its own amount for that day or
+  month, and work continues.
+- A standalone project has only its own budget: no organization cap applies to it.
+- You set budgets yourself: `deir budget set unlimited` or `deir budget set limited --monthly 200 --daily 20`
+  (`--org <id>`, `--project <id>`, `--agent-daily <usd>`, `--agent-monthly <usd>`; `--project <id> --clear`
+  removes a project's budget), a `budget:` in a workspace file, or the office (owners only). Agents cannot:
+  the command refuses agent sessions and the guard blocks it and the files.
+- The old `per_*_daily_*` keys from earlier v0 files are no longer read; `deir budget` notes them.

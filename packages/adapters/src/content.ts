@@ -1,0 +1,306 @@
+// Text shared by every runtime: agent instructions, the orchestration skill for the chief of staff,
+// and one handoff skill per agent.
+import { applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, laneFor, loadLane, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
+import type { AgentDef } from '@deir/core';
+import type { RenderContext } from './types.js';
+
+/** Replace {{name}}, {{company}} and {{project}} in a card body. */
+export function fillCard(agent: AgentDef, ctx: RenderContext): string {
+  return agent.body
+    .replace(/\{\{name\}\}/g, agent.name)
+    .replace(/\{\{company\}\}/g, ctx.company.name)
+    .replace(/\{\{project\}\}/g, ctx.project.name);
+}
+
+/** Lines listing the skills bound to an agent's capabilities for this project. */
+export function skillLines(agent: AgentDef, ctx: RenderContext): string[] {
+  const lines: string[] = [];
+  const NOT_REVIEWED = ' [not reviewed yet: do not rely on it until the human approves]';
+  for (const cap of agent.capabilities) {
+    const r = ctx.capabilities.find((c) => c.id === cap);
+    if (!r) continue;
+    const own = ctx.repo ? repoSkillsFor(ctx.project, ctx.repo, cap) : [];
+    if (own.length) {
+      lines.push(`- ${cap}: this repo's own skill${own.length === 1 ? '' : 's'} ${own.join(', ')} (in .claude/skills or .agents/skills; they win over Deir's catalog here)`);
+      continue;
+    }
+    const locked = ctx.lock.capabilities[cap]?.skills ?? [];
+    const memberLine = (m: (typeof r.binding.skills)[number]): string => {
+      const l = locked.find((x) => x.skill === m.skill && (x.source ?? '') === (m.source ?? '') && (x.ref ?? '') === (m.ref ?? '') && (x.path ?? '') === (m.path ?? ''));
+      const pending = !l || l.review !== 'approved';
+      const where = m.path ? ` (local: ${m.path})` : m.source ? ` (${m.source}${m.ref && m.ref !== 'to-pin' ? `@${m.ref.slice(0, 12)}` : ''})` : '';
+      return `${m.skill}${where}${pending ? NOT_REVIEWED : ''}`;
+    };
+    const first = r.binding.skills[0];
+    if (r.binding.skills.length === 1 && first) lines.push(`- ${cap}: ${memberLine(first)}`);
+    else {
+      lines.push(`- ${cap}: ${r.binding.skills.length} skills used together (${bindingLabel(r.binding)}):`);
+      for (const m of r.binding.skills) lines.push(`  - ${memberLine(m)}`);
+    }
+  }
+  return lines;
+}
+
+/** The agent that usually comes after this one in the project's default lane. */
+export function nextAgents(agent: AgentDef, ctx: RenderContext): AgentDef[] {
+  const steps = applicableSteps(loadLane(laneFor(ctx.project, 'feature')), ctx.project);
+  const builders = builderRoles(ctx.project);
+  const idx = steps.findIndex((s) => s.role === agent.role || (s.role === 'builders' && builders.includes(agent.role)));
+  if (idx < 0) return [];
+  for (const step of steps.slice(idx + 1)) {
+    const agents = stepAgents(step, ctx.project, ctx.company).filter((a) => a.role !== agent.role);
+    if (agents.length) return agents;
+    if (step.role === 'human' || step.check) return [];
+  }
+  return [];
+}
+
+/** Full instructions for one agent (card body, skills, handoff rule). */
+export function agentInstructions(agent: AgentDef, ctx: RenderContext): string {
+  const parts = [fillCard(agent, ctx)];
+  if (agent.runtime !== 'claude-code' && agent.role !== 'chief-of-staff') {
+    parts.push(`Primary runtime: ${agent.runtime}. Use this copy only when ${agent.runtime} is not available, and say so at the top of your output file.`);
+  }
+  parts.push(
+    `Feature files live in .deir/features/<slug>/ (the chief of staff gives you the slug). Project stack: ${stackLine(ctx.project.stack)}.`,
+  );
+  const skills = skillLines(agent, ctx);
+  const conventions = ctx.repo && agent.department !== 'marketing' ? repoConventions(ctx.repo) : [];
+  if (conventions.length) skills.unshift(`- Read first, for any change: ${conventions.join(', ')} (this repo's conventions)`);
+  if (ctx.repo?.tools.constitution) skills.unshift(`- The repo's constitution, ${ctx.repo.tools.constitution}, wins over Deir's defaults and over any skill.`);
+  if (skills.length) {
+    parts.push(['## Skills for this project', ...skills, 'If a skill is not installed, follow the official docs of the stack. Never install a skill yourself.'].join('\n'));
+  }
+  if (agent.department !== 'marketing' && ctx.project.heavy?.length !== 0) parts.push(heavyRule(ctx));
+  parts.push(`## Handoff\nWhen your step is done, follow the deir-handoff-${agent.slug} skill.`);
+  return parts.join('\n\n');
+}
+
+/** The heavy lock rule: sessions code in parallel; the heavy step runs one session at a time. */
+export function heavyRule(ctx: RenderContext): string {
+  const d = ctx.deirCommand;
+  const own = ctx.project.heavy;
+  return [
+    '## Heavy steps: one session at a time',
+    `Other sessions work on this machine at the same time. Coding, lint, typecheck and a single test file or a --filter run go freely. The heavy step (${own && own.length ? own.map((h) => `\`${h}\``).join(', ') : 'the full test suite, a build, Docker, Playwright, the full gate'}) runs under the project's heavy lock:`,
+    `\`${d} heavy run -- <command>\` (several steps: \`${d} heavy run -- "npm run build && npm test"\`). It waits its turn, then releases the lock when the command ends, green or red.`,
+    `Never hold the lock while you read or write code; never delete .deir/heavy.lock (a dead holder is released by the next run). \`${d} heavy status\` shows who holds it.`,
+  ].join('\n');
+}
+
+function skillFile(name: string, description: string, body: string): string {
+  return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body.trim()}\n`;
+}
+
+/** SKILL.md of the handoff skill of one agent. */
+export function handoffSkill(agent: AgentDef, ctx: RenderContext, mark: string): string {
+  const next = nextAgents(agent, ctx);
+  const nextText = next.length ? next.map((a) => `${a.slug} (${a.name}, ${a.role})`).join(' and ') : 'the chief of staff, who decides what comes next';
+  const nextSlug = next[0]?.slug ?? 'horus';
+  const writes = agent.writes.length ? agent.writes.join(', ') : 'your output file';
+  const d = ctx.deirCommand;
+  const body = `${mark}
+# Handoff for ${agent.name} (${agent.role})
+
+Use this when your step on a feature is done, blocked or failed.
+
+1. Make sure you wrote ${writes} in .deir/features/<slug>/. Review files end with "Verdict: PASS" or "Verdict: FAIL".
+2. Usually the next agent is ${nextText}.
+3. Record the handoff. If you can run shell commands:
+   \`${d} handoff --feature <slug> --from ${agent.slug} --to ${nextSlug} --files ${agent.writes.join(',') || '<files>'} --note "<one line>"\`
+   Add \`--status blocked\` or \`--status failed\` when that is the case.
+   If you cannot run commands, end your final reply with one line:
+   \`HANDOFF: to=${nextSlug} files=${agent.writes.join(',') || '<files>'} status=done note=<one line>\`
+   Deir records that line when you stop.
+4. If deir says a gate (G1 or G2) is not approved, stop. Only the human approves, in the conversation.
+
+Never run "approval decide", never write the state database (deir.db) or capabilities.lock.json, never push to main or merge.
+`;
+  return skillFile(`deir-handoff-${agent.slug}`, `How ${agent.name} (${agent.role}) hands a Deir feature to the next agent and records it.`, body);
+}
+
+function stepLine(ctx: RenderContext, s: ReturnType<typeof applicableSteps>[number]): string {
+  const who = s.check ? 'deir checks the Definition of Done' : s.role === 'human' ? 'the human merges' : stepAgents(s, ctx.project, ctx.company).map((a) => `${a.name} (${a.slug})`).join(' + ');
+  const gate = s.gate && /^G\d$/.test(s.gate) ? `, then gate ${s.gate}${s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
+  return `   - ${s.id}: ${who}${s.writes.length ? `, writes ${s.writes.join(', ')}` : ''}${gate}${s.note ? `. ${s.note}` : ''}`;
+}
+
+/** SKILL.md of the orchestration skill the chief of staff runs for every work item. */
+/**
+ * How this project runs a flow the repo has its own version of. One flow only: Deir's lane ("deir"), the
+ * repo's ("repo", Deir records it), or Deir's steps run with the repo's tools and rules ("merge").
+ */
+export function repoFlowSection(ctx: RenderContext): { text: string; repoRules: boolean } {
+  const scan = ctx.repo;
+  if (!scan) return { text: '', repoRules: false };
+  const d = ctx.deirCommand;
+  const blocks: string[] = [];
+  let repoRules = false;
+  const has = (n: string) => scan.skills.some((s) => s.name === n);
+  for (const flow of ['feature', 'fix'] as const) {
+    const m = flowMode(ctx.project, scan, flow);
+    if (!m.repo.length) continue;
+    const label = flow === 'feature' ? 'feature flow' : 'issue flow (fix lane)';
+    const names = m.repo.map((n) => `\`${n}\``).join(', ');
+    const pending = m.decided ? '' : ` Not chosen yet: this is the recommended default until the human picks one (\`${d} flow\` shows the comparison).`;
+    if (m.mode === 'deir') {
+      blocks.push(`### ${label}: Deir's lane only\nThe human chose Deir's lane for this repo. Do not run the repo's ${names} for these work items; its other skills still apply as listed for each agent.`);
+    } else if (m.mode === 'repo') {
+      repoRules = true;
+      blocks.push(
+        `### ${label}: the repo's own (${names})${pending}\nRun the work item with the repo's skill from start to end: its paths, branches, commands and PR rule. Deir only records it: \`${d} feature new\` at the start, a handoff at each of the repo's steps, and the repo's approvals as Deir approvals (spec approved = G1, plan approved = G2). Do not also run Deir's lane steps.`,
+      );
+    } else {
+      repoRules = true;
+      const tools =
+        flow === 'feature'
+          ? [
+              has('speckit-specify') ? '- spec (G1): `/speckit-specify` then `/speckit-clarify`; spec.md points at the Spec Kit spec.' : '',
+              has('speckit-plan') ? '- plan (G2): `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`; plan.md points at them.' : '',
+              has('speckit-implement') ? '- build: one task at a time with `/speckit-implement`, tests first.' : '',
+              has('pr-review') ? '- review: the repo\'s `pr-review` checklist, with its reviewer subagents.' : '',
+            ].filter(Boolean)
+          : [has('issue') ? '- each step of the fix lane follows the matching phase of the repo\'s `issue` skill (discovery doc, approval, test-first fix, verification, PR).' : ''].filter(Boolean);
+      blocks.push(
+        [
+          `### ${label}: merged, Deir's steps with the repo's tools (${names})${pending}`,
+          "Deir's lane below is the one list of steps and approvals. Each step is done the way the repo's skill says, with its commands:",
+          ...tools,
+          "- branches, base branch, commit rules, test commands and the PR target come from the repo's skill and AGENTS.md, not from Deir's defaults.",
+          '- write each Deir step file (spec.md, plan.md, review.md, qa.md, security.md) as a short summary with a link to the repo\'s own artifact, so the gates and the dashboard still work.',
+        ].join('\n'),
+      );
+    }
+  }
+  if (!blocks.length) return { text: '', repoRules };
+  return { text: `\n## This repo has its own flows: one flow per work item, never two\n${blocks.join('\n\n')}\n`, repoRules };
+}
+
+export function featureFlowSkill(ctx: RenderContext, mark: string): string {
+  const d = ctx.deirCommand;
+  const p = ctx.project;
+  const chief = ctx.agents.find((a) => a.role === 'chief-of-staff');
+  const architect = ctx.agents.find((a) => a.role === 'architect');
+  const workLanes = [...new Set(Object.values(p.lanes.default_for))].filter((l) => p.lanes.allowed.includes(l));
+  const laneSections = workLanes.map((name) => {
+    const lane = loadLane(name);
+    const kinds = Object.entries(p.lanes.default_for).filter(([, l]) => l === name).map(([k]) => k).join(', ');
+    return [`### ${lane.name} lane (${kinds}): ${lane.description}`, ...applicableSteps(lane, p).map((s) => stepLine(ctx, s))].join('\n');
+  });
+  const marketer = ctx.agents.find((a) => a.role === 'marketer');
+  const team = ctx.agents.filter((a) => a.department === 'marketing' && a.role !== 'marketer');
+  const flows = repoFlowSection(ctx);
+  const newProject = stackPending(p)
+    ? `
+## This is a new project: the stack comes first
+The project has no code yet and no stack. Before the first build:
+1. Delegate to ${architect ? `${architect.name} (${architect.slug})` : 'the architect'}: read the brief and propose a stack from the catalog
+   (\`${d} stack catalog\` lists every stack id by layer), with the reasons, in .deir/stack-proposal.md.
+2. Register it: \`${d} stack propose --stack "frontend=react,tailwind;backend=laravel;database=mysql" --note "<one line>"\`.
+3. Ask the human here to approve the stack (a "stack" approval), in their language. On approval deir writes it into the project config.
+   Builders cannot start before that: deir refuses the handoff.
+4. After the builders scaffold the code, run \`${d} stack detect --merge\` and \`${d} sync\`.
+`
+    : p.status === 'new'
+      ? `
+## This is a new project
+The stack was declared (${stackLine(p.stack)}). After the builders scaffold the code, run \`${d} stack detect --merge\` and \`${d} sync\`.
+`
+      : '';
+  const body = `${mark}
+# Deir flow (${chief?.name ?? 'chief of staff'})
+
+Run work items for ${ctx.company.name} / ${p.name} from the human's request to a merge the human makes.
+${ctx.projectFlow ? `
+## This project's unified flow comes first: .deir/flow.md
+Read .deir/flow.md before every work item. It is this repo's own flow merged with Deir's lane: every step once,
+the repo's own steps kept, and Deir's approvals, Definition of Done and office events added. Where it differs from
+the steps below (commands, branches, paths, release order), .deir/flow.md wins.
+` : ''}${newProject}
+## Classify every request, say the lane, let the human override
+1. Decide what the request is: a **feature**, a **fix** (bug, error, "مشكلة", "صلّح", "باظ"), **docs** ("توثيق") or **design** ("تصميم").
+   \`${d} feature classify "<the request>"\` gives deir's guess from the words; you decide.
+2. Tell the human in one line which kind and lane you chose, for example:
+   "Treating this as a fix: lane fix (no spec gate)." / "هعتبرها fix: هتمشي في lane الـ fix."
+3. They can override at any time ("make it a fix", "خليها fix", "make it a feature"); a hook records it on the open item.
+4. Lanes allowed in this project: ${p.lanes.allowed.join(', ')}. Defaults: ${Object.entries(p.lanes.default_for).map(([k, v]) => `${k} -> ${v}`).join(', ')}.
+   deir refuses a lane the project does not allow.
+
+## Start
+1. \`${d} feature new "<title>" --kind <feature|fix|docs|design> [--size large] [--affects backend,frontend]\`
+   (the lane follows the kind; \`--lane <name>\` picks another allowed lane). It prints the slug and the branch (deir/<slug>).
+   For a fix: \`--size large\` when it needs a plan approval (G2), \`--affects\` with the layers it touches (QA covers those).
+2. Write the request into .deir/features/<slug>/brief.md in the human's own words: goal, users, deadline.
+
+## Steps per lane for this project
+${laneSections.join('\n\n')}
+${flows.text}
+Delegate each step to its subagent by name, giving it the slug. After each step, record the handoff:
+\`${d} handoff --feature <slug> --from <agent> --to <next agent> --files <files>\`
+(A subagent's final "HANDOFF:" line is recorded automatically when it stops.)
+
+## Approvals happen in this conversation
+1. When a gate step is done, register it: \`${d} approval request --kind G1 --feature <slug> --title "Spec for <title>"\` (G2 for the plan).
+2. Ask the human here, in their language, naming the gate and the item, for example:
+   "G1 (spec) for <slug> is ready: approve, or reject with a reason?" / "الـ spec بتاع <slug> جاهز (G1): موافق ولا عندك تعديلات؟"
+3. Wait for their reply. A hook reads their own words and records the decision; you then see a "Deir recorded" note.
+   If no note appears, their reply was not a clear decision: ask again, naming the gate. Never record a decision yourself,
+   and never run "approval decide": the guard blocks it.
+4. If they reject, send the step back to its owner with their reason.
+
+## Build, review, done
+${
+    flows.repoRules
+      ? "- Builders follow the repo's branch, commit and PR rules (above). They end each commit message with the trailer\n  `Deir-Feature: <slug>`. They never push to a protected branch or merge."
+      : '- Builders work on the branch deir/<slug> (`git switch -c deir/<slug>`) and end each commit message with the trailer\n  `Deir-Feature: <slug>`. They never push to main or merge.'
+  }
+- Code review, QA and security can run in parallel after the build. Their heavy steps (full suite, build, Docker)
+  run one session at a time: \`${d} heavy run -- <command>\`.
+- \`${d} gate --feature <slug>\` checks the Definition of Done of the item's lane. Send every missing item back to its owner.
+- When it passes, tell the human the item is ready to merge. The human merges and pushes; the local git hooks
+  (pre-push, pre-merge-commit) check the Definition of Done again, with any git host.
+
+## Budget
+${ctx.company.standalone ? 'Standalone project (no organization): only the project\'s own budget applies' : `Organization: ${describeBudget(ctx.company.budget)}`}. Spend is always recorded (\`${d} budget\`). If deir stops every tool call
+with a budget hard stop, ask the human in the conversation to approve the raise; only they change budgets.
+
+## Releases and marketing
+- \`${d} release new <version>\`, \`${d} release add <version> <slug>\`, \`${d} release ship <version>\`.
+  Shipping asks the human for a "release" approval in this conversation.
+${
+    marketer
+      ? [
+          `- Marketing runs once per release, only when the human asks: \`${d} release ship <version> --marketing\`. It is a team led by ${marketer.name} (${marketer.slug}):`,
+          `  1. Delegate to ${marketer.name} to plan: it writes .deir/releases/<version>-marketing-plan.md and ends with "SPECIALISTS: ...".`,
+          `  2. Run exactly the specialists it names, in parallel: ${team.map((a) => `${a.name} (${a.slug}, ${a.role})`).join(', ') || 'none switched on'}.`,
+          `  3. Delegate to ${marketer.name} again to merge their files into .deir/releases/<version>-marketing.md, then ask the human for the "marketing" approval.`,
+          '  The human can also talk to the lead directly (a session started as that agent can run the specialists itself).',
+        ].join('\n')
+      : `- Marketing is off for this project. When the human asks for it ("شغّل الماركتنج على المشروع ده", "enable marketing"), deir records it from their words and switches the team on; they can also run \`${d} staff enable marketing\` or use the project page. Never switch it on yourself.`
+  }
+
+## Status
+\`${d} feature status <slug>\`, \`${d} approval list --pending\`, \`${d} graph --feature <slug> --mermaid\`, \`${d} budget\`.
+`;
+  return skillFile('deir-feature-flow', `Run ${ctx.company.name} work (features, fixes, docs, design) through the Deir pipeline: classify each request and say the lane, delegate to the agents, record handoffs, ask the human for approvals in the conversation.`, body);
+}
+
+/** The shared AGENTS.md section for runtimes that read AGENTS.md. */
+export function agentsMdSection(ctx: RenderContext): string {
+  const rows = ctx.agents.map((a) => `| ${a.name} | ${a.role} | ${a.department} | ${a.runtime}${a.perRelease ? ', per release' : ''} |`);
+  return `## Deir: ${ctx.company.name}
+
+This repository is run by Deir, an AI company whose staff are AI agents. Project: ${ctx.project.name} (\`${ctx.project.id}\`).
+Stack: ${stackPending(ctx.project) ? 'not chosen yet (the architect proposes it; the human approves)' : stackLine(ctx.project.stack)}. Lanes: ${ctx.project.lanes.allowed.join(', ')}.
+
+| Agent | Role | Department | Runtime |
+| --- | --- | --- | --- |
+${rows.join('\n')}
+
+Rules for every agent:
+- Feature work lives in .deir/features/<slug>/. Use the deir-feature-flow skill to run a feature and the deir-handoff-<name> skill to hand off.
+- Gates G1 (spec) and G2 (plan) are approved by the human in the conversation. Never record a decision yourself.
+- Never push to main or master, force push, merge, deploy, install skills, read .env files, or write the state database (deir.db) or capabilities.lock.json.
+- Record handoffs with \`${ctx.deirCommand} handoff\`.
+- Heavy steps (the full test suite, a build, Docker, Playwright) run one session at a time: \`${ctx.deirCommand} heavy run -- <command>\`. Coding, lint, typecheck and single test files need no lock.`;
+}

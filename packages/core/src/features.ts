@@ -1,0 +1,180 @@
+// Features: the status of each feature in DEIR_HOME/deir.db (kind, lane, stage, gates, agents), and one folder
+// per feature in .deir/features/<slug>/ with brief.md, the files the agents write (spec.md, plan.md, review.md,
+// ...) and an evidence/ folder for test output. The old status.json files are imported once.
+import fs from 'node:fs';
+import path from 'node:path';
+import { homeDb, projectKey, type Database } from './db/database.js';
+import { importOnce } from './db/legacy-import.js';
+import { deirHome, projectPaths } from './paths.js';
+import { ensureDir, nowIso, readJson, slugify, writeText } from './util/fs.js';
+import { asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
+import { eventStore } from './events.js';
+import { setActiveFeature } from './project.js';
+import type { AgentProgress, FeatureStatus, GateState, Layer, WorkKind } from './types.js';
+import { LAYERS, WORK_KINDS } from './types.js';
+
+const GATE_STATES: readonly GateState[] = ['pending', 'approved', 'rejected', 'pass', 'fail'];
+const AGENT_STATES: readonly AgentProgress['status'][] = ['ready', 'working', 'done', 'blocked', 'failed', 'stopped'];
+
+function parseStatus(v: unknown, slug: string): FeatureStatus {
+  const r = asRecord(v);
+  const gates: Record<string, GateState> = {};
+  for (const [k, g] of Object.entries(asRecord(r.gates))) {
+    if ((GATE_STATES as readonly string[]).includes(asString(g))) gates[k] = g as GateState;
+  }
+  const agents: Record<string, AgentProgress> = {};
+  for (const [k, a] of Object.entries(asRecord(r.agents))) {
+    const p = asRecord(a);
+    const status = asString(p.status);
+    if (!(AGENT_STATES as readonly string[]).includes(status)) continue;
+    const entry: AgentProgress = { status: status as AgentProgress['status'], at: asString(p.at) };
+    const note = optString(p.note);
+    if (note) entry.note = note;
+    agents[k] = entry;
+  }
+  const kind = asString(r.kind);
+  const s: FeatureStatus = {
+    slug,
+    title: asString(r.title, slug),
+    kind: (WORK_KINDS as readonly string[]).includes(kind) ? (kind as WorkKind) : 'feature',
+    lane: asString(r.lane, 'full'),
+    size: r.size === 'large' ? 'large' : 'small',
+    affects: asStringList(r.affects).filter((l): l is Layer => (LAYERS as readonly string[]).includes(l)),
+    stage: asString(r.stage, 'brief'),
+    branch: asString(r.branch, `deir/${slug}`),
+    created_at: asString(r.created_at),
+    updated_at: asString(r.updated_at),
+    gates,
+    agents,
+  };
+  const release = optString(r.release);
+  if (release) s.release = release;
+  const preview = optString(r.preview_url);
+  if (preview && /^https?:\/\//.test(preview)) s.preview_url = preview;
+  return s;
+}
+
+/** The database and key of a project's features, with the old status.json files imported once. */
+function scope(root: string, home: string = deirHome()): { db: Database; project: string } {
+  const db = homeDb(home);
+  const project = projectKey(root);
+  const dir = projectPaths(root).features;
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).map((d) => path.join(dir, d, 'status.json')).filter((f) => fs.existsSync(f)) : [];
+  if (files.length) {
+    importOnce(db, 'features', project, files, (found: string[]) => {
+      let n = 0;
+      for (const f of found) {
+        const raw = readJson(f, null);
+        if (!isRecord(raw)) continue;
+        const s = parseStatus(raw, path.basename(path.dirname(f)));
+        write(db, project, { ...s, created_at: s.created_at || nowIso(), updated_at: s.updated_at || nowIso() });
+        n++;
+      }
+      return n;
+    });
+  }
+  return { db, project };
+}
+
+function write(db: Database, project: string, s: FeatureStatus): void {
+  db.run(
+    `INSERT INTO features (project, slug, status_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (project, slug) DO UPDATE SET status_json = excluded.status_json, updated_at = excluded.updated_at`,
+    project, s.slug, JSON.stringify(s), s.created_at, s.updated_at,
+  );
+}
+
+/** Slugs of every feature of a project. */
+export function listFeatures(root: string): string[] {
+  const { db, project } = scope(root);
+  return (db.all('SELECT slug FROM features WHERE project = ? ORDER BY slug', project) as { slug: string }[]).map((r) => r.slug);
+}
+
+/** True when the project has this feature. */
+export function hasFeature(root: string, slug: string): boolean {
+  const { db, project } = scope(root);
+  return Boolean(db.get('SELECT 1 AS x FROM features WHERE project = ? AND slug = ?', project, slug));
+}
+
+/** The status of a feature; throws when there is no such feature. */
+export function loadFeature(root: string, slug: string): FeatureStatus {
+  const { db, project } = scope(root);
+  const row = db.get('SELECT status_json FROM features WHERE project = ? AND slug = ?', project, slug) as { status_json: string } | undefined;
+  if (!row) throw new Error(`no feature "${slug}"`);
+  return parseStatus(JSON.parse(row.status_json) as unknown, slug);
+}
+
+/** Save a feature's status (updated_at is set to now). */
+export function saveFeature(root: string, status: FeatureStatus): void {
+  status.updated_at = nowIso();
+  const { db, project } = scope(root);
+  write(db, project, status);
+}
+
+/** Apply a change to a feature's status and save it, in one transaction (no lost update). */
+export function updateFeature(root: string, slug: string, change: (s: FeatureStatus) => void): FeatureStatus {
+  const { db } = scope(root);
+  return db.transaction(() => {
+    const s = loadFeature(root, slug);
+    change(s);
+    saveFeature(root, s);
+    return s;
+  });
+}
+
+/** Options for a new feature. */
+export interface NewFeature {
+  title: string;
+  slug?: string;
+  /** feature (default), fix, docs or design. */
+  kind?: WorkKind;
+  lane: string;
+  size?: 'small' | 'large';
+  affects?: Layer[];
+  brief?: string;
+  actor?: string;
+}
+
+/** Create a feature (its status, and a folder with brief.md and evidence/), and make it the active feature. */
+export function createFeature(root: string, opts: NewFeature): FeatureStatus {
+  const slug = opts.slug ? slugify(opts.slug) : slugify(opts.title);
+  if (!slug) throw new Error('the feature needs a title with Latin letters or digits, or a --slug');
+  const dir = projectPaths(root).feature(slug);
+  if (hasFeature(root, slug)) throw new Error(`feature "${slug}" already exists`);
+  ensureDir(path.join(dir, 'evidence'));
+  writeText(path.join(dir, 'evidence', '.gitkeep'), '');
+  writeText(
+    path.join(dir, 'brief.md'),
+    `# ${opts.title}\n\n${opts.brief?.trim() || '(The chief of staff writes the request here in the human\'s words, with the goal, the users and any deadline.)'}\n`,
+  );
+  const at = nowIso();
+  const status: FeatureStatus = {
+    slug,
+    title: opts.title,
+    kind: opts.kind ?? 'feature',
+    lane: opts.lane,
+    size: opts.size ?? 'small',
+    affects: opts.affects ?? [],
+    stage: 'brief',
+    branch: `deir/${slug}`,
+    created_at: at,
+    updated_at: at,
+    gates: {},
+    agents: {},
+  };
+  saveFeature(root, status);
+  setActiveFeature(root, slug);
+  eventStore(root).append({ type: 'feature.created', feature: slug, actor: opts.actor ?? 'chief-of-staff', data: { title: opts.title, kind: status.kind, lane: opts.lane, size: status.size } });
+  return status;
+}
+
+/** Change an item's kind and lane (the human overrode Horus's choice). Only before the build starts. */
+export function reclassifyFeature(root: string, slug: string, kind: WorkKind, lane: string, actor = 'human:chat'): FeatureStatus {
+  const before = loadFeature(root, slug);
+  const s = updateFeature(root, slug, (f) => {
+    f.kind = kind;
+    f.lane = lane;
+  });
+  eventStore(root).append({ type: 'feature.reclassified', feature: slug, actor, data: { from: { kind: before.kind, lane: before.lane }, to: { kind, lane } } });
+  return s;
+}

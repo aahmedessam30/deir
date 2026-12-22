@@ -1,0 +1,19 @@
+# Example DEIR_HOME company (DEIR_HOME=tests/fixtures/northwind). "deir init --company northwind" writes the same
+# file to ~/.deir/companies/northwind/company.yaml the first time.
+id: northwind
+name: Northwind
+template: software-company
+approvers: [sam]
+languages:
+  docs: en
+  ui: [ar, en]          # Arabic first (RTL), English second
+  chat: ar-EG
+budget:
+  mode: unlimited        # the default: spend is recorded, nothing is blocked
+  # mode: limited        # or cap the whole organization:
+  # monthly_usd: 200
+  # daily_usd: 20        # optional
+prices:
+  opus:   { input: 5, output: 25 }
+  sonnet: { input: 3, output: 15 }
+  haiku:  { input: 1, output: 5 }

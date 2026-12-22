@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+// deir: internal plumbing that agents and hooks call to record state and handoffs. Humans need it
+// only for init and, if they like, a terminal view; approvals happen in the conversation.
+import { err, out, UsageError } from './args.js';
+import { approvalCommand } from './commands/approval.js';
+import { capCommand } from './commands/cap.js';
+import { featureCommand, gateCommand, graphCommand, handoffCommand } from './commands/feature.js';
+import { hookCommand } from './commands/hook.js';
+import { initCommand, stackCommand, syncCommand } from './commands/init.js';
+import { budgetCommand, githookCommand, githooksCommand, officeCommand } from './commands/misc.js';
+import { releaseCommand } from './commands/release.js';
+import { memberCommand, userCommand } from './commands/auth.js';
+import { workspaceCommand } from './commands/workspace.js';
+import { projectCommand } from './commands/project.js';
+import { skillsCommand } from './commands/skills.js';
+import { flowCommand, staffCommand } from './commands/staff.js';
+import { serviceCommand } from './commands/service.js';
+import { prefsCommand } from './commands/prefs.js';
+import { chatCommand, sessionCommand } from './commands/session.js';
+import { heavyCommand } from './commands/heavy.js';
+import { dataCommand } from './commands/data.js';
+import { guardCommand } from './commands/guard.js';
+import { linkCommand, unlinkCommand } from './commands/link.js';
+
+const HELP = `deir: an AI company of agents (v0)
+
+Set up
+  deir init [--company <id>] --project <id> [--repo <path>] [--template software-company] [--new] [--all-agents]
+            [--runtimes claude-code,codex,generic] [--stack "frontend=react;backend=laravel"] [--name <text>]
+                                    no --company: a standalone project (no organization, its own budget only)
+                                    --new: no code yet; the stack is --stack, or the architect proposes one
+                                    --repo takes Windows (C:\\x, C:/x), WSL (/mnt/c/x), macOS and Linux paths
+  deir sync                         re-render agents, skills, hooks and git hooks
+  deir stack detect [--merge] [--repo <path>] | propose --stack "<layer=ids;...>" [--note <text>]
+  deir stack catalog [<search>] [--layer <l>] [--popular] [--json]   every stack by layer, or a search
+  deir stack set --stack "<layer=ids;...>"           humans at a terminal only
+  deir workspace import <file.yaml> create or update organizations and projects (no network calls)
+  deir project list [--json]        every project, with its organization or "(standalone)"
+  deir project move [<project>] --org <id> | --none [--from <org> | --from-none]   humans at a terminal only
+
+Work (called by agents and hooks)
+  deir feature new "<title>" [--kind feature|fix|docs|design] [--lane <lane>] [--size small|large] [--affects backend,frontend]
+  deir feature classify "<request>" | status [<slug>] | preview [<slug>] [<url> | --clear] | list
+  deir handoff --feature <slug> --from <agent> --to <agent> [--files a,b] [--note text] [--status done|blocked|failed]
+  deir gate [--feature <slug>]      Definition of Done of the item's lane (exit 1 when it fails)
+  deir approval request --kind G1|G2|skill|budget|stack|release|marketing|other --title <text> [--feature <slug>]
+  deir approval list [--pending]
+  deir approval decide <id> approve|reject [--note]   humans at a terminal only
+  deir release new <v> | add <v> <slug> | ship <v> [--marketing] | list
+  deir cap list | add <cap> --skill <ref> --description <t> | swap <cap> --skill <ref> [--source <url>] [--ref <commit>] [--member <skill>]
+           [--path <dir>] [--stack <id>] | add-skill <cap> <source>@<ref> --skill <name> | verify | lock
+  deir service install|uninstall|start|stop|restart|status   the office always on, per user, no admin
+  deir service domain <name.test> [--https-port <n>] | --remove   optional local domain with https
+  deir session start <feature> [--lane <l>] | list | board | close <feature> | cleanup <feature>   a work session in its own worktree
+  deir heavy run [--no-wait] [--timeout <min>] -- <command>   a heavy step (full tests, build, Docker), one session at a time
+  deir heavy status [--json] | release   who holds the heavy lock and who waits; release: humans only
+  deir chat <agent> [--feature <slug>]   talk to one agent directly (deir chat ptah, deir chat backend)
+  deir prefs [language <en|ar>] [persona <on|off>] [name "<your name>"]   how the agents talk to you, and your name
+  deir staff [list] | enable|disable <department> | add|remove <role>   who works here (humans only to change)
+  deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
+  deir guard set [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
+                                    humans at a terminal only
+  deir flow | flow use <feature|fix> <deir|repo|merge>   the repo's own flows next to Deir's, and your choice
+  deir skills install [--all] [--repo <path>]       the plan: every skill the staffed agents use, its source and ref
+  deir skills install [--all] --yes [--allow-flagged a,b]   fetch, pin, scan, copy to .claude/skills (humans only)
+  deir skills status [--all]                         installed skills, and any changed since install
+  deir skills find [--query a,b] | proposals [--all] search registries for this project's stack and roles
+  deir skills accept <id> --cap <c> --skill <s> | reject <id> | sources [list|add <url>|remove <url>]   humans only
+  deir budget [--json]              spend today and this month; budgets ("unlimited" unless capped)
+  deir budget set unlimited | limited --monthly <usd> [--daily <usd>] [--org <id>] [--project <id>] [--agent-daily <usd>]
+                                    humans at a terminal only; a standalone project: --project <id> (no --org)
+  deir data status [--json] | import [--dry-run] [--json]   the state database, and the one-time import of the
+                                    old state files (kept as <name>.migrated-<date>); import: humans only
+  deir graph [--feature <slug>] [--json|--mermaid] | githooks install [--force]
+  deir hook <event>                 Claude Code hooks (stdin JSON; exit 2 blocks)
+  deir office [--port 4417]         local dashboard on 127.0.0.1 (per-run token, no login)
+  deir office --mode server [--host 0.0.0.0] [--trust-proxy] [--origin https://office.example.com]
+                                    logins, roles and a one-time setup link (env: DEIR_OFFICE_MODE, DEIR_OFFICE_HOST)
+
+Link this laptop to a Deir server (humans at a terminal only, except status)
+  deir link <server-url> [--name <device name>]   asks for the one-time code made on the server (Settings, Devices)
+                                    https only (http for localhost); the code is never an argument
+  deir link status [--json] | deir unlink
+
+Accounts (server mode; humans at a terminal only)
+  deir user add --email <e> [--name <n>] [--workspace-owner] | list | passwd --email <e>
+  deir user reset-link <email> [--base-url https://office.example.com]   single-use link, 30 minutes
+  deir member add --org <id> --email <e> --role owner|admin|member|viewer | remove --org <id> --email <e> | list --org <id>
+  deir member add --project <id> [--org <id>] --email <e> --role ... | remove --project <id> ... | list --project <id>
+                                    a role on one project; the only way besides the workspace owner into a standalone one`;
+
+type Handler = (argv: string[]) => number | Promise<number>;
+
+const COMMANDS: Record<string, Handler> = {
+  init: initCommand,
+  sync: syncCommand,
+  stack: stackCommand,
+  feature: featureCommand,
+  handoff: handoffCommand,
+  gate: gateCommand,
+  approval: approvalCommand,
+  release: releaseCommand,
+  cap: capCommand,
+  budget: budgetCommand,
+  graph: graphCommand,
+  githooks: githooksCommand,
+  githook: githookCommand,
+  hook: hookCommand,
+  office: officeCommand,
+  user: userCommand,
+  member: memberCommand,
+  workspace: workspaceCommand,
+  project: projectCommand,
+  skills: skillsCommand,
+  staff: staffCommand,
+  flow: flowCommand,
+  service: serviceCommand,
+  prefs: prefsCommand,
+  session: sessionCommand,
+  chat: chatCommand,
+  heavy: heavyCommand,
+  data: dataCommand,
+  guard: guardCommand,
+  link: linkCommand,
+  unlink: unlinkCommand,
+};
+
+async function main(argv: string[]): Promise<number> {
+  const [cmd, ...rest] = argv;
+  if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
+    out(HELP);
+    return 0;
+  }
+  const handler = COMMANDS[cmd];
+  if (!handler) {
+    err(`unknown command "${cmd}"`, '', HELP);
+    return 64;
+  }
+  try {
+    return await handler(rest);
+  } catch (e) {
+    if (e instanceof UsageError) {
+      err(`deir ${cmd}: ${e.message}`);
+      return 64;
+    }
+    err(`deir ${cmd}: ${e instanceof Error ? e.message : String(e)}`);
+    return 1;
+  }
+}
+
+// A closed pipe (for example "deir graph | head") is not an error.
+process.stdout.on('error', (e: NodeJS.ErrnoException) => {
+  if (e.code === 'EPIPE') process.exit(process.exitCode ?? 0);
+  throw e;
+});
+
+main(process.argv.slice(2)).then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (e: unknown) => {
+    err(String(e));
+    process.exitCode = 1;
+  },
+);

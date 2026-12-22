@@ -1,0 +1,14 @@
+# Documentation only: README, guides, API docs, changelog. No code, so no QA or security review; the
+# code reviewer checks the docs against the code.
+name: docs
+description: Documentation change from request to human merge; written by the tech writer, reviewed against the code.
+dod:
+  reviews: [review.md]
+  tests: none
+  docs: true
+steps:
+  - { id: brief,  role: chief-of-staff, reads: [],                  writes: [brief.md] }
+  - { id: docs,   role: tech-writer,    reads: [brief.md],          writes: [docs.md], note: "List every file you changed under a \"Docs updated:\" line." }
+  - { id: review, role: code-reviewer,  reads: [brief.md, docs.md], writes: [review.md], note: "Check the docs against the code: commands, paths, flags and examples must be right." }
+  - { id: dod,    check: dod,           reads: [review.md, docs.md], writes: [], gate: DoD }
+  - { id: merge,  role: human,          reads: [],                  writes: [] }

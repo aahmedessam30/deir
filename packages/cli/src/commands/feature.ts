@@ -1,0 +1,157 @@
+// deir feature new|status|list, deir handoff, deir gate, deir graph.
+import {
+  activeFeature, assertLaneAllowed, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
+  laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
+  type AgentProgress, type Layer, type ProjectContext,
+} from '@deir/core';
+import { out, outJson, parse, UsageError } from '../args.js';
+
+function featureOrActive(ctx: ProjectContext, given: string | undefined): string {
+  const slug = given ?? activeFeature(ctx.project.root);
+  if (!slug) throw new UsageError('no feature given and no active feature (use --feature <slug>)');
+  if (!listFeatures(ctx.project.root).includes(slug)) throw new UsageError(`no feature "${slug}"`);
+  return slug;
+}
+
+/** deir feature new|status|list */
+export function featureCommand(argv: string[]): number {
+  const [sub, ...rest] = argv;
+  const ctx = loadContext();
+  if (sub === 'new') {
+    const a = parse(rest, {
+      kind: { type: 'string' }, lane: { type: 'string' }, size: { type: 'string' }, affects: { type: 'string' },
+      slug: { type: 'string' }, brief: { type: 'string' }, json: { type: 'boolean' },
+    });
+    const title = a.positionals.join(' ').trim();
+    if (!title) throw new UsageError('usage: deir feature new "<title>" [--kind feature|fix|docs|design] [--lane <lane>] [--size small|large] [--affects backend,frontend] [--slug <slug>] [--brief <text>]');
+    const given = a.str('kind');
+    if (given && !isWorkKind(given)) throw new UsageError('--kind must be feature, fix, docs or design');
+    // The human's --kind wins; otherwise deir classifies the request from its words.
+    const c = given && isWorkKind(given) ? { kind: given, source: 'override' as const } : classifyRequest(`${title} ${a.str('brief') ?? ''}`);
+    const lane = a.str('lane') ?? laneFor(ctx.project, c.kind);
+    loadLane(lane);
+    try {
+      assertLaneAllowed(ctx.project, lane);
+    } catch (e) {
+      throw new UsageError(e instanceof Error ? e.message : String(e));
+    }
+    const size = a.str('size') ?? 'small';
+    if (size !== 'small' && size !== 'large') throw new UsageError('--size must be small or large');
+    const affects = a.list('affects');
+    for (const l of affects) if (!(LAYERS as readonly string[]).includes(l)) throw new UsageError(`--affects: unknown layer "${l}" (layers: ${LAYERS.join(', ')})`);
+    const s = createFeature(ctx.project.root, {
+      title, kind: c.kind, lane, size, affects: affects as Layer[],
+      ...(a.str('slug') ? { slug: a.str('slug') } : {}), ...(a.str('brief') ? { brief: a.str('brief') } : {}),
+    });
+    if (a.bool('json')) outJson(s);
+    else out(`${s.kind} ${s.slug} created (lane ${s.lane}, branch ${s.branch})`, describeClassification(c, s.lane), `brief: .deir/features/${s.slug}/brief.md`);
+    return 0;
+  }
+  if (sub === 'classify') {
+    const a = parse(rest, { json: { type: 'boolean' } });
+    const text = a.positionals.join(' ').trim();
+    if (!text) throw new UsageError('usage: deir feature classify "<request text>" [--json]');
+    const c = classifyRequest(text);
+    const lane = laneFor(ctx.project, c.kind);
+    if (a.bool('json')) outJson({ ...c, lane, allowed: ctx.project.lanes.allowed.includes(lane) });
+    else out(describeClassification(c, lane));
+    return 0;
+  }
+  if (sub === 'status') {
+    const a = parse(rest, { json: { type: 'boolean' }, feature: { type: 'string' } });
+    const slug = featureOrActive(ctx, a.positionals[0] ?? a.str('feature'));
+    const s = loadFeature(ctx.project.root, slug);
+    const approvals = listApprovals(ctx.project.root, { feature: slug });
+    if (a.bool('json')) {
+      outJson({ ...s, approvals });
+      return 0;
+    }
+    out(
+      `${s.slug}: ${s.title}`,
+      `${s.kind}, lane ${s.lane}${s.size === 'large' ? ', large' : ''}${s.affects.length ? `, affects ${s.affects.join(',')}` : ''}, stage ${s.stage}, branch ${s.branch}${s.release ? `, release ${s.release}` : ''}`,
+      `gates: ${Object.entries(s.gates).map(([g, v]) => `${g}=${v}`).join(', ') || 'none yet'}`,
+      `agents: ${Object.entries(s.agents).map(([r, p]: [string, AgentProgress]) => `${r}=${p.status}`).join(', ') || 'none yet'}`,
+      ...(previewFor(ctx.project, s) ? [`preview: ${previewFor(ctx.project, s)}`] : []),
+      ...approvals.map((x) => `approval ${describeApproval(x)}`),
+    );
+    return 0;
+  }
+  if (sub === 'preview') {
+    // A feature's preview link (a deploy preview, a staging URL, a local dev URL). The sessions board shows it.
+    const a = parse(rest, { clear: { type: 'boolean' }, feature: { type: 'string' }, json: { type: 'boolean' } });
+    const [first, second] = a.positionals;
+    const looksUrl = (v: string | undefined) => !!v && /^https?:\/\//i.test(v);
+    const slug = featureOrActive(ctx, looksUrl(first) ? a.str('feature') : (first ?? a.str('feature')));
+    const url = looksUrl(first) ? first : second;
+    if (!url && !a.bool('clear')) {
+      const link = previewFor(ctx.project, loadFeature(ctx.project.root, slug));
+      if (a.bool('json')) outJson({ feature: slug, preview_url: link ?? null });
+      else out(link ? `${slug}: ${link}` : `${slug}: no preview link (set one: deir feature preview ${slug} <url>)`);
+      return 0;
+    }
+    if (url) {
+      let ok = false;
+      try { ok = ['http:', 'https:'].includes(new URL(url).protocol); } catch { ok = false; }
+      if (!ok) throw new UsageError('the preview link must be an http:// or https:// URL');
+    }
+    const s = updateFeature(ctx.project.root, slug, (f) => {
+      if (url) f.preview_url = url;
+      else delete f.preview_url;
+    });
+    if (a.bool('json')) outJson({ feature: slug, preview_url: s.preview_url ?? null });
+    else out(url ? `${slug}: preview ${url}` : `${slug}: preview link cleared${previewFor(ctx.project, s) ? ` (the project template still gives ${previewFor(ctx.project, s)})` : ''}`);
+    return 0;
+  }
+  if (sub === 'list') {
+    const active = activeFeature(ctx.project.root);
+    for (const f of listFeatures(ctx.project.root)) {
+      const s = loadFeature(ctx.project.root, f);
+      out(`${f === active ? '*' : ' '} ${f}  ${s.kind}/${s.lane}  ${s.stage}  ${s.title}`);
+    }
+    return 0;
+  }
+  throw new UsageError('usage: deir feature new|classify|status|preview|list');
+}
+
+const STATUSES: readonly AgentProgress['status'][] = ['done', 'blocked', 'failed'];
+
+/** deir handoff --feature <slug> --from <agent> --to <agent> [--files a,b] [--note text] [--status done|blocked|failed] */
+export function handoffCommand(argv: string[]): number {
+  const a = parse(argv, {
+    feature: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, files: { type: 'string' },
+    note: { type: 'string' }, status: { type: 'string' },
+  });
+  const ctx = loadContext();
+  const status = a.str('status') ?? 'done';
+  if (!(STATUSES as readonly string[]).includes(status)) throw new UsageError('--status must be done, blocked or failed');
+  const s = handoff(ctx, {
+    feature: featureOrActive(ctx, a.str('feature')),
+    from: a.need('from'),
+    to: a.need('to'),
+    files: a.list('files'),
+    status: status as AgentProgress['status'],
+    ...(a.str('note') ? { note: a.str('note') } : {}),
+  });
+  out(`handoff recorded: ${a.need('from')} -> ${a.need('to')} on ${s.slug} (stage ${s.stage})`);
+  return 0;
+}
+
+/** deir gate [--feature <slug>] [--json]: run the Definition of Done. Exit 1 when it fails. */
+export function gateCommand(argv: string[]): number {
+  const a = parse(argv, { feature: { type: 'string' }, json: { type: 'boolean' } });
+  const ctx = loadContext();
+  const r = runGate(ctx.project, featureOrActive(ctx, a.str('feature') ?? a.positionals[0]), 'cli');
+  if (a.bool('json')) outJson(r);
+  else out(...formatGate(r));
+  return r.ok ? 0 : 1;
+}
+
+/** deir graph [--feature <slug>] [--json|--mermaid] */
+export function graphCommand(argv: string[]): number {
+  const a = parse(argv, { feature: { type: 'string' }, json: { type: 'boolean' }, mermaid: { type: 'boolean' } });
+  const ctx = loadContext();
+  const g = buildGraph(ctx, featureOrActive(ctx, a.str('feature') ?? a.positionals[0]));
+  if (a.bool('json')) outJson(g);
+  else out(toMermaid(g));
+  return 0;
+}

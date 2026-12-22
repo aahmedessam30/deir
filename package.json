@@ -1,0 +1,31 @@
+{
+  "name": "deir",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deir: an AI company whose staff are AI agents. Claude Code first, Codex second, any Agent Skills tool through AGENTS.md.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "workspaces": [
+    "packages/core",
+    "packages/adapters",
+    "apps/server",
+    "apps/web",
+    "packages/cli",
+    "tests"
+  ],
+  "scripts": {
+    "build": "tsc -b && npm run build -w @deir/web",
+    "clean": "tsc -b --clean",
+    "check:public": "node scripts/check-public-tree.mjs",
+    "test": "tsc -b && tsc -p apps/web --noEmit && tsc -p apps/web/tsconfig.test.json && node scripts/run-tests.mjs",
+    "dev:web": "npm run dev -w @deir/web",
+    "deir": "node packages/cli/dist/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}

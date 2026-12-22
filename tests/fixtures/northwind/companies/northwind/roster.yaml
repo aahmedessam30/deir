@@ -1,0 +1,5 @@
+# Changes to the software-company roster for Northwind only, by role id.
+agents:
+  code-reviewer: { name: Maat, runtime: codex }   # reviews on a different model from the builders
+  finance: { enabled: false }                      # Khonsu: off until needed
+  recruiter: { enabled: false }                    # Bes: off until needed

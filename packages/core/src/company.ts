@@ -1,0 +1,258 @@
+// Companies: a template (departments, agent cards, capabilities) plus the company's own files in
+// DEIR_HOME/companies/<id>/ (company.yaml, roster.yaml overrides, projects.yaml registry).
+import fs from 'node:fs';
+import path from 'node:path';
+import YAML from 'yaml';
+import { deirHome, homePaths, templatesDir } from './paths.js';
+import { readText, readYaml, writeText, writeYaml } from './util/fs.js';
+import { asArray, asBool, asNumber, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
+import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
+import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, PriceTable, RuntimeId } from './types.js';
+import { RUNTIMES } from './types.js';
+
+export const DEFAULT_PRICES: PriceTable = {
+  opus: { input: 5, output: 25 },
+  sonnet: { input: 3, output: 15 },
+  haiku: { input: 1, output: 5 },
+};
+
+/** A parsed agent card: frontmatter fields and body. */
+export interface AgentCard {
+  role: string;
+  description: string;
+  tier: ModelTier;
+  tools: string[];
+  stackLayers: string[];
+  capabilities: string[];
+  writes: string[];
+  body: string;
+}
+
+function asTier(v: unknown, fallback: ModelTier = 'sonnet'): ModelTier {
+  return v === 'opus' || v === 'sonnet' || v === 'haiku' ? v : fallback;
+}
+
+function asRuntime(v: unknown, fallback: RuntimeId = 'claude-code'): RuntimeId {
+  const s = asString(v);
+  return (RUNTIMES as readonly string[]).includes(s) ? (s as RuntimeId) : fallback;
+}
+
+/** Parse an agent card (YAML frontmatter between --- lines, then a Markdown body). */
+export function parseCard(text: string, file = 'card'): AgentCard {
+  const m = text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!m) throw new Error(`agent card has no frontmatter: ${file}`);
+  const meta = asRecord(YAML.parse(m[1] ?? ''));
+  const role = asString(meta.role);
+  if (!role) throw new Error(`agent card has no role: ${file}`);
+  return {
+    role,
+    description: asString(meta.description),
+    tier: asTier(meta.tier),
+    tools: asStringList(meta.tools),
+    stackLayers: asStringList(meta.stack_layers),
+    capabilities: asStringList(meta.capabilities),
+    writes: asStringList(meta.writes),
+    body: (m[2] ?? '').trim(),
+  };
+}
+
+/** Folder of a template by id; throws when unknown. */
+export function templateDir(template: string): string {
+  const dir = path.join(templatesDir(), template);
+  if (!fs.existsSync(path.join(dir, 'departments.yaml'))) throw new Error(`unknown company template "${template}" (templates: ${listTemplates().join(', ')})`);
+  return dir;
+}
+
+/** Ids of the templates that ship with Deir. */
+export function listTemplates(): string[] {
+  return fs.readdirSync(templatesDir()).filter((d) => fs.existsSync(path.join(templatesDir(), d, 'departments.yaml')));
+}
+
+/** Lowercase, file-safe form of an agent name ("Ptah" -> "ptah"). */
+export function agentSlug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent';
+}
+
+/** Ids of the companies in DEIR_HOME. */
+export function listCompanies(home: string = deirHome()): string[] {
+  const dir = homePaths(home).companies;
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((d) => fs.existsSync(path.join(dir, d, 'company.yaml'))).sort();
+}
+
+/** True when DEIR_HOME has this company. */
+export function companyExists(org: string, home: string = deirHome()): boolean {
+  return fs.existsSync(path.join(homePaths(home).company(org), 'company.yaml'));
+}
+
+/** Write company.yaml (copied from the template, with id and name set) and roster.yaml when missing. */
+function writeScopeFiles(dir: string, id: string, name: string, template: string, extraHeader?: string): void {
+  const tdir = templateDir(template);
+  const companyFile = path.join(dir, 'company.yaml');
+  if (!fs.existsSync(companyFile)) {
+    const doc = YAML.parseDocument(readText(path.join(tdir, 'company.yaml')));
+    doc.set('id', id);
+    doc.set('name', name);
+    doc.set('template', template);
+    if (extraHeader) doc.commentBefore = [extraHeader, doc.commentBefore].filter(Boolean).join('\n');
+    writeText(companyFile, doc.toString({ lineWidth: 0 }));
+  }
+  const rosterFile = path.join(dir, 'roster.yaml');
+  if (!fs.existsSync(rosterFile)) {
+    writeYaml(rosterFile, { agents: {} }, [
+      'Changes to the template roster for this company only, by role id. Example:',
+      '  agents:',
+      '    code-reviewer: { name: Maat, tier: sonnet }',
+      '    finance: { enabled: true }',
+    ].join('\n'));
+  }
+}
+
+/**
+ * Create a company in DEIR_HOME from a template: company.yaml (copied from the template, with the
+ * id and name set) and an empty roster.yaml for overrides. Existing files are left alone.
+ */
+export function createCompany(org: string, opts: { name?: string; template?: string }, home: string = deirHome()): void {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(org)) throw new Error(`company id must be lowercase letters, digits and dashes: "${org}"`);
+  const template = opts.template ?? 'software-company';
+  writeScopeFiles(homePaths(home).company(org), org, opts.name ?? org.charAt(0).toUpperCase() + org.slice(1), template);
+}
+
+/**
+ * Create the workspace scope (DEIR_HOME/workspace/) for standalone projects when missing: company.yaml
+ * (template and display name; its budget is never read) and an empty roster.yaml. Existing files are kept.
+ */
+export function ensureWorkspaceScope(opts: { template?: string } = {}, home: string = deirHome()): void {
+  writeScopeFiles(
+    homePaths(home).workspace,
+    '',
+    'Workspace',
+    opts.template ?? 'software-company',
+    'The workspace scope: roster, template and capabilities of standalone projects (projects with no organization).\nIts budget is never read: a standalone project has only its own budget (unlimited by default).',
+  );
+}
+
+/**
+ * Set an organization's budget in its company.yaml, keeping the file's comments. The old
+ * per_*_daily_* keys are replaced. Throws for an invalid budget.
+ */
+export function setCompanyBudget(org: string, budget: BudgetPolicy, home: string = deirHome()): void {
+  const problems = budgetProblems(budget);
+  if (problems.length) throw new Error(problems.join('; '));
+  const file = path.join(homePaths(home).company(org), 'company.yaml');
+  if (!fs.existsSync(file)) throw new Error(`unknown company "${org}"`);
+  const doc = YAML.parseDocument(readText(file));
+  doc.set('budget', budgetToYaml(parseBudgetPolicy(budget).policy));
+  writeText(file, doc.toString({ lineWidth: 0 }));
+}
+
+function loadPrices(v: unknown): PriceTable {
+  const p = asRecord(v);
+  const one = (tier: ModelTier) => {
+    const t = asRecord(p[tier]);
+    return { input: asNumber(t.input, DEFAULT_PRICES[tier].input), output: asNumber(t.output, DEFAULT_PRICES[tier].output) };
+  };
+  return { opus: one('opus'), sonnet: one('sonnet'), haiku: one('haiku') };
+}
+
+/** Load a company: its company.yaml, the template's departments and cards, and roster.yaml overrides. */
+export function loadCompany(org: string, home: string = deirHome()): Company {
+  const dir = homePaths(home).company(org);
+  const file = path.join(dir, 'company.yaml');
+  if (!fs.existsSync(file)) throw new Error(`unknown company "${org}" (no ${file}). Run "deir init --company ${org}".`);
+  return loadCompanyAt(dir, org);
+}
+
+/**
+ * The workspace scope that standalone projects use: DEIR_HOME/workspace/ (template, roster and capability
+ * overrides), or the default template when that folder does not exist. Its id is "" and its budget is
+ * always unlimited: a standalone project answers only to its own budget. `name` (usually the project's
+ * name) is used when the workspace's company.yaml gives none.
+ */
+export function loadWorkspaceCompany(home: string = deirHome(), name?: string): Company {
+  const dir = homePaths(home).workspace;
+  const company = loadCompanyAt(dir, '', { standalone: true });
+  const cfgName = asString(asRecord(readYaml(path.join(dir, 'company.yaml'), {})).name);
+  return { ...company, id: '', name: cfgName && cfgName !== 'Workspace' ? cfgName : name ?? 'Workspace', standalone: true, budget: { mode: 'unlimited' } };
+}
+
+/** The company of a project: its organization, or the workspace scope when it has none (org null). */
+export function loadScope(org: string | null, home: string = deirHome(), name?: string): Company {
+  return org ? loadCompany(org, home) : loadWorkspaceCompany(home, name);
+}
+
+/** The organization id of a company, or null for the workspace scope of standalone projects. */
+export function orgOf(company: Pick<Company, 'id' | 'standalone'>): string | null {
+  return company.standalone || !company.id ? null : company.id;
+}
+
+function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } = {}): Company {
+  const file = path.join(dir, 'company.yaml');
+  const cfg = asRecord(readYaml(file, {}));
+  const template = asString(cfg.template, 'software-company');
+  const tdir = templateDir(template);
+  const roster = asRecord(asRecord(readYaml(path.join(dir, 'roster.yaml'), {})).agents);
+  const langs = asRecord(cfg.languages);
+
+  const departments: Department[] = [];
+  for (const d of asArray(asRecord(readYaml(path.join(tdir, 'departments.yaml'))).departments)) {
+    const dep = asRecord(d);
+    const depId = asString(dep.id);
+    const agents: AgentDef[] = [];
+    for (const a of asArray(dep.agents)) {
+      const entry = asRecord(a);
+      const role = asString(entry.role);
+      const over = isRecord(roster[role]) ? roster[role] : {};
+      const card = parseCard(readText(path.join(tdir, 'agents', `${role}.md`)), `${role}.md`);
+      const name = asString(over.name, asString(entry.name, role));
+      agents.push({
+        role,
+        name,
+        slug: agentSlug(name),
+        department: depId,
+        description: card.description,
+        tier: asTier(over.tier, card.tier),
+        tools: card.tools,
+        stackLayers: card.stackLayers,
+        capabilities: card.capabilities,
+        writes: card.writes,
+        runtime: asRuntime(over.runtime, asRuntime(entry.runtime)),
+        enabled: asBool(over.enabled, asBool(entry.enabled, true)),
+        perRelease: asBool(entry.per_release, false),
+        body: card.body,
+      });
+    }
+    departments.push({ id: depId, name: asString(dep.name, depId), agents });
+  }
+
+  const budget = opts.standalone ? { policy: { mode: 'unlimited' as const }, legacy: false } : parseBudgetPolicy(cfg.budget);
+  return {
+    id: opts.standalone ? '' : asString(cfg.id, org),
+    name: asString(cfg.name, org),
+    template,
+    approvers: asStringList(cfg.approvers),
+    languages: { docs: asString(langs.docs, 'en'), ui: asStringList(langs.ui), chat: asString(langs.chat, 'en') },
+    budget: budget.policy,
+    ...(budget.legacy ? { budgetLegacy: true } : {}),
+    ...(opts.standalone ? { standalone: true } : {}),
+    prices: loadPrices(cfg.prices),
+    departments,
+    dir,
+  };
+}
+
+/** Every agent of the company, in department order. */
+export function allAgents(company: Company): AgentDef[] {
+  return company.departments.flatMap((d) => d.agents);
+}
+
+/** Agents that are switched on. */
+export function enabledAgents(company: Company): AgentDef[] {
+  return allAgents(company).filter((a) => a.enabled);
+}
+
+/** Find an agent by role id, slug or display name (case-insensitive). */
+export function findAgent(company: Company, key: string): AgentDef | undefined {
+  const k = key.toLowerCase();
+  return allAgents(company).find((a) => a.role === k || a.slug === k || a.name.toLowerCase() === k);
+}

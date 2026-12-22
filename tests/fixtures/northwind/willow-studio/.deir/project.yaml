@@ -1,0 +1,22 @@
+# .deir/project.yaml of the Willow Studio repo, as "deir init --company northwind --project willow-studio"
+# writes it (stack detected from the code, then checked against data/stacks.yaml). Only deir writes it.
+company: northwind
+id: willow-studio
+name: Willow Studio website
+status: active               # new = no code yet (the architect proposes the stack, the human approves it)
+stack:
+  frontend: [react, inertia, tailwind, typescript, a11y]
+  backend: [laravel]
+  mobile: []
+  database: [mysql]
+  qa: [pest, vitest, playwright]
+  devops: [github-actions]
+has_ui: true
+lanes:
+  allowed: [full, fix, docs, design, release]
+  default_for: { feature: full, fix: fix, docs: docs, design: design }
+runtimes: [claude-code, codex]
+budget:                      # optional; unlimited when left out
+  mode: limited
+  monthly_usd: 60
+  daily_usd: 20              # deadline week

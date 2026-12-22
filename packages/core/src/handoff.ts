@@ -1,0 +1,105 @@
+// Handoffs: an agent finishes its step and hands the feature to the next agent. Deir refuses a handoff
+// that would skip a gate the human has not approved (for example building before G2).
+import { isApproved } from './approvals.js';
+import { findAgent } from './company.js';
+import { eventStore } from './events.js';
+import { loadFeature, updateFeature } from './features.js';
+import { builderRoles, gateApplies, loadLane, stepIndexForRole } from './pipelines.js';
+import { stackPending } from './stack-approval.js';
+import { setActiveFeature, type ProjectContext } from './project.js';
+import { nowIso } from './util/fs.js';
+import type { AgentProgress, ApprovalKind, FeatureStatus } from './types.js';
+
+/** A handoff from one agent to another. */
+export interface HandoffInput {
+  feature: string;
+  from: string;
+  to: string;
+  files?: string[];
+  note?: string;
+  /** Status of the sender after the handoff (default: done). */
+  status?: AgentProgress['status'];
+}
+
+/** Thrown when a handoff would skip an unapproved gate. */
+export class GateNotApprovedError extends Error {
+  constructor(readonly gate: string, readonly feature: string) {
+    super(`gate ${gate} for ${feature} is not approved yet. The chief of staff asks the human in the conversation; the hook records their answer.`);
+  }
+}
+
+/** Thrown when a new project's stack waits for the human's "stack" approval. */
+export class StackNotApprovedError extends Error {
+  constructor(readonly project: string) {
+    super(`the stack of ${project} is not approved yet. Imhotep proposes it ("deir stack propose"); the human approves it in the conversation.`);
+  }
+}
+
+function roleOf(ctx: ProjectContext, key: string): string {
+  if (key === 'human') return 'human';
+  const agent = findAgent(ctx.company, key);
+  if (!agent) throw new Error(`unknown agent "${key}"`);
+  if (!agent.enabled) {
+    // A builder of a new project waits for the stack first: that is the reason worth telling.
+    if (agent.unstaffed && (BUILDERS.includes(agent.role) || builderRoles(ctx.project).includes(agent.role)) && stackPending(ctx.project)) {
+      throw new StackNotApprovedError(ctx.project.id);
+    }
+    if (agent.unstaffed) {
+      throw new Error(
+        agent.perRelease
+          ? `agent ${agent.name} (${agent.role}) is not switched on for ${ctx.project.id}: the ${agent.department} department is off here. The human switches it on: "deir staff enable ${agent.department}", the project page's Staffing card, or by saying so in chat.`
+          : `agent ${agent.name} (${agent.role}) is not staffed on ${ctx.project.id}: its stack does not need one. The human adds it: "deir staff add ${agent.role}" or the project page's Staffing card.`,
+      );
+    }
+    throw new Error(`agent ${agent.name} (${agent.role}) is switched off for this company`);
+  }
+  return agent.role;
+}
+
+/** Gates that must be approved before `role` may start on the feature. */
+export function gatesBefore(ctx: ProjectContext, feature: FeatureStatus, role: string): string[] {
+  if (role === 'chief-of-staff' || role === 'human') return [];
+  const lane = loadLane(feature.lane);
+  const idx = stepIndexForRole(lane, ctx.project, role);
+  if (idx < 0) return [];
+  return lane.steps
+    .slice(0, idx)
+    .filter((s) => gateApplies(s, feature))
+    .map((s) => s.gate)
+    .filter((g): g is string => !!g && /^G\d$/.test(g));
+}
+
+const BUILDERS = ['backend-builder', 'frontend-builder', 'mobile-builder'];
+
+/** Record a handoff: event, sender status, receiver ready, stage moved. Throws on a skipped gate. */
+export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus {
+  const root = ctx.project.root;
+  const feature = loadFeature(root, input.feature);
+  const from = roleOf(ctx, input.from);
+  const to = roleOf(ctx, input.to);
+  for (const gate of gatesBefore(ctx, feature, to)) {
+    if (!isApproved(root, gate as ApprovalKind, feature.slug)) throw new GateNotApprovedError(gate, feature.slug);
+  }
+  // A new project builds nothing until the human approved the architect's stack.
+  if ((BUILDERS.includes(to) || builderRoles(ctx.project).includes(to)) && stackPending(ctx.project)) {
+    throw new StackNotApprovedError(ctx.project.id);
+  }
+  const lane = loadLane(feature.lane);
+  const idx = stepIndexForRole(lane, ctx.project, to);
+  const at = nowIso();
+  const updated = updateFeature(root, feature.slug, (s) => {
+    s.agents[from] = { status: input.status ?? 'done', at, ...(input.note ? { note: input.note } : {}) };
+    if (to !== 'human') s.agents[to] = { status: 'ready', at };
+    const step = idx >= 0 && to !== 'chief-of-staff' ? lane.steps[idx] : undefined;
+    if (step) s.stage = step.id;
+    else if (to === 'human') s.stage = 'merge';
+  });
+  eventStore(root).append({
+    type: 'handoff',
+    actor: from,
+    feature: feature.slug,
+    data: { from, to, files: input.files ?? [], note: input.note ?? '', status: input.status ?? 'done' },
+  });
+  setActiveFeature(root, feature.slug);
+  return updated;
+}

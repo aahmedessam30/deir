@@ -1,0 +1,48 @@
+# Departments and their agents. role = the agent card in agents/<role>.md.
+# runtime: claude-code (default) | codex | generic. enabled: false keeps the card but renders nothing.
+# per_release: true = works once per release on request (marketing), not on every feature.
+departments:
+  - id: leadership
+    name: Leadership
+    agents:
+      - { role: chief-of-staff, name: Horus }
+  - id: product
+    name: Product
+    agents:
+      - { role: researcher, name: Thoth }
+      - { role: product-manager, name: Isis }
+  - id: design
+    name: Design
+    agents:
+      - { role: ui-designer, name: Hathor }
+      - { role: design-critic, name: Bastet }
+  - id: engineering
+    name: Engineering
+    agents:
+      - { role: architect, name: Imhotep }
+      - { role: backend-builder, name: Ptah }
+      - { role: frontend-builder, name: Neith }
+      - { role: mobile-builder, name: Khnum }
+      - { role: code-reviewer, name: Maat }   # sonnet, while the builders run on opus: review on a different model
+      - { role: qa-tester, name: Anubis }
+      - { role: security-reviewer, name: Sekhmet }
+      - { role: devops, name: Shu }
+      - { role: tech-writer, name: Seshat }
+  # A team, off in every project until the human switches it on ("deir staff enable marketing", the
+  # project page, or in chat). Hapi leads: plans the work, names the specialists for it, merges their
+  # drafts. Horus (or the human, talking to Hapi directly) runs the specialists Hapi names. Drafts only.
+  - id: marketing
+    name: Marketing
+    agents:
+      - { role: marketer, name: Hapi, per_release: true }            # marketing lead
+      - { role: brand-strategist, name: Amun, per_release: true }
+      - { role: content-writer, name: Nephthys, per_release: true }
+      - { role: seo-specialist, name: Wepwawet, per_release: true }
+      - { role: social-media, name: Bennu, per_release: true }
+      - { role: performance-ads, name: Sobek, per_release: true }
+      - { role: launch-pr, name: Ra, per_release: true }
+  - id: operations
+    name: Operations
+    agents:
+      - { role: finance, name: Khonsu, enabled: false }
+      - { role: recruiter, name: Bes, enabled: false }

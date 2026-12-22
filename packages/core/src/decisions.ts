@@ -1,0 +1,54 @@
+// The one place approvals are requested and decided, so every path (chat hook, dashboard, terminal)
+// records the same events and applies the same effects.
+import { appendDecision, requestApproval, type ApprovalRequest } from './approvals.js';
+import { applySkillDecision } from './capabilities.js';
+import { eventStore } from './events.js';
+import { listFeatures, updateFeature } from './features.js';
+import { markMarketingDone, shipRelease } from './releases.js';
+import { applyStackDecision } from './stack-approval.js';
+import { LOCAL_USER_ID } from './permissions.js';
+import type { ProjectContext } from './project.js';
+import type { Approval, Decision, DecisionSource } from './types.js';
+
+/** Request an approval, record the event, and mark the feature's gate as pending. */
+export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
+  const a = requestApproval(ctx.project.root, req);
+  eventStore(ctx.project.root).append({
+    type: 'approval.requested',
+    actor: req.requested_by,
+    ...(a.feature ? { feature: a.feature } : {}),
+    data: { id: a.id, kind: a.kind, title: a.title, ref: a.ref ?? null },
+  });
+  if (a.feature && (a.kind === 'G1' || a.kind === 'G2') && listFeatures(ctx.project.root).includes(a.feature)) {
+    updateFeature(ctx.project.root, a.feature, (s) => {
+      s.gates[a.kind] = 'pending';
+    });
+  }
+  return a;
+}
+
+/**
+ * Record a human decision and apply its effects: the feature's gate state, the capability lock
+ * (skill swaps), the project's stack (a new project's approved stack), shipping a release, or closing a release's marketing. `by` is the deciding person's id
+ * ("local" for the person at this machine: chat in their own session, or their terminal).
+ */
+export function decide(ctx: ProjectContext, id: string, decision: Decision, source: DecisionSource, note = '', by: string = LOCAL_USER_ID): Approval {
+  const root = ctx.project.root;
+  const a = appendDecision(root, id, decision, source, note, by);
+  eventStore(root).append({
+    type: 'approval.decided',
+    actor: `human:${source}`,
+    ...(a.feature ? { feature: a.feature } : {}),
+    data: { id: a.id, kind: a.kind, decision, source, by, note },
+  });
+  if (a.feature && (a.kind === 'G1' || a.kind === 'G2') && listFeatures(root).includes(a.feature)) {
+    updateFeature(root, a.feature, (s) => {
+      s.gates[a.kind] = decision;
+    });
+  }
+  if (a.kind === 'skill') applySkillDecision(ctx.project, ctx.company, ctx.home, a);
+  if (a.kind === 'stack') applyStackDecision(ctx, a);
+  if (a.kind === 'release' && decision === 'approved' && a.ref) shipRelease(ctx, a.ref, { actor: `human:${source}` });
+  if (a.kind === 'marketing' && decision === 'approved' && a.ref) markMarketingDone(root, a.ref);
+  return a;
+}

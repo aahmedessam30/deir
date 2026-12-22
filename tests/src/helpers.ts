@@ -1,0 +1,146 @@
+// Test helpers: temporary HOME / DEIR_HOME, temporary git repos, and running the compiled CLI.
+// Nothing here touches the real home folder or the user's git config.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { closeHomeDbs } from '@deir/core';
+
+export const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages', 'cli', 'dist', 'main.js');
+
+/** A sandbox: temp HOME and DEIR_HOME, and an env to run things in it. */
+export interface Sandbox {
+  dir: string;
+  home: string;
+  deirHome: string;
+  env: NodeJS.ProcessEnv;
+  cleanup(): void;
+}
+
+/** Create a sandbox and point process.env.DEIR_HOME at it (for in-process core calls). */
+export function sandbox(): Sandbox {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-test-'));
+  const home = path.join(dir, 'home');
+  const deirHome = path.join(home, '.deir');
+  fs.mkdirSync(home, { recursive: true });
+  const gitconfig = path.join(home, '.gitconfig');
+  fs.writeFileSync(gitconfig, '[user]\n\tname = Deir Test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n');
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH,
+    SYSTEMROOT: process.env.SYSTEMROOT,
+    HOME: home,
+    USERPROFILE: home,
+    DEIR_HOME: deirHome,
+    GIT_CONFIG_GLOBAL: gitconfig,
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  const previous = process.env.DEIR_HOME;
+  process.env.DEIR_HOME = deirHome;
+  return {
+    dir,
+    home,
+    deirHome,
+    env,
+    cleanup() {
+      closeHomeDbs(); // an open database file cannot be deleted on Windows
+      if (previous === undefined) delete process.env.DEIR_HOME;
+      else process.env.DEIR_HOME = previous;
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Result of a process run. */
+export interface RunResult {
+  status: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Run the compiled CLI. */
+export function deir(sb: Sandbox, args: string[], opts: { cwd: string; input?: string; env?: NodeJS.ProcessEnv }): RunResult {
+  const r = spawnSync(process.execPath, [CLI, ...args], {
+    cwd: opts.cwd,
+    env: { ...sb.env, ...(opts.env ?? {}) },
+    input: opts.input ?? '',
+    encoding: 'utf8',
+  });
+  return { status: r.status ?? -1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
+/** Run a hook with a JSON payload. */
+export function hook(sb: Sandbox, event: string, payload: Record<string, unknown>, cwd: string): RunResult {
+  return deir(sb, ['hook', event], { cwd, input: JSON.stringify({ cwd, ...payload }) });
+}
+
+/** Run git in the sandbox. Throws on failure unless `allowFail`. */
+export function git(sb: Sandbox, cwd: string, args: string[], allowFail = false, input = ''): RunResult {
+  const r = spawnSync('git', args, { cwd, env: sb.env, encoding: 'utf8', input });
+  const res = { status: r.status ?? -1, stdout: (r.stdout ?? '').trim(), stderr: (r.stderr ?? '').trim() };
+  if (!allowFail && res.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${res.stderr}`);
+  return res;
+}
+
+/** Write files (path -> content) under a folder. */
+export function writeFiles(dir: string, files: Record<string, string>): void {
+  for (const [rel, content] of Object.entries(files)) {
+    const p = path.join(dir, ...rel.split('/'));
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, content);
+  }
+}
+
+/** A Laravel + Inertia React project, like Willow Studio. */
+export const LARAVEL_REACT: Record<string, string> = {
+  'composer.json': JSON.stringify({ require: { 'laravel/framework': '^11.0', 'inertiajs/inertia-laravel': '^1.0' }, 'require-dev': { 'pestphp/pest': '^3.0' } }),
+  'package.json': JSON.stringify({ dependencies: { react: '^18', '@inertiajs/react': '^1' }, devDependencies: { tailwindcss: '^4', vitest: '^2', '@playwright/test': '^1' } }),
+  'tsconfig.json': '{}',
+  '.env.example': 'DB_CONNECTION=mysql\n',
+  '.github/workflows/ci.yml': 'name: ci\n',
+};
+
+/** Make a git repo with the given files committed on main. */
+export function gitRepo(sb: Sandbox, name: string, files: Record<string, string> = LARAVEL_REACT): string {
+  const dir = path.join(sb.dir, name);
+  fs.mkdirSync(dir, { recursive: true });
+  git(sb, dir, ['init', '-q', '-b', 'main']);
+  writeFiles(dir, files);
+  git(sb, dir, ['add', '-A']);
+  git(sb, dir, ['commit', '-q', '-m', 'initial']);
+  return dir;
+}
+
+/**
+ * gitRepo + deir init (company northwind, project willow-studio) with the whole roster (--all-agents), as
+ * most tests hand work to any agent. Pass staffed: true for the stack-aware staff "deir init" picks.
+ */
+export function initProject(sb: Sandbox, name = 'repo', extra: string[] = [], opts: { staffed?: boolean } = {}): string {
+  const dir = gitRepo(sb, name);
+  const r = deir(sb, ['init', '--company', 'northwind', '--project', 'willow-studio', '--name', 'Willow Studio', ...(opts.staffed ? [] : ['--all-agents']), ...extra], { cwd: dir });
+  if (r.status !== 0) throw new Error(`init failed: ${r.stderr}`);
+  return dir;
+}
+
+/** Files that satisfy the Definition of Done for a Laravel + React project with UI. */
+export function doneFiles(slug: string): Record<string, string> {
+  const d = `.deir/features/${slug}`;
+  return {
+    [`${d}/review.md`]: '# Review\nAll good.\nVerdict: PASS\n',
+    [`${d}/security.md`]: '# Security\nNo findings.\nVerdict: PASS\n',
+    [`${d}/qa.md`]: [
+      '# QA',
+      '## Test evidence',
+      '| suite | command | result |',
+      '| --- | --- | --- |',
+      '| backend | php artisan test | PASS (12 passed) |',
+      '| frontend | npx vitest run | PASS (8 passed) |',
+      '| e2e | npx playwright test | PASS (3 passed) |',
+      '| a11y | npx playwright test a11y | PASS (0 violations) |',
+      '',
+      'Verdict: PASS',
+      '',
+    ].join('\n'),
+    [`${d}/docs.md`]: 'Docs updated: README.md\n',
+  };
+}

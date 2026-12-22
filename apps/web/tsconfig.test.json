@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "composite": false, "declaration": false, "rootDir": ".", "outDir": "dist/node-test" },
+  "include": ["src/lib/session-token.ts", "src/office/plan.ts", "src/office/live.ts", "src/office/engine.ts", "test"]
+}

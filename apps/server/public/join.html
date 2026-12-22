@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deir office - join</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 3rem auto; max-width: 24rem; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; } label { display: block; margin: .8rem 0 .2rem; }
+  input { width: 100%; padding: .4rem; box-sizing: border-box; } button { margin-top: 1rem; padding: .4rem 1rem; }
+  li button { margin: 0 0 0 .5rem; padding: .1rem .6rem; } .muted { color: #777; } .error { color: #b00020; } .ok { color: #2e7d32; }
+</style>
+</head>
+<body>
+<h1>Join an organization</h1>
+<p class="muted">Placeholder page. The invite link works once, for 7 days.</p>
+<p id="who" class="muted"></p>
+<form id="form">
+  <label for="name">Your name</label>
+  <input id="name" autocomplete="name" required>
+  <label for="password">Password (at least 10 characters)</label>
+  <input id="password" type="password" autocomplete="new-password" minlength="10" required>
+  <button type="submit">Create account and join</button>
+  <p id="msg" role="status"></p>
+</form>
+<script>
+  // The token stays in this page: it is sent in the request body, never in another URL.
+  const token = new URLSearchParams(location.search).get('token') || '';
+  history.replaceState(null, '', '/join');
+  const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  post('/api/auth/invite', { token }).then(async (res) => {
+    const body = await res.json().catch(() => ({}));
+    document.getElementById('who').textContent = res.ok ? `${body.email} joins ${body.orgName} as ${body.role}.` : ((body.error && body.error.message) || 'This invite link is not valid.');
+  });
+  document.getElementById('form').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const res = await post('/api/auth/join', { token, name: document.getElementById('name').value, password: document.getElementById('password').value });
+    const body = await res.json().catch(() => ({}));
+    const msg = document.getElementById('msg');
+    msg.className = res.ok ? 'ok' : 'error';
+    if (res.ok) location.href = '/';
+    else msg.textContent = (body.error && body.error.message) || 'Joining failed.';
+  };
+</script>
+</body>
+</html>

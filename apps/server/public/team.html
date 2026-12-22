@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deir office - team</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 52rem; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; } li { margin: .4rem 0; } button, select, input { margin-left: .4rem; }
+  .muted { color: #777; } .error { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>Team</h1>
+<p class="muted">Placeholder page. The designed team screen comes with the React dashboard. Accounts are created in a terminal with <code>deir user add</code>.</p>
+<p><a id="home" href="/">Back</a></p>
+<label>Organization <select id="org"></select></label>
+<ul id="members"></ul>
+<form id="add" hidden>
+  <input id="email" type="email" placeholder="email of an existing account" required>
+  <select id="role"><option>member</option><option>viewer</option><option>admin</option><option>owner</option></select>
+  <button type="submit">Add or change role</button>
+</form>
+<p id="error" class="error" role="alert"></p>
+<script>
+  const token = new URLSearchParams(location.search).get('token') || '';
+  document.getElementById('home').href = token ? `/?token=${encodeURIComponent(token)}` : '/';
+  const api = async (path, init = {}) => {
+    const res = await fetch(path, { ...init, headers: { 'x-deir-token': token, 'content-type': 'application/json' } });
+    const body = await res.json().catch(() => ({}));
+    document.getElementById('error').textContent = res.ok ? '' : (body.error || 'Request failed.');
+    return body;
+  };
+  const orgSelect = document.getElementById('org');
+  async function load() {
+    const org = orgSelect.value;
+    if (!org) return;
+    const data = await api(`/api/companies/${encodeURIComponent(org)}/members`);
+    const ul = document.getElementById('members');
+    ul.textContent = '';
+    for (const m of data.members || []) {
+      const li = document.createElement('li');
+      li.textContent = `${m.name} <${m.email}> - ${m.role}${m.workspaceOwner ? ' (workspace owner)' : ''} `;
+      if (data.canManage && !m.workspaceOwner) {
+        const b = document.createElement('button');
+        b.textContent = 'Remove';
+        b.onclick = async () => { await api(`/api/companies/${encodeURIComponent(org)}/members/${encodeURIComponent(m.userId)}`, { method: 'DELETE' }); load(); };
+        li.append(b);
+      }
+      ul.append(li);
+    }
+    document.getElementById('add').hidden = !data.canManage;
+  }
+  document.getElementById('add').onsubmit = async (ev) => {
+    ev.preventDefault();
+    await api(`/api/companies/${encodeURIComponent(orgSelect.value)}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ email: document.getElementById('email').value, role: document.getElementById('role').value }),
+    });
+    load();
+  };
+  orgSelect.onchange = load;
+  api('/api/companies').then((companies) => {
+    for (const c of companies) {
+      const o = document.createElement('option');
+      o.value = c.id;
+      o.textContent = `${c.name} (${c.role})`;
+      orgSelect.append(o);
+    }
+    load();
+  });
+</script>
+</body>
+</html>

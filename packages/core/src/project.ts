@@ -1,0 +1,423 @@
+// Projects: the registry in DEIR_HOME/companies/<org>/projects.yaml (DEIR_HOME/workspace/projects.yaml for
+// standalone projects, which belong to no organization) and each repo's .deir/project.yaml.
+import { guardPolicy, type GuardConfig } from './guard-config.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { deirHome, findProjectRoot, homePaths, projectPaths } from './paths.js';
+import { homeDb, projectKey, type Database } from './db/database.js';
+import { importOnce } from './db/legacy-import.js';
+import { readJson, readYaml, writeText, writeYaml } from './util/fs.js';
+import { asBool, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
+import { normalizeStack } from './stacks.js';
+import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
+import { parseProjectPath, resolveProjectPath } from './ospath.js';
+import type { BudgetPolicy, Company, LaneConfig, Project, ProjectConfig, ProjectEntry, ProjectPhase, ProjectStatus, RuntimeId, Stack, WorkKind } from './types.js';
+import { PROJECT_STATUSES, RUNTIMES, WORK_KINDS } from './types.js';
+import { companyExists, ensureWorkspaceScope, loadScope } from './company.js';
+
+/** Lanes every project allows unless its project.yaml says otherwise. */
+export const DEFAULT_ALLOWED_LANES = ['full', 'fix', 'docs', 'design', 'release'] as const;
+
+/** The default lane for each kind of work item. */
+export const DEFAULT_LANE_FOR: Readonly<Record<WorkKind, string>> = { feature: 'full', fix: 'fix', docs: 'docs', design: 'design' };
+
+/** A fresh lane config; `featureLane` replaces the lane of feature requests (the old single `lane:`). */
+export function defaultLanes(featureLane = 'full'): LaneConfig {
+  const allowed: string[] = [...DEFAULT_ALLOWED_LANES];
+  if (!allowed.includes(featureLane)) allowed.push(featureLane);
+  return { allowed, default_for: { ...DEFAULT_LANE_FOR, feature: featureLane } };
+}
+
+/**
+ * Read `lanes:` of project.yaml. A project.yaml written before lanes per item (a single `lane:`) keeps
+ * that lane for feature requests. Every default lane is added to `allowed`.
+ */
+export function parseLanes(v: unknown, legacyLane?: string): LaneConfig {
+  const r = asRecord(v);
+  const base = defaultLanes(legacyLane || 'full');
+  const allowed = asStringList(r.allowed);
+  const df = asRecord(r.default_for);
+  const default_for = { ...base.default_for };
+  for (const k of WORK_KINDS) {
+    const lane = asString(df[k]);
+    if (lane) default_for[k] = lane;
+  }
+  const out = allowed.length ? [...new Set(allowed)] : base.allowed;
+  for (const lane of Object.values(default_for)) if (!out.includes(lane)) out.push(lane);
+  return { allowed: out, default_for };
+}
+
+/** The lane for a kind of work item in this project. */
+export function laneFor(project: Pick<ProjectConfig, 'lanes'>, kind: WorkKind): string {
+  return project.lanes.default_for[kind] ?? DEFAULT_LANE_FOR[kind];
+}
+
+/** Throw unless the project allows this lane. */
+export function assertLaneAllowed(project: Pick<ProjectConfig, 'lanes' | 'id'>, lane: string): void {
+  if (!project.lanes.allowed.includes(lane)) {
+    throw new Error(`lane "${lane}" is not allowed in project ${project.id} (allowed: ${project.lanes.allowed.join(', ')})`);
+  }
+}
+
+/** The registry file of an organization, or of the workspace scope (standalone projects) when org is null. */
+function registryFile(org: string | null, home: string): string {
+  return path.join(org ? homePaths(home).company(org) : homePaths(home).workspace, 'projects.yaml');
+}
+
+const REGISTRY_HEADER =
+  'Projects of this company: id -> name, repo path as given (empty until cloned) and its normalized form, and, from a workspace file, url, status, notes, declared stack and budget.';
+const WORKSPACE_REGISTRY_HEADER =
+  'Standalone projects (no organization): id -> name, repo path as given (empty until cloned) and its normalized form, url, status, notes, declared stack and budget.';
+
+function writeRegistry(org: string | null, home: string, projects: Record<string, unknown>): void {
+  if (!org) ensureWorkspaceScope({}, home);
+  writeYaml(registryFile(org, home), { projects }, org ? REGISTRY_HEADER : WORKSPACE_REGISTRY_HEADER);
+}
+
+/** Every scope that can hold projects: each organization, then null (the standalone projects). */
+export function allScopes(home: string = deirHome(), companies?: string[]): (string | null)[] {
+  const orgs = companies ?? (fs.existsSync(homePaths(home).companies)
+    ? fs.readdirSync(homePaths(home).companies).filter((d) => companyExists(d, home)).sort()
+    : []);
+  return [...orgs, null];
+}
+
+/** Read one registry entry (stored fields only, plus the computed `cloned`). */
+function entryFrom(id: string, v: unknown): ProjectEntry {
+  const e = asRecord(v);
+  const entry: ProjectEntry = { id, name: asString(e.name, id), path: asString(e.path) };
+  if (entry.path) {
+    entry.path_normalized = asString(e.path_normalized) || parseProjectPath(entry.path).normalized;
+    entry.local_path = resolveProjectPath(entry.path);
+  }
+  const url = optString(e.url);
+  const status = asString(e.status);
+  const notes = optString(e.notes);
+  if (url) entry.url = url;
+  if ((PROJECT_STATUSES as readonly string[]).includes(status)) entry.status = status as ProjectStatus;
+  if (notes) entry.notes = notes;
+  if (isRecord(e.stack)) {
+    const stack = normalizeStack(e.stack);
+    const declared = Object.fromEntries(Object.entries(stack).filter(([, ids]) => ids.length)) as Partial<Stack>;
+    if (Object.keys(declared).length) entry.stack = declared;
+  }
+  if (isRecord(e.budget) && !budgetProblems(e.budget).length) entry.budget = parseBudgetPolicy(e.budget).policy;
+  const local = entry.local_path ?? '';
+  entry.cloned = local !== '' && path.isAbsolute(local) && fs.existsSync(local);
+  return entry;
+}
+
+/** Projects registered for a company, or the standalone projects when org is null. */
+export function listProjects(org: string | null, home: string = deirHome()): ProjectEntry[] {
+  const projects = asRecord(asRecord(readYaml(registryFile(org, home), {})).projects);
+  return Object.entries(projects).map(([id, v]) => entryFrom(id, v));
+}
+
+/**
+ * Add or update a project in its company's registry. Fields of `entry` that are set win; fields it
+ * leaves out keep their stored value (so "deir init" keeps a URL from a workspace file, and an import
+ * keeps the path "deir init" wrote). Returns true when the file changed.
+ */
+export function registerProject(org: string | null, entry: Partial<ProjectEntry> & { id: string }, home: string = deirHome()): boolean {
+  const file = registryFile(org, home);
+  const doc = asRecord(readYaml(file, {}));
+  const projects = asRecord(doc.projects);
+  const before = asRecord(projects[entry.id]);
+  const next: Record<string, unknown> = { ...before };
+  next.name = entry.name || asString(before.name, entry.id);
+  if (entry.path) {
+    next.path = entry.path;
+    next.path_normalized = parseProjectPath(entry.path).normalized;
+  } else if (next.path === undefined) next.path = '';
+  if (entry.url) next.url = entry.url;
+  if (entry.status) next.status = entry.status;
+  if (entry.notes) next.notes = entry.notes;
+  if (entry.stack && Object.keys(entry.stack).length) next.stack = entry.stack;
+  if (entry.budget) next.budget = budgetToYaml(entry.budget);
+  if (JSON.stringify(before) === JSON.stringify(next) && fs.existsSync(file)) return false;
+  projects[entry.id] = next;
+  writeRegistry(org, home, projects);
+  return true;
+}
+
+/** Set (or, with undefined, remove) a project's budget in the DEIR_HOME registry. */
+export function setProjectBudget(org: string | null, id: string, budget: BudgetPolicy | undefined, home: string = deirHome()): void {
+  if (budget) {
+    const problems = budgetProblems(budget);
+    if (problems.length) throw new Error(problems.join('; '));
+  }
+  const file = registryFile(org, home);
+  const doc = asRecord(readYaml(file, {}));
+  const projects = asRecord(doc.projects);
+  if (!isRecord(projects[id])) throw new Error(`no project ${org ?? '(standalone)'}/${id} in ${file}`);
+  const entry = asRecord(projects[id]);
+  if (budget) entry.budget = budgetToYaml(parseBudgetPolicy(budget).policy);
+  else delete entry.budget;
+  projects[id] = entry;
+  writeRegistry(org, home, projects);
+}
+
+/** Find a registered project by company (null: standalone) and id. */
+export function findProjectEntry(org: string | null, id: string, home: string = deirHome()): ProjectEntry | undefined {
+  return listProjects(org, home).find((p) => p.id === id);
+}
+
+/** Every scope (organizations, then standalone as null) that has a project with this id. */
+export function scopesOfProject(id: string, home: string = deirHome()): (string | null)[] {
+  return allScopes(home).filter((org) => findProjectEntry(org, id, home));
+}
+
+/** What moving a project did. */
+export interface MoveResult {
+  id: string;
+  from: string | null;
+  to: string | null;
+  entry: ProjectEntry;
+  /** The repo's root when it is cloned and has .deir/project.yaml (its config was updated). */
+  root?: string;
+}
+
+/**
+ * Move a project between scopes: into an organization, out of one (to: null, standalone), or from one
+ * organization to another. The registry entry moves with every stored field (path, url, status, notes,
+ * declared stack, budget), and a cloned, initialized repo gets the new organization in .deir/project.yaml.
+ * Memberships are the caller's business (see moveProjectMembers). Throws when the project is not in
+ * `from`, the target organization does not exist, or the target already has a project with this id.
+ */
+export function moveProject(id: string, from: string | null, to: string | null, home: string = deirHome()): MoveResult {
+  if (from === to) throw new Error(`project ${id} is already ${to ? `in ${to}` : 'standalone'}`);
+  if (to && !companyExists(to, home)) throw new Error(`unknown organization "${to}"`);
+  const src = asRecord(asRecord(readYaml(registryFile(from, home), {})).projects);
+  if (!isRecord(src[id])) throw new Error(`no project ${id} ${from ? `in ${from}` : 'among the standalone projects'}`);
+  const dstFile = registryFile(to, home);
+  const dst = asRecord(asRecord(readYaml(dstFile, {})).projects);
+  if (isRecord(dst[id])) throw new Error(`${to ?? 'the workspace'} already has a project "${id}"`);
+  dst[id] = src[id];
+  writeRegistry(to, home, dst);
+  delete src[id];
+  writeRegistry(from, home, src);
+  const entry = entryFrom(id, dst[id]);
+  const result: MoveResult = { id, from, to, entry };
+  const root = entry.cloned ? entry.local_path : undefined;
+  if (root && fs.existsSync(projectPaths(root).config)) {
+    const project = loadProject(root);
+    if (project.id === id) {
+      saveProject({ ...project, company: to });
+      result.root = root;
+    }
+  }
+  return result;
+}
+
+function parseRuntimes(v: unknown): RuntimeId[] {
+  const list = asStringList(v).filter((r): r is RuntimeId => (RUNTIMES as readonly string[]).includes(r));
+  return list.length ? list : ['claude-code'];
+}
+
+/** The guard: block as written; guardPolicy() checks it, so the hook fails closed on a mistake. */
+function parseGuard(v: Record<string, unknown>): GuardConfig {
+  const g: GuardConfig = {};
+  if (Array.isArray(v.protected_branches)) g.protected_branches = asStringList(v.protected_branches);
+  if (Array.isArray(v.block)) g.block = asStringList(v.block);
+  if (Array.isArray(v.allow)) g.allow = asStringList(v.allow);
+  if (Array.isArray(v.extra)) g.extra = v.extra.map((e) => ({ pattern: asString(asRecord(e).pattern), why: asString(asRecord(e).why) }));
+  return g;
+}
+
+/** Read .deir/project.yaml of a repo. */
+export function loadProject(root: string): Project {
+  const file = projectPaths(root).config;
+  if (!fs.existsSync(file)) throw new Error(`no .deir/project.yaml in ${root}. Run "deir init" first.`);
+  const cfg = asRecord(readYaml(file));
+  const status: ProjectPhase = cfg.status === 'new' ? 'new' : 'active';
+  const project: Project = {
+    root,
+    company: asString(cfg.company) || null,
+    id: asString(cfg.id),
+    name: asString(cfg.name, asString(cfg.id)),
+    status,
+    stack: normalizeStack(cfg.stack),
+    has_ui: asBool(cfg.has_ui, false),
+    lanes: parseLanes(cfg.lanes, optString(cfg.lane)),
+    runtimes: parseRuntimes(cfg.runtimes),
+  };
+  if (Array.isArray(cfg.agents)) project.agents = asStringList(cfg.agents);
+  const flows = asRecord(cfg.flows);
+  const fl: NonNullable<Project['flows']> = {};
+  for (const k of ['feature', 'fix'] as const) {
+    const v = flows[k];
+    if (v === 'deir' || v === 'repo' || v === 'merge') fl[k] = v;
+  }
+  if (Object.keys(fl).length) project.flows = fl;
+  const srcs = Object.entries(asRecord(cfg.skill_sources)).filter(([, v]) => v === 'repo' || v === 'catalog');
+  if (srcs.length) project.skill_sources = Object.fromEntries(srcs) as Record<string, 'repo' | 'catalog'>;
+  const deps = Object.entries(asRecord(cfg.departments)).filter(([, v]) => typeof v === 'boolean');
+  if (deps.length) project.departments = Object.fromEntries(deps) as Record<string, boolean>;
+  if (cfg.git_exclude === true) project.git_exclude = true;
+  const preview = optString(cfg.preview);
+  if (preview && /^https?:\/\//.test(preview)) project.preview = preview;
+  if (Array.isArray(cfg.heavy)) project.heavy = asStringList(cfg.heavy).map((h) => h.trim()).filter(Boolean);
+  const heavyLock = optString(cfg.heavy_lock);
+  if (heavyLock && path.isAbsolute(heavyLock)) project.heavy_lock = heavyLock;
+  if (cfg.tests === 'none' || cfg.tests === 'present') project.tests = cfg.tests;
+  if (isRecord(cfg.guard)) project.guard = parseGuard(cfg.guard);
+  if (asRecord(cfg.stack).proposed_by === 'architect') project.stack_proposed_by = 'architect';
+  if (isRecord(cfg.budget)) {
+    const b = parseBudgetPolicy(cfg.budget);
+    if (b.legacy) project.budgetLegacy = true;
+    else project.budget = b.policy;
+  }
+  return project;
+}
+
+/** Write .deir/project.yaml. */
+export function saveProject(project: ProjectConfig & { root: string }): void {
+  const { root, ...cfg } = project;
+  const data: Record<string, unknown> = {
+    company: cfg.company ?? null,
+    id: cfg.id,
+    name: cfg.name,
+    status: cfg.status,
+    stack: cfg.stack_proposed_by ? { proposed_by: cfg.stack_proposed_by, ...cfg.stack } : cfg.stack,
+    has_ui: cfg.has_ui,
+    lanes: cfg.lanes,
+    runtimes: cfg.runtimes,
+  };
+  if (cfg.agents) data.agents = cfg.agents;
+  if (cfg.departments && Object.keys(cfg.departments).length) data.departments = cfg.departments;
+  if (cfg.flows && Object.keys(cfg.flows).length) data.flows = cfg.flows;
+  if (cfg.skill_sources && Object.keys(cfg.skill_sources).length) data.skill_sources = cfg.skill_sources;
+  if (cfg.git_exclude) data.git_exclude = true;
+  if (cfg.preview) data.preview = cfg.preview;
+  if (cfg.heavy) data.heavy = cfg.heavy;
+  if (cfg.heavy_lock) data.heavy_lock = cfg.heavy_lock;
+  if (cfg.tests) data.tests = cfg.tests;
+  if (cfg.guard) data.guard = cfg.guard;
+  if (cfg.budget) data.budget = budgetToYaml(cfg.budget);
+  writeYaml(
+    projectPaths(root).config,
+    data,
+    [
+      'Deir project config. Only deir writes it ("deir init", "deir stack set|detect --merge", a "stack" approval, "deir project move").',
+      'company: the organization, or null for a standalone project (workspace level).',
+      'Stack ids come from data/stacks.yaml; "deir sync" re-renders agents after a change.',
+      'status: new (no code yet: the architect proposes a stack, the human approves it in chat) or active.',
+      'lanes: the lanes this project allows and the default lane per kind of work item (feature, fix, docs, design).',
+      'agents: the roles staffed here, chosen from the stack ("deir init", "deir staff"); other roster agents are off for this project.',
+      'departments (optional): departments switched on or off for this project, e.g. { marketing: true } ("deir staff enable marketing").',
+      'flows (optional): per flow (feature, fix) when the repo has its own: deir, repo or merge ("deir flow use"). Absent: merge.',
+      'skill_sources (optional): per capability, catalog to use the catalog skill where the repo has its own (repo is the default).',
+      'git_exclude (optional): true in a team repo: Deir lists its own files in .git/info/exclude (local, never committed).',
+      'preview (optional): a preview link template per feature, {slug} {branch} {branch_slug}, e.g. https://{branch_slug}.preview.example.com.',
+      'heavy (optional): the commands that run one session at a time under the heavy lock (deir heavy run). Absent: the defaults; [] switches it off.',
+      "heavy_lock (optional): the repo's own heavy lock file (absolute path); Deir takes it too, so both flows share one lock.",
+      'budget (optional): { mode: unlimited } or { mode: limited, monthly_usd: 50, daily_usd: 5 }.',
+      'guard (optional, "deir guard set"): protected_branches (absent: main, master; [] for none), block and allow',
+      '  (rule ids: force-push, reset-hard, discard, deploy on by default; stash, pr-merge off), and extra:',
+      '  [{ pattern: <regex on the command line>, why: <text> }]. Absent: Deir\'s defaults.',
+    ].join('\n'),
+  );
+}
+
+/**
+ * Set a project's guard: block (undefined: back to Deir's defaults). Checked first: a mistake throws and
+ * nothing is written.
+ */
+export function setProjectGuard(root: string, guard: GuardConfig | undefined): Project {
+  if (guard) guardPolicy(guard);
+  const project = loadProject(root);
+  const next: Project = { ...project };
+  if (guard) next.guard = guard;
+  else delete next.guard;
+  saveProject(next);
+  return loadProject(root);
+}
+
+/** The project of a repo together with its company. */
+export interface ProjectContext {
+  home: string;
+  project: Project;
+  company: Company;
+}
+
+/** Load the project around `cwd` (walking up) and its company. Throws when there is none. */
+export function loadContext(cwd: string = process.cwd(), home: string = deirHome()): ProjectContext {
+  const root = findProjectRoot(cwd);
+  if (!root) throw new Error('no .deir/project.yaml here or above. Run "deir init" in the project root first.');
+  const project = loadProject(root);
+  return { home, project, company: staffedCompany(loadScope(project.company, home, project.name), project.agents, project.departments) };
+}
+
+/**
+ * The roster as one project sees it: agents not staffed on the project are switched off, and so are
+ * per-release departments (marketing) unless the project switches them on. A department set to true or
+ * false wins over both. No list and no departments = the whole roster.
+ */
+export function staffedCompany(company: Company, staff: string[] | undefined, departments?: Record<string, boolean>): Company {
+  if (!staff && !departments) return company;
+  const on = staff ? new Set(staff) : null;
+  const pick = (a: Company['departments'][number]['agents'][number]) => {
+    const dep = departments?.[a.department];
+    if (dep === true) return { ...a, enabled: true };
+    if (dep === false) return a.enabled ? { ...a, enabled: false, unstaffed: true } : a;
+    if (!on || !a.enabled) return a;
+    // A staffed project leaves per-release departments (marketing) off until the human switches them on.
+    if (a.perRelease) return { ...a, enabled: false, unstaffed: true };
+    return on.has(a.role) ? a : { ...a, enabled: false, unstaffed: true };
+  };
+  return { ...company, departments: company.departments.map((d) => ({ ...d, agents: d.agents.map(pick) })) };
+}
+
+/** Like loadContext, but null when the folder is not a Deir project. */
+export function tryLoadContext(cwd: string = process.cwd(), home: string = deirHome()): ProjectContext | null {
+  return findProjectRoot(cwd) ? loadContext(cwd, home) : null;
+}
+
+/**
+ * Every registered project of the given scopes (organization ids; null for the standalone projects)
+ * whose repo still has .deir/project.yaml.
+ */
+export function allProjectRoots(home: string, scopes: (string | null)[]): { org: string | null; entry: ProjectEntry }[] {
+  const out: { org: string | null; entry: ProjectEntry }[] = [];
+  for (const org of scopes) {
+    for (const entry of listProjects(org, home)) {
+      // An entry with no local clone yet has an empty path; never resolve it against the cwd.
+      if (entry.cloned && entry.local_path && fs.existsSync(projectPaths(entry.local_path).config)) out.push({ org, entry });
+    }
+  }
+  return out;
+}
+
+/** The active feature's database and key, with the old .deir/local/active.json imported once. */
+function activeScope(root: string): { db: Database; project: string } {
+  const db = homeDb(deirHome());
+  const project = projectKey(root);
+  importOnce(db, 'active_feature', project, projectPaths(root).active, (file) => {
+    const feature = optString(asRecord(readJson(file, {})).feature);
+    if (!feature) return 0;
+    db.run('INSERT OR REPLACE INTO active_features (project, feature, updated_at) VALUES (?, ?, ?)', project, feature, new Date().toISOString());
+    return 1;
+  });
+  return { db, project };
+}
+
+/** The feature the session is working on (machine-local). */
+export function activeFeature(root: string): string | undefined {
+  const { db, project } = activeScope(root);
+  return (db.get('SELECT feature FROM active_features WHERE project = ?', project) as { feature: string } | undefined)?.feature;
+}
+
+/** Set the active feature. */
+export function setActiveFeature(root: string, slug: string): void {
+  const { db, project } = activeScope(root);
+  db.run('INSERT OR REPLACE INTO active_features (project, feature, updated_at) VALUES (?, ?, ?)', project, slug, new Date().toISOString());
+}
+
+/** Write the .deir/.gitignore that keeps machine-local files out of git. */
+export function writeDeirGitignore(root: string): void {
+  writeText(
+    path.join(projectPaths(root).dir, '.gitignore'),
+    '# machine-local: hook scripts with absolute paths, session state\nlocal/\ngithooks/\n' +
+      '# the state database lives in DEIR_HOME, never here; old state files kept after the one-time import\n*.db\n*.db-wal\n*.db-shm\n*.db-journal\n*.migrated-*\n',
+  );
+}

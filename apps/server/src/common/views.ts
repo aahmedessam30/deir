@@ -1,0 +1,160 @@
+// The views the dashboard's screens share (home, organization, project, activity, budget): one project's
+// summary with its loaded context, an organization's summary, and an event with names. Every function only
+// lists what the person may read.
+import fs from 'node:fs';
+import {
+  coreStack,
+  stackCard,
+  allAgents, allScopes, can, canProject, cents, checkBudget, describeBudget, featureState, findAgent, forecastStopDay, gitOwnerOf, listApprovals,
+  listCompanies, listFeatures, listProjects, listReleases, loadCompany, loadContext, loadFeature, loadRelease, projectPaths, remoteWebUrl, roleIn,
+  roleInProject, shippedFeatures, UNLIMITED, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry,
+} from '@deir/core';
+
+export type SpendMap = Map<string, { today_usd: number; month_usd: number }>;
+
+/** Organization ids as Deir writes them (they name a folder), and project ids (registry keys). */
+export const SAFE_ID = /^[a-z0-9][a-z0-9-]*$/i;
+export const SAFE_PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** The context of a registered project when it is cloned and initialized on this machine, else null. */
+export function contextOf(home: string, entry: ProjectEntry): ProjectContext | null {
+  if (!entry.cloned || !entry.local_path || !fs.existsSync(projectPaths(entry.local_path).config)) return null;
+  try {
+    const ctx = loadContext(entry.local_path, home);
+    return ctx.project.id === entry.id ? ctx : null;
+  } catch {
+    return null;
+  }
+}
+
+function agentName(ctx: ProjectContext | null, role: string): string {
+  return (ctx && findAgent(ctx.company, role)?.name) || role;
+}
+
+/** Start of this week (Monday, local time) as an ISO string. */
+export function weekStart(now = new Date()): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.toISOString();
+}
+
+/** One project as the M2 screens show it, plus its loaded context (not sent). */
+export function projectSummary(home: string, user: Principal, org: string | null, entry: ProjectEntry, spend: SpendMap) {
+  const ctx = contextOf(home, entry);
+  const root = ctx?.project.root;
+  const releases = root ? listReleases(root).map((v) => loadRelease(root, v)) : [];
+  const shipped = shippedFeatures(releases);
+  const features = root
+    ? listFeatures(root).map((slug) => {
+        const f = loadFeature(root, slug);
+        return { ...f, state: featureState(f, shipped.has(slug)) };
+      })
+    : [];
+  const open = features.filter((f) => f.state !== 'done');
+  const working = open.flatMap((f) =>
+    Object.entries(f.agents)
+      // Nothing marks "working" yet: the agent a handoff made "ready" holds the work, so both count.
+      .filter(([, a]) => a.status === 'working' || a.status === 'ready')
+      .map(([role, a]) => ({ role, name: agentName(ctx, role), status: a.status, feature: f.slug, title: f.title, stage: f.stage, lane: f.lane, since: a.at, ...(a.note ? { note: a.note } : {}) })),
+  );
+  const blocked = open.flatMap((f) =>
+    Object.entries(f.agents)
+      .filter(([, a]) => a.status === 'blocked' || a.status === 'failed')
+      .map(([role, a]) => ({ role, name: agentName(ctx, role), feature: f.slug, title: f.title, status: a.status, at: a.at, ...(a.note ? { note: a.note } : {}) })),
+  );
+  const pending = root ? listApprovals(root, { status: 'pending' }) : [];
+  const registryBudget = entry.budget;
+  const policy = registryBudget ?? ctx?.project.budget ?? UNLIMITED;
+  const check = ctx ? checkBudget(home, ctx.company, ctx.project) : null;
+  const s = spend.get(`${org ?? ''}/${entry.id}`) ?? { today_usd: 0, month_usd: 0 };
+  const monthlyLimit = check ? check.project.monthlyLimitUsd : policy.mode === 'limited' ? policy.monthly_usd ?? null : null;
+  const dailyLimit = check ? check.project.dailyLimitUsd : policy.mode === 'limited' ? policy.daily_usd ?? null : null;
+  const draft = [...releases].reverse().find((r) => r.status === 'draft');
+  const stack = ctx?.project.stack ?? entry.stack ?? null;
+  const view = {
+    id: entry.id,
+    name: entry.name,
+    org,
+    org_name: org ? loadCompany(org, home).name : null,
+    role: roleInProject(user, org, entry.id),
+    status: ctx?.project.status ?? entry.status ?? 'active',
+    registry_status: entry.status ?? null,
+    cloned: !!entry.cloned,
+    initialized: !!ctx,
+    url: remoteWebUrl(entry.url) ?? (entry.url && /^https?:\/\//.test(entry.url) ? entry.url : null),
+    remote: entry.url ?? null,
+    notes: entry.notes ?? null,
+    stack,
+    // The Stack card's: the core stack only (no UI kits, libraries, ORMs or practices).
+    core_stack: stack ? coreStack(stack) : null,
+    // The same, row by row with labels and versions, and the runtime (Node.js) first.
+    stack_card: stack ? stackCard(coreStack(stack), root && fs.existsSync(root) ? root : null) : [],
+    features: { total: features.length, in_flight: open.length, done: features.length - open.length, blocked: open.filter((f) => f.state === 'blocked').length, waiting: open.filter((f) => f.state === 'waiting').length },
+    release: draft ? draft.version : null,
+    working,
+    blocked,
+    pending_approvals: pending.length,
+    budget: policy,
+    budget_summary: describeBudget(policy),
+    budget_source: registryBudget ? 'registry' : ctx?.project.budget ? 'project.yaml' : 'none',
+    spent_today_usd: cents(s.today_usd),
+    spent_month_usd: cents(s.month_usd),
+    daily_limit_usd: dailyLimit,
+    monthly_limit_usd: monthlyLimit,
+    stop_day: forecastStopDay(s.month_usd, monthlyLimit),
+    blocked_by_budget: check && !check.ok ? check.reason ?? 'over budget' : null,
+    can_manage_budget: canProject(user, 'manage_org', org, entry.id),
+  };
+  return { view, ctx, features, releases, pending };
+}
+
+/** One project's summary (see projectSummary). */
+export type ProjectSummary = ReturnType<typeof projectSummary>;
+
+/** Every project the person can read, by scope, with its summary. */
+export function readableProjectsOf(home: string, user: Principal, spend: SpendMap, only?: (org: string | null) => boolean): ProjectSummary[] {
+return allScopes(home, listCompanies(home))
+    .filter((org) => !only || only(org))
+    .flatMap((org) => listProjects(org, home).filter((p) => canProject(user, 'read', org, p.id)).map((p) => projectSummary(home, user, org, p, spend)));
+}
+
+/** An event as the activity lists show it: where it happened and who did it, by name. */
+export function eventView(e: DeirEvent, s: ProjectSummary) {
+return {
+  ...e,
+  company: s.view.org,
+  org_name: s.view.org_name,
+  project: s.view.id,
+  actor_name: e.actor && !e.actor.startsWith('human') && e.actor !== 'deir' ? agentName(s.ctx, e.actor) : null,
+  feature_title: e.feature ? s.features.find((f) => f.slug === e.feature)?.title ?? null : null,
+};
+}
+
+/** One organization as the home and organization screens show it, with its projects' summaries. */
+export function orgSummaryOf(home: string, user: Principal, id: string, rows: ProjectSummary[], spend: SpendMap) {
+  const co = loadCompany(id, home);
+  const mine = rows.filter((r) => r.view.org === id);
+  const s = spend.get(id) ?? { today_usd: 0, month_usd: 0 };
+  const limited = co.budget.mode === 'limited';
+  return {
+    id,
+    name: co.name,
+    template: co.template,
+    git_owner: gitOwnerOf(id, home),
+    role: roleIn(user, id),
+    can_manage: can(user, 'manage_org', id),
+    budget: co.budget,
+    budget_summary: describeBudget(co.budget),
+    spent_today_usd: cents(s.today_usd),
+    spent_month_usd: cents(s.month_usd),
+    monthly_limit_usd: limited ? co.budget.monthly_usd ?? null : null,
+    daily_limit_usd: limited ? co.budget.daily_usd ?? null : null,
+    stop_day: forecastStopDay(s.month_usd, limited ? co.budget.monthly_usd ?? null : null),
+    pending_approvals: mine.reduce((n, r) => n + r.pending.length, 0),
+    blocked: mine.reduce((n, r) => n + r.view.features.blocked, 0),
+    agents: allAgents(co).length,
+    enabled_agents: allAgents(co).filter((a) => a.enabled).length,
+    departments: co.departments.length,
+    projects: mine.map((r) => r.view),
+  };
+}

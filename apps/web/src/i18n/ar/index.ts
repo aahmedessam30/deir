@@ -7,6 +7,7 @@ import { setup } from './setup.js';
 import { shell } from './shell.js';
 import { work } from './work.js';
 import { link } from './link.js';
+import { share } from './share.js';
 import { phone } from './phone.js';
 
 const COMMON: Dictionary = {
@@ -56,4 +57,4 @@ const COMMON: Dictionary = {
   'Open project': 'فتح المشروع',
 };
 
-export const AR: Dictionary = { ...shell, ...work, ...setup, ...office, ...sessions, ...link, ...phone, ...COMMON };
+export const AR: Dictionary = { ...shell, ...work, ...setup, ...office, ...sessions, ...link, ...phone, ...share, ...COMMON };

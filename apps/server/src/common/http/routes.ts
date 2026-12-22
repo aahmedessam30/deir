@@ -148,6 +148,12 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/push/subscriptions',
   'POST /api/push/unsubscribe',
   'POST /api/push/test',
+  // Opening the office on a phone: the owner's /share page, and pairing on the share listener
+  'GET /api/share',
+  'POST /api/share/pairing-code',
+  'POST /api/share/stop',
+  'DELETE /api/share/phones/:id',
+  'POST /api/share/pair',
   'GET /api/sync/status',
   // The header search
   'GET /api/search',

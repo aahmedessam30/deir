@@ -20,6 +20,7 @@ import { EventsController } from './modules/events/events.controller.js';
 import { DevicesController } from './modules/devices/devices.controller.js';
 import { SearchController } from './modules/search/search.controller.js';
 import { ServerLinkController } from './modules/devices/server-link.controller.js';
+import { ShareController } from './modules/share/share.controller.js';
 import { PushController } from './modules/push/push.controller.js';
 import { PresenceController } from './modules/presence/presence.controller.js';
 import { SyncController } from './modules/sync/sync.controller.js';
@@ -31,7 +32,7 @@ export class AppModule {
   static forRoot(options: ServerOptions, db: Database): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, SettingsController, StaffingController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, SyncController, SearchController, EventsController, PushController, PresenceController],
+      controllers: [HealthController, SettingsController, StaffingController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, SyncController, SearchController, EventsController, PushController, PresenceController, ShareController],
       providers: [
         { provide: SERVER_OPTIONS, useValue: options },
         { provide: Database, useValue: db },

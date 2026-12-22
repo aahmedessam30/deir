@@ -21,6 +21,7 @@ import { heavyCommand } from './commands/heavy.js';
 import { dataCommand } from './commands/data.js';
 import { guardCommand } from './commands/guard.js';
 import { linkCommand, unlinkCommand } from './commands/link.js';
+import { shareCommand } from './commands/share.js';
 import { deirVersion } from '@deir/core';
 
 const HELP = `deir: an AI company of agents (v0)
@@ -84,6 +85,12 @@ Link this laptop to a Deir server (humans at a terminal only, except status)
                                     https only (http for localhost); the code is never an argument
   deir link status [--json] | deir unlink
 
+Open this office on your phone (humans at a terminal only)
+  deir share [--port 4419] [--address <ip>] [--no-tailscale]   https on this computer's network address while it
+                                    runs; scan the QR code to pair a phone (one-time code, 5 minutes)
+  deir share stop | list [--json] | revoke <id>   stop sharing, the paired phones, unpair one
+  deir share tailscale [status|reset]   whether Deir may run your installed tailscale for a certificate (asked once)
+
 Accounts (server mode; humans at a terminal only)
   deir user add --email <e> [--name <n>] [--workspace-owner] | list | passwd --email <e>
   deir user reset-link <email> [--base-url https://office.example.com]   single-use link, 30 minutes
@@ -125,6 +132,7 @@ const COMMANDS: Record<string, Handler> = {
   guard: guardCommand,
   link: linkCommand,
   unlink: unlinkCommand,
+  share: shareCommand,
 };
 
 async function main(argv: string[]): Promise<number> {

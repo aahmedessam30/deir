@@ -20,7 +20,7 @@ import { startPushNotifier } from './modules/push/push-notifier.js';
 import { vapidKeys } from './modules/push/push-store.js';
 import type { PushFetch } from './modules/push/web-push.js';
 import { startSyncRunner } from './modules/sync/sync.runner.js';
-import type { ServerOptions } from './server-options.js';
+import type { ServerOptions, ShareListenerOptions } from './server-options.js';
 import { localToken, newToken, type OfficeMode, type RunningOffice, type StartOptions } from './start-options.js';
 
 /** Options of createServerApp. */
@@ -52,6 +52,8 @@ export interface ServerAppOptions {
   pushFetch?: PushFetch;
   /** The database file; ':memory:' in tests. Default: DEIR_HOME/deir.db. */
   database?: string;
+  /** The share listener ("deir share"): paired phones only, on these addresses. */
+  share?: ShareListenerOptions;
 }
 
 /** A built server app, not listening: `handler` serves HTTP requests. */
@@ -83,6 +85,7 @@ export async function createServerApp(opts: ServerAppOptions): Promise<ServerApp
       ...(opts.loginLimit ? { loginLimit: opts.loginLimit } : {}),
       ...(opts.onProjectChanged ? { onProjectChanged: opts.onProjectChanged } : {}),
       ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
+      ...(opts.share ? { share: opts.share } : {}),
     };
     app = await NestFactory.create(AppModule.forRoot(options, db), new ExpressAdapter(), { bodyParser: false, logger: false, abortOnError: false });
     app.useGlobalFilters(new ErrorFilter());

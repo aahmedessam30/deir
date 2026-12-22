@@ -64,7 +64,8 @@ const name = (cn: string): Buffer => seq(set(seq(oid(OID.org), utf8('Deir local'
 const ext = (id: string, critical: boolean, value: Buffer): Buffer => seq(oid(id), ...(critical ? [bool(true)] : []), octets(value));
 const keyId = (spki: Buffer): Buffer => crypto.createHash('sha1').update(spki).digest();
 
-interface CertSpec {
+/** What one certificate says; a CA's name constraints default to the local names below. */
+export interface CertSpec {
   subject: string;
   spki: Buffer;
   issuer: string;
@@ -74,9 +75,14 @@ interface CertSpec {
   ca: boolean;
   dns?: string[];
   ips?: string[];
+  /** A CA only: the names and IPv4 ranges ([address, mask]) it may vouch for, instead of the local ones. */
+  permitted?: { dns: string[]; ipv4: Array<[string, string]> };
 }
 
-function makeCert(s: CertSpec): Buffer {
+const ipBytes = (ip: string): number[] => ip.split('.').map(Number);
+
+/** One DER certificate, signed by `signer`. */
+export function makeCert(s: CertSpec): Buffer {
   const serial = crypto.randomBytes(16);
   serial[0] = (serial[0] ?? 0) & 0x7f;
   const now = Date.now();
@@ -89,15 +95,16 @@ function makeCert(s: CertSpec): Buffer {
   ];
   if (s.ca) {
     // Name constraints: this CA can only vouch for the local names below, never for a real site.
-    const permitted = ['test', 'localhost'].map((d) => seq(tlv(0x82, Buffer.from(d))));
-    const ip = seq(tlv(0x87, Buffer.from([127, 0, 0, 0, 255, 0, 0, 0])));
-    exts.push(ext(OID.nameConstraints, true, seq(tlv(0xa0, Buffer.concat([...permitted, ip])))));
+    const allow = s.permitted ?? { dns: ['test', 'localhost'], ipv4: [['127.0.0.0', '255.0.0.0']] };
+    const permitted = allow.dns.map((d) => seq(tlv(0x82, Buffer.from(d))));
+    const ips = allow.ipv4.map(([addr, mask]) => seq(tlv(0x87, Buffer.from([...ipBytes(addr), ...ipBytes(mask)]))));
+    exts.push(ext(OID.nameConstraints, true, seq(tlv(0xa0, Buffer.concat([...permitted, ...ips])))));
   } else {
     exts.push(ext(OID.aki, false, seq(tlv(0x80, keyId(s.issuerSpki)))));
     exts.push(ext(OID.extKeyUsage, false, seq(oid(OID.serverAuth))));
     const alt = [
       ...(s.dns ?? []).map((d) => tlv(0x82, Buffer.from(d))),
-      ...(s.ips ?? []).map((ip) => tlv(0x87, Buffer.from(ip.split('.').map(Number)))),
+      ...(s.ips ?? []).map((ip) => tlv(0x87, Buffer.from(ipBytes(ip)))),
     ];
     exts.push(ext(OID.san, false, seq(...alt)));
   }
@@ -115,7 +122,9 @@ function makeCert(s: CertSpec): Buffer {
   return seq(tbs, sigAlg, bits(sig));
 }
 
-const pem = (der: Buffer): string => `-----BEGIN CERTIFICATE-----\n${der.toString('base64').replace(/.{1,64}/g, '$&\n')}-----END CERTIFICATE-----\n`;
+/** A DER certificate as PEM. */
+export const certPem = (der: Buffer): string => `-----BEGIN CERTIFICATE-----\n${der.toString('base64').replace(/.{1,64}/g, '$&\n')}-----END CERTIFICATE-----\n`;
+const pem = certPem;
 
 export interface LocalCert {
   dir: string;

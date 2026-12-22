@@ -1,0 +1,36 @@
+// Arabic texts for opening the office on a phone: the /share page and the phone's pairing page. Keyed by the
+// English text in the code (see src/lib/i18n.ts).
+import type { Dictionary } from '../../lib/i18n.js';
+
+export const share: Dictionary = {
+  'Open on your phone': 'افتح المكتب على هاتفك',
+  'Scan a code with your phone to open this office there. Only the phones you pair get in.': 'امسح رمزًا بهاتفك لتفتح هذا المكتب عليه. لا يدخل إلا الهواتف التي تقرنها.',
+  Sharing: 'المشاركة',
+  'This office also listens on this computer’s network address, over HTTPS, until you stop it.': 'يستقبل هذا المكتب الاتصالات أيضًا على عنوان هذا الحاسوب في الشبكة، عبر HTTPS، حتى توقفه.',
+  'Not sharing. To start, run {command} in a terminal on this computer. Agents cannot start it.': 'المشاركة متوقفة. لبدئها شغّل {command} في طرفية على هذا الحاسوب. لا يستطيع الوكلاء بدءها.',
+  'Stop sharing': 'إيقاف المشاركة',
+  'Not sharing': 'لا مشاركة',
+  'Same Wi-Fi': 'شبكة Wi-Fi نفسها',
+  Tailscale: 'Tailscale',
+  'Sharing since {when}': 'المشاركة جارية منذ {when}',
+  'Certificate fingerprint: {value}': 'بصمة الشهادة: {value}',
+  'Pair a phone': 'إقران هاتف',
+  'The code works once, for 5 minutes. The phone warns about the certificate the first time, unless you install the Deir share certificate authority on it.': 'يعمل الرمز مرة واحدة خلال 5 دقائق. ينبّهك الهاتف إلى الشهادة في المرة الأولى، ما لم تثبّت عليه جهة إصدار شهادات المشاركة في دير.',
+  'New code': 'رمز جديد',
+  'Show a pairing code': 'عرض رمز إقران',
+  'QR code to pair a phone ({kind})': 'رمز QR لإقران هاتف ({kind})',
+  'Expires {when}.': 'ينتهي {when}.',
+  'Paired phones': 'الهواتف المقترنة',
+  'A phone stays paired until you revoke it, or until it is not used for 30 days.': 'يبقى الهاتف مقترنًا حتى تلغي اعتماده، أو حتى يمضي 30 يومًا دون استخدامه.',
+  'Paired {when}': 'اقترن في {when}',
+  'Last seen {when}': 'آخر ظهور {when}',
+  'No paired phones yet.': 'لا توجد هواتف مقترنة بعد.',
+  'Revoke this phone?': 'إلغاء اعتماد هذا الهاتف؟',
+  'It is out at once. To use it again, pair it again with a new code.': 'يخرج فورًا. ولاستخدامه مجددًا، اقرنه من جديد برمز جديد.',
+  'Sharing stopped. Paired phones stay paired until you revoke them.': 'توقفت المشاركة. تبقى الهواتف مقترنة حتى تلغي اعتمادها.',
+  '{name} is unpaired.': 'أُلغي اقتران {name}.',
+  'Pairing this phone': 'جارٍ إقران هذا الهاتف',
+  'This link has no pairing code. Scan the code on the computer again.': 'لا يحمل هذا الرابط رمز إقران. امسح الرمز الظاهر على الحاسوب مجددًا.',
+  'Open the office': 'فتح المكتب',
+  'One moment…': 'لحظة…',
+};

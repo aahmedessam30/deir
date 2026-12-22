@@ -27,6 +27,8 @@ const Profile = lazy(() => import('./screens/Profile'));
 const Project = lazy(() => import('./screens/Project'));
 const ResetPassword = lazy(() => import('./screens/ResetPassword'));
 const Settings = lazy(() => import('./screens/Settings'));
+const Share = lazy(() => import('./screens/Share'));
+const SharePair = lazy(() => import('./screens/SharePair'));
 const Setup = lazy(() => import('./screens/Setup'));
 const Skills = lazy(() => import('./screens/Skills'));
 const Team = lazy(() => import('./screens/Team'));
@@ -81,6 +83,8 @@ export function createRouter() {
         { path: '/forgot', element: <PublicOnly allowSignedIn>{page(ForgotPassword)}</PublicOnly> },
         { path: '/reset', element: <PublicOnly allowSignedIn>{page(ResetPassword)}</PublicOnly> },
         { path: '/join', element: <PublicOnly allowSignedIn>{page(Join)}</PublicOnly> },
+        // A phone opening the QR code of "deir share": not signed in yet, it pairs here.
+        { path: '/pair', element: page(SharePair) },
         {
           element: (
             <RequireUser>
@@ -108,6 +112,7 @@ export function createRouter() {
             { path: '/skills', element: page(Skills) },
             { path: '/team', element: <ServerOnly>{page(Team)}</ServerOnly> },
             { path: '/settings', element: page(Settings) },
+            { path: '/share', element: page(Share) },
             { path: '/profile', element: page(Profile) },
             { path: '*', element: <NotFound /> },
               ],

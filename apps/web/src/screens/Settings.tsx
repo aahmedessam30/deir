@@ -24,6 +24,9 @@ import type { ThemeChoice } from '../lib/theme';
 import { rich } from '../lib/rich';
 import { Segmented } from '../components/ui/segmented';
 import { DevicesSection, ServerLinkSection } from '../components/settings/ServerLink';
+import { DevicesOnline } from '../components/settings/DevicesOnline';
+import { InstallApp } from '../components/pwa/InstallApp';
+import { NotificationSettings } from '../components/pwa/NotificationSettings';
 
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
@@ -139,6 +142,14 @@ export default function Settings() {
         </Row>
       </Section>
 
+      <Section title={t('Phone app')} note={t('Use Deir like an app on your phone or computer. Applies to this device only.')}>
+        <InstallApp mode={mode} />
+      </Section>
+
+      <Section title={t('Notifications')} note={t('For this device only.')}>
+        <NotificationSettings mode={mode} />
+      </Section>
+
       <Section title={t('How the agents talk to you')} note={t('For every project on this machine.')}>
         <AgentVoice canEdit={mode === 'local' || Boolean(user?.workspaceOwner)} />
       </Section>
@@ -182,6 +193,11 @@ export default function Settings() {
 
       {mode === 'local' && user?.workspaceOwner ? <ServerLinkSection /> : null}
       {mode === 'server' && user ? <DevicesSection me={user.id} /> : null}
+      {mode === 'server' && user ? (
+        <Section title={t('Laptops online')} note={t('A laptop is online when the server heard from it in the last 2 minutes.')}>
+          <DevicesOnline />
+        </Section>
+      ) : null}
 
       <Section title={t('Runtimes')} note={t('The coding tools your agents run inside. Claude Code comes first; the rest read AGENTS.md.')}>
         {settings.loading && !settings.data ? <LoadingState /> : null}

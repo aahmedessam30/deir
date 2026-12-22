@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router';
 import { initToken } from './lib/api';
 import { initLocale } from './lib/i18n';
 import { initTheme } from './lib/theme';
+import { initPwa } from './pwa/register';
 import { createRouter } from './routes';
 import './styles/index.css';
 
@@ -11,6 +12,7 @@ import './styles/index.css';
 initToken();
 initTheme();
 initLocale();
+initPwa();
 
 const router = createRouter();
 

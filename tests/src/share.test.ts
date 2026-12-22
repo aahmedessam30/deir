@@ -10,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
-  authenticatePhone, checkCommand, createPairingCode, decideToolCall, encodeQr, ensureShareCert, formatBits, homeDb, listPhones, MAX_OPEN_PAIRING_CODES,
-  PAIRING_TTL_MS, PairingCodeInvalidError, PhoneAuthError, PHONE_UNUSED_TTL_MS, qrRows, qrTerminal, QrTooLongError, readQrCodewords, readShareState, redeemPairingCode,
+  authenticatePhone, checkCommand, createCompany, createPairingCode, decideToolCall, encodeQr, ensureShareCert, formatBits, homeDb, listPhones, MAX_OPEN_PAIRING_CODES,
+  PAIRING_TTL_MS, PairingCodeInvalidError, PhoneAuthError, PHONE_UNUSED_TTL_MS, qrRows, qrTerminal, QrTooLongError, readPreferences, readQrCodewords, readShareState, redeemPairingCode,
   findTailscale, revokePhone, rsRemainder, setTailscaleConsent, shareAddresses, tailscaleCertificate, tailscaleConsent, versionBits, writeShareState,
 } from '@deir/core';
 import { API_ROUTES, localToken, PAIR_ROUTES, PHONE_PUSH_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES, startShareListener, type RunningShare } from '@deir/server';
@@ -306,6 +306,36 @@ describe('share: the listener', () => {
     assert.equal(code(await call(port, 'POST', '/api/approvals/ap-000000/decide', { headers: { cookie }, body: { decision: 'approve' } })), 'cross_site_refused');
   });
 
+  it('lets the paired phone search, read members and the runtimes, and switch the language only', async () => {
+    createCompany('northwind', { name: 'Northwind Labs' }, sb.deirHome);
+    const headers = { cookie, origin: origin() };
+    const found = await call(port, 'GET', '/api/search?q=northwind', { headers });
+    assert.equal(found.status, 200);
+    assert.ok(JSON.stringify(found.json).includes('Northwind Labs'));
+
+    const members = await call(port, 'GET', '/api/companies/northwind/members', { headers });
+    assert.equal(members.status, 200);
+    assert.equal((members.json as { canManage: boolean }).canManage, false);
+    assert.equal((await call(port, 'GET', '/api/companies/ghost/members', { headers })).status, 404);
+    assert.equal((await call(port, 'GET', '/api/projects/ghost/members', { headers })).status, 404);
+
+    const runtimes = await call(port, 'GET', '/api/settings/runtimes', { headers });
+    assert.equal(runtimes.status, 200);
+    assert.deepEqual(Object.keys(runtimes.json as object).sort(), ['mode', 'runtimes']);
+    assert.ok((runtimes.json as { runtimes: Array<{ id: string; agents: unknown[] }> }).runtimes.some((x) => x.id === 'claude-code' && x.agents.length > 0));
+
+    const before = readPreferences(sb.deirHome);
+    const set = await call(port, 'POST', '/api/preferences/language', { headers, body: { language: 'ar' } });
+    assert.equal(set.status, 200);
+    assert.deepEqual(set.json, { language: 'ar' });
+    for (const body of [{ language: 'fr' }, { language: 'en', persona: !before.persona }, { persona: false }, { sessions: { cleanup: 'auto' } }, { language: 'en', name: 'Someone' }, [], {}]) {
+      const r = await call(port, 'POST', '/api/preferences/language', { headers, body });
+      assert.equal(r.status, 400, JSON.stringify(body));
+    }
+    const after = readPreferences(sb.deirHome);
+    assert.deepEqual(after, { ...before, language: 'ar' });
+  });
+
   it('refuses the phone on the routes kept for the computer', async () => {
     const kept: Array<[string, string]> = [
       ['GET', '/api/share'],
@@ -326,6 +356,9 @@ describe('share: the listener', () => {
       ['POST', '/api/server-link'],
       ['POST', '/api/preferences'],
       ['GET', '/api/settings'],
+      ['POST', '/api/companies/northwind/members'],
+      ['DELETE', '/api/companies/northwind/members/u-000000'],
+      ['POST', '/api/projects/northwind/members'],
       ['POST', '/api/devices/link'],
     ];
     for (const [method, path] of kept) {
@@ -337,7 +370,7 @@ describe('share: the listener', () => {
   it('lists only real routes, and none of the owner routes, for the phone', () => {
     for (const r of [...PHONE_ROUTES, ...PAIR_ROUTES, ...SHARE_OWNER_ROUTES]) assert.ok(API_ROUTES.includes(r), r);
     for (const r of SHARE_OWNER_ROUTES) assert.ok(!PHONE_ROUTES.includes(r), r);
-    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || PHONE_PUSH_ROUTES.includes(r)));
+    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || r === 'POST /api/preferences/language' || PHONE_PUSH_ROUTES.includes(r)));
   });
 
   it('shuts a revoked phone out on its next request', async () => {

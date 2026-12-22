@@ -47,7 +47,7 @@ function LocalProfile({ name }: { name: string }) {
   const { user } = useAuth();
   const summary = useApi(() => workspace.summary(), []);
   const home = useApi(() => workApi.home(), []);
-  const settings = useApi(() => workApi.settings(), []);
+  const runtimes = useApi(() => workApi.runtimes(), []);
   const approved = useApi(() => workApi.approvals('approved'), []);
   const rejected = useApi(() => workApi.approvals('rejected'), []);
   const s = summary.data;
@@ -149,9 +149,9 @@ function LocalProfile({ name }: { name: string }) {
 
         <Card>
           <CardHeader title={t('Where your agents run')} note={t("The runtimes your organizations' agents use.")} action={<Link to={paths.settings()} className="text-[13px] font-semibold no-underline">{t('Settings')}</Link>} />
-          {settings.error && !settings.data ? <FormMessage kind="error">{settings.error}</FormMessage> : null}
+          {runtimes.error && !runtimes.data ? <FormMessage kind="error">{runtimes.error}</FormMessage> : null}
           <ul className="m-0 flex list-none flex-col p-0">
-            {settings.data?.runtimes.map((r) => {
+            {runtimes.data?.runtimes.map((r) => {
               const orgs = [...new Set(r.agents.map((a) => a.org_name))];
               return (
                 <li key={r.id} className="flex flex-wrap items-center gap-3 border-t border-line py-2.5">

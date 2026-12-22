@@ -215,8 +215,9 @@ capabilities:
       skills:
         - { skill: "knowledge-work:proposal-builder,invoice-chase,cash-flow-snapshot", source: https://github.com/anthropics/knowledge-work-plugins, ref: cda82fc853026cda5cfac488ea6d931cf5c89859, license: Apache-2.0 }
         - { skill: "marketingskills:pricing", source: https://github.com/coreyhaines31/marketingskills, ref: 90606af73c0848bc7d86e011a2e305c83961e0b3, license: MIT }
-  # Optional capabilities: off in a project until it switches them on ("deir cap on <capability>",
-  # project.yaml optional_capabilities). Reviewed 2026-12-22; only the named skill folders are installed
+  # Optional capabilities: each project switches them on or off ("deir cap on|off <capability>",
+  # project.yaml optional_capabilities and optional_capabilities_off). on_by_default: on in a project that
+  # has not switched it either way; the others stay off until switched on. Reviewed 2026-12-22; only the named skill folders are installed
   # (each source is fetched from its skills/ folder), never the plugin hooks, scripts or installers.
   #   Ponytail: smallest-change discipline for builders (lean-build) and a review lens for the reviewer
   #     (lean-review), MIT.
@@ -224,10 +225,12 @@ capabilities:
   lean-build:
     description: Smallest change that solves the task, no speculative code.
     optional: true
+    on_by_default: true
     default: { skill: "ponytail:ponytail", source: https://github.com/DietrichGebert/ponytail/tree/c01848810e995f356b91dfcf5d1d24fa8c5dda67/skills, ref: c01848810e995f356b91dfcf5d1d24fa8c5dda67, license: MIT }
   lean-review:
     description: Review a diff for code that is not needed (speculative abstractions, dead options, oversized changes).
     optional: true
+    on_by_default: true
     default: { skill: "ponytail:ponytail-review", source: https://github.com/DietrichGebert/ponytail/tree/c01848810e995f356b91dfcf5d1d24fa8c5dda67/skills, ref: c01848810e995f356b91dfcf5d1d24fa8c5dda67, license: MIT }
   terse-output:
     description: Short, plain replies and reports; code, commands and file contents stay exact.

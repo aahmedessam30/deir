@@ -455,6 +455,23 @@ export interface TemplateSummary {
   departments: { id: string; name: string; agents: { role: string; name: string; enabled: boolean; perRelease: boolean }[] }[];
 }
 
+/** The project page's Skills card. */
+export interface ProjectSkillsCard {
+  installed_count: number;
+  last_installed_at: string | null;
+  max_per_agent: number;
+  /** The owner or an admin, at the computer (false on a phone). */
+  can_switch: boolean;
+  agents: {
+    role: string;
+    name: string;
+    department: string;
+    department_index: number;
+    skills: { name: string; capability: string; source: string | null; ref: string | null; installed: boolean }[];
+  }[];
+  optional: { id: string; description: string; skills: string[]; on: boolean; on_by_default: boolean; used_by: { role: string; name: string }[] }[];
+}
+
 export interface SkillInput {
   skill: string;
   source: string;
@@ -500,6 +517,9 @@ export const workApi = {
     api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/swap`, { method: 'POST', body }),
   addSkill: (org: string | null, project: string, cap: string, skill: SkillInput) =>
     api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/skills`, { method: 'POST', body: skill }),
+  skillsCard: (org: string | null, project: string) => api<ProjectSkillsCard>(`${projectBase(org, project)}/skills`),
+  setOptionalSkill: (org: string | null, project: string, cap: string, on: boolean) =>
+    api<{ ok: true; capability: string; on: boolean }>(`${projectBase(org, project)}/optional-skills/${e(cap)}`, { method: 'POST', body: { on } }),
   discovery: () => api<DiscoveryData>('/api/skills/discovery'),
   discover: (org: string | null, project: string) => api<DiscoveryRun>('/api/skills/discover', { method: 'POST', body: { org, project } }),
   acceptProposal: (id: string, body: { org: string | null; project: string; capability: string; skill: string; ref?: string }) =>

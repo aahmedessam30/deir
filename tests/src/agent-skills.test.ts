@@ -1,6 +1,7 @@
 // Agents preload their skills: the rendered agent file lists (at most three) installed, allowed skills in
-// Claude Code's `skills:` field and has Skill in its tools. Optional skills stay off until the project
-// switches them on, and only their skill folders are installed, never a plugin's hooks.
+// Claude Code's `skills:` field and has Skill in its tools. Ponytail (lean build and review) is on by default,
+// caveman stays off until the project switches it on, a switch either way is kept, and only the skill folders
+// are installed, never a plugin's hooks.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -90,13 +91,16 @@ describe('agents preload their installed skills', () => {
     }
   });
 
-  it('keeps the optional skills off by default: not resolved, not planned, not named', () => {
+  it('has Ponytail on by default and caveman off: resolved, planned and named accordingly', () => {
     const ctx = loadContext(repo);
     const ids = resolveAll(ctx.project, ctx.company, ctx.home).map((r) => r.id);
-    for (const cap of ['lean-build', 'lean-review', 'terse-output']) assert.ok(!ids.includes(cap), cap);
+    assert.ok(ids.includes('lean-build') && ids.includes('lean-review'), ids.join(', '));
+    assert.ok(!ids.includes('terse-output'));
+    assert.equal(loadProject(repo).optional_capabilities, undefined, 'nothing written for a default');
     const sources = installPlan(ctx.project, ctx.company, ctx.home).map((i) => i.source);
-    assert.ok(!sources.some((s) => s.includes(PONYTAIL) || s.includes(CAVEMAN)), sources.join('\n'));
-    assert.doesNotMatch(frontMatter(repo, builder).text, /ponytail|caveman/);
+    assert.ok(sources.some((s) => s.includes(PONYTAIL)), sources.join('\n'));
+    assert.ok(!sources.some((s) => s.includes(CAVEMAN)), sources.join('\n'));
+    assert.doesNotMatch(frontMatter(repo, builder).text, /caveman/);
   });
 
   it('lists only installed skills, at most three', () => {
@@ -106,9 +110,9 @@ describe('agents preload their installed skills', () => {
     fs.rmSync(path.join(repo, '.claude', 'skills', 'alpha'), { recursive: true, force: true });
     sync();
     const fm = frontMatter(repo, builder);
-    assert.deepEqual(fm.skills, ['beta', 'gamma', 'delta']);
+    assert.deepEqual(fm.skills, ['ponytail', 'beta', 'gamma'], 'the optional skill that is on comes first');
     for (const s of fm.skills) assert.ok(fs.existsSync(path.join(repo, '.claude', 'skills', s, 'SKILL.md')), s);
-    assert.deepEqual(frontMatter(repo, reviewer).skills, [], 'the reviewer has no tdd capability and nothing else is installed');
+    assert.deepEqual(frontMatter(repo, reviewer).skills, ['ponytail-review'], 'the reviewer has no tdd capability');
   });
 
   it('never lists a skill whose review is not approved', () => {
@@ -118,7 +122,7 @@ describe('agents preload their installed skills', () => {
     for (const m of lock.capabilities.tdd?.skills ?? []) m.review = 'pending-review';
     fs.writeFileSync(lockFile, JSON.stringify(lock));
     sync();
-    assert.deepEqual(frontMatter(repo, builder).skills, []);
+    assert.deepEqual(frontMatter(repo, builder).skills, ['ponytail']);
     fs.writeFileSync(lockFile, before);
     sync();
   });
@@ -161,6 +165,12 @@ describe('agents preload their installed skills', () => {
     const fm = frontMatter(repo, builder);
     assert.deepEqual(fm.skills, ['caveman', 'alpha', 'beta']);
     assert.doesNotMatch(fm.text, /\bponytail\b/);
+    const p = loadProject(repo);
+    assert.deepEqual(p.optional_capabilities_off, ['lean-build'], 'the off is written, so the default does not turn it back on');
+    assert.ok(!(p.optional_capabilities ?? []).includes('lean-build'));
+    const ctx = loadContext(repo);
+    assert.ok(!resolveAll(ctx.project, ctx.company, ctx.home).some((r) => r.id === 'lean-build'));
+    assert.ok(resolveAll(ctx.project, ctx.company, ctx.home).some((r) => r.id === 'lean-review'), 'lean-review keeps its default');
   });
 });
 

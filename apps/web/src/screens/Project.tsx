@@ -11,6 +11,7 @@ import { workApi, type FeatureRow, type ProjectOverview } from '../components/wo
 import { BudgetDialog } from '../components/work/BudgetEditor';
 import { FlowsCard, RepoCard } from '../components/project/ProjectRepo';
 import { StaffingCard } from '../components/project/Staffing';
+import { SkillsCard } from '../components/project/SkillsCard';
 import { GuardCard } from '../components/project/GuardCard';
 import { SyncCard } from '../components/project/SyncCard';
 import { ActivityList } from '../components/work/ActivityList';
@@ -144,6 +145,7 @@ export default function Project() {
           {data.approvals.some((a) => a.status === 'pending') ? <WaitsOnYou data={data} reload={reload} /> : null}
           <Board data={data} org={org} project={project} />
           <StaffingCard data={data} org={org} project={project} reload={reload} />
+          {p.initialized ? <SkillsCard org={org} project={project} /> : null}
           {data.repo || data.repo_skills?.flows.length ? (
             <CardRow min={420}>
               <RepoCard data={data} />

@@ -2,7 +2,27 @@
   "name": "deir",
   "version": "0.1.0",
   "private": true,
-  "description": "Deir: an AI company whose staff are AI agents. Claude Code first, Codex second, any Agent Skills tool through AGENTS.md.",
+  "description": "An AI company in your terminal: a team of named AI agents that turns a request into a merged change, with you approving every gate. Works with the AI coding tools you already use, such as Claude Code.",
+  "keywords": [
+    "ai",
+    "ai-agents",
+    "agents",
+    "cli",
+    "dashboard",
+    "developer-tools",
+    "code-review",
+    "workflow",
+    "claude-code",
+    "agents-md"
+  ],
+  "homepage": "https://github.com/aahmedessam30/deir#readme",
+  "bugs": {
+    "url": "https://github.com/aahmedessam30/deir/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aahmedessam30/deir.git"
+  },
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -22,6 +42,8 @@
     "check:public": "node scripts/check-public-tree.mjs",
     "test": "tsc -b && tsc -p apps/web --noEmit && tsc -p apps/web/tsconfig.test.json && node scripts/run-tests.mjs",
     "dev:web": "npm run dev -w @deir/web",
+    "pack:npm": "node scripts/pack-npm.mjs",
+    "smoke:npm": "node scripts/smoke-npm.mjs",
     "deir": "node packages/cli/dist/main.js"
   },
   "devDependencies": {

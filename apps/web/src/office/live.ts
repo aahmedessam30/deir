@@ -21,17 +21,18 @@
 //   anything else                feed line only (feature.reclassified, release.created, stack.*, ...).
 // A working agent's speech bubble says what it does (the `act` of a status action: "Writing spec.md").
 //
-// Sessions: each Claude Code session has its own desk, under its own name (sessionDesks), in the room of
-// the role it runs as (Leadership for a normal session). Its events (actor = the session's role, with its
-// session id) move that desk, not the role's agent. A live session keeps its desk busy (sessionHolds), as
-// the session tabs count it: the hooks only record tool use on feature files, so a session that talks,
-// plans or runs commands leaves no event.
+// Sessions: a session is a context, not a person. Nobody on the floor is named after one; each agent works
+// at its own desk under its own name. A session's workers (sessionWorkers) are the role its main thread runs
+// as (Horus for a normal session) and every sub-agent running in it; they light up at their own desks while
+// the session is live (sessionHolds), as the session tabs count it: the hooks only record tool use on feature
+// files, so a session that talks, plans or runs commands leaves no event. With all sessions shown, each
+// agent carries small tags with the short names of the sessions it works in (sessionTags).
 
 import { t } from '../lib/i18n.js';
 import { heavyWhat, staffText } from '../lib/event-words.js';
 import { asText } from '../lib/labels.js';
-import { sessionName } from '../lib/session-name.js';
-import type { OfficeStatus, RosterDepartment } from './plan.js';
+import { sessionName, shortSessionName, type NamedSession } from '../lib/session-name.js';
+import type { OfficeStatus } from './plan.js';
 
 /** One project event as the office streams it. */
 export interface OfficeEvent {
@@ -72,18 +73,11 @@ export interface Mapped {
   approvals?: boolean;
 }
 
-/** Who is on the floor: agent id (a role, or a session desk) -> display name; a session desk also has the role it runs as. */
-export type Roster = ReadonlyMap<string, { name: string; role?: string }>;
+/** Who is on the floor: agent id (a role) -> display name. */
+export type Roster = ReadonlyMap<string, { name: string }>;
 
-/** The figure id of a session's desk. */
-export const sessionFigure = (id: string): string => `session:${id}`;
-
-/** The figure an event's actor is: the session's own desk when the actor is the role that session runs as. */
-export function figureOf(actor: string | undefined, session: string | undefined, roster: Roster): string | undefined {
-  if (!actor || !session) return actor;
-  const id = sessionFigure(session);
-  return roster.get(id)?.role === actor ? id : actor;
-}
+/** Each session's main role (session id -> the role its main thread runs as), from the sessions board. */
+export type SessionMains = ReadonlyMap<string, string>;
 
 /** Reviewer roles: a handoff to one of them is shown as a review. */
 export const REVIEWERS = new Set(['code-reviewer', 'security-reviewer', 'design-critic', 'qa-tester']);
@@ -104,19 +98,19 @@ export function actorName(actor: string | undefined, roster: Roster): string {
 }
 
 /** Map one event to floor actions and a feed line (its texts in the current language). */
-export function eventToOffice(e: OfficeEvent, roster: Roster): Mapped {
+export function eventToOffice(e: OfficeEvent, roster: Roster, mains: SessionMains = new Map()): Mapped {
   const d = e.data ?? {};
   const on = (id: string | undefined): id is string => !!id && roster.has(id);
   const name = (id: string | undefined) => actorName(id, roster);
-  const who = (id: string | undefined) => figureOf(id, e.session, roster);
-  // The session that started a sub-agent: its desk, else Horus.
-  const boss = e.session && roster.has(sessionFigure(e.session)) ? sessionFigure(e.session) : roster.has('chief-of-staff') ? 'chief-of-staff' : undefined;
+  // Who started a sub-agent: the role the session's main thread runs as, else Horus.
+  const main = e.session ? mains.get(e.session) : undefined;
+  const boss = main && roster.has(main) ? main : roster.has('chief-of-staff') ? 'chief-of-staff' : undefined;
   const feat = e.feature ? ` (${e.feature})` : '';
   const base = { at: e.at };
   switch (e.type) {
     case 'handoff': {
-      const from = who(asText(d.from) || e.actor || '') ?? '';
-      const to = who(asText(d.to)) ?? '';
+      const from = asText(d.from) || e.actor || '';
+      const to = asText(d.to);
       const status = asText(d.status);
       const bad = status === 'blocked' || status === 'failed' ? (status as OfficeStatus) : null;
       const files = Array.isArray(d.files) ? d.files.map(asText).filter(Boolean) : [];
@@ -137,7 +131,7 @@ export function eventToOffice(e: OfficeEvent, roster: Roster): Mapped {
     case 'approval.requested': {
       const id = asText(d.id);
       const title = asText(d.title) || (asText(d.kind) ? t('{kind} approval{feature}', { kind: asText(d.kind), feature: feat }) : t('An approval{feature}', { feature: feat }));
-      const asker = on(who(e.actor)) ? who(e.actor) : roster.has('chief-of-staff') ? 'chief-of-staff' : roster.keys().next().value;
+      const asker = on(e.actor) ? e.actor : roster.has('chief-of-staff') ? 'chief-of-staff' : roster.keys().next().value;
       const actions: OfficeAction[] = id && asker ? [{ t: 'ask', id, from: asker, text: short(title), after: 'working', quiet: true }] : [];
       return { actions, feed: { ...base, from: asker ? name(asker) : name(e.actor), to: t('You'), text: t('Needs your approval: {title}', { title: short(title) }), kind: 'ask' }, approvals: true };
     }
@@ -153,7 +147,7 @@ export function eventToOffice(e: OfficeEvent, roster: Roster): Mapped {
       const file = asText(d.file);
       const leaf = file.split('/').pop() ?? '';
       const act = leaf ? t(e.type === 'file.write' ? 'Writing {file}' : 'Reading {file}', { file: leaf }) : t(e.type === 'file.write' ? 'Writing a file' : 'Reading a file');
-      const actor = who(e.actor);
+      const actor = e.actor;
       const actions: OfficeAction[] = on(actor) ? [{ t: 'status', who: actor, status: 'working', flash: e.type === 'file.write', act }] : [];
       return { actions, feed: e.type === 'file.write' ? { ...base, from: name(actor), to: null, text: file ? t('Wrote {file}{feature}', { file, feature: feat }) : t('Wrote a file{feature}', { feature: feat }), kind: 'msg' } : null };
     }
@@ -191,7 +185,7 @@ export function eventToOffice(e: OfficeEvent, roster: Roster): Mapped {
       };
     }
     case 'feature.created': {
-      const opener = on(who(e.actor)) ? who(e.actor) : roster.has('chief-of-staff') ? 'chief-of-staff' : undefined;
+      const opener = on(e.actor) ? e.actor : roster.has('chief-of-staff') ? 'chief-of-staff' : undefined;
       const title = asText(d.title) || e.feature || t('a feature');
       return { actions: opener ? [{ t: 'status', who: opener, status: 'working', flash: true, act: t('Opening {title}', { title: short(title, 40) }) }] : [], feed: { ...base, from: name(opener ?? e.actor), to: null, text: short(asText(d.kind) ? t('New {kind}: {title}', { kind: asText(d.kind), title }) : t('New feature: {title}', { title })), kind: 'msg' } };
     }
@@ -202,8 +196,7 @@ export function eventToOffice(e: OfficeEvent, roster: Roster): Mapped {
     case 'release.marketing_requested':
       return { actions: roster.has('marketer') ? [{ t: 'status', who: 'marketer', status: 'working', flash: true, act: t('Writing launch notes') }] : [], feed: { ...base, from: name('marketer'), to: null, text: asText(d.version) ? t('Launch notes requested for {version}', { version: asText(d.version) }) : t('Launch notes requested for the release'), kind: 'msg' } };
     default:
-      // The heavy lock is taken for a session: the line names that session when it has a desk.
-      return { actions: [], feed: { ...base, from: name(e.type.startsWith('heavy.') && e.session && roster.has(sessionFigure(e.session)) ? sessionFigure(e.session) : who(e.actor)), to: null, text: describe(e), kind: 'msg' } };
+      return { actions: [], feed: { ...base, from: name(e.actor), to: null, text: describe(e), kind: 'msg' } };
   }
 }
 
@@ -247,64 +240,64 @@ function describe(e: OfficeEvent): string {
 }
 
 /** One session card as the sessions board gives it (components/sessions: SessionCard), the fields used here. */
-export interface HoldCard {
-  id: string;
-  name?: string;
+export interface HoldCard extends NamedSession {
   kind: 'horus' | 'work' | 'direct';
   role: string;
   title: string;
-  feature?: string;
   status: string;
   live: boolean;
   last_at: string;
+  /** The sub-agent roles running in the session now. */
+  running?: string[];
 }
 
-/** At most this many session desks; working sessions always get one. */
-export const MAX_SESSION_DESKS = 12;
-/** A session not live and not waiting on you keeps its desk this long after it was last seen. */
-const DESK_KEEP_MS = 12 * 60 * 60_000;
+/** The session's main thread is at work: live and working, or waiting on you. */
+const mainAtWork = (c: HoldCard) => (c.status === 'working' && c.live) || c.status === 'waiting';
 
-/**
- * The sessions that get a desk: working and waiting ones always, then the ones seen in the last twelve
- * hours, most recent first, up to MAX_SESSION_DESKS. The same cards as the tabs, so the counts agree.
- */
-export function floorSessions<C extends HoldCard>(cards: readonly C[], now: number = Date.now()): C[] {
-  const must = cards.filter((c) => (c.status === 'working' && c.live) || c.status === 'waiting');
-  const rest = cards
-    .filter((c) => !must.includes(c) && c.status !== 'ended' && now - (Date.parse(c.last_at) || 0) < DESK_KEEP_MS)
-    .sort((a, b) => b.last_at.localeCompare(a.last_at));
-  return [...must, ...rest.slice(0, Math.max(0, MAX_SESSION_DESKS - must.length))];
-}
-
-/**
- * The roster with a desk for each session (floorSessions): under the session's own name, in the department
- * of the role it runs as (Leadership for a normal session), else the first department. The desk works while
- * its session is live and waits while the session waits on you.
- */
-export function sessionDesks(departments: RosterDepartment[], cards: readonly HoldCard[]): RosterDepartment[] {
-  if (!cards.length) return departments;
-  const out = departments.map((d) => ({ ...d, agents: [...d.agents] }));
-  const lead = out.find((d) => d.agents.some((a) => a.id === 'chief-of-staff')) ?? out[0];
-  for (const c of cards) {
-    const home = out.find((d) => d.agents.some((a) => a.id === c.role && a.status !== 'off')) ?? lead;
-    if (!home) continue;
-    const status: OfficeStatus = c.status === 'waiting' ? 'waiting' : c.status === 'working' && c.live ? 'working' : 'idle';
-    home.agents.push({ id: sessionFigure(c.id), name: sessionName(c), role: 'Claude Code session', status, enabled: true });
-  }
+/** Who works in a session now, by role: the role its main thread runs as while it is at work, and each sub-agent running in it. */
+export function sessionWorkers(c: HoldCard): string[] {
+  const out = mainAtWork(c) ? [c.role] : [];
+  for (const r of c.running ?? []) if (!out.includes(r)) out.push(r);
   return out;
 }
 
+/** The sessions each agent works in now: role -> its sessions, in the order of the cards (the tabs' order). */
+export function agentSessions<C extends HoldCard>(cards: readonly C[]): Map<string, C[]> {
+  const out = new Map<string, C[]>();
+  for (const c of cards) for (const r of sessionWorkers(c)) out.set(r, [...(out.get(r) ?? []), c]);
+  return out;
+}
+
+/** At most this many session tags under an agent; the rest are counted ("+N"). */
+export const MAX_TAGS = 2;
+
+/** One tag under an agent: a session's short name (id: the session), or the count of the rest (id: ""). */
+export interface SessionTag {
+  id: string;
+  text: string;
+  /** The full names, for the tooltip and the label read out. */
+  full: string;
+}
+
+/** The tags under an agent for its sessions: the short names of the first two, then "+N" for the rest. */
+export function sessionTags(cards: readonly HoldCard[]): SessionTag[] {
+  const tags: SessionTag[] = cards.slice(0, MAX_TAGS).map((c) => ({ id: c.id, text: shortSessionName(c), full: sessionName(c) }));
+  const rest = cards.slice(MAX_TAGS);
+  if (rest.length) tags.push({ id: '', text: `+${rest.length}`, full: rest.map((c) => sessionName(c)).join(t(', ')) });
+  return tags;
+}
+
 /**
- * Who the live sessions keep busy: session desk -> what the session works on (its speech bubble when it has
- * no fresher news). A card counts when the tabs show it Working (live, nothing waits on you, no PR in review).
- * Sessions without a desk on the floor are left out.
+ * Who the live sessions keep busy: role -> what it works on (its speech bubble when it has no fresher news).
+ * A session's main role counts while the tabs show it Working (live, nothing waits on you, no PR in review);
+ * a running sub-agent counts while it runs. Roles not on the floor are left out.
  */
 export function sessionHolds(cards: readonly HoldCard[], roster: Roster): Record<string, string> {
   const out: Record<string, string> = {};
   for (const c of cards) {
-    const id = sessionFigure(c.id);
-    if (c.status !== 'working' || !c.live || !roster.has(id)) continue;
-    out[id] = c.kind === 'horus' || !c.feature ? t('In a session with you') : short(t('Working on {title}', { title: c.title }), 40);
+    const what = c.feature ? short(t('Working on {title}', { title: c.title }), 40) : '';
+    if (c.status === 'working' && c.live && roster.has(c.role) && !out[c.role]) out[c.role] = c.kind === 'horus' || !what ? t('In a session with you') : what;
+    for (const r of c.running ?? []) if (roster.has(r) && !out[r]) out[r] = what || t('On a task');
   }
   return out;
 }

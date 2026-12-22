@@ -10,7 +10,7 @@
 // heavy lock.
 import { Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  buildSessionBoard, canProject, cleanupFeatureSession, eventStore, findProjectEntry, listApprovals, loadCompany, loadContext, loadScope,
+  buildSessionBoard, canProject, nameUnnamedSessions, cleanupFeatureSession, eventStore, findProjectEntry, listApprovals, loadCompany, loadContext, loadScope,
   releaseHeavyLock, roleInProject, settleSessionBoard, type AgentDef, type Company, type DeirEvent, type Principal,
 } from '@deir/core';
 import { needProject, projectContext } from '../../common/access.js';
@@ -59,7 +59,7 @@ export class OfficeController {
       company = ctx.company;
       events = eventStore(ctx.project.root).list();
       approvals = listApprovals(ctx.project.root, { status: 'pending' });
-      // A running sub-agent keeps its role busy; each session has its own desk (the web adds them).
+      // A running sub-agent keeps its role busy; the web lights each session's main role from the sessions board.
       busy = subagentBusyRoles(events);
     } else {
       // Not on this machine yet: the roster of its organization (or of the workspace), nobody busy.
@@ -140,8 +140,10 @@ export class OfficeController {
   private sessions(user: Principal, org: string | null, project: string): unknown {
     needProject(user, 'read', org, project);
     const ctx = projectContext(this.home, org, project);
-    const board = buildSessionBoard(ctx.project, { home: this.home });
+    const built = buildSessionBoard(ctx.project, { home: this.home });
     const viewer = roleInProject(user, org, project) === 'viewer';
+    // A session whose hooks never recorded a name gets the title Claude Code keeps for it, when it has one.
+    const board = { ...built, cards: nameUnnamedSessions(ctx.project.root, built.cards, { record: !viewer }) };
     const cleaned = viewer ? [] : settleSessionBoard(ctx.project.root, board);
     // The buttons match the routes: cleaning up and freeing the lock need manage_org on the project; the
     // session settings are the workspace owner's preferences.

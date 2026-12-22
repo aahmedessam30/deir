@@ -11,6 +11,8 @@ Every notable change to Deir is recorded here. The format follows
 - When skills do not install, the dashboard says why: how many the scan stopped and what it found, and which
   come with Laravel Boost, instead of "Nothing was installed". **I read it: install** installs a skill the scan
   stopped, at the computer.
+- A skill the scan stopped and a person then allowed in (**I read it: install**, or `--allow-flagged`) now loads
+  into its agents from the start like the others, instead of showing "Not installed" on the Skills card.
 - Agents load their installed skills from the start again after the catalog moves a capability to another
   skill or version: the skill shows **Update**, and installing it records your review.
 

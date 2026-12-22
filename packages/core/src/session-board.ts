@@ -28,7 +28,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 /** A session counts as live when a hook saw it this recently. */
 export const LIVE_MS = 15 * 60_000;
 /** Sessions shown on the board: open ones seen in the last 3 days, finished ones of the last 7. */
-const OPEN_WINDOW_MS = 3 * 86_400_000;
+export const OPEN_WINDOW_MS = 3 * 86_400_000;
 const DONE_WINDOW_MS = 7 * 86_400_000;
 
 // ---------- this machine ----------

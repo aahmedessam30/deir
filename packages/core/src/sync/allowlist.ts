@@ -1,0 +1,171 @@
+// What a linked laptop sends to its server: an allowlist per record type. A field that is not listed here is
+// never sent. Never sent at all: source code, diffs, file contents or names, prompts, transcripts, message
+// and note text, commands, environment variables and local paths (a session's folder, the repo root, which
+// is also the local project key). Pure functions: a database row in, the payload out.
+import { asRecord, asString } from '../util/coerce.js';
+
+/** The record types that go up. */
+export const SYNC_KINDS = ['session', 'feature', 'event', 'approval', 'spend'] as const;
+export type SyncKind = (typeof SYNC_KINDS)[number];
+
+/** Kinds whose record changes over time (sent again when it changes); the others are append-only. */
+export const CHANGING_KINDS: readonly SyncKind[] = ['session', 'feature', 'approval'];
+
+/** An approval's title is cut to this many characters: deciding on the server needs it, no more. */
+export const TITLE_MAX = 200;
+
+/**
+ * Event `data` keys sent per event type. Every event type Deir writes has a row (a test checks that), and a
+ * type with an empty list sends no `data`. An unknown type sends no `data` either.
+ */
+export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
+  'session.started': ['kind', 'source'],
+  handoff: ['from', 'to', 'status'],
+  message: ['kind', 'to', 'thread'],
+  'gate.result': ['gate', 'ok', 'missing'],
+  'approval.requested': ['id', 'kind', 'decision'],
+  'approval.decided': ['id', 'kind', 'decision'],
+  'heavy.taken': ['kind', 'auto', 'waited_since', 'shared'],
+  'heavy.released': ['kind', 'auto', 'waited_since', 'shared'],
+  'feature.created': ['kind', 'lane', 'size', 'from', 'to'],
+  'feature.reclassified': ['kind', 'lane', 'size', 'from', 'to'],
+  'release.created': ['version', 'features'],
+  'release.feature_added': ['version', 'features'],
+  'release.shipped': ['version', 'features'],
+  'project.staff_changed': ['department', 'role', 'on'],
+  'capability.swapped': ['capability', 'scope', 'skills', 'approval'],
+  'stack.proposed': ['approval'],
+  'stack.approved': ['approval'],
+  // Types that send no data: the type, time and actor only.
+  'agent.stopped': [],
+  'guard.set': [],
+  'project.move': [],
+  'release.marketing_requested': [],
+  'stack.detected': [],
+  'stack.set': [],
+};
+
+type Row = Record<string, unknown>;
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'bigint' ? Number(v) : 0);
+const json = (v: unknown): Record<string, unknown> => {
+  if (typeof v !== 'string' || !v) return {};
+  try {
+    return asRecord(JSON.parse(v));
+  } catch {
+    return {};
+  }
+};
+
+/** A plain JSON value only (no objects with unknown keys inside): strings, numbers, booleans, null, lists of those. */
+function plain(v: unknown): unknown {
+  if (v === null || typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') return v;
+  if (Array.isArray(v)) return v.filter((x) => x === null || ['boolean', 'number', 'string'].includes(typeof x));
+  return undefined;
+}
+
+function pick(data: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (!(k in data)) continue;
+    const v = plain(data[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A work_sessions row: never its folder (cwd), worktree paths or branch names. */
+export function sessionPayload(r: Row): Record<string, unknown> {
+  return {
+    id: asString(r.id),
+    kind: asString(r.kind),
+    role: asString(r.role),
+    feature: str(r.feature),
+    lane: str(r.lane),
+    started_at: asString(r.started_at),
+    last_at: asString(r.last_at),
+    ended_at: str(r.ended_at),
+    ended_reason: str(r.ended_reason),
+  };
+}
+
+/** A features row: the summary fields of its status, never the agents' notes or any feature document. */
+export function featurePayload(r: Row): Record<string, unknown> {
+  const s = json(r.status_json);
+  return {
+    slug: asString(r.slug),
+    title: asString(s.title, asString(r.slug)).slice(0, TITLE_MAX),
+    kind: str(s.kind),
+    lane: str(s.lane),
+    size: str(s.size),
+    stage: str(s.stage),
+    updated_at: asString(r.updated_at),
+  };
+}
+
+/** An events row: type, time, actor, feature, session, and the `data` keys of its type only. */
+export function eventPayload(r: Row): Record<string, unknown> {
+  const type = asString(r.type);
+  const data = pick(json(r.data_json), EVENT_DATA_KEYS[type] ?? []);
+  return {
+    seq: num(r.id),
+    type,
+    at: asString(r.at),
+    actor: str(r.actor),
+    feature: str(r.feature),
+    session: str(r.session),
+    ...(data ? { data } : {}),
+  };
+}
+
+/** An approvals row: never the decider's note or its data, except a budget's amount, scope and period. */
+export function approvalPayload(r: Row): Record<string, unknown> {
+  const kind = asString(r.kind);
+  const data = kind === 'budget' ? pick(json(r.data_json), ['add_usd', 'scope', 'period']) : undefined;
+  return {
+    id: asString(r.id),
+    kind,
+    title: asString(r.title).slice(0, TITLE_MAX),
+    feature: str(r.feature),
+    ref: str(r.ref),
+    requested_by: asString(r.requested_by),
+    requested_at: asString(r.requested_at),
+    status: asString(r.status),
+    decided_by: str(r.decided_by),
+    decided_at: str(r.decided_at),
+    source: str(r.source),
+    ...(data ? { data } : {}),
+  };
+}
+
+/** A ledger_entries row: the numbers, never the transcript they were counted from. */
+export function spendPayload(r: Row): Record<string, unknown> {
+  return {
+    seq: num(r.seq),
+    day: asString(r.day),
+    at: asString(r.at),
+    agent: asString(r.agent),
+    usd: num(r.usd),
+    input_tokens: num(r.input_tokens),
+    output_tokens: num(r.output_tokens),
+    source: asString(r.source),
+    session: str(r.session),
+  };
+}
+
+/** The payload of a row of `kind`. */
+export function payloadOf(kind: SyncKind, row: Row): Record<string, unknown> {
+  switch (kind) {
+    case 'session':
+      return sessionPayload(row);
+    case 'feature':
+      return featurePayload(row);
+    case 'event':
+      return eventPayload(row);
+    case 'approval':
+      return approvalPayload(row);
+    case 'spend':
+      return spendPayload(row);
+  }
+}

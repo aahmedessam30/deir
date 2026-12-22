@@ -53,3 +53,7 @@ export * from './db/migrations/index.js';
 export * from './db/legacy-import.js';
 export * from './data-import.js';
 export * from './test-framework.js';
+export * from './sync/allowlist.js';
+export * from './sync/outbox.js';
+export * from './sync/down.js';
+export { readSetting, writeSetting } from './db/settings.js';

@@ -58,7 +58,7 @@ describe('approvals and notices in local mode', () => {
     assert.equal(((await ok.json()) as { status: string }).status, 'approved');
     const again = await app.request(`${local}/api/approvals/${first}/decide`, { method: 'POST', headers: write, body: JSON.stringify({ decision: 'reject' }) });
     assert.equal(again.status, 409);
-    assert.deepEqual(await again.json(), { error: { code: 'conflict', message: `approval ${first} is already approved` } });
+    assert.deepEqual(await again.json(), { error: { code: 'approval_already_decided', message: `approval ${first} is already approved` } });
     const none = await app.request(`${local}/api/approvals/apr-nope/decide`, { method: 'POST', headers: write, body: JSON.stringify({ decision: 'reject' }) });
     assert.equal(none.status, 404);
     assert.deepEqual(await none.json(), { error: { code: 'not_found', message: 'no approval apr-nope' } });

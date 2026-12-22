@@ -10,3 +10,8 @@ export { defaultWebDir, SPA_CSP } from './common/http/pages.js';
 export { localToken, newToken, type OfficeMode, type RunningOffice, type StartOptions } from './start-options.js';
 export { HttpError } from './common/errors/http-error.js';
 export { OFFICE_RECENT, OFFICE_WINDOWS, officeStatuses, sessionBusyRoles, statusesOf, type OfficeAgentStatus } from './modules/office/office-status.js';
+export { BACKOFF_FIRST_MS, BACKOFF_MAX_MS, CYCLE_MS, startSyncRunner, SyncRunner, syncState, type CycleResult, type RunnerOptions, type SyncState } from './modules/sync/sync.runner.js';
+export { CALL_TIMEOUT_MS, HttpSyncTransport, TransportError, type SyncTransport } from './modules/sync/transport.js';
+export { MAX_PUSH_ITEMS, syncProjectKey } from './modules/sync/ingest.js';
+export { cleanDown } from './modules/sync/down-queue.js';
+export { SYNC_LIMIT } from './modules/sync/sync.controller.js';

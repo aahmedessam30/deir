@@ -140,7 +140,7 @@ describe('devices through the API (server mode)', () => {
   };
 
   it('lists the device routes and the link route apart from the sign-in routes', () => {
-    assert.deepEqual([...DEVICE_ROUTES].sort(), ['GET /api/sync/projects', 'POST /api/devices/rotate', 'POST /api/devices/unlink']);
+    assert.deepEqual([...DEVICE_ROUTES].sort(), ['GET /api/sync/projects', 'GET /api/sync/pull', 'GET /api/sync/stream', 'POST /api/devices/rotate', 'POST /api/devices/unlink', 'POST /api/sync/push']);
     assert.deepEqual([...LINK_CODE_ROUTES], ['POST /api/devices/link']);
   });
 

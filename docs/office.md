@@ -147,6 +147,33 @@ Projects in the office:
   organization: `{ id, name, template?, git_owner?, git_owner_kind?, budget? }`; Unlimited unless a limit is given).
   Each lists only what you can read and answers 403 or 404 like the routes above.
 
+### A linked laptop and its server
+
+Once a laptop is linked (Settings, Server link, or `deir link`; see [reference](reference.md)), the laptop's
+office keeps it in step with the server, both ways:
+
+- **Up.** Work sessions, features (title, kind, lane, size, stage), events, approvals and spend go to the
+  server, for the projects that exist there (same organization and project id as `.deir/project.yaml`) and
+  that you are a member of. Only metadata is sent: never code, diffs, file names, prompts, transcripts, the
+  text of agent messages or notes, commands, or where the repo is on your disk. An approval's title is sent
+  (cut to 200 characters) so it can be decided on the server; its note is not.
+- **Down.** When an owner or admin decides one of your approvals on the server, the decision reaches your
+  laptop within seconds while its office runs, and counts like any other (source `server`).
+- **Offline.** Changes are queued in `deir.db` even when the office is stopped (a hook or the CLI writing is
+  enough) and go up, in order, when the server can be reached again; nothing is dropped. Decisions made on the
+  server while you were away arrive when the laptop is back.
+- **Both decided.** An approval decided on one side closes on the other. If the laptop and the server decided
+  it differently, the laptop's decision stands (its agents already acted on it); the server keeps both and
+  tells the person who decided there.
+- **On the server**, synced projects show their approvals with the usual rule: a member sees the projects
+  they belong to, the owner sees all.
+
+Settings, Server link shows the sync status: up to date, how many changes wait, or what the server refused
+(for example a project you are no longer a member of). The first link also sends the laptop's earlier
+history. Revoking the laptop on the server stops sync at once; the laptop keeps what was waiting, so linking
+it again sends nothing twice. API: `POST /api/sync/push`, `GET /api/sync/pull?cursor=`, `GET /api/sync/stream`
+(device token only) on the server; `GET /api/sync/status` on the laptop.
+
 ### Roles
 
 Per organization. The workspace owner is owner of every organization.

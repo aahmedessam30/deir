@@ -486,6 +486,8 @@ export interface SkillInstallJob {
   started_at: string;
 }
 
+export type SkillBranchBlock = 'git_exclude' | 'no_commit' | 'detached' | 'no_remote';
+
 /** What the install panel needs: the skills, how they may be saved, and an install still running. */
 export interface SkillInstallState {
   items: SkillInstallItem[];
@@ -494,6 +496,8 @@ export interface SkillInstallState {
   /** The modes this device may use (a phone: the branch only). */
   phone_modes: ('branch' | 'local')[];
   git_exclude: boolean;
+  /** Why a branch and pull request is not offered here, or null. */
+  branch_block: SkillBranchBlock | null;
   can_install: boolean;
   running: SkillInstallJob | null;
 }

@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, CircleCheck, GitPullRequest, HardDrive, LoaderCircle, X } from 'lucide-react';
 import { AgentIcon, useDepartmentColour } from '../agents/AgentCard';
-import { workApi, type SkillInstallItem, type SkillInstallJob, type SkillInstallState } from '../work/api';
+import { workApi, type SkillInstallItem, type SkillInstallJob, type SkillInstallState, type SkillBranchBlock } from '../work/api';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { FormMessage } from '../ui/input';
@@ -53,9 +53,19 @@ export function SourceLine({ item }: { item: Pick<SkillInstallItem, 'source' | '
   );
 }
 
-function saveLine(mode: Mode, gitExclude: boolean, project: string): string {
+function saveLine(mode: Mode, gitExclude: boolean, project: string, block: SkillBranchBlock | null): string {
   if (gitExclude) return t('Stays on this computer: this repo keeps Deir’s files out of git.');
-  return mode === 'branch' ? t('Opens a branch and a pull request in {project}', { project }) : t('Leaves the changes in the repo, not committed');
+  if (mode === 'branch') return t('Opens a branch and a pull request in {project}', { project });
+  const local = t('Leaves the changes in the repo, not committed');
+  return block ? `${branchBlockText(block)} ${local}` : local;
+}
+
+/** Why a branch and pull request is not offered, in a sentence. */
+export function branchBlockText(block: SkillBranchBlock): string {
+  if (block === 'no_commit') return t('No pull request: this repo has no commit yet.');
+  if (block === 'detached') return t('No pull request: this repo is not on a branch.');
+  if (block === 'no_remote') return t('No pull request: this repo has no remote to push to.');
+  return t('Stays on this computer: this repo keeps Deir’s files out of git.');
 }
 
 export function InstallSkillsPanel({
@@ -123,6 +133,8 @@ export function InstallSkillsPanel({
     try {
       const { job: started } = await workApi.installSkills(org, project, rows.filter((r) => picked.has(r.id)).map((r) => r.id), mode);
       setJob(started);
+      // It can end before it starts (the repo cannot take a branch): report it like any finished install.
+      if (started.status !== 'running') onFinished(started);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -250,7 +262,7 @@ export function InstallSkillsPanel({
           <>
             <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-2">
               {state.git_exclude ? <HardDrive size={15} className="text-muted" aria-hidden="true" /> : <GitPullRequest size={15} className="text-muted" aria-hidden="true" />}
-              <span>{saveLine(mode, state.git_exclude, project)}</span>
+              <span>{saveLine(mode, state.git_exclude, project, state.branch_block)}</span>
               {modes.length > 1 && !job ? (
                 <>
                   <span aria-hidden="true">·</span>

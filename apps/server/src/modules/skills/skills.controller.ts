@@ -11,7 +11,7 @@ import {
   abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
   installPlan, installSkills, installStatus, listApprovals, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
   readGitExclude, readInstalled, readLock, readProposals, readRepoSkills, readSkillsPr, rejectProposal, removeSource, resolveAll, resolveCapability, setOptionalCapability,
-  startBranchInstall, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type InstallResult, type Principal,
+  startBranchInstall, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type InstallResult, type Principal,
 } from '@deir/core';
 import { allContexts, canCtx, needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -340,7 +340,8 @@ export class SkillsController {
     }
     const roles = new Map<string, { department: string; index: number }>();
     ctx.company.departments.forEach((d, index) => d.agents.forEach((a) => roles.set(a.role, { department: d.id, index })));
-    const branchOk = !ctx.project.git_exclude;
+    const block = branchInstallBlock(ctx.project);
+    const branchOk = !block;
     const modes: ('branch' | 'local')[] = branchOk ? ['branch', 'local'] : ['local'];
     const running = [...this.jobs.values()].find((j) => j.key === projectLabel(org, project) && j.status === 'running') ?? null;
     return {
@@ -364,6 +365,8 @@ export class SkillsController {
       // A phone saves on a branch only: an install in place changes this computer's files unreviewed.
       phone_modes: req.phone ? modes.filter((m) => m === 'branch') : modes,
       git_exclude: !!ctx.project.git_exclude,
+      // Why a branch and pull request is not offered (no commit yet, no branch, no origin, or git_exclude).
+      branch_block: block,
       can_install: canCtx(user, 'swap_capability', ctx) && (!req.phone || branchOk),
       running: running ? this.jobView(running) : null,
     };
@@ -381,7 +384,8 @@ export class SkillsController {
     const mode = asString(body.mode);
     if (mode !== 'local' && mode !== 'branch') throw new HttpError(400, 'mode is "branch" or "local"');
     if (req.phone && mode !== 'branch') throw new HttpError(403, 'not allowed from a phone: install in place at the computer, or on a branch');
-    if (mode === 'branch' && ctx.project.git_exclude) throw new HttpError(400, 'this repo keeps Deir’s files out of git: install in place');
+    const block = mode === 'branch' ? branchInstallBlock(ctx.project) : null;
+    if (block) throw new HttpError(400, branchBlockMessage(block));
     const known = new Map(installStatus(ctx.project, ctx.company, this.home).map((i) => [i.id, i]));
     const ids = [...new Set(asArray(body.ids).map((i) => asString(i)).filter(Boolean))];
     if (!ids.length) throw new HttpError(400, 'ids: choose at least one skill');

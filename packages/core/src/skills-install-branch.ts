@@ -54,17 +54,45 @@ function stamp(d = new Date()): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-/** Make a worktree of the project's current branch on a new branch, under DEIR_HOME. */
-export function startBranchInstall(project: Project, home: string): BranchWork {
-  if (project.git_exclude) throw new Error('this repo keeps Deir’s files out of git: install in place');
-  const root = project.root;
+/** Why a project cannot install on a branch, or null when it can. */
+export type BranchBlock = 'git_exclude' | 'no_commit' | 'detached' | 'no_remote';
+
+const BLOCK_MESSAGE: Record<BranchBlock, string> = {
+  git_exclude: 'this repo keeps Deir’s files out of git: install in place',
+  no_commit: 'the repo has no commit yet: install in place, or commit and push first',
+  detached: 'the repo is not on a branch: install in place',
+  no_remote: 'the repo has no "origin" remote to push to: install in place',
+};
+
+export function branchBlockMessage(block: BranchBlock): string {
+  return BLOCK_MESSAGE[block];
+}
+
+/** A branch install needs a commit to start from, a branch, and an origin to push to. */
+export function branchInstallBlock(project: Project): BranchBlock | null {
+  if (project.git_exclude) return 'git_exclude';
   let base: string;
   try {
-    base = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    git(project.root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+    base = git(project.root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   } catch {
-    throw new Error('not a git repository with a commit: install in place');
+    return 'no_commit';
   }
-  if (!base || base === 'HEAD') throw new Error('the repo is not on a branch: install in place');
+  if (!base || base === 'HEAD') return 'detached';
+  try {
+    git(project.root, ['remote', 'get-url', 'origin']);
+  } catch {
+    return 'no_remote';
+  }
+  return null;
+}
+
+/** Make a worktree of the project's current branch on a new branch, under DEIR_HOME. */
+export function startBranchInstall(project: Project, home: string): BranchWork {
+  const block = branchInstallBlock(project);
+  if (block) throw new Error(BLOCK_MESSAGE[block]);
+  const root = project.root;
+  const base = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const branch = `deir/skills-${stamp()}`;
   // Absolute: git makes the worktree from the repo's folder, so a relative home would land inside it.
   const worktree = path.resolve(home, 'cache', 'skills-branches', `${project.id}-${Date.now()}`);

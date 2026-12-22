@@ -1,6 +1,6 @@
 {
   "name": "deir",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "An AI company in your terminal: a team of named AI agents that turns a request into a merged change, with you approving every gate. Works with the AI coding tools you already use, such as Claude Code.",
   "keywords": [

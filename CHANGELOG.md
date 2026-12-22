@@ -6,6 +6,8 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+## 0.1.1 - 2026-12-23
+
 ### Added
 
 - **Install skills from the dashboard.** The project page's Skills card says how many skills are new or

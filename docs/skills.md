@@ -67,6 +67,18 @@ place only too, and the skills join the block in `.git/info/exclude`. The **Skil
 with the same panel; open a row for its capability, pinned version, content hash, scan and **Swap**. Only
 the owner or an admin installs; `deir skills install --yes` does the same from a terminal.
 
+A skill the scan stops (risky text such as reading `.env`) is not installed: the panel and the Skills page say
+what the scan found, and **I read it: install** installs it once you have read it (at the computer, like
+`--allow-flagged`). A skill its package renders in the project (Laravel Boost's `SKILL.blade.php`) says so: it
+arrives with `php artisan boost:install` in a Laravel app.
+
+A stack can expect a tool in the project whose skills come with it: Laravel expects Laravel Boost. When the
+project lacks it, the Skills card says so, with the commands to run in the project
+(`composer require laravel/boost --dev`, then `php artisan boost:install`) and a copy button for each. Deir
+never runs them, since `boost:install` writes `CLAUDE.md`, `AGENTS.md` and `.mcp.json`; review the diff. A
+repository with no Laravel app yet gets the same note, to run once the app is there. The tools a stack
+expects are listed under `tooling` in `data/stacks.yaml`.
+
 ## Capabilities with several skills
 
 A capability can use one skill or several together:

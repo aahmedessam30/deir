@@ -8,6 +8,9 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- When skills do not install, the dashboard says why: how many the scan stopped and what it found, and which
+  come with Laravel Boost, instead of "Nothing was installed". **I read it: install** installs a skill the scan
+  stopped, at the computer.
 - A skill the scan stopped and a person then allowed in (**I read it: install**, or `--allow-flagged`) now loads
   into its agents from the start like the others, instead of showing "Not installed" on the Skills card.
 - Agents load their installed skills from the start again after the catalog moves a capability to another
@@ -15,6 +18,8 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- The Skills card names a tool the project's stack expects but lacks, such as Laravel Boost in a Laravel app,
+  with the commands to add it and a copy button for each. Deir does not run them.
 - **Install skills from the dashboard.** The project page's Skills card says how many skills are new or
   updated, and **Review and install** opens a panel (a bottom sheet on a phone) with each skill's source,
   version and agents. Save the install on a branch with a pull request (your checkout is left alone; works from

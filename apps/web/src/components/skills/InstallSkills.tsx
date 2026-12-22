@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, CircleCheck, GitPullRequest, HardDrive, LoaderCircle, X } from 'lucide-react';
 import { AgentIcon, useDepartmentColour } from '../agents/AgentCard';
-import { workApi, type SkillInstallItem, type SkillInstallJob, type SkillInstallState, type SkillBranchBlock } from '../work/api';
+import { workApi, type SkillInstallItem, type SkillInstallJob, type SkillInstallState, type SkillBranchBlock, type SkillInstallProblem } from '../work/api';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { FormMessage } from '../ui/input';
@@ -128,10 +128,11 @@ export function InstallSkillsPanel({
     return () => window.clearTimeout(timer);
   }, [job, org, project, onFinished]);
 
-  async function start() {
+  async function start(only?: string[], allow: string[] = []) {
     setError(null);
     try {
-      const { job: started } = await workApi.installSkills(org, project, rows.filter((r) => picked.has(r.id)).map((r) => r.id), mode);
+      const ids = only ?? rows.filter((r) => picked.has(r.id)).map((r) => r.id);
+      const { job: started } = await workApi.installSkills(org, project, ids, mode, allow);
       setJob(started);
       // It can end before it starts (the repo cannot take a branch): report it like any finished install.
       if (started.status !== 'running') onFinished(started);
@@ -140,6 +141,8 @@ export function InstallSkillsPanel({
     }
   }
 
+  // Allowing a skill the scan stopped is a person's decision at the computer: a phone may not.
+  const canAllow = state.can_install && state.phone_modes.includes('local');
   const allOn = rows.length > 0 && rows.every((r) => picked.has(r.id));
   const count = rows.filter((r) => picked.has(r.id)).length;
   const order = job?.ids ?? [];
@@ -222,6 +225,20 @@ export function InstallSkillsPanel({
                   {st === 'done' ? <InstallStatus status="installed" /> : <InstallStatus status={r.status} />}
                 </span>
                 <SourceLine item={r} />
+                {r.problem && st !== 'done' ? <ProblemLine problem={r.problem} /> : null}
+                {r.problem?.kind === 'flagged' && !job && canAllow ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-1 self-start"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void start([r.id], r.problem?.flagged?.map((f) => f.name) ?? []);
+                    }}
+                  >
+                    {t('I read it: install')}
+                  </Button>
+                ) : null}
               </label>
               <AgentChips agents={r.agents} />
             </li>
@@ -307,11 +324,12 @@ export function InstallToast({ job, project, onClose }: { job: SkillInstallJob; 
   const n = job.installed.length;
   const link = job.pr_url ?? job.compare_url;
   let text: string;
-  if (job.status === 'failed' && !n) text = job.message ?? t('Nothing was installed.');
+  const why = problemSummary(job.problems);
+  if (job.status === 'failed' && !n) text = why || job.message || t('Nothing was installed.');
   else if (job.mode === 'branch' && job.pr_url) text = tp(n, 'Installed {n} skill · pull request opened in {project}', 'Installed {n} skills · pull request opened in {project}', { project });
   else if (job.mode === 'branch' && link) text = tp(n, 'Installed {n} skill on a branch · open its pull request on GitHub', 'Installed {n} skills on a branch · open its pull request on GitHub');
   else text = tp(n, 'Installed {n} skill', 'Installed {n} skills');
-  if (job.problems.length && n) text += ` · ${tp(job.problems.length, '{n} not installed', '{n} not installed')}`;
+  if (why && n) text += ` · ${why}`;
   return (
     <div
       role="status"
@@ -335,5 +353,31 @@ export function InstallToast({ job, project, onClose }: { job: SkillInstallJob; 
 export function installProblems(job: SkillInstallJob, items: SkillInstallItem[]): string | null {
   if (!job.problems.length) return null;
   const name = (id: string) => items.find((i) => i.id === id)?.names.join(', ') ?? id;
-  return job.problems.map((p) => `${name(p.id)}: ${p.message}`).join('\n');
+  return job.problems.map((p) => `${name(p.id)}: ${problemText(p)}`).join('\n');
+}
+
+/** Why these did not install, counted by reason, in one line. */
+export function problemSummary(problems: SkillInstallProblem[]): string {
+  const count = (k: SkillInstallProblem['kind']) => problems.filter((p) => p.kind === k).length;
+  const parts: string[] = [];
+  if (count('flagged')) parts.push(tp(count('flagged'), 'the scan stopped {n} until you read it', 'the scan stopped {n} until you read them'));
+  if (count('template')) parts.push(tp(count('template'), '{n} comes with Laravel Boost', '{n} come with Laravel Boost'));
+  if (count('other')) parts.push(tp(count('other'), '{n} could not install', '{n} could not install'));
+  return parts.join(' · ');
+}
+
+/** Why one skill did not install, in a sentence. */
+export function problemText(p: SkillInstallProblem): string {
+  if (p.kind === 'flagged') return t('The scan stopped it: {findings}', { findings: (p.flagged ?? []).flatMap((f) => f.findings).join('; ') });
+  if (p.kind === 'template') return t('Its package makes it in the project: in a Laravel app, run php artisan boost:install.');
+  return p.message;
+}
+
+/** Why a skill did not install the last time, under its name. */
+export function ProblemLine({ problem }: { problem: SkillInstallProblem }) {
+  return (
+    <span className={cn('text-xs', problem.kind === 'flagged' ? 'text-ochre' : 'text-muted')}>
+      {problemText(problem)}
+    </span>
+  );
 }

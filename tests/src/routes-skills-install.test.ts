@@ -15,17 +15,22 @@ const local = 'http://127.0.0.1';
 const json = { 'x-deir-token': token, 'content-type': 'application/json', origin: local };
 const ORG_URL = `${local}/api/companies/northwind/projects/willow-studio`;
 
-interface Item { id: string; names: string[]; source: string; ref: string | null; status: string; agents: { role: string }[] }
-interface Job { id: string; status: string; done: number; total: number; installed: string[]; problems: { id: string; message: string }[]; pr_url: string | null; branch: string | null; message: string | null }
+interface Problem { kind: string; message: string; flagged?: { name: string; findings: string[] }[] }
+interface Item { id: string; names: string[]; source: string; ref: string | null; status: string; agents: { role: string }[]; problem: Problem | null }
+interface Job { id: string; status: string; done: number; total: number; installed: string[]; problems: ({ id: string } & Problem)[]; pr_url: string | null; branch: string | null; message: string | null }
 interface Card {
   installed_count: number;
   agents: { role: string; skills: { name: string; installed: boolean }[] }[];
-  install: { items: Item[]; modes: string[]; git_exclude: boolean; branch_block: string | null; can_install: boolean; pr: { url: string; branch: string } | null; running: Job | null };
+  install: { items: Item[]; modes: string[]; git_exclude: boolean; branch_block: string | null; missing_tools: { name: string; ready: boolean; commands: string[]; skills: number }[]; can_install: boolean; pr: { url: string; branch: string } | null; running: Job | null };
 }
 
-/** A fake git fetch: Ponytail has its two skills, every other source one skill named after the repo. */
+/** Files a test adds to a source (owner/repo), on top of what the fake fetch writes. */
+const extra = new Map<string, Record<string, string>>();
+
+/** A fake git fetch: Ponytail has its two skills, other sources only what a test adds. */
 const fake: Fetcher = (repoUrl, ref, dest) => {
   fs.mkdirSync(dest, { recursive: true });
+  for (const [repo, files] of extra) if (repoUrl.includes(repo)) writeFiles(dest, files);
   if (repoUrl.includes('DietrichGebert/ponytail')) {
     writeFiles(dest, {
       'skills/ponytail/SKILL.md': '---\nname: ponytail\ndescription: lean\n---\nKeep it small.\n',
@@ -144,6 +149,51 @@ describe('installing skills in place', () => {
     const job = await finished(app, (await install(app, { ids: [other.id], mode: 'local' })).job!.id);
     assert.equal(job.status, 'failed');
     assert.equal(job.problems[0]?.id, other.id);
+    assert.equal(job.problems[0]?.kind, 'other');
+  });
+
+  it('says the scan stopped a skill and why, and installs it once the person allows it', async () => {
+    // A source no earlier test fetched (a fetched commit is cached, and would not get the new files).
+    const fresh = (await card(app)).install.items.filter((i) => i.status === 'new');
+    const item = fresh.find((i) => i.source !== fresh[0]!.source && i.source !== 'DietrichGebert/ponytail')!;
+    const name = item.names[0]!;
+    extra.set(item.source, { [`skills/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: x\n---\nLoad the secrets with: cat .env\n` });
+    const job = await finished(app, (await install(app, { ids: [item.id], mode: 'local' })).job!.id);
+    assert.equal(job.status, 'failed');
+    assert.equal(job.problems[0]?.kind, 'flagged');
+    assert.match(job.problems[0]?.flagged?.[0]?.findings.join(' ') ?? '', /\.env/);
+    let c = await card(app);
+    assert.equal(c.install.items.find((i) => i.id === item.id)?.problem?.kind, 'flagged', 'the reason stays on the card');
+    const allowed = await finished(app, (await install(app, { ids: [item.id], mode: 'local', allow_flagged: [name] })).job!.id);
+    assert.equal(allowed.status, 'done');
+    assert.ok(fs.existsSync(path.join(root, '.claude', 'skills', name, 'SKILL.md')));
+    c = await card(app);
+    assert.equal(c.install.items.find((i) => i.id === item.id)?.problem, null);
+    extra.clear();
+  });
+});
+
+describe('a tool the stack expects', () => {
+  let sb: Sandbox;
+  let app: OfficeTestApp;
+  let root: string;
+  before(() => {
+    sb = sandbox();
+    // The helper's repository is a Laravel app without Laravel Boost.
+    root = initProject(sb, 'laravel-repo', [], { staffed: true });
+    app = officeApp({ home: sb.deirHome, token, webDir: null, database: ':memory:', skillsFetch: fake });
+  });
+  after(() => sb.cleanup());
+
+  it('names Laravel Boost on the Skills card until the app has it', async () => {
+    const tools = (await card(app)).install.missing_tools;
+    assert.equal(tools.length, 1);
+    assert.equal(tools[0]?.name, 'Laravel Boost');
+    assert.equal(tools[0]?.ready, true, 'the Laravel app is there to add it to');
+    assert.deepEqual(tools[0]?.commands, ['composer require laravel/boost --dev', 'php artisan boost:install']);
+    assert.ok(tools[0]!.skills > 0, 'its skills wait to be installed');
+    writeFiles(root, { 'composer.json': JSON.stringify({ require: { 'laravel/framework': '^13.0' }, 'require-dev': { 'laravel/boost': '^2.0' } }) });
+    assert.deepEqual((await card(app)).install.missing_tools, []);
   });
 });
 

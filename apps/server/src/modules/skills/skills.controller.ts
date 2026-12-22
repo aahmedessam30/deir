@@ -11,7 +11,7 @@ import {
   abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
   installPlan, installSkills, installStatus, listApprovals, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
   readGitExclude, readInstalled, readLock, readProposals, readRepoSkills, readSkillsPr, rejectProposal, removeSource, resolveAll, resolveCapability, setOptionalCapability,
-  startBranchInstall, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type InstallResult, type Principal,
+  startBranchInstall, installProblem, readInstallProblems, updateInstallProblems, type InstallProblem, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type Principal,
 } from '@deir/core';
 import { allContexts, canCtx, needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -35,7 +35,7 @@ interface InstallJob {
   /** Skill folders installed (or already there). */
   installed: string[];
   /** Items that did not install, with why. */
-  problems: { id: string; message: string }[];
+  problems: ({ id: string } & InstallProblem)[];
   branch: string | null;
   pr_url: string | null;
   compare_url: string | null;
@@ -46,11 +46,6 @@ interface InstallJob {
 /** Installs by job id; the last one per project stays readable after it ends. */
 const JOBS = new Map<string, InstallJob>();
 
-function problemOf(r: InstallResult): string | null {
-  if (r.status === 'installed' || r.status === 'up-to-date') return null;
-  if (r.status === 'flagged') return `flagged by the scan, not installed: ${r.flagged.map((f) => f.name).join(', ')} (read it, then install it with "deir skills install --yes --allow-flagged")`;
-  return r.message ?? (r.missing.length ? `not in the source: ${r.missing.join(', ')}` : r.status);
-}
 
 @Controller('api')
 export class SkillsController {
@@ -342,6 +337,7 @@ export class SkillsController {
     ctx.company.departments.forEach((d, index) => d.agents.forEach((a) => roles.set(a.role, { department: d.id, index })));
     const block = branchInstallBlock(ctx.project);
     const branchOk = !block;
+    const problems = readInstallProblems(this.home, org, project);
     const modes: ('branch' | 'local')[] = branchOk ? ['branch', 'local'] : ['local'];
     const running = [...this.jobs.values()].find((j) => j.key === projectLabel(org, project) && j.status === 'running') ?? null;
     return {
@@ -355,6 +351,8 @@ export class SkillsController {
           source: gh ? `${gh.owner}/${gh.repo}` : i.source,
           ref: i.ref ? i.ref.slice(0, 7) : null,
           status: inPr ? ('in-pr' as const) : i.status,
+          // Why it did not install the last time (the scan stopped it, or its package makes it).
+          problem: i.status === 'installed' || inPr ? null : (problems[i.id] ?? null),
           agents: enabled
             .filter((a) => a.capabilities.some((c) => i.capabilities.includes(c)))
             .map((a) => ({ role: a.role, name: a.name, department: roles.get(a.role)?.department ?? '', department_index: roles.get(a.role)?.index ?? 0 })),
@@ -386,6 +384,9 @@ export class SkillsController {
     if (req.phone && mode !== 'branch') throw new HttpError(403, 'not allowed from a phone: install in place at the computer, or on a branch');
     const block = mode === 'branch' ? branchInstallBlock(ctx.project) : null;
     if (block) throw new HttpError(400, branchBlockMessage(block));
+    // Skills the scan stopped that the person read and allows: a human decision, at the computer only.
+    const allow = [...new Set(asArray(body.allow_flagged).map((n) => asString(n)).filter(Boolean))];
+    if (allow.length && req.phone) throw new HttpError(403, 'not allowed from a phone: allow a flagged skill at the computer');
     const known = new Map(installStatus(ctx.project, ctx.company, this.home).map((i) => [i.id, i]));
     const ids = [...new Set(asArray(body.ids).map((i) => asString(i)).filter(Boolean))];
     if (!ids.length) throw new HttpError(400, 'ids: choose at least one skill');
@@ -412,12 +413,13 @@ export class SkillsController {
       started_at: new Date().toISOString(),
     };
     this.jobs.set(job.id, job);
-    void this.runInstall(job, ctx, org, project, (id) => known.get(id)?.names.join(', ') ?? id);
+    void this.runInstall(job, ctx, org, project, (id) => known.get(id)?.names.join(', ') ?? id, allow);
     return { job: this.jobView(job) };
   }
 
-  private async runInstall(job: InstallJob, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, label: (id: string) => string): Promise<void> {
-    const opts = this.options.skillsFetch ? { fetch: this.options.skillsFetch } : {};
+  private async runInstall(job: InstallJob, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, label: (id: string) => string, allow: string[]): Promise<void> {
+    const opts = { ...(this.options.skillsFetch ? { fetch: this.options.skillsFetch } : {}), ...(allow.length ? { allowFlagged: allow } : {}) };
+    const seen: Record<string, InstallProblem | null> = {};
     let work: BranchWork | null = null;
     try {
       if (job.mode === 'branch') {
@@ -431,8 +433,9 @@ export class SkillsController {
         const results = work ? installOnBranch(work, ctx.project, ctx.company, this.home, { ...opts, only: [id] }) : installSkills(ctx.project, ctx.company, this.home, { ...opts, only: [id] });
         for (const r of results) {
           job.installed.push(...r.installed.map((s) => s.name));
-          const why = problemOf(r);
-          if (why) job.problems.push({ id, message: why });
+          const why = installProblem(r);
+          if (why) job.problems.push({ id, ...why });
+          seen[id] = why;
         }
         job.done++;
       }
@@ -457,6 +460,8 @@ export class SkillsController {
       job.message = messageOf(e);
       if (work) abandonBranchInstall(work);
     }
+    // Why each skill did not install stays on the card until it installs.
+    updateInstallProblems(this.home, org, project, seen);
     this.options.onProjectChanged?.(ctx.project.root);
   }
 

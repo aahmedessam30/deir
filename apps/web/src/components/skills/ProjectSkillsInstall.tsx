@@ -11,7 +11,7 @@ import { workApi, type SkillInstallItem, type SkillInstallJob } from '../work/ap
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { FormMessage } from '../ui/input';
-import { AgentChips, InstallSkillsPanel, InstallStatus, InstallToast, installProblems, SourceLine, waiting } from './InstallSkills';
+import { AgentChips, InstallSkillsPanel, InstallStatus, InstallToast, installProblems, ProblemLine, SourceLine, waiting } from './InstallSkills';
 
 type Filter = 'all' | 'installed' | 'waiting';
 
@@ -134,6 +134,7 @@ export function ProjectSkillsInstall({ org, project, details }: { org: string | 
                   <span className="text-xs text-muted [overflow-wrap:anywhere]" dir="ltr">
                     {i.capabilities.join(', ')}
                   </span>
+                  {i.problem ? <ProblemLine problem={i.problem} /> : null}
                 </span>
                 <span role="cell" className="justify-self-end md:justify-self-start">
                   <InstallStatus status={i.status} />

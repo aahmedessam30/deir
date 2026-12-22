@@ -72,7 +72,7 @@ export class ProjectsController {
       mode: this.options.mode,
       user: { id: user.id, name: user.name, workspaceOwner: user.workspaceOwner },
       stats: {
-        done_this_week: all.filter(({ f }) => f.state === 'done' && f.updated_at >= since).length,
+        done_this_week: all.filter(({ f }) => f.done_at !== null && f.done_at >= since).length,
         in_progress: open.length,
         in_progress_by_org: byOrg,
         waiting_on_you: approvals.length,

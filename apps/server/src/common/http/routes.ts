@@ -135,6 +135,8 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/server-link',
   'POST /api/server-link',
   'DELETE /api/server-link',
+  // The header search
+  'GET /api/search',
   // The event stream (the pages and /assets/ are answered by pages.ts, before any route)
   'GET /api/events',
 ];

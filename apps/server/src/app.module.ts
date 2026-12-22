@@ -18,6 +18,7 @@ import { InvitesController } from './modules/members/invites.controller.js';
 import { MembersController } from './modules/members/members.controller.js';
 import { EventsController } from './modules/events/events.controller.js';
 import { DevicesController } from './modules/devices/devices.controller.js';
+import { SearchController } from './modules/search/search.controller.js';
 import { ServerLinkController } from './modules/devices/server-link.controller.js';
 import { SERVER_OPTIONS, type ServerOptions } from './server-options.js';
 
@@ -27,7 +28,7 @@ export class AppModule {
   static forRoot(options: ServerOptions, db: Database): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, SettingsController, StaffingController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, EventsController],
+      controllers: [HealthController, SettingsController, StaffingController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, SearchController, EventsController],
       providers: [
         { provide: SERVER_OPTIONS, useValue: options },
         { provide: Database, useValue: db },

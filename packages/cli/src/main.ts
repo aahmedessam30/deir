@@ -40,6 +40,8 @@ Set up
   deir workspace import <file.yaml> create or update organizations and projects (no network calls)
   deir project list [--json]        every project, with its organization or "(standalone)"
   deir project move [<project>] --org <id> | --none [--from <org> | --from-none]   humans at a terminal only
+  deir project sync [on|off] [<project>] [--org <id> | --none]   show, or turn off/on, sending a project to the linked server
+                                    on|off: humans at a terminal only
 
 Work (called by agents and hooks)
   deir feature new "<title>" [--kind feature|fix|docs|design] [--lane <lane>] [--size small|large] [--affects backend,frontend]

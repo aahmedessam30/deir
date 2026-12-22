@@ -1,10 +1,12 @@
-// The header search: organizations, projects, features and agents whose name matches the query, grouped by
-// kind and only among what the person may read. A project shared with someone through a project role is
-// found, but its organization and the organization's agents are not.
+// The header search: organizations, projects, features, sessions and agents whose name matches the query,
+// grouped by kind and only among what the person may read. A project shared with someone through a project
+// role is found (with its features and sessions), but its organization and the organization's agents are not.
+// Sessions are the open ones the office shows as tabs, found by their name or their project's, most recent
+// first.
 import { Controller, Get, Inject, Query } from '@nestjs/common';
 import {
-  allScopes, can, canProject, hitRateLimit, listCompanies, listFeatures, listProjects, loadCompany, loadFeature, rankSearch,
-  SEARCH_MAX_QUERY, type Principal, type SearchCandidate, type SearchKind,
+  allScopes, can, canProject, hitRateLimit, listCompanies, listFeatures, listProjects, listSessions, LIVE_MS, loadCompany, loadFeature,
+  OPEN_WINDOW_MS, rankSearch, SEARCH_MAX_QUERY, sessionNames, type Principal, type SearchCandidate, type SearchKind,
 } from '@deir/core';
 import { AppError, RateLimitedError } from '../../common/errors/app-error.js';
 import { contextOf } from '../../common/views.js';
@@ -25,6 +27,12 @@ export interface SearchHit {
   project_name?: string;
   feature?: string;
   department?: string;
+  /** For an agent: a project of its organization the person may read, where the office shows it. */
+  office_project?: string;
+  /** For a session: whether it has a name in Claude Code (else `name` is its project's), when it started, and how it is now. */
+  named?: boolean;
+  started_at?: string;
+  status?: 'working' | 'idle';
 }
 
 @Controller('api')
@@ -44,6 +52,8 @@ export class SearchController {
   private *candidates(user: Principal): Generator<SearchCandidate<SearchHit>> {
     const home = this.options.home;
     const orgs = listCompanies(home);
+    const now = Date.now();
+    const sessions: { at: number; c: SearchCandidate<SearchHit> }[] = [];
     for (const org of allScopes(home, orgs)) {
       const member = org !== null && can(user, 'read', org);
       const projects = listProjects(org, home).filter((p) => canProject(user, 'read', org, p.id));
@@ -52,12 +62,13 @@ export class SearchController {
       const orgName = co?.name ?? null;
       if (member && co) {
         yield { kind: 'org', texts: [co.name, org], item: { kind: 'org', id: org!, name: co.name, org, org_name: co.name } };
+        const where = projects[0]?.id;
         for (const d of co.departments) {
           for (const a of d.agents) {
             yield {
               kind: 'agent',
               texts: [a.name, a.role, d.name],
-              item: { kind: 'agent', id: a.role, name: a.name, org, org_name: co.name, department: d.name },
+              item: { kind: 'agent', id: a.role, name: a.name, org, org_name: co.name, department: d.name, ...(where ? { office_project: where } : {}) },
             };
           }
         }
@@ -79,7 +90,27 @@ export class SearchController {
             item: { kind: 'feature', id: slug, name: title, org, org_name: orgName, project: p.id, project_name: p.name, feature: slug },
           };
         }
+        const named = sessionNames(root);
+        for (const s of listSessions(root)) {
+          const at = Date.parse(s.last_at) || 0;
+          if (s.ended_at || now - at > OPEN_WINDOW_MS) continue;
+          const name = named.get(s.id);
+          sessions.push({
+            at,
+            c: {
+              kind: 'session',
+              // A match on the project ranks all its sessions alike, so the most recent comes first.
+              texts: [name ?? '', p.name, p.id],
+              item: {
+                kind: 'session', id: s.id, name: name ?? p.name, org, org_name: orgName, project: p.id, project_name: p.name,
+                named: !!name, started_at: s.started_at, status: now - at < LIVE_MS ? 'working' : 'idle',
+              },
+            },
+          });
+        }
       }
     }
+    // Most recently active first, across projects (rankSearch keeps this order among equal matches).
+    yield* sessions.sort((a, b) => b.at - a.at).map((x) => x.c);
   }
 }

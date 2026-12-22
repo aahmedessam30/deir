@@ -64,4 +64,5 @@ them.
 
 On a Deir server, Settings lists each linked laptop with a dot: filled green when the server heard from it
 in the last two minutes, an empty ring when not. The top bar shows the same for your own laptops. A laptop is
-heard from when it talks to the server with its device token. Link a laptop under Settings, Devices.
+heard from when it talks to the server with its device token; while its Deir service runs, a linked laptop
+sends a heartbeat (its token, nothing else) once a minute. Link a laptop under Settings, Devices.

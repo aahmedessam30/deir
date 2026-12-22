@@ -24,6 +24,7 @@ export const PUBLIC_ROUTES: readonly string[] = [
 export const DEVICE_ROUTES: readonly string[] = [
   'POST /api/devices/rotate',
   'POST /api/devices/unlink',
+  'POST /api/devices/heartbeat',
   'GET /api/sync/projects',
   'POST /api/sync/push',
   'GET /api/sync/pull',
@@ -156,6 +157,8 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/share/phones/:id/test',
   'POST /api/share/pair',
   'GET /api/sync/status',
+  'POST /api/companies/:org/projects/:project/sync',
+  'POST /api/projects/:project/sync',
   // The header search
   'GET /api/search',
   // The event stream (the pages and /assets/ are answered by pages.ts, before any route)

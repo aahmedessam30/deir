@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import {
-  createCompany, createSession, createUser, foldSearchText, rankSearch, registerProject, setMember, setProjectMember, type Role, type SearchCandidate,
+  createCompany, createSession, createUser, endSession, eventStore, foldSearchText, homeDb, rankSearch, recordSession, registerProject, setMember, setProjectMember,
+  type Role, type SearchCandidate,
 } from '@deir/core';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { deir, initProject, sandbox, type Sandbox } from './helpers.js';
@@ -18,6 +19,10 @@ interface Hit {
   project?: string;
   project_name?: string;
   feature?: string;
+  named?: boolean;
+  started_at?: string;
+  status?: string;
+  office_project?: string;
 }
 interface Answer {
   query: string;
@@ -174,6 +179,81 @@ describe('GET /api/search in server mode', () => {
     assert.equal(status, 429);
     assert.equal(n, 241);
     assert.equal((await get('member', 'willow')).status, 200);
+  });
+});
+
+describe('GET /api/search finds sessions', () => {
+  let sb: Sandbox;
+  let app: OfficeTestApp;
+  const cookies: Record<string, string> = {};
+  const hourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+
+  before(() => {
+    sb = sandbox();
+    const repo = initProject(sb);
+    createCompany('noor', { name: 'نُورٌ للبرمجيات' }, sb.deirHome);
+    const named = (id: string, name: string) => {
+      recordSession(repo, { id, kind: 'horus', role: 'chief-of-staff', cwd: repo });
+      eventStore(repo).append({ type: 'session.named', session: id, data: { name } });
+    };
+    named('s-invoice', 'Invoice cleanup');
+    named('s-arabic', 'مراجعة الفاتورة');
+    named('s-ended', 'Invoice archive');
+    endSession(repo, 's-ended', 'merged');
+    recordSession(repo, { id: 's-plain', kind: 'horus', role: 'chief-of-staff', cwd: repo });
+    homeDb(sb.deirHome).run('UPDATE work_sessions SET started_at = ?, last_at = ? WHERE id = ?', hourAgo, hourAgo, 's-plain');
+    const people: [string, (id: string) => void][] = [
+      ['member', (id) => setMember('northwind', id, 'member', sb.deirHome)],
+      ['projectViewer', (id) => setProjectMember('northwind', 'willow-studio', id, 'viewer', sb.deirHome)],
+      ['noorViewer', (id) => setMember('noor', id, 'viewer', sb.deirHome)],
+      ['outsider', () => undefined],
+    ];
+    for (const [who, grant] of people) {
+      const u = createUser({ name: `Riley Moss ${who}`, email: `${who.toLowerCase()}@example.com`, password: 'a-long-password-1' }, sb.deirHome);
+      grant(u.id);
+      cookies[who] = `deir_session=${createSession(u.id, sb.deirHome).token}`;
+    }
+    app = officeApp({ home: sb.deirHome, mode: 'server', webDir: null });
+  });
+  after(() => sb.cleanup());
+
+  const sessions = async (who: string, q: string): Promise<Hit[]> => {
+    const res = await app.request(`${base}/api/search?q=${encodeURIComponent(q)}`, { headers: { cookie: cookies[who]!, origin: base } });
+    assert.equal(res.status, 200);
+    return ((await res.json()) as Answer).groups.find((g) => g.kind === 'session')?.items ?? [];
+  };
+
+  it('finds open sessions by name, with their project and state, and leaves finished ones out', async () => {
+    const [hit, ...rest] = await sessions('member', 'invoice');
+    assert.equal(rest.length, 0);
+    assert.deepEqual(
+      { id: hit?.id, name: hit?.name, named: hit?.named, project: hit?.project, project_name: hit?.project_name, org: hit?.org, status: hit?.status },
+      { id: 's-invoice', name: 'Invoice cleanup', named: true, project: 'willow-studio', project_name: 'Willow Studio', org: 'northwind', status: 'working' },
+    );
+  });
+
+  it('matches an Arabic name whatever its letter forms', async () => {
+    assert.deepEqual((await sessions('member', 'مراجعه الفاتوره')).map((h) => h.id), ['s-arabic']);
+  });
+
+  it('finds sessions by their project, the most recent first, an unnamed one by its project and start', async () => {
+    const hits = await sessions('member', 'willow');
+    assert.deepEqual(hits.map((h) => h.id).slice(-1), ['s-plain']);
+    assert.equal(hits.length, 3);
+    const plain = hits.at(-1)!;
+    assert.deepEqual({ named: plain.named, name: plain.name, started_at: plain.started_at, status: plain.status }, { named: false, name: 'Willow Studio', started_at: hourAgo, status: 'idle' });
+  });
+
+  it('shows sessions only to those who may read the project', async () => {
+    assert.deepEqual((await sessions('projectViewer', 'invoice')).map((h) => h.id), ['s-invoice']);
+    assert.deepEqual(await sessions('noorViewer', 'invoice'), []);
+    assert.deepEqual(await sessions('outsider', 'willow'), []);
+  });
+
+  it('gives an agent a project of its organization to open the office on', async () => {
+    const res = await app.request(`${base}/api/search?q=builder`, { headers: { cookie: cookies.member!, origin: base } });
+    const agents = ((await res.json()) as Answer).groups.find((g) => g.kind === 'agent')!.items;
+    assert.ok(agents.length > 0 && agents.every((a) => a.office_project === 'willow-studio'));
   });
 });
 

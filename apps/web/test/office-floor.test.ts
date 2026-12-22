@@ -4,7 +4,7 @@
 // cleanup on unmount, and the scene built with the real three@0.128 (WebGLRenderer stubbed).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { eventToOffice, pendingAsks, sessionDesks, sessionFigure, sessionHolds } from '../src/office/live.js';
+import { agentSessions, eventToOffice, pendingAsks, sessionHolds, sessionTags, sessionWorkers } from '../src/office/live.js';
 import { planFromRoster } from '../src/office/plan.js';
 import { boot, checkLayout, makeEl, rectOverlap } from './office-harness.js';
 
@@ -285,28 +285,67 @@ describe('office engine with the real three@0.128 (WebGLRenderer stubbed)', () =
 describe('office engine: live activity (sessions, bubbles, chats, lit rooms, approval marks, the agent card)', () => {
   const livePlan = () => planFromRoster(TEMPLATE, 'You');
 
-  it('two live sessions are two working desks under their own names; the legend counts them, Horus stays idle', async () => {
-    const cards = [
-      { id: 's1', name: 'Northwind API', kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, last_at: '2026-12-19T10:00:00Z' },
-      { id: 's2', name: 'Willow Studio web', kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, last_at: '2026-12-19T10:00:00Z' },
-    ];
-    const plan = planFromRoster(sessionDesks(TEMPLATE, cards), 'You');
-    const desks = new Map([...roster, ...cards.map((c) => [sessionFigure(c.id), { name: c.name, role: c.role }])]);
-    const b = await boot({ plan, demo: false });
-    const one = b.api.A['session:s1'], two = b.api.A['session:s2'], horus = b.api.A['chief-of-staff'];
-    assert.equal(one.name, 'Northwind API'); assert.equal(two.name, 'Willow Studio web');
-    assert.equal(one.dept, 'leadership');
-    b.engine.setHeld(sessionHolds(cards, desks));
+  const cards = [
+    { id: 'nw', name: 'NW · Northwind API', kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, last_at: '2026-12-19T10:00:00Z', running: ['code-reviewer'] },
+    { id: 'ws', name: 'WS · Willow Studio web', kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, last_at: '2026-12-19T10:00:00Z' },
+  ];
+
+  it('two live sessions light Horus once at his own desk, and the sub-agent at its own; nobody is named after a session', async () => {
+    const b = await boot({ plan: livePlan(), demo: false });
+    assert.equal(b.api.agents.length, livePlan().agents.length, 'one figure per agent, no desk per session');
+    assert.equal(new Set(b.api.agents.map((a) => a.id)).size, b.api.agents.length);
+    assert.ok(b.api.agents.every((a) => !/Northwind|Willow/.test(a.name)));
+    const horus = b.api.A['chief-of-staff'], maat = b.api.A['code-reviewer'];
+    b.engine.setHeld(sessionHolds(cards, roster));
     b.step(2);
-    assert.equal(one.status, 'working'); assert.equal(two.status, 'working');
-    assert.equal(horus.status, 'idle', 'Horus is not drawn for every session');
-    assert.equal(b.engine.state.counts.working, 2, 'the legend agrees with the two working tabs');
-    assert.equal(b.engine.agentInfo('session:s1').act, 'In a session with you');
-    one.statusAt = -1000; // no news for a long time: a held desk does not settle to idle
+    assert.equal(horus.status, 'working'); assert.equal(maat.status, 'working');
+    assert.equal(b.engine.state.counts.working, 2, 'each agent counted once');
+    assert.equal(b.engine.agentInfo('chief-of-staff').act, 'In a session with you');
+    horus.statusAt = -1000; // no news for a long time: a held agent does not settle to idle
     b.step(2);
-    assert.equal(one.status, 'working');
+    assert.equal(horus.status, 'working');
     b.engine.setHeld(null);
-    assert.equal(one.status, 'idle', 'the session stopped: idle at once');
+    assert.equal(horus.status, 'idle', 'the sessions stopped: idle at once');
+    b.engine.destroy();
+  });
+
+  it("a session tab: only that session's workers are lit, the rest faded", async () => {
+    const b = await boot({ plan: livePlan(), demo: false });
+    b.engine.setHeld(sessionHolds(cards, roster));
+    b.engine.setFocus(sessionWorkers(cards[1]));
+    b.step(2);
+    assert.equal(b.api.dimmed(b.api.A['chief-of-staff']), false);
+    assert.equal(b.api.dimmed(b.api.A['code-reviewer']), true, "the reviewer works in another session: faded");
+    b.engine.setFocus(sessionWorkers(cards[0]));
+    assert.equal(b.api.dimmed(b.api.A['code-reviewer']), false);
+    assert.equal(b.api.dimmed(b.api.A['backend-builder']), true);
+    b.engine.destroy();
+  });
+
+  it('all sessions: room for the session tags right under the name, reported where the screen draws them', async () => {
+    const b = await boot({ plan: livePlan(), demo: false });
+    b.engine.setView('2d');
+    b.engine.resetView(false);
+    const byAgent = agentSessions(cards);
+    b.engine.setTags(Object.fromEntries([...byAgent].map(([id, list]) => [id, sessionTags(list).map((x) => x.text)])));
+    b.engine.setHeld(sessionHolds(cards, roster));
+    b.step(3);
+    const names = b.api.buildItems(b.api.V2).filter((i) => i.kind === 'name' && i.tagW);
+    assert.deepEqual(names.map((i) => i.id).sort(), ['chief-of-staff', 'code-reviewer']);
+    const horus = names.find((i) => i.id === 'chief-of-staff');
+    assert.ok(horus.h > 20 && horus.w >= horus.tagW, 'the label keeps a row for the tags');
+    const rows = b.tags;
+    assert.deepEqual(rows.map((r) => r.id).sort(), ['chief-of-staff', 'code-reviewer']);
+    for (const r of rows) assert.ok(r.w > 0 && r.x > 0 && r.y > 0);
+    // the tags row sits inside its label, so it never covers another label
+    const placed = b.api.layoutLabels(b.api.buildItems(b.api.V2), b.api.S.W, b.api.S.H);
+    for (const r of rows) {
+      const own = placed.find((l) => l.kind === 'name' && l.id === r.id);
+      for (const l of placed) if (l !== own) assert.ok(!rectOverlap({ x: r.x - r.w / 2, y: r.y, w: r.w, h: 18 }, { x: l.rx, y: l.ry, w: l.w, h: l.h }), `${r.id} tags over ${l.kind}`);
+    }
+    b.engine.setTags(null);
+    b.step(1);
+    assert.deepEqual(b.tags, []);
     b.engine.destroy();
   });
 

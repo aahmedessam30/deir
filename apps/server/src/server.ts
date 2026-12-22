@@ -19,6 +19,7 @@ import { startLinkRotation } from './modules/devices/link-rotation.js';
 import { startPushNotifier } from './modules/push/push-notifier.js';
 import { vapidKeys } from './modules/push/push-store.js';
 import type { PushFetch } from './modules/push/web-push.js';
+import { startHeartbeat } from './modules/sync/heartbeat.js';
 import { startSyncRunner } from './modules/sync/sync.runner.js';
 import type { ServerOptions, ShareListenerOptions } from './server-options.js';
 import { localToken, newToken, type OfficeMode, type RunningOffice, type StartOptions } from './start-options.js';
@@ -192,6 +193,8 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
       : async () => undefined;
   // A linked laptop sends its changes up and takes the server's decisions while the service runs.
   const stopSync = mode === 'local' ? startSyncRunner(opts.home) : () => undefined;
+  // A linked laptop tells the server once a minute that it is online.
+  const stopHeartbeat = mode === 'local' ? startHeartbeat(opts.home) : () => undefined;
   const base = mode === 'local' ? `http://127.0.0.1:${plain.port}` : `http://${urlHost(host)}:${plain.port}`;
   const httpsUrl = secure ? `https://${publicHost}${secure.port === 443 ? '' : `:${secure.port}`}/` : undefined;
   const homeUrl = httpsUrl ?? (opts.publicOrigin ? `${opts.publicOrigin}/` : `http://deir.localhost:${plain.port}/`);
@@ -207,6 +210,7 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
       stopRotation();
       stopPush();
       stopSync();
+      stopHeartbeat();
       await stopKeeper();
       await Promise.all([plain.close(), secure?.close()]);
       await app.close();

@@ -20,10 +20,15 @@ export interface SyncTransport {
   stream(cursor: number, onItem: (item: DownItem) => void, signal: AbortSignal): Promise<void>;
 }
 
+/** The heartbeat's one call: the device token, no body. Throws TransportError. */
+export interface HeartbeatTransport {
+  heartbeat(): Promise<void>;
+}
+
 export const CALL_TIMEOUT_MS = 15_000;
 
 /** The HTTP transport of one link. `token` is read on every call, so a rotated token is picked up. */
-export class HttpSyncTransport implements SyncTransport {
+export class HttpSyncTransport implements SyncTransport, HeartbeatTransport {
   constructor(
     private readonly base: string,
     private readonly token: () => string | undefined,
@@ -81,6 +86,10 @@ export class HttpSyncTransport implements SyncTransport {
 
   async pull(cursor: number, limit = 500): Promise<{ items: DownItem[]; next_cursor: string | null }> {
     return this.json('GET', `/api/sync/pull?cursor=${cursor}&limit=${limit}`);
+  }
+
+  async heartbeat(): Promise<void> {
+    await this.call('POST', '/api/devices/heartbeat');
   }
 
   async stream(cursor: number, onItem: (item: DownItem) => void, signal: AbortSignal): Promise<void> {

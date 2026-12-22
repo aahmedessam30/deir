@@ -58,4 +58,12 @@ export const link: Dictionary = {
   'This laptop is already linked. Unlink it first.': 'هذا الحاسوب مرتبط بالفعل. ألغِ الربط أولًا.',
   'Cannot reach the server. Check the address and your connection.': 'تعذّر الوصول إلى الخادم. تحقّق من العنوان ومن اتصالك.',
   'You have 5 open link codes. Use one, or wait 10 minutes until they expire.': 'لديك 5 رموز ربط مفتوحة. استخدم أحدها، أو انتظر 10 دقائق حتى تنتهي صلاحيتها.',
+
+  // A project's sync (local mode, the project page)
+  'Sync with the server': 'المزامنة مع الخادم',
+  "Don't sync this project": 'لا تزامن هذا المشروع',
+  'Sync is on: changes in this project go up to the linked server.': 'المزامنة مفعّلة: تُرسل تغييرات هذا المشروع إلى الخادم المرتبط.',
+  'Sync is off: changes stay on this laptop and go up, once each, when you turn it back on.': 'المزامنة متوقفة: تبقى التغييرات على هذا الحاسوب، وتُرسل مرة واحدة لكلٍّ منها عند إعادة تفعيلها.',
+  "Only the project's owners and admins change this.": 'لا يغيّر هذا الإعداد إلا مالكو المشروع ومسؤولوه.',
+  'This laptop is not linked to a server yet. Once it is, you can keep this project off the server here.': 'هذا الحاسوب غير مرتبط بخادم بعد. وبعد ربطه يمكنك من هنا إبقاء هذا المشروع خارج الخادم.',
 };

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { filterTabs, fitCount, orderTabs, splitTabs } from '../src/components/sessions/tab-fit.js';
-import { sessionName } from '../src/lib/session-name.js';
+import { sessionName, shortSessionName, withFallbackSuffixes } from '../src/lib/session-name.js';
 
 const card = (id: string, status = 'idle', live = false) => ({ id, status, live });
 
@@ -39,9 +39,35 @@ describe('session tabs: order and one row', () => {
     assert.equal(filterTabs(list, '', text).length, 3);
   });
 
-  it("a session's name: its title, else its feature, else the start of its id (never just Horus)", () => {
+  it("a session's name: its title, else its feature, else its folder and start time (never a raw id, never just Horus)", () => {
     assert.equal(sessionName({ id: '7f3a9c21-0b6e', name: 'Northwind API', feature: 'contact-form' }), 'Northwind API');
     assert.equal(sessionName({ id: '7f3a9c21-0b6e', feature: 'contact-form' }), 'contact-form');
-    assert.equal(sessionName({ id: '7f3a9c21-0b6e' }), 'Session 7f3a9c');
+    const at = new Date(2026, 11, 19, 14, 5).toISOString();
+    assert.equal(sessionName({ id: '7f3a9c21-0b6e', cwd: '/work/northwind', started_at: at }), 'northwind · 14:05');
+    assert.equal(sessionName({ id: '7f3a9c21-0b6e', cwd: 'C:\\work\\willow-studio\\', started_at: at }), 'willow-studio · 14:05');
+    assert.equal(sessionName({ id: '7f3a9c21-0b6e' }), 'Session · 7f3a9c');
+  });
+
+  it('two unnamed sessions of one folder and minute get a short suffix each; named ones never do', () => {
+    const at = new Date(2026, 11, 19, 14, 5, 10).toISOString();
+    const later = new Date(2026, 11, 19, 14, 5, 40).toISOString();
+    const out = withFallbackSuffixes([
+      { id: 'aaaa1111', cwd: '/work/northwind', started_at: at },
+      { id: 'bbbb2222', cwd: '/work/northwind', started_at: later },
+      { id: 'cccc3333', cwd: '/work/willow', started_at: at },
+      { id: 'dddd4444', name: 'NW · Northwind API', cwd: '/work/northwind', started_at: at },
+    ]);
+    assert.deepEqual(out.map((c) => sessionName(c)), ['northwind · 14:05 · aaaa', 'northwind · 14:05 · bbbb', 'willow · 14:05', 'NW · Northwind API']);
+  });
+
+  it('short names for the tags: the part before " · ", a leading capital code, else the name cut short', () => {
+    assert.equal(shortSessionName({ id: 'a', name: 'NW · Northwind API' }), 'NW');
+    assert.equal(shortSessionName({ id: 'a', name: 'WS - Willow Studio web' }), 'WS');
+    assert.equal(shortSessionName({ id: 'a', name: 'OPS Release 1.3' }), 'OPS');
+    assert.equal(shortSessionName({ id: 'a', name: 'Release notes for the launch' }), 'Release n…');
+    assert.equal(shortSessionName({ id: 'a', name: 'Billing' }), 'Billing');
+    assert.equal(shortSessionName({ id: 'a', feature: 'contact-form' }), 'contact-f…');
+    assert.equal(shortSessionName({ id: 'a', cwd: '/work/northwind', started_at: new Date(2026, 11, 19, 9, 30).toISOString() }), '09:30');
+    assert.equal(shortSessionName({ id: 'a', name: 'Northwind API rewrite · phase two' }), 'Northwind…');
   });
 });

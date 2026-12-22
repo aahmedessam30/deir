@@ -1,6 +1,7 @@
 // Server mode: linked laptops. A signed-in person makes a one-time link code; the laptop
 // trades it for a device token (POST devices/link, the code is the credential, rate-limited per address in
-// SQLite). With the token the laptop rotates it, unlinks itself and asks which projects it may sync; the shell
+// SQLite). With the token the laptop rotates it, unlinks itself, says it is online (heartbeat, no body: the
+// shell's token check records when and from where) and asks which projects it may sync; the shell
 // lets the token reach those routes only. The Devices list: your own devices; an owner or admin of an
 // organization also sees its members' devices and may revoke them.
 import type { IncomingMessage } from 'node:http';
@@ -16,6 +17,8 @@ import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 
 /** Link code checks allowed per address in the window. */
 export const LINK_LIMIT = { max: 10, windowMs: 15 * 60 * 1000 };
+/** Heartbeats allowed per device in the window (the laptop sends one a minute). */
+export const HEARTBEAT_LIMIT = { max: 10, windowMs: 60_000 };
 
 type LinkedDevice = { id: string; user_id: string; name: string };
 
@@ -84,6 +87,13 @@ export class DevicesController {
   @HttpCode(200)
   rotate(@Device() device: LinkedDevice): unknown {
     return rotateDeviceToken(device.id, this.home);
+  }
+
+  @Post('devices/heartbeat')
+  @HttpCode(204)
+  heartbeat(@Device() device: LinkedDevice): void {
+    const wait = hitRateLimit(`heartbeat:${device.id}`, HEARTBEAT_LIMIT.max, HEARTBEAT_LIMIT.windowMs, this.home);
+    if (wait) throw new HttpError(429, `too many heartbeats; try again in ${wait} seconds`, wait);
   }
 
   @Post('devices/unlink')

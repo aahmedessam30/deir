@@ -2,14 +2,15 @@
 
 ## Commands
 
-`deir init [--new] | sync | stack detect [--merge]|propose|set|catalog [<search>] | feature new|classify|status|preview|list | handoff |
+`deir --version | init [--new] | sync | stack detect [--merge]|propose|set|catalog [<search>] | feature new|classify|status|preview|list | handoff |
 gate | approval request|list|decide | release new|add|ship|list | cap list|add|swap|add-skill|verify|lock|on|off |
 budget [set] | graph | githooks install | hook <event> | office | workspace import | project list|move|sync |
+staff [list]|enable|disable|add|remove | guard [show]|set | flow [use] |
 user add|list|passwd|reset-link | member add|remove|list [--org <id> | --project <id>] |
 session start|list|board|close|cleanup | chat <agent> | heavy run|status|release |
 skills install|status|find|proposals|accept|reject|sources | prefs [language|persona|name] |
 service install|uninstall|start|stop|restart|status|domain | data status|import [--dry-run] |
-link <server-url> | link status | unlink`.
+link <server-url> | link status | unlink | share [--lan|--keep]|stop|list|revoke|tailscale`.
 Run `deir help` for the flags.
 
 ### Link a laptop to a server
@@ -72,7 +73,7 @@ Editing lanes and stacks from the dashboard (they are read-only there; a project
 be changed on its page), replying to an
 agent's question from the dashboard (answer in chat), pausing a feature or an agent, sending email
 (reset links are printed by `deir user reset-link`; plug in a `Mailer` to send them), uploading a picture
-as an avatar (the avatar is your initials in a color you pick), inviting people by email or creating accounts from the dashboard, removing users, a persistent login rate limit, SQLite storage, running non-Claude agents from Deir (Codex reviews run in Codex with
+as an avatar (the avatar is your initials in a color you pick), sending invites by email (an invite is a link you pass on), removing users, a persistent login rate limit, running non-Claude agents from Deir (Codex reviews run in Codex with
 its own instructions), evals and retros from the JS prototype, departments beyond the software-company
 template, and verifying hook payload fields against every Claude Code version (`agent_type` and
 `agent_transcript_path` are used when present).

@@ -24,8 +24,16 @@ Claude Code أو Codex أو Gemini CLI أو Cursor، أو أي مزيج منها
 
 </div>
 
+<div dir="rtl">
+
+لم يُنشر Deir على npm بعد، لذا ثبّته من هذا المستودع:
+
+</div>
+
 ```sh
-npm i -g deir
+git clone https://github.com/aahmedessam30/deir.git && cd deir
+npm ci && npm run build
+cd packages/cli && npm link && cd ../..   # puts the `deir` command on your PATH
 deir --version
 ```
 
@@ -71,6 +79,8 @@ docker logs deir            # the one-time link that creates the owner account
 - [الجلسات والقفل الثقيل](docs/sessions.md): جلسات متوازية، وخطوة ثقيلة واحدة في كل مرة
 - [المهارات والقدرات](docs/skills.md)
 - [المكتب ولوحة التحكم](docs/office.md): الخدمة في الخلفية، والوضع المحلي ووضع الخادم، والأدوار
+- [افتح المكتب على هاتفك](docs/share.md): `deir share`، اربط هاتفك عبر Tailscale أو شبكة المنزل
+- [Deir على هاتفك](docs/phone.md): ثبّت لوحة التحكم كتطبيق، والإشعارات، والأجهزة المتصلة
 - [المرجع](docs/reference.md): الأوامر، وبنية المستودع، وقاعدة بيانات الحالة، وما ليس في v0
 - [خارطة الطريق](ROADMAP.md) و[سجل التغييرات](CHANGELOG.md)
 - [المساهمة](CONTRIBUTING.md)

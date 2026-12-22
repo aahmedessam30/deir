@@ -2,7 +2,7 @@
 
 ## The office, always on (per user, no admin)
 
-With Deir installed (`npm i -g deir`, or from a clone: see [Install](install.md)):
+With Deir installed (see [Install](install.md)):
 
 **Windows** (PowerShell)
 ```powershell

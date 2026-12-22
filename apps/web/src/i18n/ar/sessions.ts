@@ -137,4 +137,7 @@ export const sessions: Dictionary = {
   '{who} stopped while holding the heavy lock, so the lock freed itself.': 'توقفت {who} وهي تشغل القفل الثقيل، فتحرّر القفل وحده.',
   'It waited {n} minutes.': { zero: 'لم تنتظر.', one: 'انتظرت دقيقة واحدة.', two: 'انتظرت دقيقتين.', few: 'انتظرت {n} دقائق.', many: 'انتظرت {n} دقيقة.', other: 'انتظرت {n} دقيقة.' },
   'Project {project}.': 'المشروع {project}.',
+  "{person}'s laptop ({device}) decided {approval} differently: {decision}. The laptop's decision stands.": 'قرّر حاسوب {person} ({device}) الموافقة {approval} بشكل مختلف: {decision}. ويبقى قرار الحاسوب نافذًا.',
+  approved: 'تمت الموافقة',
+  rejected: 'مرفوضة',
 };

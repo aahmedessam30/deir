@@ -33,7 +33,7 @@ const FILTERS: { value: Filter; label: string; match: (a: ApprovalRow) => boolea
 
 function sourceLabel(source: string | null | undefined): string {
   if (!source) return '';
-  return source === 'chat' ? t('in chat') : source === 'dashboard' ? t('on the dashboard') : t('in a terminal');
+  return source === 'chat' ? t('in chat') : source === 'dashboard' ? t('on the dashboard') : source === 'server' ? t('on the server') : t('in a terminal');
 }
 
 function waitingLine(pending: number, decidable: number): string {

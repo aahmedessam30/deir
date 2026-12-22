@@ -140,7 +140,7 @@ describe('devices through the API (server mode)', () => {
   };
 
   it('lists the device routes and the link route apart from the sign-in routes', () => {
-    assert.deepEqual([...DEVICE_ROUTES].sort(), ['GET /api/sync/projects', 'POST /api/devices/rotate', 'POST /api/devices/unlink']);
+    assert.deepEqual([...DEVICE_ROUTES].sort(), ['GET /api/sync/projects', 'GET /api/sync/pull', 'GET /api/sync/stream', 'POST /api/devices/rotate', 'POST /api/devices/unlink', 'POST /api/sync/push']);
     assert.deepEqual([...LINK_CODE_ROUTES], ['POST /api/devices/link']);
   });
 
@@ -247,9 +247,11 @@ describe('devices through the API (server mode)', () => {
     const all = [ws, owner, admin, member, other].map((d) => d.device_id);
     const wsSees = await seen('ws');
     for (const id of all) assert.ok(wsSees.has(id), 'the workspace owner sees every device');
+    const adminSees = await seen('admin');
+    assert.ok(!adminSees.has(owner.device_id), "an admin does not see an owner's devices (ranked above them)");
     for (const who of ['owner', 'admin'] as const) {
       const s = await seen(who);
-      for (const id of [owner, admin, member].map((d) => d.device_id)) assert.ok(s.has(id), `${who} sees Northwind's devices`);
+      for (const id of (who === 'owner' ? [owner, admin, member] : [admin, member]).map((d) => d.device_id)) assert.ok(s.has(id), `${who} sees Northwind's devices up to their own rank`);
       assert.ok(!s.has(other.device_id), `${who} does not see another organization's member`);
       assert.ok(!s.has(ws.device_id), `${who} does not see the workspace owner's devices (not a Northwind member)`);
     }
@@ -261,6 +263,9 @@ describe('devices through the API (server mode)', () => {
     assert.equal(refused.status, 404);
     assert.equal(await errorCode(refused), 'device_not_found');
     assert.equal((await send(`/api/devices/${other.device_id}`, 'DELETE', { cookie: cookies.admin })).status, 404);
+    const upward = await send(`/api/devices/${owner.device_id}`, 'DELETE', { cookie: cookies.admin });
+    assert.equal(upward.status, 404, "an admin cannot revoke an owner's device");
+    assert.equal(await errorCode(upward), 'device_not_found');
     assert.equal((await send('/api/sync/projects', 'GET', { token: owner.token })).status, 200, 'still linked');
     assert.equal((await send(`/api/devices/${member.device_id}`, 'DELETE', { cookie: cookies.admin })).status, 204);
     assert.equal((await send(`/api/devices/${other.device_id}`, 'DELETE', { cookie: cookies.ws })).status, 204);

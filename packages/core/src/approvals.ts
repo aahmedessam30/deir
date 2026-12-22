@@ -157,7 +157,7 @@ export function requestApproval(root: string, req: ApprovalRequest): Approval {
 
 /**
  * Record a decision. Low level: use `decide` in decisions.ts, which also applies the effects.
- * `by` is the id of the deciding person. Throws for an unknown id, an approval that is not pending, or a source other than chat, dashboard or cli.
+ * `by` is the id of the deciding person. Throws for an unknown id, an approval that is not pending, or a source other than chat, dashboard, cli or server.
  */
 export function appendDecision(root: string, id: string, decision: Decision, source: DecisionSource, note = '', by = ''): Approval {
   if (!isDecisionSource(source)) throw new Error(`decision source must be one of ${DECISION_SOURCES.join(', ')}`);

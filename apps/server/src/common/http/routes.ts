@@ -21,7 +21,14 @@ export const PUBLIC_ROUTES: readonly string[] = [
  * Server mode: the routes a linked laptop calls with its device token (Authorization: Bearer deir_dt_...).
  * No session cookie is accepted on them and no Origin is checked; a device token is refused everywhere else.
  */
-export const DEVICE_ROUTES: readonly string[] = ['POST /api/devices/rotate', 'POST /api/devices/unlink', 'GET /api/sync/projects'];
+export const DEVICE_ROUTES: readonly string[] = [
+  'POST /api/devices/rotate',
+  'POST /api/devices/unlink',
+  'GET /api/sync/projects',
+  'POST /api/sync/push',
+  'GET /api/sync/pull',
+  'GET /api/sync/stream',
+];
 
 /** Server mode: trading a one-time link code for a device token (the code is the credential, in the body). */
 export const LINK_CODE_ROUTES: readonly string[] = ['POST /api/devices/link'];
@@ -135,6 +142,15 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/server-link',
   'POST /api/server-link',
   'DELETE /api/server-link',
+  'GET /api/devices/online',
+  // Push notifications (server mode): this person's subscriptions and a test
+  'GET /api/push',
+  'POST /api/push/subscriptions',
+  'POST /api/push/unsubscribe',
+  'POST /api/push/test',
+  'GET /api/sync/status',
+  // The header search
+  'GET /api/search',
   // The event stream (the pages and /assets/ are answered by pages.ts, before any route)
   'GET /api/events',
 ];

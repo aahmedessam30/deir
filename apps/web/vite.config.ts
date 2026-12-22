@@ -2,15 +2,17 @@
 // every page route, files under /assets). "npm run dev:web" serves it with hot reload on
 // http://127.0.0.1:5173 and forwards /api to a running office (default http://127.0.0.1:4417; set
 // DEIR_OFFICE_URL for another one). In local mode open http://127.0.0.1:5173/?token=<the office's token>.
+// pwa.ts adds the manifest, the icons and the service worker to the build (not to the dev server).
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { pwa } from './pwa';
 
 const office = process.env.DEIR_OFFICE_URL ?? 'http://127.0.0.1:4417';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pwa()],
   base: '/',
   publicDir: false,
   build: {

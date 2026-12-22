@@ -4,7 +4,7 @@
 // the laptop rotates it every 30 days, the old one keeps working for 10 minutes or until the new one is used,
 // and a token unused for 90 days stops working. Revoking a device stops its token at once.
 import crypto from 'node:crypto';
-import { getUser, listMembers } from './auth.js';
+import { getUser, listMembers, workspaceOwnerId } from './auth.js';
 import { homeDb, type Database } from './db/database.js';
 import { readSetting, writeSetting } from './db/settings.js';
 import { deirHome } from './paths.js';
@@ -234,17 +234,26 @@ function info(row: DeviceRow, home: string): DeviceInfo {
   };
 }
 
+/** Role order: nobody sees or revokes the devices of someone ranked above them. */
+const RANK: Record<string, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
+
 /**
  * The users whose devices this person sees and may revoke: themselves; the workspace owner, everybody;
- * an owner or admin of an organization, its members. null means everybody.
+ * an owner or admin of an organization, its members ranked no higher than they are there (an admin never
+ * reaches an owner's devices, and nobody but the workspace owner reaches the workspace owner's). null
+ * means everybody.
  */
 function deviceScope(viewer: Principal, home: string): Set<string> | null {
   if (viewer.workspaceOwner) return null;
+  const top = workspaceOwnerId(home);
   const users = new Set([viewer.id]);
   for (const org of Object.keys(viewer.roles)) {
     const role = roleIn(viewer, org);
     if (role !== 'owner' && role !== 'admin') continue;
-    for (const m of listMembers(org, home)) users.add(m.userId);
+    for (const m of listMembers(org, home)) {
+      if (m.userId === top || (RANK[m.role] ?? 0) > RANK[role]) continue;
+      users.add(m.userId);
+    }
   }
   return users;
 }

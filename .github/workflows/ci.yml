@@ -23,6 +23,24 @@ jobs:
       - run: node scripts/check-public-tree.mjs
       - run: npm ci
       - run: npm test
+  npm-package:
+    # Packs the npm package, installs it from the tarball into a temporary prefix and checks that
+    # "deir --version" works and "deir office" answers /api/health.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run pack:npm
+      - run: npm run smoke:npm
   docker:
     # Builds the image and checks that it starts in server mode, turns healthy and serves the dashboard.
     runs-on: ubuntu-latest

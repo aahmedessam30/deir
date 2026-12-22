@@ -15,7 +15,7 @@ import { ConfirmDialog } from '../ui/dialog';
 import { heavyWhat } from '../../lib/event-words';
 import { useNow } from '../../hooks/useNow';
 import { projectBase } from '../work/api';
-import { sessionName } from '../../lib/session-name';
+import { sessionName, withFallbackSuffixes } from '../../lib/session-name';
 import { filterTabs, fitCount, orderTabs, splitTabs } from './tab-fit';
 
 export type CardStatus = 'working' | 'waiting' | 'review' | 'idle' | 'ended';
@@ -43,9 +43,13 @@ export interface SessionCard {
   cost: { usd: number; input_tokens: number; output_tokens: number };
   minutes: number;
   members: string[];
+  /** The sub-agent roles running in it now. */
+  running?: string[];
   needs: number;
   cleanup: 'none' | 'ready' | 'dirty' | 'done';
   heavy?: 'holds' | 'waits';
+  /** Set here: tells apart sessions whose fallback names would be the same (lib/session-name). */
+  dup?: string;
 }
 
 export interface HeavyRecord {
@@ -91,7 +95,8 @@ export function useSessionBoard(org: string | null, project: string | null) {
     try {
       const b = await api<SessionBoardData>(`${projectBase(org, project)}/sessions`);
       if (keyRef.current === asked) {
-        setData(b);
+        const all = withFallbackSuffixes([...b.cards, ...b.finished]);
+        setData({ ...b, cards: all.slice(0, b.cards.length), finished: all.slice(b.cards.length) });
         setError(null);
       }
     } catch (e) {
@@ -135,8 +140,8 @@ export function Marker({ index, className }: { index: number; className?: string
   return <i aria-hidden="true" className={cn('inline-block size-[11px] shrink-0', className)} style={style} />;
 }
 
-/** A session's label everywhere it shows: its name in Claude Code, else its feature, else the start of its id. */
-export function sessionLabel(c: Pick<SessionCard, 'id' | 'name' | 'feature'>): string {
+/** A session's label everywhere it shows: its name in Claude Code, else its feature, else "<folder> · <start time>". */
+export function sessionLabel(c: Pick<SessionCard, 'id' | 'name' | 'feature' | 'cwd' | 'started_at' | 'dup'>): string {
   return sessionName(c);
 }
 

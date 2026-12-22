@@ -8,7 +8,9 @@
 //   - the side panels (Needs you, feed, legend, notes) are callbacks, drawn by the React screen;
 //   - three.js is loaded by the caller (a lazy chunk, no CDN) and the WebGL resources are disposed;
 //   - two more statuses (done: malachite, failed: red ochre) and approval ids on asks;
-//   - live activity: live sessions hold their desks busy (setHeld), a working agent says what it does in a
+//   - live activity: live sessions keep the agents working in them busy at their own desks (setHeld), each
+//     agent can carry small session tags under its name (setTags; the screen draws them where on.tags says),
+//     a working agent says what it does in a
 //     short bubble; a new task is carried by hand (the sender walks to the receiver's desk, says the task
 //     in a bubble, walks back, then the receiver works); a short message or question is a chat: nobody
 //     walks, a chat bubble over the sender and a message icon on the receiver's desk; rooms light up while
@@ -185,6 +187,10 @@ export function createOfficeEngine(opts) {
   const glowOf = (a) => (heavy && heavy.glow.has(a.id) ? heavy.color : null);
   const dimmed = (a) => (!!focus && !focus.has(a.id)) || (!!heavy && heavy.wait.has(a.id) && !heavy.glow.has(a.id));
   function setFocus(ids) { focus = ids && ids.length ? new Set(ids) : null; }
+  // Session tags: agent id -> the texts of the small tags under its name. The engine keeps room for them
+  // right under the name and reports where (on.tags); the screen draws them as buttons there.
+  let tags = new Map();
+  function setTags(o) { tags = new Map(o ? Object.entries(o).filter(([id, v]) => A[id] && v && v.length) : []); }
   function setHeavy(o) {
     heavy = o && ((o.holder && o.holder.length) || (o.waiting && o.waiting.length))
       ? { glow: new Set(o.holder || []), color: o.color || '#C9A227', wait: new Set(o.waiting || []) } : null;
@@ -376,6 +382,8 @@ export function createOfficeEngine(opts) {
   }
 
   // ---------- labels, signs and bubbles: screen space, shared by both views ----------
+  const TAG = { font: '600 11px Inter, system-ui, sans-serif', pad: 14, gap: 4, h: 18, top: 3 }; // the screen's tags match these
+  const tagsWidth = (list) => list.reduce((s, x) => s + tw(TAG.font, x) + TAG.pad, 0) + TAG.gap * (list.length - 1);
   const FONT = { name: '600 12px Inter, system-ui, sans-serif', bubble: '500 12px Inter, system-ui, sans-serif', act: '500 11px Inter, system-ui, sans-serif', sign: '15px Marcellus, Georgia, serif', signSmall: '12px Marcellus, Georgia, serif' };
   const mctx = doc.createElement('canvas').getContext('2d'), mcache = new Map();
   function tw(font, s) { const k = font + '|' + s; if (!mcache.has(k)) { mctx.font = font; mcache.set(k, mctx.measureText(s).width); } return mcache.get(k); }
@@ -409,12 +417,15 @@ export function createOfficeEngine(opts) {
         }
       }
       if (!near(feet)) continue;
-      const top = hover.id === a.id, off = a.status === 'off' || dimmed(a);
-      const pri = top ? 97 : a.status === 'waiting' || a.status === 'blocked' || a.status === 'failed' ? 70 : a.bubble ? 68 : a.path.length ? 60 : off ? 30 : 50;
+      const top = hover.id === a.id, off = a.status === 'off' || dimmed(a), tagged = !off && tags.has(a.id), followed = !!focus && focus.has(a.id);
+      // a session's agents (tagged with all sessions shown, or in the session followed) keep their names when zoomed out
+      const pri = top ? 97 : a.status === 'waiting' || a.status === 'blocked' || a.status === 'failed' ? 70 : a.bubble ? 68 : tagged || followed ? 66 : a.path.length ? 60 : off ? 30 : 50;
       if (pri <= 50 && ppu < 15) continue; // zoomed out: only names that carry news
-      const text = top ? a.name : a.status === 'off' ? tr('{name} · off', { name: a.name }) : a.name, w = tw(FONT.name, text) + 28;
-      items.push({ kind: 'name', text, dot: p.st[a.status], ink: off ? p.muted : p.text, border: top ? p.lapis : p.border, top,
-        x: feet.x - w / 2, y: feet.y + 6, w, h: 20, ax: feet.x, ay: feet.y + 2, pri, must: top });
+      const text = top ? a.name : a.status === 'off' ? tr('{name} · off', { name: a.name }) : a.name, nameW = tw(FONT.name, text) + 28;
+      // with session tags the label is two rows: the name, and the tags under it
+      const tagW = tagged ? tagsWidth(tags.get(a.id)) : 0, w = Math.max(nameW, tagW), h = tagged ? 20 + TAG.top + TAG.h : 20;
+      items.push({ kind: 'name', id: a.id, text, dot: p.st[a.status], ink: off ? p.muted : p.text, border: top ? p.lapis : p.border, top, nameW, tagW,
+        x: feet.x - w / 2, y: feet.y + 6, w, h, ax: feet.x, ay: feet.y + 2, pri, must: top });
     }
     for (const a of agents) { // a message waiting on a desk: a small envelope over the screen
       if (!a.mail || dimmed(a)) continue;
@@ -500,10 +511,11 @@ export function createOfficeEngine(opts) {
         c.font = it.font; c.fillStyle = p.text; c.fillText(it.text, x + (h < 30 ? 15 : 17), y + h / 2 + 1);
       } else if (it.kind === 'name') {
         leader(c, it, p.border);
-        rr(c, x, y, w, h, h / 2); c.fillStyle = p.surface; c.globalAlpha = 0.95; c.fill(); c.globalAlpha = 1;
+        const nw = it.nameW || w, nx = x + (w - nw) / 2, nh = 20; // the tags row under it is the screen's
+        rr(c, nx, y, nw, nh, nh / 2); c.fillStyle = p.surface; c.globalAlpha = 0.95; c.fill(); c.globalAlpha = 1;
         c.strokeStyle = it.border; c.lineWidth = it.top ? 1.6 : 1; c.stroke();
-        c.fillStyle = it.dot; c.beginPath(); c.arc(x + 11, y + h / 2, 3.5, 0, 7); c.fill();
-        c.font = FONT.name; c.fillStyle = it.ink; c.fillText(it.text, x + 19, y + h / 2 + 0.5);
+        c.fillStyle = it.dot; c.beginPath(); c.arc(nx + 11, y + nh / 2, 3.5, 0, 7); c.fill();
+        c.font = FONT.name; c.fillStyle = it.ink; c.fillText(it.text, nx + 19, y + nh / 2 + 0.5);
       } else if (it.kind === 'act') { // an action line, in the status colour
         const edge = it.dot;
         if (!leader(c, it, edge)) { c.beginPath(); c.moveTo(it.ax - 4, y + h - 1); c.lineTo(it.ax, y + h + 5); c.lineTo(it.ax + 4, y + h - 1); c.closePath(); c.fillStyle = edge; c.fill(); }
@@ -1682,6 +1694,14 @@ export function createOfficeEngine(opts) {
     }
     const k = JSON.stringify(list); if (k !== closedKey) { closedKey = k; on.closed(list); }
   }
+  // Session tags: where each tagged agent's row of tags goes on screen (its centre and top, its width),
+  // reported when it moves; an agent whose name is hidden (zoomed out, crowded) has no tags then.
+  let tagsKey = '';
+  function reportTags() {
+    if (!on.tags) return;
+    const list = view === '2d' || ready3 ? lastLabels.filter((l) => l.kind === 'name' && l.tagW).map((l) => ({ id: l.id, x: Math.round(l.rx + l.w / 2), y: Math.round(l.ry + 20 + TAG.top), w: Math.ceil(l.tagW) })) : [];
+    const k = JSON.stringify(list); if (k !== tagsKey) { tagsKey = k; on.tags(list); }
+  }
   // The open card's agent: where its head is on screen, reported when it moves (the card grows from there).
   let selKey = '';
   function reportSelect() {
@@ -1697,7 +1717,7 @@ export function createOfficeEngine(opts) {
     if (!paused) { const dt = raw * speed; simT += dt; update(dt); }
     if (hover.id && now > hover.until) hover.id = null;
     if (view === '2d') { ease2(raw); draw2(); } else if (ready3) render3(raw);
-    reportClosed(); reportSelect();
+    reportClosed(); reportSelect(); reportTags();
     rafId = env.requestAnimationFrame(frame);
   }
   rafId = env.requestAnimationFrame(frame);
@@ -1724,11 +1744,11 @@ export function createOfficeEngine(opts) {
     get anim2() { return anim2; }, get links() { return links; }, get queue() { return queue; },
     get view() { return view; }, get ready3() { return ready3; }, get failed3() { return failed3; }, get note() { return note; }, get simT() { return simT; },
     get gl() { return gl; }, get renderer() { return renderer; }, get scene3() { return scene3; },
-    setReduced, setFocus, setHeavy, dimmed, glowOf, setPr3(o) { pr3 = projector(o, S.W, S.H); },
+    setReduced, setFocus, setHeavy, setTags, TAG, reportTags, dimmed, glowOf, setPr3(o) { pr3 = projector(o, S.W, S.H); },
     marks, click, actOf, get held() { return held; }, get selected() { return selected; } };
 
   return {
-    apply, setTheme: applyTheme, setReduced, setView, setPaused, setSpeed, resetView, resize, destroy, setFocus, setHeavy, setHeld, select,
+    apply, setTheme: applyTheme, setReduced, setView, setPaused, setSpeed, resetView, resize, destroy, setFocus, setHeavy, setHeld, setTags, select,
     agentInfo: (id) => { const a = A[id]; return a ? { status: a.status, act: actOf(a), state: a.state } : null; },
     finish: (id, reply) => finish(id, reply || null, 'approved'),
     get state() { return { view, ready3, failed3, note, paused, speed, counts: counts(), demo }; },

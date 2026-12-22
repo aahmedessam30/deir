@@ -1,6 +1,6 @@
 // The Office screen's agent states: what each event says about the agents it names, and each agent's status
 // now from the project's events and the pending approvals. Pure functions (no files, no HTTP).
-import type { AgentDef, DeirEvent } from '@deir/core';
+import { runningSubagents, type AgentDef, type DeirEvent } from '@deir/core';
 
 /** An agent's state on the office floor. */
 export type OfficeAgentStatus = 'working' | 'done' | 'idle' | 'waiting' | 'blocked' | 'failed' | 'off';
@@ -42,33 +42,14 @@ export function statusesOf(e: DeirEvent): [string, OfficeAgentStatus][] {
   }
 }
 
-/** A sub-agent with no stop recorded counts as working for at most this long (a crashed session sends none). */
-export const SUBAGENT_MAX_MS = 2 * 60 * 60_000;
+export { SUBAGENT_MAX_MS } from '@deir/core';
 
 /**
- * The roles a running sub-agent keeps busy: an "agent.started" with no "agent.stopped" for the same
- * sub-agent (its id, else the same role in the same session) since, started less than two hours ago.
- * Each Claude Code session has its own desk on the floor (the web adds them from the sessions board), so a
- * session no longer makes the role it runs as (Horus) busy.
+ * The roles a running sub-agent keeps busy (core's runningSubagents: started, not stopped, under two hours).
+ * A session lights the agents working in it at their own desks; the web adds the session's main role.
  */
 export function subagentBusyRoles(events: Pick<DeirEvent, 'type' | 'actor' | 'session' | 'at' | 'data'>[], now: number = Date.now()): Set<string> {
-  const open = new Map<string, { role: string; session: string; at: number }>();
-  const keyOf = (e: Pick<DeirEvent, 'actor' | 'session' | 'data'>) => {
-    const id = typeof e.data?.agent_id === 'string' ? e.data.agent_id : '';
-    return id ? `id:${id}` : `role:${e.session ?? ''}:${e.actor ?? ''}`;
-  };
-  for (const e of events) {
-    if (!e.actor) continue;
-    if (e.type === 'agent.started') open.set(keyOf(e), { role: e.actor, session: e.session ?? '', at: Date.parse(e.at) || 0 });
-    else if (e.type === 'agent.stopped' && !open.delete(keyOf(e))) {
-      // a stop without the sub-agent's id: the oldest open one of that role in that session
-      const k = [...open].find(([, v]) => v.role === e.actor && v.session === (e.session ?? ''))?.[0];
-      if (k) open.delete(k);
-    }
-  }
-  const out = new Set<string>();
-  for (const { role, at } of open.values()) if (now - at >= 0 && now - at < SUBAGENT_MAX_MS) out.add(role);
-  return out;
+  return new Set(runningSubagents(events, now).map((r) => r.role));
 }
 
 /**

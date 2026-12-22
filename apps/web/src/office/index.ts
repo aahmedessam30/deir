@@ -57,6 +57,14 @@ export interface OfficeSelection {
   y: number;
 }
 
+/** Where one agent's row of session tags goes on screen: centred on x, its top at y, w wide. */
+export interface OfficeTagRow {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+}
+
 export interface OfficeEnv {
   document: Document;
   window?: { devicePixelRatio?: number; WebGLRenderingContext?: unknown };
@@ -90,6 +98,8 @@ export interface OfficeOptions {
     select?: (s: OfficeSelection | null) => void;
     /** A click on the orange mark over someone waiting on you: the approval (or Demo ask) id. */
     approval?: (id: string) => void;
+    /** Where each agent's session tags go (setTags): the row's centre x, its top and width, in CSS pixels of the host. */
+    tags?: (rows: OfficeTagRow[]) => void;
   };
 }
 
@@ -106,6 +116,8 @@ export interface OfficeEngine {
   setHeavy(o: { holder: string[]; color: string; waiting: string[] } | null): void;
   /** Live sessions: agent id -> what its session works on. These agents stay busy while their session is live. */
   setHeld(o: Record<string, string> | null): void;
+  /** Session tags under agents' names: agent id -> the tags' texts (on.tags reports where they go). null: none. */
+  setTags(o: Record<string, string[]> | null): void;
   /** Open an agent's card (null closes it). */
   select(id: string | null): void;
   /** An agent's status now and what it does (its speech bubble), for its card. */
@@ -128,4 +140,4 @@ export function createOfficeEngine(opts: OfficeOptions): OfficeEngine {
 }
 
 export { DEMO_PLAN, meLabel, planFromRoster, type OfficePlan, type OfficeStatus, type RosterDepartment } from './plan.js';
-export { eventToOffice, pendingAsks, roleWords, sessionHolds, type FeedLine, type OfficeAction, type OfficeEvent, type Roster } from './live.js';
+export { agentSessions, eventToOffice, pendingAsks, roleWords, sessionHolds, sessionTags, sessionWorkers, type FeedLine, type OfficeAction, type OfficeEvent, type Roster } from './live.js';

@@ -254,8 +254,9 @@ describe('local push: deir share --keep', () => {
     const PORT = 4708;
     let stop: () => Promise<void> = async () => undefined;
     try {
-      // 127.0.0.2 stands in for the tailnet address, 127.0.0.1 for the home network.
-      const addresses = () => [{ kind: 'lan' as const, host: '127.0.0.1' }, { kind: 'tailscale' as const, host: '127.0.0.2' }];
+      // Two loopback addresses every system has (macOS has no 127.0.0.2): one stands in for the tailnet, one
+      // for the home network.
+      const addresses = () => [{ kind: 'lan' as const, host: '::1' }, { kind: 'tailscale' as const, host: '127.0.0.1' }];
       setShareKeep({ port: PORT, tailscale: true }, sb.deirHome);
       stop = startShareKeeper(sb.deirHome, { everyMs: 30, retryMs: 30, webDir: null, addresses, tailscale: async () => null });
       for (let i = 0; i < 100 && !readShareState(sb.deirHome); i++) await settle(30);

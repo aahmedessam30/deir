@@ -69,6 +69,7 @@ describe('the laptop heartbeat', () => {
     return body.devices.find((d) => d.name === 'willow-studio-mbp')!.online;
   };
   const link = async () => {
+    if (linkStatus(laptop.deirHome).linked) await unlinkLaptop({ home: laptop.deirHome });
     await linkLaptop({ serverUrl: url, code: createLinkCode(sam, server.deirHome).code, deviceName: 'willow-studio-mbp', home: laptop.deirHome });
     return linkStatus(laptop.deirHome).device_id!;
   };
@@ -125,13 +126,16 @@ describe('the laptop heartbeat', () => {
         refused = e as TransportError;
       }
     }
-    assert.equal(refused?.status, 429);
-    assert.ok(refused.retryAfter && refused.retryAfter > 0);
-    // The runner waits for the Retry-After.
-    const r = await new Heartbeat(laptop.deirHome).beat();
-    assert.equal(r.outcome, 'retry');
-    assert.equal(r.delayMs, refused.retryAfter * 1000);
-    homeDb(server.deirHome).run('DELETE FROM rate_limits');
+    try {
+      assert.equal(refused?.status, 429);
+      assert.ok(refused.retryAfter && refused.retryAfter > 0);
+      // The runner waits for the Retry-After. A second may tick between the two answers on a slow machine.
+      const r = await new Heartbeat(laptop.deirHome).beat();
+      assert.equal(r.outcome, 'retry');
+      assert.ok(r.delayMs <= refused.retryAfter * 1000 && r.delayMs >= (refused.retryAfter - 2) * 1000, `waited ${r.delayMs} ms`);
+    } finally {
+      homeDb(server.deirHome).run('DELETE FROM rate_limits');
+    }
   });
 
   it('beats every 60 seconds, backs off on errors, and sends nothing while not linked', async () => {

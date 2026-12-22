@@ -21,7 +21,7 @@ interface Job { id: string; status: string; done: number; total: number; install
 interface Card {
   installed_count: number;
   agents: { role: string; skills: { name: string; installed: boolean }[] }[];
-  install: { items: Item[]; modes: string[]; git_exclude: boolean; branch_block: string | null; can_install: boolean; pr: { url: string; branch: string } | null; running: Job | null };
+  install: { items: Item[]; modes: string[]; git_exclude: boolean; branch_block: string | null; missing_tools: { name: string; ready: boolean; commands: string[]; skills: number }[]; can_install: boolean; pr: { url: string; branch: string } | null; running: Job | null };
 }
 
 /** Files a test adds to a source (owner/repo), on top of what the fake fetch writes. */
@@ -170,6 +170,30 @@ describe('installing skills in place', () => {
     c = await card(app);
     assert.equal(c.install.items.find((i) => i.id === item.id)?.problem, null);
     extra.clear();
+  });
+});
+
+describe('a tool the stack expects', () => {
+  let sb: Sandbox;
+  let app: OfficeTestApp;
+  let root: string;
+  before(() => {
+    sb = sandbox();
+    // The helper's repository is a Laravel app without Laravel Boost.
+    root = initProject(sb, 'laravel-repo', [], { staffed: true });
+    app = officeApp({ home: sb.deirHome, token, webDir: null, database: ':memory:', skillsFetch: fake });
+  });
+  after(() => sb.cleanup());
+
+  it('names Laravel Boost on the Skills card until the app has it', async () => {
+    const tools = (await card(app)).install.missing_tools;
+    assert.equal(tools.length, 1);
+    assert.equal(tools[0]?.name, 'Laravel Boost');
+    assert.equal(tools[0]?.ready, true, 'the Laravel app is there to add it to');
+    assert.deepEqual(tools[0]?.commands, ['composer require laravel/boost --dev', 'php artisan boost:install']);
+    assert.ok(tools[0]!.skills > 0, 'its skills wait to be installed');
+    writeFiles(root, { 'composer.json': JSON.stringify({ require: { 'laravel/framework': '^13.0' }, 'require-dev': { 'laravel/boost': '^2.0' } }) });
+    assert.deepEqual((await card(app)).install.missing_tools, []);
   });
 });
 

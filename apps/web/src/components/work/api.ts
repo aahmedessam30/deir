@@ -497,6 +497,18 @@ export interface SkillInstallJob {
 
 export type SkillBranchBlock = 'git_exclude' | 'no_commit' | 'detached' | 'no_remote';
 
+/** A tool the stack expects that the project lacks; a person runs its commands in the project. */
+export interface MissingStackTool {
+  stack: string;
+  stack_label: string;
+  name: string;
+  commands: string[];
+  /** The stack's files are in the repo, so the commands can run now. */
+  ready: boolean;
+  /** Skills still to install that come from the tool's own repository. */
+  skills: number;
+}
+
 /** What the install panel needs: the skills, how they may be saved, and an install still running. */
 export interface SkillInstallState {
   items: SkillInstallItem[];
@@ -507,6 +519,8 @@ export interface SkillInstallState {
   git_exclude: boolean;
   /** Why a branch and pull request is not offered here, or null. */
   branch_block: SkillBranchBlock | null;
+  /** Tools the project's stack expects that it lacks (Laravel without Laravel Boost), with what to run. */
+  missing_tools: MissingStackTool[];
   can_install: boolean;
   running: SkillInstallJob | null;
 }

@@ -108,6 +108,10 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/projects/:project/capabilities/:cap/skills',
   'GET /api/companies/:org/projects/:project/skills',
   'GET /api/projects/:project/skills',
+  'POST /api/companies/:org/projects/:project/skills/install',
+  'POST /api/projects/:project/skills/install',
+  'GET /api/companies/:org/projects/:project/skills/install/:job',
+  'GET /api/projects/:project/skills/install/:job',
   'POST /api/companies/:org/projects/:project/optional-skills/:cap',
   'POST /api/projects/:project/optional-skills/:cap',
   // The Office screen, the sessions board and the heavy lock

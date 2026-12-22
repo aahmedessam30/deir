@@ -41,6 +41,7 @@ export * from './m3-project-setup.js';
 export * from './skills-install.js';
 export * from './skills-discovery.js';
 export * from './repo-skills.js';
+export * from './preload.js';
 export * from './staff.js';
 export * from './preferences.js';
 export * from './sessions.js';

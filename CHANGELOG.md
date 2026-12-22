@@ -56,6 +56,8 @@ The first release, v0.1.0.
   detail drawer.
 - **Skills.** Repo skills and flows, `deir skills install|status|find|proposals|accept|sources`, allowed
   sources, and the Skills page.
+- **Skills card on the project page.** What each agent loads from the start (up to three skills), installed or
+  not yet, and switches for the optional skills (owner or admin, at the computer; read-only on a phone).
 - **Profile and language.** Your name, an initials avatar, the dashboard's language (English or Arabic) and the
   agents' persona.
 - **Docs.** Install, overview, projects, sessions, skills, office and reference pages under `docs/`, and a short
@@ -65,6 +67,8 @@ The first release, v0.1.0.
 
 - Node.js 22.13 or later is required. CI runs on Ubuntu, Windows and macOS with Node 22 and 24.
 - Every agent runs on Claude by default. Code review runs on a different model from the builders.
+- Ponytail (lean build and lean review) is on by default in every project; caveman (short replies) stays off.
+  `deir cap off lean-build` keeps it off for that project.
 - The researcher, the tech writer and the QA tester are on in every project. In a project with no test framework
   yet, QA runs the build, lint and type check and lists the tests to add (`tests: none | present` in
   `.deir/project.yaml` overrides the detection).

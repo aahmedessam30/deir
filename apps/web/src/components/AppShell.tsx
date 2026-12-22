@@ -18,6 +18,8 @@ import { NameQuestion } from './NameQuestion';
 import { LanguageToggle } from './LanguageToggle';
 import { t } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
+import { LaptopStatus } from './presence/LaptopStatus';
+import { useTabNotifications } from '../pwa/useTabNotifications';
 
 export interface NavItem {
   to: string;
@@ -62,6 +64,7 @@ export function AppShell({ nav }: { nav: NavItem[] }) {
     }, 2000);
   }, [reload]);
   const { status } = useEvents(onEvent);
+  useTabNotifications();
   useEffect(() => () => {
     if (pending.current) clearTimeout(pending.current);
   }, []);
@@ -129,7 +132,8 @@ function TopBar({ onMenu, menuRef }: { onMenu: () => void; menuRef: RefObject<HT
           className="h-9 w-full rounded-btn border border-line bg-subtle ps-9 pe-3 text-[13px] text-ink disabled:cursor-not-allowed"
         />
       </label>
-      <div className="ms-auto flex items-center gap-2">
+      <div className="ms-auto flex items-center gap-1 sm:gap-2">
+        <LaptopStatus />
         <LanguageToggle />
         <ThemeToggle />
       </div>

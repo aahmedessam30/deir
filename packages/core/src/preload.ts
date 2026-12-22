@@ -34,7 +34,8 @@ export interface PreloadEntry {
 /**
  * The skills to preload into an agent: only folders that are in .claude/skills now and allowed here (the
  * repo's own skills, or catalog skills Deir installed whose review is approved). With `pending`, skills that
- * would load once installed are kept too (ready: false); rejected or flagged skills never are.
+ * would load once installed are kept too (ready: false); rejected skills, and ones the scan stopped that no
+ * person allowed in, never are.
  */
 export function preloadPlan(agent: Pick<AgentDef, 'capabilities'>, src: PreloadSource, opts: { pending?: boolean } = {}): PreloadEntry[] {
   const on = new Set(src.capabilities.filter((c) => c.optional).map((c) => c.id));
@@ -57,7 +58,8 @@ export function preloadPlan(agent: Pick<AgentDef, 'capabilities'>, src: PreloadS
       const rec = src.installed?.find((i) => i.id === memberId(m));
       const base = { capability: cap, ...(m.source ? { source: m.source } : {}) };
       if (l?.review === 'approved') {
-        for (const s of rec?.skills ?? []) if (s.scan.status !== 'flagged') list.push({ ...base, name: s.name, ref: rec?.commit || m.ref, ready: true });
+        // A skill the scan flagged is installed only when a person allowed it, so it loads like the others.
+        for (const s of rec?.skills ?? []) list.push({ ...base, name: s.name, ref: rec?.commit || m.ref, ready: true });
       }
       if (!opts.pending) continue;
       const wanted = skillNames(m.skill);

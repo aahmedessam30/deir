@@ -9,9 +9,9 @@ import path from 'node:path';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
   abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
-  installPlan, installSkills, installStatus, listApprovals, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
+  installPlan, installSkills, installStatus, listApprovals, missingStackTools, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
   readGitExclude, readInstalled, readLock, readProposals, readRepoSkills, readSkillsPr, rejectProposal, removeSource, resolveAll, resolveCapability, setOptionalCapability,
-  startBranchInstall, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type InstallResult, type Principal,
+  startBranchInstall, installProblem, readInstallProblems, updateInstallProblems, type InstallProblem, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type Principal,
 } from '@deir/core';
 import { allContexts, canCtx, needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -35,7 +35,7 @@ interface InstallJob {
   /** Skill folders installed (or already there). */
   installed: string[];
   /** Items that did not install, with why. */
-  problems: { id: string; message: string }[];
+  problems: ({ id: string } & InstallProblem)[];
   branch: string | null;
   pr_url: string | null;
   compare_url: string | null;
@@ -46,11 +46,6 @@ interface InstallJob {
 /** Installs by job id; the last one per project stays readable after it ends. */
 const JOBS = new Map<string, InstallJob>();
 
-function problemOf(r: InstallResult): string | null {
-  if (r.status === 'installed' || r.status === 'up-to-date') return null;
-  if (r.status === 'flagged') return `flagged by the scan, not installed: ${r.flagged.map((f) => f.name).join(', ')} (read it, then install it with "deir skills install --yes --allow-flagged")`;
-  return r.message ?? (r.missing.length ? `not in the source: ${r.missing.join(', ')}` : r.status);
-}
 
 @Controller('api')
 export class SkillsController {
@@ -334,13 +329,15 @@ export class SkillsController {
   private installCard(user: Principal, req: DeirRequest, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, enabled: ReturnType<typeof allAgents>) {
     const items = installStatus(ctx.project, ctx.company, this.home);
     let pr = readSkillsPr(this.home, org, project);
-    if (pr && pr.ids.every((id) => items.find((i) => i.id === id)?.status !== 'new')) {
+    if (pr && pr.ids.every((id) => items.find((i) => i.id === id)?.status === 'installed')) {
       writeSkillsPr(this.home, org, project, null);
       pr = null;
     }
     const roles = new Map<string, { department: string; index: number }>();
     ctx.company.departments.forEach((d, index) => d.agents.forEach((a) => roles.set(a.role, { department: d.id, index })));
-    const branchOk = !ctx.project.git_exclude;
+    const block = branchInstallBlock(ctx.project);
+    const branchOk = !block;
+    const problems = readInstallProblems(this.home, org, project);
     const modes: ('branch' | 'local')[] = branchOk ? ['branch', 'local'] : ['local'];
     const running = [...this.jobs.values()].find((j) => j.key === projectLabel(org, project) && j.status === 'running') ?? null;
     return {
@@ -354,6 +351,8 @@ export class SkillsController {
           source: gh ? `${gh.owner}/${gh.repo}` : i.source,
           ref: i.ref ? i.ref.slice(0, 7) : null,
           status: inPr ? ('in-pr' as const) : i.status,
+          // Why it did not install the last time (the scan stopped it, or its package makes it).
+          problem: i.status === 'installed' || inPr ? null : (problems[i.id] ?? null),
           agents: enabled
             .filter((a) => a.capabilities.some((c) => i.capabilities.includes(c)))
             .map((a) => ({ role: a.role, name: a.name, department: roles.get(a.role)?.department ?? '', department_index: roles.get(a.role)?.index ?? 0 })),
@@ -364,6 +363,15 @@ export class SkillsController {
       // A phone saves on a branch only: an install in place changes this computer's files unreviewed.
       phone_modes: req.phone ? modes.filter((m) => m === 'branch') : modes,
       git_exclude: !!ctx.project.git_exclude,
+      // Why a branch and pull request is not offered (no commit yet, no branch, no origin, or git_exclude).
+      branch_block: block,
+      // Tools the stack expects that the project lacks (Laravel without Laravel Boost): their skills come with them.
+      missing_tools: missingStackTools(ctx.project.root, ctx.project.stack).map((m) => ({
+        ...m,
+        skills: items
+          .filter((i) => i.status !== 'installed' && sourceIs(i.source, m.source))
+          .flatMap((i) => i.names).length,
+      })),
       can_install: canCtx(user, 'swap_capability', ctx) && (!req.phone || branchOk),
       running: running ? this.jobView(running) : null,
     };
@@ -381,7 +389,11 @@ export class SkillsController {
     const mode = asString(body.mode);
     if (mode !== 'local' && mode !== 'branch') throw new HttpError(400, 'mode is "branch" or "local"');
     if (req.phone && mode !== 'branch') throw new HttpError(403, 'not allowed from a phone: install in place at the computer, or on a branch');
-    if (mode === 'branch' && ctx.project.git_exclude) throw new HttpError(400, 'this repo keeps Deir’s files out of git: install in place');
+    const block = mode === 'branch' ? branchInstallBlock(ctx.project) : null;
+    if (block) throw new HttpError(400, branchBlockMessage(block));
+    // Skills the scan stopped that the person read and allows: a human decision, at the computer only.
+    const allow = [...new Set(asArray(body.allow_flagged).map((n) => asString(n)).filter(Boolean))];
+    if (allow.length && req.phone) throw new HttpError(403, 'not allowed from a phone: allow a flagged skill at the computer');
     const known = new Map(installStatus(ctx.project, ctx.company, this.home).map((i) => [i.id, i]));
     const ids = [...new Set(asArray(body.ids).map((i) => asString(i)).filter(Boolean))];
     if (!ids.length) throw new HttpError(400, 'ids: choose at least one skill');
@@ -408,12 +420,13 @@ export class SkillsController {
       started_at: new Date().toISOString(),
     };
     this.jobs.set(job.id, job);
-    void this.runInstall(job, ctx, org, project, (id) => known.get(id)?.names.join(', ') ?? id);
+    void this.runInstall(job, ctx, org, project, (id) => known.get(id)?.names.join(', ') ?? id, allow);
     return { job: this.jobView(job) };
   }
 
-  private async runInstall(job: InstallJob, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, label: (id: string) => string): Promise<void> {
-    const opts = this.options.skillsFetch ? { fetch: this.options.skillsFetch } : {};
+  private async runInstall(job: InstallJob, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, label: (id: string) => string, allow: string[]): Promise<void> {
+    const opts = { ...(this.options.skillsFetch ? { fetch: this.options.skillsFetch } : {}), ...(allow.length ? { allowFlagged: allow } : {}) };
+    const seen: Record<string, InstallProblem | null> = {};
     let work: BranchWork | null = null;
     try {
       if (job.mode === 'branch') {
@@ -427,8 +440,9 @@ export class SkillsController {
         const results = work ? installOnBranch(work, ctx.project, ctx.company, this.home, { ...opts, only: [id] }) : installSkills(ctx.project, ctx.company, this.home, { ...opts, only: [id] });
         for (const r of results) {
           job.installed.push(...r.installed.map((s) => s.name));
-          const why = problemOf(r);
-          if (why) job.problems.push({ id, message: why });
+          const why = installProblem(r);
+          if (why) job.problems.push({ id, ...why });
+          seen[id] = why;
         }
         job.done++;
       }
@@ -453,6 +467,8 @@ export class SkillsController {
       job.message = messageOf(e);
       if (work) abandonBranchInstall(work);
     }
+    // Why each skill did not install stays on the card until it installs.
+    updateInstallProblems(this.home, org, project, seen);
     this.options.onProjectChanged?.(ctx.project.root);
   }
 
@@ -515,4 +531,10 @@ export class SkillsController {
       throw new HttpError(400, messageOf(e));
     }
   }
+}
+
+/** Whether a skill source is the GitHub repo owner/repo (case ignored). */
+function sourceIs(source: string, ownerRepo: string): boolean {
+  const gh = parseGithubSource(source);
+  return !!gh && `${gh.owner}/${gh.repo}`.toLowerCase() === ownerRepo.toLowerCase();
 }

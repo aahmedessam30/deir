@@ -8,7 +8,7 @@ import { readRepoSkills, repoSkillsFor } from './repo-skills.js';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lockCapabilities, memberId, readLock, resolveAll } from './capabilities.js';
+import { lockCapabilities, memberId, memberLocked, readLock, resolveAll, reviewInstalled } from './capabilities.js';
 import { projectPaths } from './paths.js';
 import { scanSkill } from './skill-scan.js';
 import { asArray, asRecord, asString, isRecord } from './util/coerce.js';
@@ -305,6 +305,8 @@ export function installSkills(project: Project, company: Company, home: string, 
   // is its review, as "deir cap on" would be.
   const locked = readLock(project.root).capabilities;
   for (const r of resolveAll(project, company, home)) if (r.optional && !locked[r.id]) lockCapabilities(project, company, home, r.id);
+  // The human chose these skills at this source and version: that is their review, so agents load them.
+  reviewInstalled(project, company, home, results.filter((x) => x.status === 'installed' || x.status === 'up-to-date').map((x) => x.item.id));
   return results;
 }
 
@@ -319,13 +321,23 @@ export interface InstallStatusItem {
   /** The version: the pinned ref of the catalog, else the commit it was installed at. */
   ref: string | null;
   capabilities: string[];
-  /** new: never installed; update: the catalog pins another version, or installed files are gone; installed. */
+  /** new: never installed; update: the catalog pins another version, installed files are gone, or the lock
+   * reviewed another skill or version for its capability; installed. */
   status: 'new' | 'update' | 'installed';
 }
 
 /** Every skill of the plan Deir can fetch (GitHub sources) and whether it is installed, new or to update. */
 export function installStatus(project: Project, company: Company, home: string): InstallStatusItem[] {
   const done = readInstalled(project.root);
+  const lock = readLock(project.root);
+  const resolved = resolveAll(project, company, home);
+  // Installed, but the lock reviewed another skill or version for its capability: agents do not load it from
+  // the start until the human installs (reviews) it again.
+  const unreviewed = (id: string, caps: string[]) =>
+    caps.some((cap) => {
+      const m = resolved.find((r) => r.id === cap)?.binding.skills.find((x) => memberId(x) === id);
+      return !!m && !memberLocked(lock, cap, m);
+    });
   return installPlan(project, company, home)
     .filter((i) => i.kind === 'github')
     .map((item) => {
@@ -336,7 +348,7 @@ export function installStatus(project: Project, company: Company, home: string):
         const pin = item.ref && /^[0-9a-f]{7,40}$/i.test(item.ref) ? item.ref.toLowerCase() : null;
         const moved = !!pin && !rec.commit.toLowerCase().startsWith(pin) && !pin.startsWith(rec.commit.toLowerCase());
         const gone = rec.skills.some((s) => !fs.existsSync(path.join(project.root, ...s.path.split('/'), 'SKILL.md')));
-        status = moved || gone ? 'update' : 'installed';
+        status = moved || gone || unreviewed(item.id, item.capabilities) ? 'update' : 'installed';
       }
       const names = item.names.length ? item.names : rec?.skills.length ? rec.skills.map((s) => s.name) : [item.skill];
       return { id: item.id, names, skill: item.skill, source: item.source, ref: item.ref ?? (rec?.commit || null), capabilities: item.capabilities, status };

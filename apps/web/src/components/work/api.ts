@@ -466,6 +466,15 @@ export interface SkillInstallItem {
   ref: string | null;
   status: 'new' | 'update' | 'installed' | 'in-pr';
   agents: { role: string; name: string; department: string; department_index: number }[];
+  /** Why it did not install the last time, until it does. */
+  problem: SkillInstallProblem | null;
+}
+
+/** flagged: the scan stopped it until a person allows it; template: its package makes it in the project. */
+export interface SkillInstallProblem {
+  kind: 'flagged' | 'template' | 'other';
+  message: string;
+  flagged?: { name: string; findings: string[] }[];
 }
 
 /** An install started from the dashboard. */
@@ -478,12 +487,26 @@ export interface SkillInstallJob {
   current: string | null;
   status: 'running' | 'done' | 'failed';
   installed: string[];
-  problems: { id: string; message: string }[];
+  problems: ({ id: string } & SkillInstallProblem)[];
   branch: string | null;
   pr_url: string | null;
   compare_url: string | null;
   message: string | null;
   started_at: string;
+}
+
+export type SkillBranchBlock = 'git_exclude' | 'no_commit' | 'detached' | 'no_remote';
+
+/** A tool the stack expects that the project lacks; a person runs its commands in the project. */
+export interface MissingStackTool {
+  stack: string;
+  stack_label: string;
+  name: string;
+  commands: string[];
+  /** The stack's files are in the repo, so the commands can run now. */
+  ready: boolean;
+  /** Skills still to install that come from the tool's own repository. */
+  skills: number;
 }
 
 /** What the install panel needs: the skills, how they may be saved, and an install still running. */
@@ -494,6 +517,10 @@ export interface SkillInstallState {
   /** The modes this device may use (a phone: the branch only). */
   phone_modes: ('branch' | 'local')[];
   git_exclude: boolean;
+  /** Why a branch and pull request is not offered here, or null. */
+  branch_block: SkillBranchBlock | null;
+  /** Tools the project's stack expects that it lacks (Laravel without Laravel Boost), with what to run. */
+  missing_tools: MissingStackTool[];
   can_install: boolean;
   running: SkillInstallJob | null;
 }
@@ -562,8 +589,8 @@ export const workApi = {
   addSkill: (org: string | null, project: string, cap: string, skill: SkillInput) =>
     api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/skills`, { method: 'POST', body: skill }),
   skillsCard: (org: string | null, project: string) => api<ProjectSkillsCard>(`${projectBase(org, project)}/skills`),
-  installSkills: (org: string | null, project: string, ids: string[], mode: 'branch' | 'local') =>
-    api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install`, { method: 'POST', body: { ids, mode } }),
+  installSkills: (org: string | null, project: string, ids: string[], mode: 'branch' | 'local', allowFlagged: string[] = []) =>
+    api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install`, { method: 'POST', body: allowFlagged.length ? { ids, mode, allow_flagged: allowFlagged } : { ids, mode } }),
   installJob: (org: string | null, project: string, id: string) => api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install/${e(id)}`),
   setOptionalSkill: (org: string | null, project: string, cap: string, on: boolean) =>
     api<{ ok: true; capability: string; on: boolean }>(`${projectBase(org, project)}/optional-skills/${e(cap)}`, { method: 'POST', body: { on } }),

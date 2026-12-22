@@ -75,6 +75,8 @@ const writes = (): Case[] => [
     return [
       { method: 'POST', url: `${p}/staff${q}`, body: {}, allowed: PROJECT_MANAGE, allowedStatus: 400 },
       { method: 'POST', url: `${p}/flows${q}`, body: {}, allowed: PROJECT_MANAGE, allowedStatus: 400 },
+      // Owners and admins of the project; set on the laptop, so 409 on a server.
+      { method: 'POST', url: `${p}/sync${q}`, body: { on: false }, allowed: PROJECT_SWAP, allowedStatus: 409 },
       { method: 'POST', url: `${p}/features/contact-form/preview${q}`, body: { url: 'ftp://example.com' }, allowed: PROJECT_MANAGE, allowedStatus: 400 },
       { method: 'POST', url: `${p}/sessions/no-such-feature/cleanup${q}`, allowed: PROJECT_MANAGE },
       { method: 'POST', url: `${p}/heavy/release${q}`, allowed: PROJECT_MANAGE },

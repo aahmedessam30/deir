@@ -238,11 +238,19 @@ export interface ProjectOverview {
   org_budget: { budget: BudgetPolicy; summary: string } | null;
   lanes: LaneInfo[];
   agents: ProjectAgent[];
-  can: { decide: boolean; swap: boolean; edit: boolean; manage_budget: boolean };
+  can: { decide: boolean; swap: boolean; edit: boolean; manage_budget: boolean; sync?: boolean };
+  /** Local mode: whether this laptop is linked to a server and sends this project to it (null on a server). */
+  sync?: ProjectSync | null;
   repo?: RepoInfo | null;
   repo_skills?: RepoSkillsView | null;
   departments?: DepartmentView[];
   guard?: GuardView | null;
+}
+
+/** Whether a project goes up to the linked server. */
+export interface ProjectSync {
+  linked: boolean;
+  on: boolean;
 }
 
 /** A project's guard rules ("deir guard show"). */
@@ -467,6 +475,7 @@ export const workApi = {
     api<{ ok: true }>(`${projectBase(org, project)}/staff`, { method: 'POST', body: { role, on } }),
   setFlow: (org: string | null, project: string, flow: 'feature' | 'fix', mode: FlowMode) =>
     api<{ ok: true }>(`${projectBase(org, project)}/flows`, { method: 'POST', body: { flow, mode } }),
+  setProjectSync: (org: string | null, project: string, on: boolean) => api<ProjectSync>(`${projectBase(org, project)}/sync`, { method: 'POST', body: { on } }),
   graph: (org: string | null, project: string, feature: string) => api<FeatureGraph>(`${projectBase(org, project)}/features/${e(feature)}/graph`),
   approvals: (status?: 'pending' | 'approved' | 'rejected') => api<ApprovalRow[]>(`/api/approvals${status ? `?status=${status}` : ''}`),
   decide: (id: string, decision: 'approve' | 'reject', note?: string) =>

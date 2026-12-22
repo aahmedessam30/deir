@@ -155,6 +155,8 @@ export const API_ROUTES: readonly string[] = [
   'DELETE /api/share/phones/:id',
   'POST /api/share/pair',
   'GET /api/sync/status',
+  'POST /api/companies/:org/projects/:project/sync',
+  'POST /api/projects/:project/sync',
   // The header search
   'GET /api/search',
   // The event stream (the pages and /assets/ are answered by pages.ts, before any route)

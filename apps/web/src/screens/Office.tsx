@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link, useSearchParams } from 'react-router';
 import { useUser } from '../auth/AuthProvider';
 import { PageHeader } from '../components/PageHeader';
-import { cardOfLock, LockCard, markOf, sessionLabel, SessionsBoard, SessionTabs, useSessionBoard, type SessionCard } from '../components/sessions/sessions';
+import { cardOfLock, LockCard, markOf, sessionLabel, SessionsBoard, sessionStatus, SessionTabs, sessionWhat, useSessionBoard, type SessionCard } from '../components/sessions/sessions';
 import { Badge, CountBubble } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Input, Label, Select } from '../components/ui/input';
@@ -21,7 +21,7 @@ import type { DeirStreamEvent } from '../lib/events';
 import { formatNumber, intlLocale, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
 import type { OfficeClosedRoom, OfficeEngine, OfficeFeedItem, OfficeNeed, OfficeSelection, OfficeState, OfficeView } from '../office/index';
-import { eventToOffice, pendingAsks, sessionHolds, type OfficeEvent, type Roster } from '../office/live';
+import { eventToOffice, floorSessions, pendingAsks, sessionDesks, sessionFigure, sessionHolds, type OfficeEvent, type Roster } from '../office/live';
 import { DEMO_PLAN, meLabel, planFromRoster, type OfficePlan, type OfficeStatus, type RosterDepartment } from '../office/plan';
 import { approvalKindLabel } from '../components/work/ui';
 import { Segmented } from '../components/ui/segmented';
@@ -129,14 +129,28 @@ export default function Office() {
 
   const [demo, setDemo] = useState(false);
   const me = meLabel(user.name);
-  // The floor is rebuilt when the project or its roster (rooms, people) changes; the statuses it opens
-  // with come from that load, and live events take over from there.
-  const rosterKey = data ? selKey + JSON.stringify(data.departments.map((d) => [d.id, d.name, d.agents.map((a) => [a.id, a.name, a.enabled])])) : '';
+  // Sessions: the tabs over the floor, the board, and a desk on the floor for each session (office/live.ts).
+  const board = useSessionBoard(selOrg, selected && !demo ? selProject : null);
+  const openCards = useMemo(() => (demo ? [] : board.data?.cards ?? []), [demo, board.data]);
+  const deskCards = useMemo(() => floorSessions(openCards), [openCards]);
+  // The floor waits for the sessions (or their error), so it is not built twice when they arrive.
+  const sessionsReady = demo || !selected || !!board.data || !!board.error;
+  // The floor is rebuilt when the project, its roster (rooms, people) or its session desks change; the
+  // statuses it opens with come from those loads, and live events take over from there.
+  const deskKey = JSON.stringify(deskCards.map((c) => [c.id, sessionLabel(c), c.role]));
+  const rosterKey = data && sessionsReady ? selKey + JSON.stringify(data.departments.map((d) => [d.id, d.name, d.agents.map((a) => [a.id, a.name, a.enabled])])) + deskKey : '';
   const plan: OfficePlan | null = useMemo(() => {
     if (demo) return me === t('You') ? DEMO_PLAN : { ...DEMO_PLAN, meName: me };
-    return data ? planFromRoster(data.departments, me) : null;
-  }, [demo, rosterKey, me]); // data is read through rosterKey on purpose
-  const roster: Roster = useMemo(() => new Map((data?.departments ?? []).flatMap((d) => d.agents.map((a) => [a.id, { name: a.name }] as const))), [data]);
+    return data && rosterKey ? planFromRoster(sessionDesks(data.departments, deskCards), me) : null;
+  }, [demo, rosterKey, me]); // data and deskCards are read through rosterKey on purpose
+  const roster: Roster = useMemo(
+    () =>
+      new Map([
+        ...(data?.departments ?? []).flatMap((d) => d.agents.map((a) => [a.id, { name: a.name }] as const)),
+        ...deskCards.map((c) => [sessionFigure(c.id), { name: sessionLabel(c), role: c.role }] as const),
+      ]),
+    [data, deskKey], // eslint-disable-line react-hooks/exhaustive-deps -- deskCards is read through deskKey on purpose
+  );
 
   // ---------- the engine ----------
   const hostRef = useRef<HTMLDivElement>(null);
@@ -233,27 +247,31 @@ export default function Office() {
   // ---------- sessions: the tabs over the floor and the board ----------
   // A tab follows one session: its agents in full, everyone else faded but still working, and the feed and
   // Needs you narrowed to it. The tab is a view filter: no session stops or waits because of it.
-  const board = useSessionBoard(selOrg, selected && !demo ? selProject : null);
   const [boardOpen, setBoardOpen] = useState(false);
   const [follow, setFollow] = useState('all');
   useEffect(() => setFollow('all'), [selKey, demo]);
-  const openCards = useMemo(() => (demo ? [] : board.data?.cards ?? []), [demo, board.data]);
   const followed: SessionCard | null = openCards.find((c) => c.id === follow) ?? null;
   useEffect(() => {
     if (follow !== 'all' && board.data && !followed) setFollow('all');
   }, [follow, board.data, followed]);
-  const focusKey = followed ? followed.members.join(',') : '';
-  useEffect(() => engineRef.current?.setFocus(followed ? followed.members : null), [focusKey, engineId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A session's people on the floor: its own desk and the agents it brought in.
+  const peopleOf = (c: SessionCard) => [sessionFigure(c.id), ...c.members];
+  const focusKey = followed ? peopleOf(followed).join(',') : '';
+  useEffect(() => engineRef.current?.setFocus(followed ? peopleOf(followed) : null), [focusKey, engineId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Following a session opens its desk's card (what it does now, its sub-agents at work).
+  useEffect(() => {
+    if (followed && roster.has(sessionFigure(followed.id))) engineRef.current?.select(sessionFigure(followed.id));
+  }, [followed?.id, engineId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The heavy lock on the floor: the holding session's agents glow in its color, the waiting ones are dimmed.
   const heavy = demo ? null : board.data?.heavy ?? null;
   const heavyFloor = useMemo(() => {
     if (!heavy || (!heavy.holder && !heavy.waiting.length)) return null;
     const hi = heavy.holder && !heavy.holder.stale ? cardOfLock(openCards, heavy.holder) : -1;
-    const waiting = heavy.waiting.map((w) => cardOfLock(openCards, w)).filter((i) => i >= 0 && i !== hi).flatMap((i) => openCards[i]!.members);
-    const holder = hi >= 0 ? openCards[hi]!.members : [];
+    const waiting = heavy.waiting.map((w) => cardOfLock(openCards, w)).filter((i) => i >= 0 && i !== hi).flatMap((i) => peopleOf(openCards[i]!));
+    const holder = hi >= 0 ? peopleOf(openCards[hi]!) : [];
     return holder.length || waiting.length ? { holder, color: hi >= 0 ? markOf(hi).color : '#C9A227', waiting } : null;
   }, [heavy, openCards]);
-  // Live sessions keep their agents busy on the floor, as the tabs count them (office/live.ts: sessionHolds).
+  // Live sessions keep their desks busy on the floor, as the tabs count them (office/live.ts: sessionHolds).
   const holds = useMemo(() => (demo ? null : sessionHolds(openCards, roster)), [demo, openCards, roster]);
   const holdsKey = holds ? JSON.stringify(holds) : '';
   useEffect(() => engineRef.current?.setHeld(holds), [holdsKey, engineId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -430,7 +448,7 @@ export default function Office() {
                 {followed ? (
                   <div role="status" className="flex flex-wrap items-center gap-2 py-2 text-[13px] text-muted">
                     <span>
-                      {t('Following {session}: {title}. The other sessions keep running, shown faded.', { session: sessionLabel(followed), title: followed.title })}
+                      {t('Following {session}: {title}. The other sessions keep running, shown faded.', { session: sessionLabel(followed), title: sessionWhat(followed) })}
                     </span>
                     <Button size="sm" onClick={() => setFollow('all')}>{t('Show all sessions')}</Button>
                   </div>
@@ -511,7 +529,16 @@ export default function Office() {
                   width={hostRef.current?.clientWidth ?? 0}
                   reduced={reduced}
                   demo={demo}
-                  session={openCards.filter((c) => c.members.includes(selection.id)).sort((a, b) => (a.status === 'working' ? 0 : 1) - (b.status === 'working' ? 0 : 1))[0] ?? null}
+                  session={
+                    openCards.find((c) => sessionFigure(c.id) === selection.id) ??
+                    openCards.filter((c) => c.members.includes(selection.id)).sort((a, b) => (a.status === 'working' ? 0 : 1) - (b.status === 'working' ? 0 : 1))[0] ??
+                    null
+                  }
+                  helpers={(() => {
+                    const c = openCards.find((x) => sessionFigure(x.id) === selection.id);
+                    if (!c || !engineRef.current) return null;
+                    return c.members.filter((r) => r !== c.role && engineRef.current?.agentInfo(r)?.status === 'working').map((r) => nameOf(r));
+                  })()}
                   last={feed.find((f) => f.from === plan.agents.find((a) => a.id === selection.id)?.name) ?? null}
                   taskTo={(feature) => paths.feature(selOrg, selProject, feature)}
                   onFollow={(id) => setFollow(id)}
@@ -525,13 +552,13 @@ export default function Office() {
                   <span key={s} className="inline-flex items-center gap-1.5">
                     <i aria-hidden="true" className={cn('inline-block size-2 rounded-full', STATUS_DOT[s])} />
                     {t(STATUS_LABEL[s])} {formatNumber(counts?.[s] ?? 0)}
+                    {s === 'working' && workingSessions ? (
+                      <span className="text-muted" title={t('Each session has its own desk on the floor, so the working count includes the sessions the tabs show working.')}>
+                        {tp(workingSessions, '(of them {n} session)', '(of them {n} sessions)', { n: formatNumber(workingSessions) })}
+                      </span>
+                    ) : null}
                   </span>
                 ))}
-                {workingSessions ? (
-                  <span className="text-muted" title={t('An agent can run more than one session; the floor counts agents, the tabs count sessions.')}>
-                    {tp(workingSessions, '({n} session working)', '({n} sessions working)', { n: formatNumber(workingSessions) })}
-                  </span>
-                ) : null}
               </div>
               <span className="ms-auto">
                 {demo ? t('Demo: simulated events on a sample floor') : data ? (data.cloned ? data.project.name : t('{project} · not on this machine yet', { project: data.project.name })) : ''}
@@ -658,6 +685,7 @@ export default function Office() {
             setFollow(id);
             setBoardOpen(false);
           }}
+          nameOf={nameOf}
         />
       ) : null}
     </>
@@ -677,6 +705,8 @@ function AgentCard(props: {
   reduced: boolean;
   demo: boolean;
   session: SessionCard | null;
+  /** For a session's desk: its sub-agents working now (names); null for an agent. */
+  helpers: string[] | null;
   last: OfficeFeedItem | null;
   taskTo: (feature: string) => string;
   onFollow: (session: string) => void;
@@ -701,7 +731,8 @@ function AgentCard(props: {
   }, [onClose]);
   if (!agent || !info || sel.x < 0) return null;
   const status = info.status;
-  const task = session?.title ?? info.act ?? null;
+  const isDesk = !!session && agent.id === `session:${session.id}`;
+  const task = isDesk ? info.act ?? sessionWhat(session) : session ? sessionWhat(session) : info.act ?? null;
   const x = width ? Math.min(Math.max(sel.x, 150), width - 150) : sel.x;
   return (
     <div
@@ -722,15 +753,21 @@ function AgentCard(props: {
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="m-0 mt-2 inline-flex items-center gap-1.5 text-xs font-semibold">
+        <p className="m-0 mt-2 inline-flex items-center gap-1.5 text-xs font-semibold" aria-live="polite">
           <i aria-hidden="true" className={cn('inline-block size-2 rounded-full', STATUS_DOT[status])} />
-          {t(STATUS_LABEL[status])}
+          {isDesk ? sessionStatus(session) : t(STATUS_LABEL[status])}
         </p>
         <dl className="m-0 mt-2 grid gap-1.5">
           <div>
             <dt className="text-xs text-muted">{t('Current task')}</dt>
             <dd className="m-0">{task ? t(task) : t('Nothing right now')}</dd>
           </div>
+          {props.helpers ? (
+            <div>
+              <dt className="text-xs text-muted">{t('Sub-agents at work')}</dt>
+              <dd className="m-0">{props.helpers.length ? props.helpers.join(t(', ')) : t('None right now')}</dd>
+            </div>
+          ) : null}
           <div>
             <dt className="text-xs text-muted">{t('Last activity')}</dt>
             <dd className="m-0">
@@ -749,7 +786,7 @@ function AgentCard(props: {
         </dl>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" disabled={demo || !session} title={demo ? t('Not in the demo') : !session ? t('No open session for this agent') : undefined} onClick={() => session && props.onFollow(session.id)}>
-            {t('Open the session')}
+            {isDesk ? t('Follow this session') : t('Open the session')}
           </Button>
           {session?.feature && !demo ? (
             <ButtonLink size="sm" to={props.taskTo(session.feature)}>{t('Open the task')}</ButtonLink>

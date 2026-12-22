@@ -8,8 +8,10 @@
 //   - the side panels (Needs you, feed, legend, notes) are callbacks, drawn by the React screen;
 //   - three.js is loaded by the caller (a lazy chunk, no CDN) and the WebGL resources are disposed;
 //   - two more statuses (done: malachite, failed: red ochre) and approval ids on asks;
-//   - live activity: live sessions hold their agents busy (setHeld), a working agent says what it does in a
-//     short bubble, handoffs travel the corridor as a packet with the task's name, rooms light up while
+//   - live activity: live sessions hold their desks busy (setHeld), a working agent says what it does in a
+//     short bubble; a new task is carried by hand (the sender walks to the receiver's desk, says the task
+//     in a bubble, walks back, then the receiver works); a short message or question is a chat: nobody
+//     walks, a chat bubble over the sender and a message icon on the receiver's desk; rooms light up while
 //     someone inside works (a department that is off is dark), a pulsing orange mark over anyone waiting on
 //     you (a click opens that approval), and a click on an agent opens its card (on.select).
 // Typed facade: index.ts. This file is checked by the tests in apps/web/test/office-*.test.ts.
@@ -101,22 +103,22 @@ export function createOfficeEngine(opts) {
 
   const SKIN = ['#C68B59', '#A86F45', '#B97A4E', '#8E5B3A', '#D1A074', '#7A4A2E', '#E0B48A'];
   const SCRIPT = [
-    { t: 'msg', from: 'isis', to: 'hathor', text: 'Spec ready: contact form', after: 'working' },
     { t: 'msg', from: 'imhotep', to: 'ptah', text: 'Plan v2 for G2' },
-    { t: 'msg', from: 'hathor', to: 'bastet', text: 'Mock-up v1: contact form' },
     { t: 'ask', from: 'isis', text: 'Approve scope: contact form plus map embed?' },
-    { t: 'msg', from: 'bastet', to: 'hathor', text: 'Critique: tighten spacing, raise contrast' },
+    { t: 'msg', from: 'isis', to: 'hathor', text: 'Spec ready: contact form', after: 'working' },
+    { t: 'msg', from: 'hathor', to: 'bastet', text: 'Mock-up v1: contact form' },
+    { t: 'msg', from: 'bastet', to: 'hathor', text: 'Critique: tighten spacing, raise contrast', kind: 'chat' },
     { t: 'msg', from: 'ptah', to: 'maat', text: 'PR #41 ready: leads API', after: 'working' },
-    { t: 'msg', from: 'thoth', to: 'isis', text: 'Research: 3 competitor contact flows' },
-    { t: 'msg', from: 'maat', to: 'ptah', text: 'Review: missing validation on phone field' },
+    { t: 'msg', from: 'thoth', to: 'isis', text: 'Research: 3 competitor contact flows', kind: 'chat' },
+    { t: 'msg', from: 'maat', to: 'ptah', text: 'Review: missing validation on phone field', kind: 'chat' },
     { t: 'block', who: 'shu', text: 'Blocked: staging DNS needs access' },
     { t: 'msg', from: 'hathor', to: 'neith', text: 'Design final: contact form' },
     { t: 'ask', from: 'shu', text: 'Grant DNS access for the staging domain?', after: 'working' },
     { t: 'msg', from: 'ptah', to: 'anubis', text: 'Fix ready for QA' },
-    { t: 'msg', from: 'khnum', to: 'neith', text: 'Mobile breakpoints checked' },
+    { t: 'msg', from: 'khnum', to: 'neith', text: 'Mobile breakpoints checked', kind: 'chat' },
     { t: 'msg', from: 'anubis', to: 'sekhmet', text: 'QA passed: contact form' },
-    { t: 'msg', from: 'sekhmet', to: 'maat', text: 'Security: rate limit added on submit' },
-    { t: 'msg', from: 'seshat', to: 'neith', text: 'Docs updated: forms API' },
+    { t: 'msg', from: 'sekhmet', to: 'maat', text: 'Security: rate limit added on submit', kind: 'chat' },
+    { t: 'msg', from: 'seshat', to: 'neith', text: 'Docs updated: forms API', kind: 'chat' },
     { t: 'ask', from: 'horus', text: 'Ship release 1.3 to production?' },
     { t: 'msg', from: 'horus', to: 'hapi', text: 'Release 1.3 notes for the launch post' },
     { t: 'ask', from: 'hapi', text: 'Post the 1.3 launch note on LinkedIn?' },
@@ -126,7 +128,7 @@ export function createOfficeEngine(opts) {
   // Demo: what each busy agent of the sample floor does at the start (its speech bubble).
   const DEMO_ACTS = { horus: 'Planning release 1.3', thoth: 'Reading competitor sites', isis: 'Writing the spec', hathor: 'Drawing the contact form',
     imhotep: 'Planning the leads API', ptah: 'Writing tests', neith: 'Building the form', shu: 'Running the build', sekhmet: 'Checking the rate limits' };
-  const MAX_PACKETS = 6, ORANGE = { light: '#D9661F', dark: '#F08A3C' };
+  const ORANGE = { light: '#D9661F', dark: '#F08A3C' };
   const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '\u2026' : s);
 
   // Agents sit at the desks the layout gave them (layout.ts), facing their desk.
@@ -166,9 +168,9 @@ export function createOfficeEngine(opts) {
   let heavy = null;
   // Live sessions: agent id -> what its session works on. A held agent stays busy while its session is live.
   let held = new Map();
-  // The agent whose card is open (on.select), the handoffs on their way, and the approval marks drawn last frame.
+  // The agent whose card is open (on.select) and the approval marks drawn last frame.
   let selected = null;
-  const packets = [], marks = [];
+  const marks = [];
   function setHeld(o) {
     const next = new Map(o ? Object.entries(o) : []);
     for (const a of agents) if (held.has(a.id) && !next.has(a.id) && a.status === 'working' && a.state === 'seat' && simT - a.newsAt > 30) setStatus(a, 'idle');
@@ -220,22 +222,33 @@ export function createOfficeEngine(opts) {
       });
       return true;
     }
-    if (e.t === 'msg') {
+    if (e.t === 'msg' && e.kind === 'chat') { // a short message: nobody walks; a chat bubble and a message icon on the desk
+      const a = A[e.from], b = A[e.to]; if (!a || !b || a === b || a.state !== 'seat' || a.ask) return false;
+      a.newsAt = simT; say(a, e.text, 'chat', hold(3.5));
+      if (e.after) setStatus(a, a.status === 'blocked' && e.after !== 'blocked' ? 'blocked' : e.after);
+      b.mail = { until: simT + hold(8), from: a.name };
+      if (!e.quiet) addFeed(a.name, b.name, tr(e.text), 'msg');
+      b.flash = 1; b.newsAt = simT;
+      if (e.toAfter) { b.act = e.text; b.actAt = simT; if (b.state === 'seat' && !b.ask) setStatus(b, e.toAfter); else b.pending = e.toAfter; }
+      return true;
+    }
+    if (e.t === 'msg') { // a new task: the sender carries it to the receiver's desk, says it, and walks back
       const a = A[e.from], b = A[e.to]; if (!a || !b || a === b || !free(a) || !free(b)) return false;
       const after = () => (a.status === 'blocked' ? 'blocked' : e.after || 'idle');
       if (a.status !== 'blocked') setStatus(a, 'working');
+      a.newsAt = simT;
       b.busy = true;
       if (reduced) {
         links.push({ a, b, kind: 'msg', until: simT + hold(3.5) });
-        say(a, e.text, 'msg', hold(3.5)); deliver(a, b, e);
+        say(a, e.text, 'task', hold(3.5)); deliver(a, b, e);
         later(hold(3.5), () => { b.busy = false; if (a.status === 'working' && a.state === 'seat') setStatus(a, after()); });
         return true;
       }
-      // The handoff travels the corridor as a packet with the task's name; the sender stays at the desk.
-      b.busy = false;
-      if (packets.length >= MAX_PACKETS) return false;
-      a.newsAt = simT;
-      packets.push({ a, b, e, text: e.text, x: a.seat.x, y: a.seat.y, path: route(seatSpot(a), seatSpot(b)), after });
+      a.state = 'walk'; a.mail = null;
+      walkTo(a, visitSpot(b), () => {
+        a.state = 'visit'; a.look = Math.atan2(b.x - a.x, b.y - a.y); say(a, e.text, 'task', 2.8);
+        later(2.8, () => { b.busy = false; deliver(a, b, e); goHome(a, after()); });
+      });
       return true;
     }
     if (e.t === 'ask') {
@@ -273,16 +286,6 @@ export function createOfficeEngine(opts) {
     else { a.state = 'seat'; setStatus(a, status); }
   }
   function update(dt) {
-    for (let i = packets.length - 1; i >= 0; i--) {
-      const k = packets[i]; let step = 3.4 * dt;
-      while (step > 0 && k.path.length) {
-        const [tx, ty] = k.path[0], dx = tx - k.x, dy = ty - k.y, d = Math.hypot(dx, dy);
-        if (d <= step) { k.x = tx; k.y = ty; k.path.shift(); step -= d; } else { k.x += dx / d * step; k.y += dy / d * step; step = 0; }
-      }
-      if (k.path.length) continue;
-      packets.splice(i, 1); deliver(k.a, k.b, k.e);
-      if (k.a.status === 'working' && k.a.state === 'seat' && !k.a.ask && !held.has(k.a.id)) setStatus(k.a, k.after());
-    }
     for (const r of ROOMS) r.want = 0;
     for (const a of agents) {
       // a live session keeps its agent busy (a finished turn shows done for a few seconds first)
@@ -298,6 +301,7 @@ export function createOfficeEngine(opts) {
         if (!a.path.length) { a.spot = a.dest; const cb = a.onArrive; a.onArrive = null; if (cb) cb(); }
       }
       if (a.bubble && a.bubble.until && simT > a.bubble.until) a.bubble = null;
+      if (a.mail && simT > a.mail.until) a.mail = null;
       a.flash = Math.max(0, a.flash - dt * 1.4);
       // eased pose inputs shared by both views: seated at the desk, walking blend and stride phase
       const sitT = a.state === 'seat' && !a.path.length ? 1 : 0, moving = a.path.length > 0 && !reduced;
@@ -336,8 +340,7 @@ export function createOfficeEngine(opts) {
       if (b) { b.flash = 1; b.act = e.text; b.actAt = simT; if (e.toAfter) { if (b.state === 'seat') setStatus(b, e.toAfter); else b.pending = e.toAfter; } }
     } else if (e.t === 'block') { const a = A[e.who]; if (a) { if (a.state === 'seat') setStatus(a, e.status || 'blocked'); else a.pending = e.status || 'blocked'; } }
   }
-  function snapWalkers() { // reduced motion switched on mid-walk: everyone arrives at once, and so do the packets
-    packets.forEach((k) => { k.path = []; });
+  function snapWalkers() { // reduced motion switched on mid-walk: everyone arrives at once
     agents.forEach((a) => {
       if (!a.path.length) return;
       const [x, y] = a.path[a.path.length - 1]; a.x = x; a.y = y; a.path = []; a.spot = a.dest;
@@ -395,9 +398,9 @@ export function createOfficeEngine(opts) {
     for (const a of agents) {
       const head = V.proj(a.x, a.y, 2.05 - 0.42 * a.sit), feet = V.proj(a.x, a.y, 0);
       if (a.bubble && near(head) && !dimmed(a)) {
-        const ask = a.bubble.kind === 'ask', lines = wrap(tr(a.bubble.text), 184), iw = ask ? 22 : 0;
+        const ask = a.bubble.kind === 'ask', chat = a.bubble.kind === 'chat', task = a.bubble.kind === 'task', lines = wrap(tr(a.bubble.text), 184), iw = ask || chat ? 22 : 0;
         const w = Math.max(...lines.map((l) => tw(FONT.bubble, l))) + 22 + iw, h = lines.length * 16 + 12;
-        items.push({ kind: 'bubble', ask, lines, iw, x: head.x - w / 2, y: head.y - h - 10, w, h, ax: head.x, ay: head.y, pri: ask ? 92 : 85, must: ask });
+        items.push({ kind: 'bubble', ask, chat, task, lines, iw, x: head.x - w / 2, y: head.y - h - 10, w, h, ax: head.x, ay: head.y, pri: ask ? 92 : task ? 88 : 85, must: ask || task });
       } else if (!a.bubble && a.state === 'seat' && ppu >= 9 && near(head) && !dimmed(a)) { // a working agent's current action, one short line
         const act = actOf(a);
         if (act) {
@@ -413,10 +416,10 @@ export function createOfficeEngine(opts) {
       items.push({ kind: 'name', text, dot: p.st[a.status], ink: off ? p.muted : p.text, border: top ? p.lapis : p.border, top,
         x: feet.x - w / 2, y: feet.y + 6, w, h: 20, ax: feet.x, ay: feet.y + 2, pri, must: top });
     }
-    for (const k of packets) { // a handoff on its way: the task's name over the packet
-      const q = V.proj(k.x, k.y, 1.05); if (!near(q)) continue;
-      const text = clip(tr(k.text), 34), w = tw(FONT.act, text) + 22;
-      items.push({ kind: 'tag', text, x: q.x - w / 2, y: q.y - 30, w, h: 20, ax: q.x, ay: q.y - 6, pri: 88 });
+    for (const a of agents) { // a message waiting on a desk: a small envelope over the screen
+      if (!a.mail || dimmed(a)) continue;
+      const q = V.proj(a.desk.x, a.desk.y, 1.35); if (!near(q)) continue;
+      items.push({ kind: 'mail', x: q.x - 13, y: q.y - 22, w: 26, h: 20, ax: q.x, ay: q.y, pri: 80, must: true, seed: a.seed });
     }
     const mf = V.proj(ME.x, ME.y, 0);
     if (near(mf)) {
@@ -480,7 +483,7 @@ export function createOfficeEngine(opts) {
     return true;
   }
   function drawLabels(c, list, p) {
-    const order = { sign: 0, name: 1, act: 2, tag: 3, bubble: 4 };
+    const order = { sign: 0, name: 1, act: 2, mail: 3, bubble: 4 };
     list.sort((m, n) => order[m.kind] - order[n.kind] || (m.top ? 1 : 0) - (n.top ? 1 : 0));
     c.textAlign = 'left'; c.textBaseline = 'middle';
     for (const it of list) {
@@ -501,22 +504,30 @@ export function createOfficeEngine(opts) {
         c.strokeStyle = it.border; c.lineWidth = it.top ? 1.6 : 1; c.stroke();
         c.fillStyle = it.dot; c.beginPath(); c.arc(x + 11, y + h / 2, 3.5, 0, 7); c.fill();
         c.font = FONT.name; c.fillStyle = it.ink; c.fillText(it.text, x + 19, y + h / 2 + 0.5);
-      } else if (it.kind === 'act' || it.kind === 'tag') { // an action line (status colour) or a packet's task name (lapis)
-        const edge = it.kind === 'tag' ? p.lapis : it.dot;
+      } else if (it.kind === 'act') { // an action line, in the status colour
+        const edge = it.dot;
         if (!leader(c, it, edge)) { c.beginPath(); c.moveTo(it.ax - 4, y + h - 1); c.lineTo(it.ax, y + h + 5); c.lineTo(it.ax + 4, y + h - 1); c.closePath(); c.fillStyle = edge; c.fill(); }
-        const tag = it.kind === 'tag';
-        rr(c, x, y, w, h, 7); c.fillStyle = tag ? edge : p.surface; c.globalAlpha = tag ? 1 : 0.96; c.fill(); c.globalAlpha = 1;
+        rr(c, x, y, w, h, 7); c.fillStyle = p.surface; c.globalAlpha = 0.96; c.fill(); c.globalAlpha = 1;
         c.strokeStyle = edge; c.lineWidth = 1.2; c.stroke();
-        c.fillStyle = tag ? '#E9DDB4' : edge; c.beginPath(); if (tag) c.rect(x + 6, y + h / 2 - 3, 8, 6); else c.arc(x + 10, y + h / 2, 3, 0, 7); c.fill();
-        c.font = FONT.act; c.fillStyle = tag ? (theme === 'dark' ? '#0F1115' : '#FFFFFF') : p.text; c.fillText(it.text, x + 17, y + h / 2 + 0.5);
+        c.fillStyle = edge; c.beginPath(); c.arc(x + 10, y + h / 2, 3, 0, 7); c.fill();
+        c.font = FONT.act; c.fillStyle = p.text; c.fillText(it.text, x + 17, y + h / 2 + 0.5);
+      } else if (it.kind === 'mail') { // an envelope on the desk with an unread dot, like a chat notification
+        const k = reduced ? 1 : 0.75 + 0.25 * Math.sin(simT * 5 + it.seed);
+        rr(c, x, y, w, h, 5); c.fillStyle = p.lapis; c.globalAlpha = k; c.fill(); c.globalAlpha = 1;
+        c.strokeStyle = theme === 'dark' ? '#0F1115' : '#FFFFFF'; c.lineWidth = 1.4;
+        c.beginPath(); c.rect(x + 6, y + 5, w - 12, h - 10); c.moveTo(x + 6, y + 5); c.lineTo(x + w / 2, y + h / 2 + 1); c.lineTo(x + w - 6, y + 5); c.stroke();
+        c.fillStyle = ORANGE[theme]; c.beginPath(); c.arc(x + w - 2, y + 2, 4, 0, 7); c.fill();
       } else {
         const edge = it.ask ? p.gold : p.border;
         if (!leader(c, it, edge)) { // tail straight down to the head
           c.beginPath(); c.moveTo(it.ax - 5, y + h - 1); c.lineTo(it.ax, y + h + 7); c.lineTo(it.ax + 5, y + h - 1); c.closePath(); c.fillStyle = edge; c.fill();
         }
-        rr(c, x, y, w, h, 8); c.fillStyle = it.ask ? p.goldSoft : p.surface; c.fill();
-        c.strokeStyle = edge; c.lineWidth = it.ask ? 1.6 : 1; c.stroke();
-        if (!it.ask) { rr(c, x + 1, y + 1, 3, h - 2, 1.5); c.fillStyle = p.lapis; c.fill(); }
+        rr(c, x, y, w, h, it.chat ? Math.min(14, h / 2) : 8); c.fillStyle = it.ask ? p.goldSoft : p.surface; c.fill();
+        c.strokeStyle = it.task ? p.lapis : edge; c.lineWidth = it.ask || it.task ? 1.6 : 1; c.stroke();
+        if (it.chat) { // a chat: a small speech mark with three dots
+          c.fillStyle = p.lapis; c.beginPath(); c.arc(x + 17, y + h / 2, 8, 0, 7); c.fill();
+          c.fillStyle = theme === 'dark' ? '#0F1115' : '#FFFFFF'; for (const dx of [-3.5, 0, 3.5]) { c.beginPath(); c.arc(x + 17 + dx, y + h / 2, 1.3, 0, 7); c.fill(); }
+        } else if (!it.ask) { rr(c, x + 1, y + 1, 3, h - 2, 1.5); c.fillStyle = p.lapis; c.fill(); }
         else {
           c.fillStyle = p.gold; c.beginPath(); c.arc(x + 17, y + h / 2, 8, 0, 7); c.fill();
           c.fillStyle = '#1A1408'; c.font = '700 12px Inter, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('!', x + 17, y + h / 2 + 0.5); c.textAlign = 'left';
@@ -537,16 +548,6 @@ export function createOfficeEngine(opts) {
     }
   }
   let lastLabels = []; // the labels placed in the last frame (the closed rooms' buttons keep clear of them)
-  function drawPackets(c, V, p) { // a rolled papyrus on its way down the corridor, with a soft shadow
-    const s = clamp(V.ppu() * 0.34, 5, 11);
-    for (const k of packets) {
-      const q = V.proj(k.x, k.y, 0.9), f = V.proj(k.x, k.y, 0); if (!q.ok || !f.ok) continue;
-      c.globalAlpha = 0.25; c.fillStyle = '#000000'; c.beginPath(); c.ellipse(f.x, f.y, s, s * 0.45, 0, 0, 7); c.fill(); c.globalAlpha = 1;
-      rr(c, q.x - s, q.y - s * 0.5, s * 2, s, s * 0.5); c.fillStyle = '#E9DDB4'; c.fill(); c.strokeStyle = '#8A6A3A'; c.lineWidth = 1; c.stroke();
-      c.fillStyle = p.lapis; c.fillRect(q.x - s - 1, q.y - s * 0.6, 2.4, s * 1.2); c.fillRect(q.x + s - 1.4, q.y - s * 0.6, 2.4, s * 1.2);
-      c.fillStyle = p.gold; c.fillRect(q.x - 1, q.y - s * 0.5, 2, s);
-    }
-  }
   // A pulsing orange mark beside anyone waiting on you; a click on it opens that approval (on.approval).
   function drawMarks(c, V, p) {
     let n = 0; const col = ORANGE[theme];
@@ -562,7 +563,7 @@ export function createOfficeEngine(opts) {
     marks.length = n;
   }
   function overlay(c, V) {
-    const p = PAL[theme]; drawLinks(c, V, p); drawPackets(c, V, p); lastLabels = layoutLabels(buildItems(V), S.W, S.H); drawLabels(c, lastLabels, p); drawMarks(c, V, p);
+    const p = PAL[theme]; drawLinks(c, V, p); lastLabels = layoutLabels(buildItems(V), S.W, S.H); drawLabels(c, lastLabels, p); drawMarks(c, V, p);
   }
   const markAt = (pt) => marks.find((m) => Math.hypot(m.x - pt.x, m.y - pt.y) < 14) || null;
   // A click: an approval mark opens its approval; an agent opens (or closes) its card; anywhere else closes it.
@@ -1714,7 +1715,7 @@ export function createOfficeEngine(opts) {
     texCache.forEach((t) => t.dispose && t.dispose()); texCache.clear();
     if (renderer) { renderer.dispose(); if (renderer.forceContextLoss) renderer.forceContextLoss(); }
     [c2, ov, gl].forEach((n) => { if (n && n.parentNode) n.parentNode.removeChild(n); });
-    needs.clear(); queue = []; timers = []; links = []; packets.length = 0; held = new Map();
+    needs.clear(); queue = []; timers = []; links = []; held = new Map();
   }
 
   const test = { ROOMS, R, WALLS, agents, A, ME, SLOTS, PLANTS, PLAN, deskRect, route, seatSpot, visitSpot, slotSpot, layoutLabels, buildItems,
@@ -1724,7 +1725,7 @@ export function createOfficeEngine(opts) {
     get view() { return view; }, get ready3() { return ready3; }, get failed3() { return failed3; }, get note() { return note; }, get simT() { return simT; },
     get gl() { return gl; }, get renderer() { return renderer; }, get scene3() { return scene3; },
     setReduced, setFocus, setHeavy, dimmed, glowOf, setPr3(o) { pr3 = projector(o, S.W, S.H); },
-    packets, marks, click, actOf, get held() { return held; }, get selected() { return selected; } };
+    marks, click, actOf, get held() { return held; }, get selected() { return selected; } };
 
   return {
     apply, setTheme: applyTheme, setReduced, setView, setPaused, setSpeed, resetView, resize, destroy, setFocus, setHeavy, setHeld, select,

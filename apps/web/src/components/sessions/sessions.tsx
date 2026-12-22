@@ -4,8 +4,8 @@
 // and time, the heavy lock (who holds it, since when, who waits), finished sessions with their cleanup, and
 // this machine's session rules. Coding sessions run in parallel without a limit; only the heavy step (full
 // tests, a build, Docker) runs one session at a time, under the heavy lock.
-import { ExternalLink, Hourglass, LayoutList, Lock, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ChevronDown, ExternalLink, Hourglass, LayoutList, Lock, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { api, errorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { currentLocale, formatNumber, intlLocale, t, tp } from '../../lib/i18n';
@@ -15,11 +15,15 @@ import { ConfirmDialog } from '../ui/dialog';
 import { heavyWhat } from '../../lib/event-words';
 import { useNow } from '../../hooks/useNow';
 import { projectBase } from '../work/api';
+import { sessionName } from '../../lib/session-name';
+import { filterTabs, fitCount, orderTabs, splitTabs } from './tab-fit';
 
 export type CardStatus = 'working' | 'waiting' | 'review' | 'idle' | 'ended';
 
 export interface SessionCard {
   id: string;
+  /** The session's name in Claude Code (its title), when it has one. */
+  name?: string;
   kind: 'horus' | 'work' | 'direct';
   role: string;
   feature?: string;
@@ -131,15 +135,24 @@ export function Marker({ index, className }: { index: number; className?: string
   return <i aria-hidden="true" className={cn('inline-block size-[11px] shrink-0', className)} style={style} />;
 }
 
-/** "FEAT checkout" style label of a session: its feature, else the kind. */
-export function sessionLabel(c: SessionCard): string {
-  if (c.feature) return c.feature;
-  return c.kind === 'horus' ? 'Horus' : c.role;
+/** A session's label everywhere it shows: its name in Claude Code, else its feature, else the start of its id. */
+export function sessionLabel(c: Pick<SessionCard, 'id' | 'name' | 'feature'>): string {
+  return sessionName(c);
+}
+
+/** What a session works on, under its name: its feature's title, else what kind of session it is. */
+export function sessionWhat(c: Pick<SessionCard, 'kind' | 'feature' | 'title'>): string {
+  return c.feature ? c.title : t(KIND_TEXT[c.kind]);
+}
+
+/** A session's status in a few words (a session waiting for the heavy lock is held up). */
+export function sessionStatus(c: Pick<SessionCard, 'status' | 'heavy'>): string {
+  return c.heavy === 'waits' && c.status !== 'ended' ? t('Held up: waits for the heavy lock') : t(STATUS_TEXT[c.status]);
 }
 
 const STATUS_TEXT: Record<CardStatus, string> = { working: 'Working', waiting: 'Waits on you', review: 'Ready for review', idle: 'Idle', ended: 'Finished' };
 const STATUS_TONE: Record<CardStatus, 'live' | 'waiting' | 'done' | 'neutral'> = { working: 'live', waiting: 'waiting', review: 'done', idle: 'neutral', ended: 'neutral' };
-const KIND_TEXT: Record<SessionCard['kind'], string> = { horus: 'Horus', work: 'Work session', direct: 'Direct' };
+const KIND_TEXT: Record<SessionCard['kind'], string> = { horus: 'Main session', work: 'Work session', direct: 'Direct session' };
 
 export function formatUsd(n: number): string {
   return new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.01 ? 4 : 2, numberingSystem: 'latn' }).format(n);
@@ -167,55 +180,87 @@ export function SessionTabs({
   onOpenBoard: () => void;
   heavy: SessionBoardData['heavy'] | null;
 }) {
-  const tab = (id: string, body: React.ReactNode, label: string, extra?: string) => (
-    <button
-      key={id}
-      type="button"
-      role="tab"
-      aria-selected={selected === id}
-      aria-label={label}
-      title={extra}
-      onClick={() => onSelect(id)}
-      className={cn(
-        'relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent bg-transparent px-3 text-[13px] text-ink-2 hover:bg-band',
-        selected === id && 'border-line bg-bg font-semibold text-ink',
-      )}
-    >
-      {body}
-    </button>
+  // Markers keep each session's place in the board's order (the heavy lock and the floor use the same).
+  const markIndex = new Map(cards.map((c, i) => [c.id, i]));
+  const ordered = orderTabs(cards);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(ordered.length);
+  const sig = ordered.map((c) => `${c.id}:${sessionLabel(c)}:${c.status}:${c.heavy ?? ''}:${c.needs}`).join('|') + currentLocale();
+  // Measure every tab off screen, then keep as many as fit on one row (again on every resize).
+  const measure = useCallback(() => {
+    const row = rowRef.current;
+    const m = measureRef.current;
+    if (!row || !m) return;
+    const width = (k: string) => (m.querySelector<HTMLElement>(`[data-measure="${k}"]`)?.offsetWidth ?? 0);
+    const gap = 4;
+    const available = row.clientWidth - width('all') - gap;
+    setFit(fitCount(ordered.map((c) => width(c.id)), available, width('more'), gap));
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(measure, [measure]);
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [measure]);
+  const { shown, rest } = splitTabs(ordered.map((c) => c.id), fit, selected);
+  const byId = new Map(cards.map((c) => [c.id, c]));
+
+  const tabBody = (c: SessionCard) => (
+    <>
+      <Marker index={markIndex.get(c.id) ?? 0} />
+      <span className="flex min-w-0 flex-col items-start leading-tight">
+        <span className="max-w-[120px] truncate text-xs font-semibold text-ink"><bdi>{sessionLabel(c)}</bdi></span>
+        <span className="max-w-[120px] truncate text-xs font-normal text-muted">{sessionStatus(c)}</span>
+      </span>
+      {c.live ? <span aria-hidden="true" className="live-dot size-2 shrink-0 rounded-full bg-faience" /> : null}
+      {c.needs ? <CountBubble count={c.needs} className="ms-0" /> : null}
+    </>
+  );
+  const tabClass = (on: boolean) =>
+    cn(
+      'relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-t-[10px] border border-b-0 border-transparent bg-transparent px-2.5 text-[13px] text-ink-2 hover:bg-band',
+      on && 'border-line bg-bg font-semibold text-ink',
+    );
+  const allBody = (
+    <>
+      <span>{t('All sessions')}</span>
+      <span className="text-xs font-normal text-muted">{formatNumber(cards.length)}</span>
+    </>
   );
   return (
     <div className="flex items-end gap-2 border-b border-line">
-      <div role="tablist" aria-label={t('Sessions')} data-scrollbox="" className="relative flex max-h-[104px] min-w-0 flex-1 flex-wrap gap-1 overflow-y-auto overscroll-contain">
-        {tab(
-          'all',
-          <>
-            <span>{t('All sessions')}</span>
-            <span className="text-xs font-normal text-muted">{formatNumber(cards.length)}</span>
-          </>,
-          t('All sessions'),
-        )}
-        {cards.map((c, i) =>
-          tab(
-            c.id,
-            <>
-              <Marker index={i} />
-              <span className="flex flex-col items-start leading-tight">
-                <span className="font-mono text-xs font-semibold text-ink">{sessionLabel(c)}</span>
-                <span className="max-w-[170px] truncate text-xs font-normal text-muted">{t(STATUS_TEXT[c.status])}</span>
-              </span>
-              {c.live ? <span aria-hidden="true" className="live-dot size-2 rounded-full bg-faience" /> : null}
-              {c.needs ? <CountBubble count={c.needs} className="ms-0" /> : null}
-            </>,
-            t('{session}: {status}', { session: sessionLabel(c), status: t(STATUS_TEXT[c.status]) }),
-            c.title,
-          ),
-        )}
+      <div ref={rowRef} className="relative flex min-w-0 flex-1 items-end gap-1">
+        {/* off-screen copies, only to measure each tab's width */}
+        <div ref={measureRef} aria-hidden="true" className="pointer-events-none invisible absolute start-0 top-0 flex gap-1" style={{ width: 'max-content' }}>
+          <span data-measure="all" className={tabClass(true)}>{allBody}</span>
+          {ordered.map((c) => (
+            <span key={c.id} data-measure={c.id} className={tabClass(true)}>{tabBody(c)}</span>
+          ))}
+          <span data-measure="more" className={tabClass(false)}>{t('+{n} more', { n: formatNumber(99) })}<ChevronDown className="size-4" /></span>
+        </div>
+        <div role="tablist" aria-label={t('Sessions')} className="flex min-w-0 items-end gap-1 overflow-hidden">
+          <button type="button" role="tab" aria-selected={selected === 'all'} onClick={() => onSelect('all')} className={tabClass(selected === 'all')}>
+            {allBody}
+          </button>
+          {shown.map((id) => {
+            const c = byId.get(id)!;
+            const label = t('{session}: {status}', { session: sessionLabel(c), status: sessionStatus(c) });
+            return (
+              <button key={id} type="button" role="tab" aria-selected={selected === id} aria-label={label} title={`${sessionLabel(c)} · ${sessionWhat(c)} · ${sessionStatus(c)}`} onClick={() => onSelect(id)} className={tabClass(selected === id)}>
+                {tabBody(c)}
+              </button>
+            );
+          })}
+        </div>
+        {rest.length ? <MoreTabs cards={rest.map((id) => byId.get(id)!)} markIndex={markIndex} onSelect={onSelect} className={tabClass(false)} /> : null}
         {!cards.length ? <p className="m-0 self-center px-1 py-2 text-[13px] text-muted">{t('No open sessions. Start one with "deir session start <feature>" or a plain claude in the project.')}</p> : null}
       </div>
-      <Button size="sm" className="mb-1.5 shrink-0" onClick={onOpenBoard} aria-haspopup="dialog">
+      <Button size="sm" className="mb-1.5 shrink-0" onClick={onOpenBoard} aria-haspopup="dialog" aria-label={t('Sessions board')}>
         <LayoutList className="size-4" aria-hidden="true" />
-        {t('Sessions board')}
+        <span className="hidden sm:inline">{t('Sessions board')}</span>
         {heavy?.holder && !heavy.holder.stale ? (
           <span className="inline-flex items-center gap-1 text-xs text-gold-ink" title={t('Heavy lock: {who}', { who: heavy.holder.label })}>
             <Lock className="size-3.5" aria-hidden="true" />
@@ -224,6 +269,116 @@ export function SessionTabs({
           </span>
         ) : null}
       </Button>
+    </div>
+  );
+}
+
+/** "+N more": the sessions that do not fit on the row, in a searchable list (arrows, Enter, Esc). */
+function MoreTabs({ cards, markIndex, onSelect, className }: { cards: SessionCard[]; markIndex: Map<string, number>; onSelect: (id: string) => void; className: string }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const button = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const list = filterTabs(cards, query, (c) => `${sessionLabel(c)} ${sessionWhat(c)} ${sessionStatus(c)}`);
+  const close = (focus: boolean) => {
+    setOpen(false);
+    setQuery('');
+    setActive(0);
+    if (focus) button.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    input.current?.focus();
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) close(false);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+  const pick = (c: SessionCard | undefined) => {
+    if (!c) return;
+    onSelect(c.id);
+    close(true);
+  };
+  const keys = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close(true);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((a) => Math.min(list.length - 1, a + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((a) => Math.max(0, a - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      pick(list[active]);
+    }
+  };
+  const listId = 'more-sessions-list';
+  // The list hangs from the row's start edge (the tab row is its positioned parent), so it stays on screen in
+  // both directions and on a phone.
+  return (
+    <div className="shrink-0">
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => (open ? close(false) : setOpen(true))}
+        className={className}
+      >
+        {t('+{n} more', { n: formatNumber(cards.length) })}
+        <ChevronDown className="size-4" aria-hidden="true" />
+      </button>
+      {open ? (
+        <div ref={box} onKeyDown={keys} className="absolute start-0 top-full z-30 mt-1 flex w-[min(320px,100%)] min-w-[240px] flex-col gap-2 rounded-card border border-line bg-surface p-2 shadow-card">
+          <label className="relative block">
+            <span className="sr-only">{t('Find a session')}</span>
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+            <input
+              ref={input}
+              type="search"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-activedescendant={list[active] ? `more-${list[active]!.id}` : undefined}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActive(0);
+              }}
+              placeholder={t('Find a session')}
+              autoComplete="off"
+              className="h-9 w-full rounded-btn border border-line bg-bg ps-8 pe-2 text-[13px] text-ink outline-none focus:border-lapis"
+            />
+          </label>
+          <ul id={listId} role="listbox" aria-label={t('More sessions')} className="m-0 flex max-h-[280px] list-none flex-col overflow-y-auto overscroll-contain p-0">
+            {list.map((c, i) => (
+              <li
+                key={c.id}
+                id={`more-${c.id}`}
+                role="option"
+                aria-selected={i === active}
+                onPointerEnter={() => setActive(i)}
+                onClick={() => pick(c)}
+                className={cn('flex cursor-pointer items-center gap-2 rounded-btn px-2 py-1.5 text-[13px]', i === active && 'bg-band')}
+              >
+                <Marker index={markIndex.get(c.id) ?? 0} />
+                <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span className="truncate font-semibold text-ink" title={sessionLabel(c)}><bdi>{sessionLabel(c)}</bdi></span>
+                  <span className="truncate text-xs text-muted">{sessionStatus(c)}</span>
+                </span>
+                {c.live ? <span aria-hidden="true" className="live-dot size-2 shrink-0 rounded-full bg-faience" /> : null}
+              </li>
+            ))}
+            {!list.length ? <li className="px-2 py-1.5 text-[13px] text-muted">{t('No session matches.')}</li> : null}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -372,14 +527,16 @@ export function LockCard({
   );
 }
 
-function CardView({ c, index, canManage, onCleanup, onFollow, busy }: { c: SessionCard; index: number | null; canManage: boolean; onCleanup?: () => void; onFollow?: () => void; busy?: boolean }) {
+function CardView({ c, index, canManage, onCleanup, onFollow, busy, nameOf }: { c: SessionCard; index: number | null; canManage: boolean; onCleanup?: () => void; onFollow?: () => void; busy?: boolean; nameOf?: (role: string) => string }) {
+  // The agents it brought in: its sub-agents and handoffs, not the role the session itself runs as.
+  const agents = c.members.filter((r) => r !== c.role && r !== 'deir' && !r.startsWith('human'));
   const color = index === null ? 'var(--color-line-strong)' : markOf(index).color;
   return (
     <article className={cn('rounded-card border border-line bg-surface p-3', c.status === 'waiting' && 'ring-1 ring-gold ring-inset', c.status === 'ended' && 'opacity-80')} style={{ borderInlineStartWidth: 4, borderInlineStartColor: color }}>
       <h4 className="m-0 mb-1.5 flex flex-wrap items-center gap-2 font-sans text-sm font-semibold">
         {index !== null ? <Marker index={index} /> : null}
-        <span className="font-mono text-xs text-ink">{sessionLabel(c)}</span>
-        <span className="min-w-0 flex-1 truncate">{c.title}</span>
+        <span className="min-w-0 truncate text-ink" title={sessionLabel(c)}><bdi>{sessionLabel(c)}</bdi></span>
+        <span className="min-w-0 flex-1 truncate text-xs font-normal text-muted">{sessionWhat(c)}</span>
         <Badge tone={STATUS_TONE[c.status]} dot={c.status === 'working'}>{t(STATUS_TEXT[c.status])}</Badge>
       </h4>
       {c.heavy ? (
@@ -434,8 +591,8 @@ function CardView({ c, index, canManage, onCleanup, onFollow, busy }: { c: Sessi
         </dd>
         <dt className="text-muted">{t('Time')}</dt>
         <dd className="m-0">{formatMinutes(c.minutes)}</dd>
-        <dt className="text-muted">{t('Agents')}</dt>
-        <dd className="m-0 font-mono text-xs">{c.members.join(', ')}</dd>
+        <dt className="text-muted">{t('Agents used')}</dt>
+        <dd className="m-0">{agents.length ? agents.map((r) => (nameOf ? nameOf(r) : roleText(r))).join(t(', ')) : t('None yet')}</dd>
       </dl>
       {c.needs ? <p className="m-0 mt-2 text-[13px] font-semibold text-gold-ink">{tp(c.needs, '{n} approval waits on you.', '{n} approvals wait on you.', { n: formatNumber(c.needs) })}</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -450,6 +607,17 @@ function CardView({ c, index, canManage, onCleanup, onFollow, busy }: { c: Sessi
   );
 }
 
+/** A click whose target is the dialog element itself landed on its backdrop: the drawer fills the dialog. */
+export function isBackdropClick(target: unknown, dialog: unknown): boolean {
+  return !!target && target === dialog;
+}
+
+/** "code-reviewer" -> "Code reviewer". */
+function roleText(role: string): string {
+  const s = role.replace(/[-_]+/g, ' ').trim();
+  return s ? s[0]!.toUpperCase() + s.slice(1) : role;
+}
+
 export function SessionsBoard({
   open,
   onClose,
@@ -459,6 +627,7 @@ export function SessionsBoard({
   project,
   onChanged,
   onFollow,
+  nameOf,
 }: {
   open: boolean;
   onClose: () => void;
@@ -468,6 +637,8 @@ export function SessionsBoard({
   project: string;
   onChanged: () => void;
   onFollow: (id: string) => void;
+  /** An agent's display name from its role (the floor's roster). */
+  nameOf?: (role: string) => string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [confirm, setConfirm] = useState<SessionCard | null>(null);
@@ -513,6 +684,10 @@ export function SessionsBoard({
         onClose();
       }}
       aria-labelledby="board-head"
+      // A click on the backdrop (outside the drawer) closes it; the dialog gives focus back to the opener.
+      onClick={(e) => {
+        if (isBackdropClick(e.target, e.currentTarget)) onClose();
+      }}
       className="ms-auto me-0 my-0 h-dvh max-h-dvh w-[min(480px,100vw)] max-w-none rounded-none border-0 border-s border-line bg-surface p-0 text-ink shadow-card backdrop:bg-[rgba(15,17,21,0.35)]"
     >
       <div className="flex h-full flex-col">
@@ -539,7 +714,7 @@ export function SessionsBoard({
                 <code dir="ltr" className="font-mono text-xs">deir session start &lt;feature&gt;</code>
               </p>
               {data.cards.map((c, i) => (
-                <CardView key={c.id} c={c} index={i} canManage={data.canManage} onFollow={() => onFollow(c.id)} />
+                <CardView key={c.id} c={c} index={i} canManage={data.canManage} onFollow={() => onFollow(c.id)} nameOf={nameOf} />
               ))}
               {!data.cards.length ? <p className="m-0 text-muted">{t('No open sessions right now.')}</p> : null}
 
@@ -547,7 +722,7 @@ export function SessionsBoard({
                 <h3 id="done-head" className="m-0 mt-2 font-display text-base">{t('Finished')}</h3>
                 <p className="m-0 text-xs text-muted">{t('A session ends when its PR is merged.')}</p>
                 {data.finished.map((c) => (
-                  <CardView key={c.id} c={c} index={null} canManage={data.canManage} busy={busy} onCleanup={() => setConfirm(c)} />
+                  <CardView key={c.id} c={c} index={null} canManage={data.canManage} busy={busy} onCleanup={() => setConfirm(c)} nameOf={nameOf} />
                 ))}
                 {!data.finished.length ? <p className="m-0 text-[13px] text-muted">{t('Nothing finished this week.')}</p> : null}
               </section>

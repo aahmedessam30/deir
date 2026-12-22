@@ -1,4 +1,4 @@
-// The header search: type to find organizations, projects, features and agents you can see, grouped by kind.
+// The header search: type to find organizations, projects, features, sessions and agents you can see, grouped by kind.
 // Ctrl+K (Cmd+K) or "/" focuses it, the arrow keys move through the results, Enter opens one, Escape closes
 // the list. On a phone it is a button that opens the search over the whole screen.
 import { Search, X } from 'lucide-react';
@@ -8,9 +8,9 @@ import { useLocation, useNavigate } from 'react-router';
 import { useDebounced } from '../../hooks/useDebounced';
 import { api, ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { t, tp } from '../../lib/i18n';
+import { intlLocale, t, tp } from '../../lib/i18n';
 import { Button } from '../ui/button';
-import { flatHits, GROUP_LABEL, hitPath, hitSubtitle, MAX_QUERY, moveActive, opensSearch, optionId, type SearchAnswer, type SearchHit } from './search-logic';
+import { flatHits, GROUP_LABEL, hitPath, hitSubtitle, hitTitle, MAX_QUERY, moveActive, opensSearch, optionId, type SearchAnswer, type SearchHit } from './search-logic';
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 // Below Tailwind's sm breakpoint the search opens over the whole screen.
@@ -133,6 +133,7 @@ export function SearchBox() {
   const showList = open && query.trim().length > 0;
   const activeHit = showList ? hits[active] : undefined;
   const standalone = t('Standalone');
+  const sessionState = (s: 'working' | 'idle') => (s === 'working' ? t('Working') : t('Idle'));
   let status = '';
   if (tooLong) status = t('Use at most {n} characters.', { n: MAX_QUERY });
   else if (state.status === 'loading' || (query.trim() && query.trim() !== q)) status = t('Searching…');
@@ -175,7 +176,7 @@ export function SearchBox() {
               enterKeyHint="go"
               value={query}
               maxLength={MAX_QUERY + 20}
-              placeholder={t('Search projects, features, agents')}
+              placeholder={t('Search projects, features, sessions, agents')}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setOpen(true);
@@ -231,10 +232,10 @@ export function SearchBox() {
                             className={cn('flex cursor-pointer flex-col rounded-lg px-2.5 py-1.5 max-sm:py-2.5', selected ? 'bg-band text-ink' : 'text-ink-2')}
                           >
                             <span className="truncate text-[13px] font-medium text-ink">
-                              <bdi>{hit.name}</bdi>
+                              <bdi>{hitTitle(hit, intlLocale())}</bdi>
                             </span>
                             <span className="truncate text-[12px] text-muted">
-                              <bdi>{hitSubtitle(hit, standalone)}</bdi>
+                              <bdi>{hitSubtitle(hit, standalone, sessionState)}</bdi>
                             </span>
                           </div>
                         );

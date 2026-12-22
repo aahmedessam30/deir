@@ -254,6 +254,32 @@ export default function Office() {
   useEffect(() => {
     if (follow !== 'all' && board.data && !followed) setFollow('all');
   }, [follow, board.data, followed]);
+  // A link (from the search) can name a session to follow (?session=) or an agent to show (?agent=). Each is
+  // applied once it is on the floor, then dropped from the address.
+  const wantSession = params.get('session');
+  const wantAgent = params.get('agent');
+  const dropParam = useCallback(
+    (key: string) =>
+      setParams(
+        (p) => {
+          const next = new URLSearchParams(p);
+          next.delete(key);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  useEffect(() => {
+    if (!wantSession || !openCards.some((c) => c.id === wantSession)) return;
+    setFollow(wantSession);
+    dropParam('session');
+  }, [wantSession, openCards, dropParam]);
+  useEffect(() => {
+    if (!wantAgent || !data || !engineRef.current || !roster.has(wantAgent)) return;
+    engineRef.current.select(wantAgent);
+    dropParam('agent');
+  }, [wantAgent, data, engineId, roster, dropParam]);
   // A session's people on the floor: its own desk and the agents it brought in.
   const peopleOf = (c: SessionCard) => [sessionFigure(c.id), ...c.members];
   const focusKey = followed ? peopleOf(followed).join(',') : '';

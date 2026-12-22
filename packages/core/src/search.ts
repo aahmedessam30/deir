@@ -8,7 +8,7 @@ export const SEARCH_MAX_QUERY = 100;
 export const SEARCH_PER_GROUP = 5;
 
 /** The kinds of things the search finds, in the order the results show them. */
-export const SEARCH_KINDS = ['org', 'project', 'feature', 'agent'] as const;
+export const SEARCH_KINDS = ['org', 'project', 'feature', 'session', 'agent'] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 /**

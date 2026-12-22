@@ -2,12 +2,16 @@
 // key presses open the search.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { flatHits, hitPath, hitSubtitle, isTypingTarget, moveActive, opensSearch, optionId, type SearchHit } from '../src/components/search/search-logic.js';
+import { flatHits, hitPath, hitSubtitle, hitTitle, isTypingTarget, moveActive, opensSearch, optionId, type SearchHit } from '../src/components/search/search-logic.js';
 
 const project: SearchHit = { kind: 'project', id: 'willow-studio', name: 'Willow Studio', org: 'northwind', org_name: 'Northwind', project: 'willow-studio', project_name: 'Willow Studio' };
 const standalone: SearchHit = { ...project, org: null, org_name: null };
 const feature: SearchHit = { kind: 'feature', id: 'contact-form', name: 'Contact form', org: 'northwind', org_name: 'Northwind', project: 'willow-studio', project_name: 'Willow Studio', feature: 'contact-form' };
 const agent: SearchHit = { kind: 'agent', id: 'backend-builder', name: 'Ptah', org: 'northwind', org_name: 'Northwind', department: 'Engineering' };
+const agentHere: SearchHit = { ...agent, office_project: 'willow-studio' };
+const started = new Date(2026, 11, 22, 9, 5).toISOString();
+const session: SearchHit = { kind: 'session', id: 's-invoice', name: 'Invoice cleanup', named: true, org: 'northwind', org_name: 'Northwind', project: 'willow-studio', project_name: 'Willow Studio', started_at: started, status: 'working' };
+const unnamed: SearchHit = { ...session, id: 's-plain', name: 'Willow Studio', named: false, status: 'idle' };
 const org: SearchHit = { kind: 'org', id: 'northwind', name: 'Northwind', org: 'northwind', org_name: 'Northwind' };
 
 const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({ key: k, ctrlKey: false, metaKey: false, altKey: false, ...mods });
@@ -18,7 +22,17 @@ describe('search results', () => {
     assert.equal(hitPath(project), '/orgs/northwind/projects/willow-studio');
     assert.equal(hitPath(standalone), '/projects/willow-studio');
     assert.equal(hitPath(feature), '/orgs/northwind/projects/willow-studio/features/contact-form');
-    assert.equal(hitPath(agent), '/orgs/northwind');
+    assert.equal(hitPath(session), '/office?org=northwind&project=willow-studio&session=s-invoice');
+    assert.equal(hitPath({ ...session, org: null, org_name: null }), '/office?project=willow-studio&session=s-invoice');
+    assert.equal(hitPath(agentHere), '/office?org=northwind&project=willow-studio&agent=backend-builder');
+    assert.equal(hitPath(agent), '/office?agent=backend-builder');
+  });
+
+  it('name a session by its title, or its project and start time when it has none', () => {
+    assert.equal(hitTitle(session, 'en'), 'Invoice cleanup');
+    assert.equal(hitTitle(unnamed, 'en'), 'Willow Studio · 09:05');
+    assert.equal(hitTitle({ ...unnamed, started_at: 'bad' }, 'en'), 'Willow Studio');
+    assert.equal(hitTitle(project, 'en'), 'Willow Studio');
   });
 
   it('say where they live', () => {
@@ -26,10 +40,12 @@ describe('search results', () => {
     assert.equal(hitSubtitle(standalone, 'مستقل'), 'مستقل');
     assert.equal(hitSubtitle(feature, 'Standalone'), 'Northwind / Willow Studio');
     assert.equal(hitSubtitle(agent, 'Standalone'), 'Northwind / Engineering');
+    assert.equal(hitSubtitle(session, 'Standalone', (s) => (s === 'working' ? 'يعمل' : 'متاح')), 'Willow Studio / يعمل');
+    assert.equal(hitSubtitle(unnamed, 'Standalone'), 'Willow Studio / idle');
   });
 
   it('give each option a distinct, id-safe element id', () => {
-    const ids = [org, project, standalone, feature, agent].map((h) => optionId('s1', h));
+    const ids = [org, project, standalone, feature, session, unnamed, agent].map((h) => optionId('s1', h));
     assert.equal(new Set(ids).size, ids.length);
     for (const id of ids) assert.match(id, /^[A-Za-z0-9_-]+$/);
   });

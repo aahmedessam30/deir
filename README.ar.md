@@ -71,6 +71,8 @@ docker logs deir            # the one-time link that creates the owner account
 - [الجلسات والقفل الثقيل](docs/sessions.md): جلسات متوازية، وخطوة ثقيلة واحدة في كل مرة
 - [المهارات والقدرات](docs/skills.md)
 - [المكتب ولوحة التحكم](docs/office.md): الخدمة في الخلفية، والوضع المحلي ووضع الخادم، والأدوار
+- [افتح المكتب على هاتفك](docs/share.md): `deir share`، اربط هاتفك عبر Tailscale أو شبكة المنزل
+- [Deir على هاتفك](docs/phone.md): ثبّت لوحة التحكم كتطبيق، والإشعارات، والأجهزة المتصلة
 - [المرجع](docs/reference.md): الأوامر، وبنية المستودع، وقاعدة بيانات الحالة، وما ليس في v0
 - [خارطة الطريق](ROADMAP.md) و[سجل التغييرات](CHANGELOG.md)
 - [المساهمة](CONTRIBUTING.md)

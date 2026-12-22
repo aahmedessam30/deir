@@ -54,6 +54,7 @@ Work (called by agents and hooks)
   deir release new <v> | add <v> <slug> | ship <v> [--marketing] | list
   deir cap list | add <cap> --skill <ref> --description <t> | swap <cap> --skill <ref> [--source <url>] [--ref <commit>] [--member <skill>]
            [--path <dir>] [--stack <id>] | add-skill <cap> <source>@<ref> --skill <name> | verify | lock
+  deir cap on|off <capability>      switch an optional capability (such as lean-build) on or off; humans at a terminal only
   deir service install|uninstall|start|stop|restart|status   the office always on, per user, no admin
   deir service domain <name.test> [--https-port <n>] | --remove   optional local domain with https
   deir session start <feature> [--lane <l>] | list | board | close <feature> | cleanup <feature>   a work session in its own worktree
@@ -90,6 +91,7 @@ Link this laptop to a Deir server (humans at a terminal only, except status)
 Open this office on your phone (humans at a terminal only)
   deir share [--lan] [--port 4419] [--address <ip>]   while it runs, open this office to your phone over Tailscale
                                     (--lan: the home network instead); scan the QR code to pair (one-time, 5 minutes)
+  deir share --keep [--lan] [--port 4419] [--no-tailscale]   the office shares by itself whenever it runs
   deir share stop | list [--json] | revoke <id>   stop sharing, the paired phones, unpair one
   deir share tailscale [status|reset]   whether Deir may run your installed tailscale for a certificate (asked once)
 

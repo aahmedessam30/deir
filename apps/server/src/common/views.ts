@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import {
   coreStack,
   stackCard,
-  allAgents, allScopes, can, canProject, cents, checkBudget, describeBudget, featureState, findAgent, forecastStopDay, gitOwnerOf, listApprovals,
-  listCompanies, listFeatures, listProjects, listReleases, loadCompany, loadContext, loadFeature, loadRelease, projectPaths, remoteWebUrl, roleIn,
-  roleInProject, shippedFeatures, UNLIMITED, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry,
+  allAgents, allScopes, can, canProject, cents, checkBudget, describeBudget, doneTimes, featureState, findAgent, forecastStopDay, gitOwnerOf, listApprovals,
+  listCompanies, listFeatures, listProjects, listReleases, loadCompany, loadContext, listSessions, loadFeature, loadRelease, projectPaths, recentEvents, remoteWebUrl, roleIn,
+  roleInProject, shippedFeatures, workSpansOf, UNLIMITED, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry,
 } from '@deir/core';
 
 export type SpendMap = Map<string, { today_usd: number; month_usd: number }>;
@@ -31,6 +31,9 @@ function agentName(ctx: ProjectContext | null, role: string): string {
   return (ctx && findAgent(ctx.company, role)?.name) || role;
 }
 
+/** How many of a project's latest events are read to tell which sub-agents run now. */
+const LIVE_EVENTS = 500;
+
 /** Start of this week (Monday, local time) as an ISO string. */
 export function weekStart(now = new Date()): string {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -44,19 +47,33 @@ export function projectSummary(home: string, user: Principal, org: string | null
   const root = ctx?.project.root;
   const releases = root ? listReleases(root).map((v) => loadRelease(root, v)) : [];
   const shipped = shippedFeatures(releases);
+  const doneAt = root ? doneTimes(releases, listSessions(root)) : new Map<string, string>();
   const features = root
     ? listFeatures(root).map((slug) => {
         const f = loadFeature(root, slug);
-        return { ...f, state: featureState(f, shipped.has(slug)) };
+        const state = featureState(f, shipped.has(slug), doneAt.has(slug));
+        return { ...f, state, done_at: state === 'done' ? doneAt.get(slug) ?? f.updated_at : null };
       })
     : [];
   const open = features.filter((f) => f.state !== 'done');
-  const working = open.flatMap((f) =>
+  const holding = open.flatMap((f) =>
     Object.entries(f.agents)
-      // Nothing marks "working" yet: the agent a handoff made "ready" holds the work, so both count.
+      // A handoff makes the receiver "ready": it holds the work from then on, so both count.
       .filter(([, a]) => a.status === 'working' || a.status === 'ready')
       .map(([role, a]) => ({ role, name: agentName(ctx, role), status: a.status, feature: f.slug, title: f.title, stage: f.stage, lane: f.lane, since: a.at, ...(a.note ? { note: a.note } : {}) })),
   );
+  // Sub-agents running right now (their start and stop hooks, as the office floor shows them), on open work.
+  const running = root
+    ? workSpansOf(org, entry.id, recentEvents(root, LIVE_EVENTS).reverse()).filter((s) => s.state === 'running' && s.end === null && s.feature)
+    : [];
+  const working = [...holding];
+  for (const s of running) {
+    const f = open.find((x) => x.slug === s.feature);
+    if (!f) continue;
+    const held = working.findIndex((w) => w.role === s.agent && w.feature === f.slug);
+    if (held >= 0) working[held] = { ...working[held]!, status: 'working', since: s.start };
+    else working.push({ role: s.agent, name: agentName(ctx, s.agent), status: 'working', feature: f.slug, title: f.title, stage: f.stage, lane: f.lane, since: s.start });
+  }
   const blocked = open.flatMap((f) =>
     Object.entries(f.agents)
       .filter(([, a]) => a.status === 'blocked' || a.status === 'failed')

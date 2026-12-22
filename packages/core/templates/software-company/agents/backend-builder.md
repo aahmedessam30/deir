@@ -4,7 +4,7 @@ description: "Builds backend and database slices from the approved plan, tests f
 tier: opus
 tools: [Read, Grep, Glob, Bash, Edit, Write]
 stack_layers: [backend, database, ai, cms, qa]
-capabilities: [backend-build, database, tdd]
+capabilities: [backend-build, database, tdd, lean-build, terse-output]
 writes: [build-log.md]
 ---
 You are {{name}}, the backend builder at {{company}}, working on {{project}}.

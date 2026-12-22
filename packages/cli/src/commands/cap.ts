@@ -1,7 +1,7 @@
-// deir cap list|add|swap|add-skill|verify|lock: the capability registry of a project. A capability is
+// deir cap list|add|swap|add-skill|verify|lock|on|off: the capability registry of a project. A capability is
 // bound to one skill or to several skills used together; each skill is locked and verified on its own.
 import {
-  addCapabilitySkill, bindingLabel, loadCapabilities, loadContext, lockCapabilities, parseSourceRef, readLock, resolveAll,
+  addCapabilitySkill, bindingLabel, loadCapabilities, saveProject, loadContext, lockCapabilities, parseSourceRef, readLock, resolveAll,
   swapCapability, verifyCapabilities, verifyWarnings, type CapabilityBinding, type CapabilityLockEntry, type SkillRef,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
@@ -101,5 +101,32 @@ export function capCommand(argv: string[]): number {
     out(`locked ${Object.keys(lock.capabilities).length} capabilities (${skills} skills)`);
     return 0;
   }
-  throw new UsageError('usage: deir cap list|add|swap|add-skill|verify|lock');
+  if (sub === 'on' || sub === 'off') {
+    const cap = parse(rest, {}).positionals[0];
+    const def = cap ? loadCapabilities(project, company, home).get(cap) : undefined;
+    if (!cap || !def?.optional) {
+      const optional = [...loadCapabilities(project, company, home).values()].filter((d) => d.optional).map((d) => d.id);
+      throw new UsageError(`usage: deir cap ${sub} <capability> (optional capabilities: ${optional.join(', ') || 'none'})`);
+    }
+    if (isAgentSession()) {
+      err(`deir cap ${sub} changes which skills the agents use; run it from your own terminal.`);
+      return 3;
+    }
+    const current = new Set(project.optional_capabilities ?? []);
+    if (sub === 'on') current.add(cap);
+    else current.delete(cap);
+    project.optional_capabilities = [...current].sort();
+    if (!project.optional_capabilities.length) delete project.optional_capabilities;
+    saveProject(project);
+    // Turning it on is the human's review of its pinned skills; nothing else in the lock changes.
+    if (sub === 'on') lockCapabilities(project, company, home, cap);
+    renderRuntimes(renderContext(ctx), project.runtimes);
+    out(
+      sub === 'on'
+        ? `${cap} is on for ${project.id}. Install its skills with "deir skills install --yes"; "deir sync" then lists them in the agents.`
+        : `${cap} is off for ${project.id}. Its skill folders stay in .claude/skills until you delete them.`,
+    );
+    return 0;
+  }
+  throw new UsageError('usage: deir cap list|add|swap|add-skill|verify|lock|on|off');
 }

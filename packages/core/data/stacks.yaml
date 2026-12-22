@@ -36,8 +36,7 @@ layer_defaults:
              { pack: modern-web-guidance, skills: "html, css, accessibility", license: "docs CC-BY-4.0, code Apache-2.0", tier: vendor }]
   database: [{ pack: superpowers, skills: systematic-debugging, license: MIT, tier: community }]
   qa:       [{ pack: superpowers, skills: "test-driven-development, verification-before-completion", license: MIT, tier: community }]
-  devops:   [{ pack: docker-skills, skills: "docker-project-foundations, docker-destructive-guardrails", license: Apache-2.0, tier: official },
-             { pack: sentry-skills, skills: gha-security-review, license: Apache-2.0, tier: official }]
+  devops:   [{ pack: docker-skills, skills: "docker-project-foundations, docker-destructive-guardrails", license: Apache-2.0, tier: official }]
   ai:       [{ pack: anthropic-skills, skills: "claude-api, mcp-builder", license: Apache-2.0, tier: official }]
   cms:      [{ pack: superpowers, skills: systematic-debugging, license: MIT, tier: community },
              { pack: anthropic-official, skills: php-lsp, license: Apache-2.0, tier: official }]
@@ -1043,7 +1042,7 @@ stacks:
     icon: githubactions
     popular: true
     primary: [{ pack: awesome-copilot, skills: github-actions-hardening, license: MIT, tier: vendor }]
-    fallback: { pack: sentry-skills, skills: gha-security-review, license: Apache-2.0 }
+    fallback: { pack: callstack, skills: github-actions, license: MIT }
     custom: { name: deir-ci-github-actions, covers: "reusable workflows, caching, matrix, OIDC deploys, pinned action SHAs" }
     detect: { files: [".github/workflows"] }
   gitlab-ci:

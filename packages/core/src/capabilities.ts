@@ -91,6 +91,7 @@ function mergeLayer(into: Map<string, CapabilityDef>, file: string): void {
     const cur: CapabilityDef = into.get(id) ?? { id, description: '', by_stack: {} };
     const description = optString(r.description);
     if (description) cur.description = description;
+    if (typeof r.optional === 'boolean') cur.optional = r.optional;
     const def = parseBinding(r.default);
     if (def) cur.default = def;
     const pin = parseBinding(r.pin);
@@ -127,7 +128,13 @@ export function resolveCapability(def: CapabilityDef, stack: Stack): ResolvedCap
   return def.default ? { id: def.id, binding: def.default, via: 'default' } : null;
 }
 
-/** Capabilities used by the enabled agents, resolved for the project's stack. */
+/** True when a capability is on for the project: not optional, pinned, or switched on in project.yaml. */
+export function capabilityOn(project: Project, def: CapabilityDef | undefined): boolean {
+  if (!def?.optional || def.pin) return true;
+  return (project.optional_capabilities ?? []).includes(def.id);
+}
+
+/** Capabilities used by the enabled agents, resolved for the project's stack. Optional ones only when switched on. */
 export function resolveAll(project: Project, company: Company, home: string): ResolvedCapability[] {
   const defs = loadCapabilities(project, company, home);
   const used = new Set(enabledAgents(company).flatMap((a) => a.capabilities));
@@ -135,6 +142,7 @@ export function resolveAll(project: Project, company: Company, home: string): Re
   const out: ResolvedCapability[] = [];
   for (const id of [...used].sort()) {
     const def = defs.get(id);
+    if (!capabilityOn(project, def)) continue;
     const r = def && resolveCapability(def, project.stack);
     if (r) out.push(r);
   }
@@ -223,14 +231,20 @@ function skillEntry(root: string, m: SkillRef, review: ReviewState, approvalId?:
 }
 
 /**
- * Lock every resolved capability as reviewed, skill by skill. Skills still waiting for a "skill" approval
+ * Lock every resolved capability (or only `only`) as reviewed, skill by skill. Skills still waiting for a "skill" approval
  * keep their pending state: only the human's decision on that approval changes them.
  */
-export function lockCapabilities(project: Project, company: Company, home: string): CapabilityLock {
+export function lockCapabilities(project: Project, company: Company, home: string, only?: string): CapabilityLock {
   const lock = readLock(project.root);
   const next: CapabilityLock = { version: 1, capabilities: {} };
   for (const r of resolveAll(project, company, home)) {
-    const old = lock.capabilities[r.id]?.skills ?? [];
+    const kept = lock.capabilities[r.id];
+    if (only && r.id !== only) {
+      // Only one capability is locked: every other entry stays as it was.
+      if (kept) next.capabilities[r.id] = kept;
+      continue;
+    }
+    const old = kept?.skills ?? [];
     next.capabilities[r.id] = capEntry(
       r.binding.skills.map((m) => {
         const prev = old.find((o) => sameMember(o, m));

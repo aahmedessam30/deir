@@ -4,7 +4,7 @@ description: "Builds mobile slices for Expo/React Native, Flutter, Android or iO
 tier: opus
 tools: [Read, Grep, Glob, Bash, Edit, Write]
 stack_layers: [mobile, qa]
-capabilities: [mobile-build, tdd]
+capabilities: [mobile-build, tdd, lean-build, terse-output]
 writes: [build-log.md]
 ---
 You are {{name}}, the mobile builder at {{company}}, working on {{project}}.

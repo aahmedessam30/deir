@@ -1,4 +1,5 @@
 import type { Mailer } from '@deir/core';
+import type { PushFetch } from './modules/push/web-push.js';
 import type { OfficeMode } from './start-options.js';
 
 /** What the Nest app needs to know about this run (the office's options, read by the shell and the routes). */
@@ -20,6 +21,8 @@ export interface ServerOptions {
   setupToken?: string;
   /** Server mode: failed logins allowed per address+email in the window (default 5 in 15 minutes). */
   loginLimit?: { max: number; windowMs: number };
+  /** Server mode: how push notifications are posted (tests pass their own). */
+  pushFetch?: PushFetch;
   /** Called after the dashboard changed a project's staff or flows. */
   onProjectChanged?: (root: string) => void;
 }

@@ -135,6 +135,12 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/server-link',
   'POST /api/server-link',
   'DELETE /api/server-link',
+  'GET /api/devices/online',
+  // Push notifications (server mode): this person's subscriptions and a test
+  'GET /api/push',
+  'POST /api/push/subscriptions',
+  'POST /api/push/unsubscribe',
+  'POST /api/push/test',
   // The event stream (the pages and /assets/ are answered by pages.ts, before any route)
   'GET /api/events',
 ];

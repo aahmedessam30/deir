@@ -66,6 +66,8 @@ export function startShareKeeper(home: string, opts: ShareKeeperOptions = {}): (
       }
       let addresses = (opts.addresses ?? shareAddresses)();
       if (!keep.tailscale) addresses = addresses.filter((a) => a.kind !== 'tailscale');
+      // Tailscale only, like "deir share", unless the home network was asked for (--lan or --no-tailscale).
+      if (keep.tailscale && !keep.lan) addresses = addresses.filter((a) => a.kind === 'tailscale');
       const hosts = addresses.map((a) => a.host).sort();
       if (running && running.port === keep.port && sameHosts(running.hosts, hosts)) return;
       await close();
@@ -84,7 +86,7 @@ export function startShareKeeper(home: string, opts: ShareKeeperOptions = {}): (
       const lan = shown.filter((a) => a.kind === 'lan').map((a) => a.host);
       const before = keep.last_hosts ?? [];
       const moved = before.length > 0 && lan.length > 0 && !before.some((h) => lan.includes(h)) ? before : null;
-      setShareKeep({ port: keep.port, tailscale: keep.tailscale, last_hosts: lan.length ? lan : before }, home);
+      setShareKeep({ port: keep.port, tailscale: keep.tailscale, ...(keep.lan ? { lan: true } : {}), last_hosts: lan.length ? lan : before }, home);
       writeShareState(
         { pid: process.pid, port: share.port, addresses: shown, started_at: new Date().toISOString(), fingerprint: cert.fingerprint, by: 'office', ...(moved ? { moved_from: moved } : {}) },
         home,

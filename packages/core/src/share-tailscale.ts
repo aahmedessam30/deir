@@ -23,9 +23,18 @@ export function setTailscaleConsent(home: string, value: 'yes' | 'no' | null): v
   writeSetting(home, CONSENT_KEY, value);
 }
 
-/** The installed tailscale command on the PATH, or null. */
+/**
+ * The installed tailscale command: on the PATH, else where its installer puts it. A background office
+ * started before Tailscale was installed keeps the old PATH, so the install folder is looked at too.
+ */
 export function findTailscale(env: NodeJS.ProcessEnv = process.env): string | null {
-  const dirs = (env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean);
+  const installed =
+    process.platform === 'win32'
+      ? [env.ProgramFiles ?? env.PROGRAMFILES].filter((d): d is string => Boolean(d)).map((d) => path.join(d, 'Tailscale'))
+      : process.platform === 'darwin' && env.HOME !== undefined
+        ? ['/Applications/Tailscale.app/Contents/MacOS']
+        : [];
+  const dirs = [...(env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean), ...installed];
   const exts = process.platform === 'win32' ? (env.PATHEXT ?? env.Pathext ?? '.EXE;.CMD').split(';').filter(Boolean).map((e) => e.toLowerCase()) : [''];
   for (const dir of dirs) {
     for (const ext of exts) {

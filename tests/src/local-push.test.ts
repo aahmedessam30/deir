@@ -249,6 +249,29 @@ describe('local push: the 30-day rule', () => {
 });
 
 describe('local push: deir share --keep', () => {
+  it('keeps sharing on Tailscale only, like deir share, unless --lan asked for the home network', async () => {
+    const sb = sandbox();
+    const PORT = 4708;
+    let stop: () => Promise<void> = async () => undefined;
+    try {
+      // 127.0.0.2 stands in for the tailnet address, 127.0.0.1 for the home network.
+      const addresses = () => [{ kind: 'lan' as const, host: '127.0.0.1' }, { kind: 'tailscale' as const, host: '127.0.0.2' }];
+      setShareKeep({ port: PORT, tailscale: true }, sb.deirHome);
+      stop = startShareKeeper(sb.deirHome, { everyMs: 30, retryMs: 30, webDir: null, addresses, tailscale: async () => null });
+      for (let i = 0; i < 100 && !readShareState(sb.deirHome); i++) await settle(30);
+      assert.deepEqual(readShareState(sb.deirHome)?.addresses.map((a) => a.kind), ['tailscale'], 'not on the home network');
+      await stop();
+      clearShareState(sb.deirHome);
+      setShareKeep({ port: PORT, tailscale: true, lan: true }, sb.deirHome);
+      stop = startShareKeeper(sb.deirHome, { everyMs: 30, retryMs: 30, webDir: null, addresses, tailscale: async () => null });
+      for (let i = 0; i < 100 && !readShareState(sb.deirHome); i++) await settle(30);
+      assert.deepEqual(readShareState(sb.deirHome)?.addresses.map((a) => a.kind).sort(), ['lan', 'tailscale'], '--lan adds the home network');
+    } finally {
+      await stop();
+      sb.cleanup();
+    }
+  });
+
   it('shares from the office on the kept port, tells a changed address, and stops for good when stopped', async () => {
     const sb = sandbox();
     const PORT = 4707;

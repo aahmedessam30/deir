@@ -12,7 +12,7 @@ import { after, before, describe, it } from 'node:test';
 import {
   authenticatePhone, checkCommand, createPairingCode, decideToolCall, encodeQr, ensureShareCert, formatBits, homeDb, listPhones, MAX_OPEN_PAIRING_CODES,
   PAIRING_TTL_MS, PairingCodeInvalidError, PhoneAuthError, PHONE_UNUSED_TTL_MS, qrRows, qrTerminal, QrTooLongError, readQrCodewords, readShareState, redeemPairingCode,
-  revokePhone, rsRemainder, setTailscaleConsent, shareAddresses, tailscaleCertificate, tailscaleConsent, versionBits, writeShareState,
+  findTailscale, revokePhone, rsRemainder, setTailscaleConsent, shareAddresses, tailscaleCertificate, tailscaleConsent, versionBits, writeShareState,
 } from '@deir/core';
 import { API_ROUTES, localToken, PAIR_ROUTES, PHONE_PUSH_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES, startShareListener, type RunningShare } from '@deir/server';
 import { officeApp } from './office-app.js';
@@ -475,7 +475,7 @@ describe('share: a Tailscale certificate, with consent', () => {
     try {
       let asked = 0;
       const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-no-ts-'));
-      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env({ PATH: empty }), ask: async () => (asked++, 'y') }), null);
+      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env({ PATH: empty, ProgramFiles: empty }), ask: async () => (asked++, 'y') }), null);
       assert.equal(asked, 0);
       fs.rmSync(empty, { recursive: true, force: true });
     } finally {
@@ -607,6 +607,20 @@ describe('share: humans only', () => {
       assert.equal(fs.existsSync(`${sb.deirHome}/share/state.json`), false, 'nothing is shared');
     } finally {
       sb.cleanup();
+    }
+  });
+
+  it('finds tailscale where its installer puts it, even when the PATH is older than the install', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-ts-'));
+    try {
+      const bin = process.platform === 'win32' ? path.join(dir, 'Tailscale', 'tailscale.exe') : path.join(dir, 'tailscale');
+      fs.mkdirSync(path.dirname(bin), { recursive: true });
+      fs.writeFileSync(bin, '');
+      if (process.platform === 'win32') assert.equal(findTailscale({ PATH: '', ProgramFiles: dir, PATHEXT: '.EXE' }), bin);
+      else assert.equal(findTailscale({ PATH: dir }), bin);
+      assert.equal(findTailscale({ PATH: '' }), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 

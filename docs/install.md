@@ -2,32 +2,48 @@
 
 ## Install
 
-You need **Node.js 22.13 or newer** (with npm), **git**, and an AI coding tool for the agents: **Claude Code**
-(the fullest integration, with hooks and gates), **Codex**, **Gemini CLI**, **Cursor** or other `AGENTS.md`
-tools, alone or mixed. Deir is not on npm yet, so it runs from a clone:
+You need **Node.js 22.13 or newer** (with npm), **git**, and an AI coding tool for the agents. Deir supports
+**Claude Code** with the fullest integration (hooks and gates); **Codex**, **Gemini CLI**, **Cursor** and
+other `AGENTS.md` tools work too, alone or mixed.
 
 ```sh
-git clone <repo-url> deir && cd deir
-npm install
-npm run build                       # compiles every package and the dashboard
-npm test                            # optional: the whole suite (node:test)
-cd packages/cli && npm link && cd ../..   # optional: a `deir` command on your PATH
+npm i -g deir                       # the `deir` command, the office server and the dashboard
+deir --version
 deir service install                # the office starts now and at every sign-in (no admin)
 deir office                         # opens http://deir.localhost:4417 in your browser
 ```
 
-Without `npm link`, use `node <clone>/packages/cli/dist/main.js` wherever these docs say `deir`. On
-Windows the same lines work in PowerShell. Then, in each project:
+On Windows the same lines work in PowerShell. Then, in each project:
 
 ```sh
 cd /path/to/your/project            # a git repo
 deir init --company northwind --project willow-studio --name "Willow Studio"
 deir skills install --yes           # the skills its agents use (read the plan first: run it without --yes)
-claude                              # Horus
+claude                              # Horus (or the AI coding tool you use)
 ```
 
 Optional after that: `deir prefs language ar` to have the agents talk to you in Arabic, `deir prefs name
-"Your name"` for the greeting, and `deir service domain deir.test` for `https://deir.test` (see [The office, always on](office.md#the-office-always-on-per-user-no-admin)). To update Deir: `git pull`, `npm install`, `npm run build`, then `deir service restart`.
+"Your name"` for the greeting, and `deir service domain deir.test` for `https://deir.test` (see [The office, always on](office.md#the-office-always-on-per-user-no-admin)).
+
+**Update:** `npm i -g deir@latest`, then `deir service restart`. **Remove:** `deir service uninstall`, then
+`npm rm -g deir`. Your data stays in `DEIR_HOME` (`~/.deir` by default) either way.
+
+### From a clone
+
+To run the latest code or work on Deir itself:
+
+```sh
+git clone https://github.com/aahmedessam30/deir.git && cd deir
+npm install
+npm run build                       # compiles every package and the dashboard
+npm test                            # optional: the whole suite (node:test)
+cd packages/cli && npm link && cd ../..   # optional: a `deir` command on your PATH
+```
+
+Without `npm link`, use `node <clone>/packages/cli/dist/main.js` wherever these docs say `deir`. To update:
+`git pull`, `npm install`, `npm run build`, then `deir service restart`. `npm run pack:npm` builds the npm
+package from a clone (`dist/npm/deir-<version>.tgz`), and `npm run smoke:npm` installs it into a temporary
+folder and checks that it starts.
 
 ## Run with Docker
 

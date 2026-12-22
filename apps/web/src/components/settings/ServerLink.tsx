@@ -12,7 +12,7 @@ import { ConfirmDialog } from '../ui/dialog';
 import { Field, FormMessage, Input } from '../ui/input';
 import { ErrorState, LoadingState } from '../work/ui';
 import { useApi } from '../../hooks/useApi';
-import { devices as devicesApi, errorMessage, serverLink, serverUrlMessage, serverUrlProblem, type DeviceInfo, type ServerLinkStatus } from '../../lib/api';
+import { devices as devicesApi, errorMessage, serverLink, serverUrlMessage, serverUrlProblem, type DeviceInfo, type ServerLinkStatus, type SyncStatus } from '../../lib/api';
 import { dateTime, relativeTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { rich } from '../../lib/rich';
@@ -36,6 +36,41 @@ const hostOf = (url: string | undefined) => {
     return url ?? '';
   }
 };
+
+/** The sync status line of a linked laptop: up to date, waiting, retrying, or what the server refused. */
+export function syncLine(s: SyncStatus): { text: string; tone: 'ok' | 'wait' | 'problem' } {
+  const waiting = s.outbox.pending;
+  if (s.state === 'retrying') {
+    return { text: t('The server cannot be reached; {count} changes wait and go up when it answers.', { count: String(waiting) }), tone: 'problem' };
+  }
+  if (s.outbox.rejected.length) return { text: t('{count} changes were refused by the server.', { count: String(s.outbox.rejected.length) }), tone: 'problem' };
+  if (waiting) return { text: t('{count} changes wait to go up.', { count: String(waiting) }), tone: 'wait' };
+  if (s.last_push_at) return { text: t('Up to date. Last sent {when}.', { when: relativeTime(s.last_push_at) }), tone: 'ok' };
+  return { text: t('Up to date.'), tone: 'ok' };
+}
+
+function SyncStatusLine() {
+  const sync = useApi(() => serverLink.sync(), []);
+  if (!sync.data) return null;
+  const line = syncLine(sync.data);
+  const held = sync.data.outbox.held;
+  const refused = sync.data.outbox.rejected;
+  return (
+    <div className="flex flex-col gap-1 text-[13px]" role="status">
+      <span className={line.tone === 'problem' ? 'text-ochre' : 'text-muted'}>{line.text}</span>
+      {held ? <span className="text-xs text-muted">{t('{count} changes belong to projects that are not on the server, or set not to sync; they are kept here.', { count: String(held) })}</span> : null}
+      {refused.length ? (
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-muted">
+          {refused.slice(0, 5).map((r, i) => (
+            <li key={i}>
+              <bdi dir="ltr">{r.project ? `${r.project.org ?? '-'}/${r.project.id}` : '?'}</bdi> · {r.kind} · <bdi dir="ltr">{r.reason}</bdi>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 /** Local mode: this laptop's link to a server. */
 export function ServerLinkSection() {
@@ -107,6 +142,7 @@ export function ServerLinkSection() {
                   : t('This laptop was revoked on the server. Unlink, then link again with a new code.')}
             </span>
             {s.linked_at ? <span className="text-xs text-muted">{t('Linked {when}', { when: dateTime(s.linked_at) })}</span> : null}
+            {s.state === 'linked' ? <SyncStatusLine /> : null}
           </div>
           <Button variant="danger" onClick={() => setConfirming(true)} disabled={busy}>
             {t('Unlink')}

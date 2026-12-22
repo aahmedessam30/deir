@@ -21,6 +21,7 @@ import { DevicesController } from './modules/devices/devices.controller.js';
 import { ServerLinkController } from './modules/devices/server-link.controller.js';
 import { PushController } from './modules/push/push.controller.js';
 import { PresenceController } from './modules/presence/presence.controller.js';
+import { SyncController } from './modules/sync/sync.controller.js';
 import { SERVER_OPTIONS, type ServerOptions } from './server-options.js';
 
 @Module({})
@@ -29,7 +30,7 @@ export class AppModule {
   static forRoot(options: ServerOptions, db: Database): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, SettingsController, StaffingController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, EventsController, PushController, PresenceController],
+      controllers: [HealthController, SettingsController, StaffingController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, SyncController, EventsController, PushController, PresenceController],
       providers: [
         { provide: SERVER_OPTIONS, useValue: options },
         { provide: Database, useValue: db },

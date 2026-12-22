@@ -14,3 +14,8 @@ export { encryptPayload, generateVapidKeys, sendPush, vapidAuthorization, type P
 export { addSubscription, endpointProblem, PUSH_SERVICE_HOSTS, subscriptionsOf, vapidKeys } from './modules/push/push-store.js';
 export { notifyKindOf, payloadFor, startPushNotifier, type NotifyKind, type PushPayload } from './modules/push/push-notifier.js';
 export { isOnline, ONLINE_WINDOW_MS } from './modules/presence/presence.controller.js';
+export { BACKOFF_FIRST_MS, BACKOFF_MAX_MS, CYCLE_MS, startSyncRunner, SyncRunner, syncState, type CycleResult, type RunnerOptions, type SyncState } from './modules/sync/sync.runner.js';
+export { CALL_TIMEOUT_MS, HttpSyncTransport, TransportError, type SyncTransport } from './modules/sync/transport.js';
+export { MAX_PUSH_ITEMS, syncProjectKey } from './modules/sync/ingest.js';
+export { cleanDown } from './modules/sync/down-queue.js';
+export { SYNC_LIMIT } from './modules/sync/sync.controller.js';

@@ -26,7 +26,7 @@ export interface Approval {
   requested_at: string;
   status: 'pending' | 'approved' | 'rejected';
   decided_at?: string;
-  source?: 'chat' | 'dashboard' | 'cli';
+  source?: 'chat' | 'dashboard' | 'cli' | 'server';
   decided_by?: string;
   note?: string;
 }

@@ -594,6 +594,22 @@ describe('share: humans only', () => {
     }
   });
 
+  it('without Tailscale, deir share shares nothing and says how to get it, or to use --lan', (t) => {
+    if (shareAddresses().some((a) => a.kind === 'tailscale')) return t.skip('this machine is on a tailnet');
+    const sb = sandbox();
+    try {
+      const r = deir(sb, ['share'], { cwd: sb.dir, env: { PATH: path.dirname(process.execPath), NO_COLOR: '1' } });
+      assert.equal(r.status, 1, r.stderr);
+      assert.match(r.stdout, /Tailscale is not installed/);
+      assert.match(r.stdout, /tailscale\.com\/download/);
+      assert.match(r.stdout, /deir share --lan/);
+      assert.doesNotMatch(r.stdout, /\x1b\[/, 'NO_COLOR prints plain text');
+      assert.equal(fs.existsSync(`${sb.deirHome}/share/state.json`), false, 'nothing is shared');
+    } finally {
+      sb.cleanup();
+    }
+  });
+
   it('the guard blocks deir share for agents', () => {
     for (const cmd of ['deir share', 'deir share stop', 'deir share list --json', 'deir share revoke ph-1', 'node packages/cli/dist/main.js share', 'npx deir share --port 4419']) {
       assert.match(checkCommand(cmd) ?? '', /phone/, cmd);

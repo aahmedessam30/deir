@@ -9,44 +9,84 @@ import {
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 
-const USAGE = 'usage: deir share [--keep] [--port <n>] [--address <ip>] [--no-tailscale] | deir share stop | deir share list [--json] | deir share revoke <id> | deir share tailscale [status|reset]';
+const USAGE = 'usage: deir share [--lan] [--keep] [--port <n>] [--address <ip>] [--no-tailscale] | deir share stop | deir share list [--json] | deir share revoke <id> | deir share tailscale [status|reset]';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Tailscale first: recommended for an iPhone (no certificate step when Tailscale's certificate is used). */
-const ordered = (addresses: ShareAddress[]) => [...addresses].sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'tailscale' ? -1 : 1));
+/** Colors for a terminal that shows them; plain text with NO_COLOR or when the output is not a terminal. */
+function paint() {
+  const on = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+  const c = (code: string) => (t: string) => (on ? `\x1b[${code}m${t}\x1b[0m` : t);
+  return {
+    on,
+    dim: c('90'),
+    bold: c('1'),
+    green: c('1;32'),
+    yellow: c('33'),
+    cyan: c('36'),
+    red: c('1;31'),
+    tag: (t: string) => (on ? `\x1b[1;37;44m ${t} \x1b[0m` : `[${t}]`),
+    badge: (t: string) => (on ? `\x1b[1;37;42m ${t} \x1b[0m` : `(${t})`),
+  };
+}
 
-/**
- * Prints one QR code only, so a small terminal never shows two big codes one under the other: the
- * recommended one by default, `which` picks another. The other ways in are listed as one line each.
- */
-function printCode(home: string, addresses: ShareAddress[], port: number, which = 0): void {
-  const { code, expires_at } = createPairingCode(home);
-  const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
-  const list = ordered(addresses);
-  const shown = list[which % Math.max(list.length, 1)];
-  if (!shown) return;
-  const title = (a: ShareAddress) =>
-    a.kind === 'lan' ? 'Same Wi-Fi' : 'Tailscale (recommended for iPhone, works from anywhere on your tailnet)';
-  const url = pairingUrl(shown, port, code);
+const LAN_WARNING = '(no iPhone notifications without the Deir certificate)';
+
+/** The header line every "deir share" starts with. */
+function header(note?: string): void {
+  const p = paint();
+  out('', `  ${p.tag('DEIR SHARE')}${note ? `  ${p.green('\u25cf')} ${note}` : ''}`);
+}
+
+/** Tailscale is the way in by default: without it, these steps instead of a code. */
+function tailscaleSteps(installed: boolean): void {
+  const p = paint();
   out(
     '',
-    `>>> Scan this code with the phone camera: ${title(shown)}`,
-    ...(shown.kind === 'lan' ? ['    For notifications the phone must trust the Deir share certificate first (see "deir share" docs).'] : []),
+    installed
+      ? `  ${p.red('!')} ${p.bold('Tailscale is installed but not connected.')} Open it on this computer and sign in,`
+      : `  ${p.red('!')} ${p.bold('Tailscale is not installed.')} It is the easy way to open this office on your phone,`,
+    installed ? '    then on the phone with the same account.' : '    at home or away, with notifications on iPhone too.',
     '',
-    qrTerminal(encodeQr(url), { color }),
+    ...(installed
+      ? [`    Then run ${p.cyan('deir share')} again.`]
+      : [
+          `    1. Install it on this computer and on the phone: ${p.cyan('https://tailscale.com/download')}`,
+          '    2. Sign in with the same account on both.',
+          `    3. Run ${p.cyan('deir share')} again.`,
+        ]),
     '',
-    `  ${url}`,
+    `  ${p.dim('Home Wi-Fi only?')}  ${p.cyan('deir share --lan')}  ${p.yellow(LAN_WARNING)}`,
   );
-  const others = list.filter((a) => a !== shown);
+}
+
+/**
+ * One QR code, never two: two big codes one under the other made people scan the wrong one. Tailscale's
+ * code unless `lan` asks for the home network's.
+ */
+function printCode(home: string, addresses: ShareAddress[], port: number, lan = false): void {
+  const p = paint();
+  const shown = addresses.find((a) => a.kind === (lan ? 'lan' : 'tailscale')) ?? addresses[0];
+  if (!shown) return;
+  const { code, expires_at } = createPairingCode(home);
+  const url = pairingUrl(shown, port, code);
+  const bar = p.dim('\u2502');
+  const qr = qrTerminal(encodeQr(url), { color: p.on })
+    .split('\n')
+    .map((l) => `  ${bar} ${l}`);
   const time = new Date(expires_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
-  out('', `This code works once, until ${time}.${process.stdin.isTTY ? ' Press Enter for a new one.' : ''}`);
-  if (others.length) {
-    out(
-      `Other way in: ${others.map(title).join(', ')}.${process.stdin.isTTY ? ' Type w and press Enter to show its code instead.' : ''}`,
-      'The /share page of the dashboard shows every code side by side.',
-    );
-  }
+  const what =
+    shown.kind === 'tailscale'
+      ? `${p.green('Tailscale')}  ${p.badge('RECOMMENDED')}  ${p.dim('at home or away \u00b7 iPhone notifications work')}`
+      : `${p.bold('Home Wi-Fi')}  ${p.yellow(LAN_WARNING)}`;
+  out(
+    '',
+    `  ${p.dim('\u250c')} ${p.bold('Scan with the phone camera')}`,
+    ...qr,
+    `  ${bar} ${what}`,
+    `  ${bar} ${p.cyan(url)}`,
+    `  ${p.dim('\u2514')} ${p.dim(`Works once, until ${time}`)}${process.stdin.isTTY ? p.dim(' \u00b7 press ') + 'Enter' + p.dim(' for a new code') : ''}`,
+  );
 }
 
 /** Asks once, at a terminal, whether Deir may run the installed tailscale command. Enter means no. */
@@ -91,6 +131,7 @@ async function keep(home: string, port: number, tailscale: boolean): Promise<num
     );
     return 0;
   }
+  header('kept on');
   out(
     `Kept on: the office shares on ${s.addresses.map((x) => `https://${x.host}:${s.port}/`).join(' and ')} whenever it runs, until "deir share stop".`,
     'Pair a phone once. It then stays paired, and gets notifications when you turn them on in Settings on the phone.',
@@ -100,7 +141,7 @@ async function keep(home: string, port: number, tailscale: boolean): Promise<num
 }
 
 async function start(argv: string[]): Promise<number> {
-  const a = parse(argv, { port: { type: 'string' }, address: { type: 'string' }, 'no-tailscale': { type: 'boolean' }, keep: { type: 'boolean' } });
+  const a = parse(argv, { port: { type: 'string' }, address: { type: 'string' }, 'no-tailscale': { type: 'boolean' }, lan: { type: 'boolean' }, keep: { type: 'boolean' } });
   if (a.positionals.length) throw new UsageError(USAGE);
   const home = deirHome();
   const port = a.str('port') === undefined ? SHARE_PORT : Number(a.str('port'));
@@ -117,6 +158,16 @@ async function start(argv: string[]): Promise<number> {
   let addresses = shareAddresses();
   if (a.bool('no-tailscale')) addresses = addresses.filter((x) => x.kind !== 'tailscale');
   const pick = a.str('address');
+  // Tailscale by default; the home network only when asked for (--lan, --no-tailscale or --address).
+  const lan = Boolean(a.bool('lan') || a.bool('no-tailscale') || (pick && addresses.some((x) => x.host === pick && x.kind === 'lan')));
+  if (!pick && !lan) {
+    addresses = addresses.filter((x) => x.kind === 'tailscale');
+    if (!addresses.length) {
+      header();
+      tailscaleSteps(findTailscale() !== null);
+      return 1;
+    }
+  }
   if (pick) {
     addresses = addresses.filter((x) => x.host === pick);
     if (!addresses.length) {
@@ -144,16 +195,23 @@ async function start(argv: string[]): Promise<number> {
     onPair: (p) => out('', `A phone paired: ${p.name} (${p.id}) from ${p.ip}. Not yours? deir share revoke ${p.id}`),
   });
   writeShareState({ pid: process.pid, port: listener.port, addresses, started_at: new Date().toISOString(), fingerprint: cert.fingerprint }, home);
+  const p = paint();
+  header('sharing this office with your phone');
+  if (lan) {
+    out(
+      '',
+      `  ${p.dim('Only paired phones get in. The phone warns about the certificate the first time, unless you install')}`,
+      `  ${p.dim('the Deir share certificate authority on it:')} ${cert.caCert}`,
+      `  ${p.dim('Certificate fingerprint (SHA-256):')} ${cert.fingerprint}`,
+    );
+  }
+  printCode(home, addresses, listener.port, lan);
   out(
-    `Sharing this office on ${addresses.map((x) => `https://${x.host}:${listener.port}/`).join(' and ')}`,
-    'Only paired phones get in. The phone warns about the certificate the first time, unless you install',
-    `the Deir share certificate authority on it: ${cert.caCert}`,
-    `Certificate fingerprint (SHA-256): ${cert.fingerprint}`,
-    ...(ts ? [`On Tailscale the office uses Tailscale's certificate for ${ts.name}: no warning there.`] : []),
-    'The /share page of the dashboard shows the codes, and the paired phones.',
+    '',
+    ...(lan ? [] : [`  ${p.dim('Home Wi-Fi only?')}  ${p.cyan('deir share --lan')}  ${p.yellow(LAN_WARNING)}`]),
+    `  ${p.dim('Phones and codes:')} ${p.cyan('the /share page of the dashboard')}`,
+    `  ${p.dim('Stop:')}             Ctrl+C ${p.dim('(or "deir share stop"). Paired phones stay paired until you revoke them.')}`,
   );
-  printCode(home, addresses, listener.port);
-  out('', 'Ctrl+C (or "deir share stop") stops sharing. Paired phones stay paired until you revoke them.');
 
   return new Promise<number>((resolve) => {
     let done = false;
@@ -174,11 +232,9 @@ async function start(argv: string[]): Promise<number> {
     process.once('SIGINT', () => void stop('Stopped sharing.'));
     process.once('SIGTERM', () => void stop('Stopped sharing.'));
     if (process.stdin.isTTY) {
-      let which = 0;
-      process.stdin.on('data', (chunk) => {
+      process.stdin.on('data', () => {
         try {
-          if (/^\s*w\s*$/i.test(String(chunk))) which += 1;
-          printCode(home, addresses, listener.port, which);
+          printCode(home, addresses, listener.port, lan);
         } catch (e) {
           err(e instanceof Error ? e.message : String(e));
         }

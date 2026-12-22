@@ -5,15 +5,30 @@ couch. No Deir server is needed. Sharing is off until you start it, and it stops
 
 ## Start sharing
 
-In a terminal on your computer (not in an agent session):
+The easy way is [Tailscale](https://tailscale.com/download): a private network for your own devices. It
+works at home and away, the phone shows no certificate warning, and notifications work on iPhone too.
+
+1. Install Tailscale on this computer and on the phone, and sign in with the same account on both.
+2. In a terminal on your computer (not in an agent session), run:
 
 ```sh
 deir share
 ```
 
-The office then also listens on this computer's address on your network, over HTTPS only, on port 4419
-(`--port <n>` for another). The terminal prints a QR code. Open the camera on your phone, scan it, and
-open the link. The phone is now paired and opens the dashboard.
+The first time, Deir asks once whether it may run `tailscale cert` for a proper certificate. The terminal
+then shows one QR code. Open the camera on your phone, scan it, and open the link. The phone is now paired
+and opens the dashboard. On iPhone, add it to the Home Screen and open it from there.
+
+![deir share in a terminal: one QR code, Tailscale, recommended](assets/share-terminal.png)
+
+If Tailscale is not installed or not connected, `deir share` shares nothing and says what to do.
+
+**Home Wi-Fi only.** `deir share --lan` shares on this computer's address on your home network instead.
+The page opens after a certificate warning, but iPhone notifications need the Deir certificate installed
+and trusted on the phone first (see below). On Windows, the network must be set to Private for the phone
+to reach the computer.
+
+Deir listens over HTTPS only, on port 4419 (`--port <n>` for another).
 
 The same QR code is on the dashboard's **/share** page (for example `http://deir.localhost:4417/share`):
 **Show a pairing code** makes a fresh one. Each code works once, within 5 minutes. In the terminal, press
@@ -24,7 +39,7 @@ Stop sharing with Ctrl+C, with `deir share stop` from another terminal, or with 
 
 | Command | What it does |
 | --- | --- |
-| `deir share [--port 4419] [--address <ip>] [--no-tailscale]` | Share until you stop it. `--address` picks one address when the computer has several. |
+| `deir share [--lan] [--port 4419] [--address <ip>]` | Share until you stop it: over Tailscale, or the home network with `--lan`. `--address` picks one address when the computer has several. |
 | `deir share --keep [--port 4419] [--no-tailscale]` | The office shares by itself whenever it runs, until `deir share stop`. Prints a pairing code. |
 | `deir share stop` | Stop sharing (and stop keeping it on). |
 | `deir share list [--json]` | Whether you are sharing, and the paired phones. |
@@ -49,14 +64,14 @@ router's LAN or DHCP settings), or use the Tailscale code, whose name never chan
 ## Notifications on your phone
 
 The phone must trust the address it adds Deir from: a phone that showed the certificate warning and was
-tapped through cannot turn notifications on. `deir share --keep` shows two codes, Tailscale first:
+tapped through cannot turn notifications on. Two ways in:
 
 - **Tailscale (recommended, and the way for iPhone).** Install Tailscale on the computer and the phone, turn
   on HTTPS certificates for your tailnet in the Tailscale admin console, and let Deir run `tailscale cert`
   when `deir share --keep` asks (see [A proper certificate on Tailscale](#a-proper-certificate-on-tailscale)).
   No certificate to install on the phone, the address never changes, and a tapped notification opens Deir
   at home and away.
-- **Same Wi-Fi.** Works only at home, and only after the Deir share certificate authority is installed and
+- **Home Wi-Fi (`--lan`).** Works only at home, and only after the Deir share certificate authority is installed and
   trusted on the phone (see [The certificate warning](#the-certificate-warning)). Reserve the computer's
   address in your router so it stays the same.
 

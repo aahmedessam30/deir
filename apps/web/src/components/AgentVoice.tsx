@@ -10,7 +10,8 @@ interface Prefs {
   persona: boolean;
 }
 
-export function AgentVoice({ canEdit }: { canEdit: boolean }) {
+/** phone: a paired phone may switch the language only; the persona stays on the computer. */
+export function AgentVoice({ canEdit, phone = false }: { canEdit: boolean; phone?: boolean }) {
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -19,7 +20,12 @@ export function AgentVoice({ canEdit }: { canEdit: boolean }) {
   async function save(patch: Partial<Prefs>) {
     setError(null);
     try {
-      setPrefs(await api<Prefs>('/api/preferences', { method: 'POST', body: patch }));
+      if (patch.language && Object.keys(patch).length === 1) {
+        const saved = await api<{ language: Locale }>('/api/preferences/language', { method: 'POST', body: { language: patch.language } });
+        setPrefs((p) => (p ? { ...p, language: saved.language } : p));
+      } else {
+        setPrefs(await api<Prefs>('/api/preferences', { method: 'POST', body: patch }));
+      }
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -51,7 +57,7 @@ export function AgentVoice({ canEdit }: { canEdit: boolean }) {
         <Segmented<'on' | 'off'>
           label={t('Names and signatures')}
           value={prefs.persona ? 'on' : 'off'}
-          disabled={!canEdit}
+          disabled={!canEdit || phone}
           onChange={(v) => void save({ persona: v === 'on' })}
           options={[
             { value: 'on', label: t('On') },

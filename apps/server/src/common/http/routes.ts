@@ -44,9 +44,11 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/auth/me',
   'GET /api/preferences',
   'POST /api/preferences',
+  'POST /api/preferences/language',
   'GET /api/profile/name',
   'POST /api/profile/name',
   'GET /api/settings',
+  'GET /api/settings/runtimes',
   'GET /api/templates',
   // A project's staff (the project page's Add and department switches)
   'POST /api/companies/:org/projects/:project/staff',
@@ -104,6 +106,10 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/projects/:project/capabilities/:cap/swap',
   'POST /api/companies/:org/projects/:project/capabilities/:cap/skills',
   'POST /api/projects/:project/capabilities/:cap/skills',
+  'GET /api/companies/:org/projects/:project/skills',
+  'GET /api/projects/:project/skills',
+  'POST /api/companies/:org/projects/:project/optional-skills/:cap',
+  'POST /api/projects/:project/optional-skills/:cap',
   // The Office screen, the sessions board and the heavy lock
   'GET /api/office',
   'GET /api/companies/:org/projects/:project/sessions',

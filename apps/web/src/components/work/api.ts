@@ -429,10 +429,21 @@ export interface DiscoveryRun {
   errors: string[];
 }
 
+export interface RuntimeUse {
+  id: 'claude-code' | 'codex' | 'generic';
+  agents: { org: string; org_name: string; role: string; name: string }[];
+}
+
+/** The runtimes alone (GET /api/settings/runtimes), which a paired phone may read too. */
+export interface RuntimesData {
+  mode: Mode;
+  runtimes: RuntimeUse[];
+}
+
 export interface SettingsData {
   mode: Mode;
   user: { id: string; name: string; workspaceOwner: boolean };
-  runtimes: { id: 'claude-code' | 'codex' | 'generic'; agents: { org: string; org_name: string; role: string; name: string }[] }[];
+  runtimes: RuntimeUse[];
   sources: { source: string; skills: string[]; projects: string[]; pinned: number; unpinned: number }[];
 }
 
@@ -442,6 +453,23 @@ export interface TemplateSummary {
   agents: number;
   enabledAgents: number;
   departments: { id: string; name: string; agents: { role: string; name: string; enabled: boolean; perRelease: boolean }[] }[];
+}
+
+/** The project page's Skills card. */
+export interface ProjectSkillsCard {
+  installed_count: number;
+  last_installed_at: string | null;
+  max_per_agent: number;
+  /** The owner or an admin, at the computer (false on a phone). */
+  can_switch: boolean;
+  agents: {
+    role: string;
+    name: string;
+    department: string;
+    department_index: number;
+    skills: { name: string; capability: string; source: string | null; ref: string | null; installed: boolean }[];
+  }[];
+  optional: { id: string; description: string; skills: string[]; on: boolean; on_by_default: boolean; used_by: { role: string; name: string }[] }[];
 }
 
 export interface SkillInput {
@@ -489,6 +517,9 @@ export const workApi = {
     api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/swap`, { method: 'POST', body }),
   addSkill: (org: string | null, project: string, cap: string, skill: SkillInput) =>
     api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/skills`, { method: 'POST', body: skill }),
+  skillsCard: (org: string | null, project: string) => api<ProjectSkillsCard>(`${projectBase(org, project)}/skills`),
+  setOptionalSkill: (org: string | null, project: string, cap: string, on: boolean) =>
+    api<{ ok: true; capability: string; on: boolean }>(`${projectBase(org, project)}/optional-skills/${e(cap)}`, { method: 'POST', body: { on } }),
   discovery: () => api<DiscoveryData>('/api/skills/discovery'),
   discover: (org: string | null, project: string) => api<DiscoveryRun>('/api/skills/discover', { method: 'POST', body: { org, project } }),
   acceptProposal: (id: string, body: { org: string | null; project: string; capability: string; skill: string; ref?: string }) =>
@@ -497,6 +528,7 @@ export const workApi = {
   addSource: (url: string, note?: string) => api<SkillSource>('/api/skills/sources', { method: 'POST', body: { url, ...(note ? { note } : {}) } }),
   removeSource: (url: string) => api<{ removed: boolean }>(`/api/skills/sources?url=${e(url)}`, { method: 'DELETE' }),
   settings: () => api<SettingsData>('/api/settings'),
+  runtimes: () => api<RuntimesData>('/api/settings/runtimes'),
   templates: () => api<{ templates: TemplateSummary[]; default: string }>('/api/templates'),
   createOrg: (body: { id: string; name: string; template?: string; git_owner?: string; git_owner_kind?: 'user' | 'org'; budget?: BudgetPolicy }) =>
     api<{ id: string; name: string }>('/api/companies', { method: 'POST', body }),

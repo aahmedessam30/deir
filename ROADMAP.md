@@ -4,7 +4,7 @@ What each release holds is recorded in [CHANGELOG.md](CHANGELOG.md).
 
 | Version | What it is | State |
 | --- | --- | --- |
-| **v0.1.0** | The NestJS server on SQLite, accounts with invites and roles, local and server mode with laptops linked to a server, the npm package and a Docker image, and the Office floor. | Released on 2026-12-23. |
+| **v0.1.0** | The NestJS server on SQLite, accounts with invites and roles, local and server mode with laptops linked to a server, the npm package and a Docker image, and the Office floor. | Released on 2026-12-22. |
 | **v1.0.0** | **Stable** after real use on real projects, in both modes. | Planned. |
 | **Later** | A **signed single-file executable per OS** (Windows, macOS, Linux), so people who are not developers can install Deir without Node.js or npm. | Planned. |
 

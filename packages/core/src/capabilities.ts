@@ -15,6 +15,7 @@ import { requestApproval } from './approvals.js';
 import { eventStore } from './events.js';
 import { enabledAgents, templateDir } from './company.js';
 import { stackIds } from './stacks.js';
+import { saveProject } from './project.js';
 import type {
   Approval, CapabilityBinding, CapabilityDef, CapabilityLock, CapabilityLockEntry, Company, Project, ReviewState, SkillLockEntry,
   SkillRef, SkillScan, Stack,
@@ -26,6 +27,8 @@ export interface ResolvedCapability {
   binding: CapabilityBinding;
   /** "pin", "stack:<id>" or "default". */
   via: string;
+  /** An optional capability that is on for this project. */
+  optional?: boolean;
 }
 
 /** Read one skill: "pack:skill" or { skill, source, ref, license, path }. */
@@ -92,6 +95,7 @@ function mergeLayer(into: Map<string, CapabilityDef>, file: string): void {
     const description = optString(r.description);
     if (description) cur.description = description;
     if (typeof r.optional === 'boolean') cur.optional = r.optional;
+    if (typeof r.on_by_default === 'boolean') cur.on_by_default = r.on_by_default;
     const def = parseBinding(r.default);
     if (def) cur.default = def;
     const pin = parseBinding(r.pin);
@@ -128,10 +132,34 @@ export function resolveCapability(def: CapabilityDef, stack: Stack): ResolvedCap
   return def.default ? { id: def.id, binding: def.default, via: 'default' } : null;
 }
 
-/** True when a capability is on for the project: not optional, pinned, or switched on in project.yaml. */
+/**
+ * True when a capability is on for the project: not optional, pinned, switched on in project.yaml, or on
+ * by default and not switched off there.
+ */
 export function capabilityOn(project: Project, def: CapabilityDef | undefined): boolean {
   if (!def?.optional || def.pin) return true;
-  return (project.optional_capabilities ?? []).includes(def.id);
+  if ((project.optional_capabilities_off ?? []).includes(def.id)) return false;
+  return (project.optional_capabilities ?? []).includes(def.id) || def.on_by_default === true;
+}
+
+/**
+ * Switch an optional capability on or off for the project and save project.yaml. The choice is kept
+ * either way, so a capability that is on by default stays off once switched off. Switching one on is
+ * the human's review of its pinned skills: they are locked; nothing else in the lock changes.
+ */
+export function setOptionalCapability(project: Project, company: Company, home: string, cap: string, on: boolean): void {
+  const def = loadCapabilities(project, company, home).get(cap);
+  if (!def?.optional) throw new Error(`"${cap}" is not an optional capability`);
+  const onList = new Set(project.optional_capabilities ?? []);
+  const offList = new Set(project.optional_capabilities_off ?? []);
+  (on ? onList : offList).add(cap);
+  (on ? offList : onList).delete(cap);
+  if (onList.size) project.optional_capabilities = [...onList].sort();
+  else delete project.optional_capabilities;
+  if (offList.size) project.optional_capabilities_off = [...offList].sort();
+  else delete project.optional_capabilities_off;
+  saveProject(project);
+  if (on) lockCapabilities(project, company, home, cap);
 }
 
 /** Capabilities used by the enabled agents, resolved for the project's stack. Optional ones only when switched on. */
@@ -144,7 +172,7 @@ export function resolveAll(project: Project, company: Company, home: string): Re
     const def = defs.get(id);
     if (!capabilityOn(project, def)) continue;
     const r = def && resolveCapability(def, project.stack);
-    if (r) out.push(r);
+    if (r) out.push(def.optional && !def.pin ? { ...r, optional: true } : r);
   }
   return out;
 }

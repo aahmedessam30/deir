@@ -6,7 +6,7 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
-## 0.1.0 - 2026-12-23
+## 0.1.0 - 2026-12-22
 
 The first release.
 
@@ -36,7 +36,9 @@ The first release.
   `deir unlink` show and remove the link; Devices on the server can revoke a laptop at once.
 - **The office on your phone.** `deir share` opens your local office on your phone with a QR code, over
   Tailscale (recommended) or your home network (`--lan`). `deir share --keep` shares whenever the office runs.
-  A paired phone can approve or reject; `deir share list` and `deir share revoke <id>` manage phones.
+  A paired phone can approve or reject, search, read member lists and runtimes, and switch the language;
+  settings that change the office stay on the computer. `deir share list` and `deir share revoke <id>` manage
+  phones.
 - **Install the dashboard as an app, with notifications.** Add it to your phone's or computer's home screen,
   and get a notification when an approval waits on you or an agent is blocked: from a server, or from your own
   laptop to a paired phone. A notification names only the project and the feature.
@@ -55,8 +57,11 @@ The first release.
 - **A repo's own flow.** A `.deir/flow.md` describes how one repo works and wins over the generic steps.
 - **Project page.** Staffing by department with each agent's model and state, a Stack card with the runtime,
   frameworks, services and versions found in the code (`deir stack detect --merge`), and the guard rules.
-- **Skills that agents really use.** Each agent preloads up to three of its installed skills. Optional skills
-  (`lean-build`, `lean-review`, `terse-output`) stay off until you run `deir cap on <capability>`.
+- **Skills that agents really use.** Each agent preloads up to three of its installed skills. Ponytail
+  (`lean-build`, `lean-review`) is on by default; caveman (`terse-output`) stays off until you run
+  `deir cap on terse-output`. `deir cap off <capability>` keeps one off for a project.
+- **Skills card on the project page.** What each agent loads from the start, installed or not yet, and
+  switches for the optional skills (owner or admin, at the computer; read-only on a phone).
 - **Communications.** Messages between agents, by time and type, with a timeline, swimlanes and a detail drawer.
 - **Profile and language.** Your name, an initials avatar, English or Arabic, and the agents' persona.
 - **Docs.** Install, overview, projects, sessions, skills, office, phone, share and reference pages under

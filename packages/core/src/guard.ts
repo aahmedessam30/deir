@@ -46,6 +46,7 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('installing a skill or plugin (ask for it with "deir cap swap"; the human approves)', /(?:\bskills(?:@[\w.-]+)?\s+add\b|\bplugin\s+(?:install|marketplace\s+add)\b|\bimpeccable\s+install\b|\/plugin\s+install\b|\blibrary-skills\s+install\b)/i),
   re('recording a human decision (the human answers in chat or on the dashboard)', /\bapprovals?\s+decide\b/i),
   re('re-locking reviewed skills (only the human runs "deir cap lock")', /\bcap\s+lock\b/i),
+  re('switching optional skills on or off (only the human runs "deir cap on|off")', new RegExp(DEIR + String.raw`cap\s+(?:on|off)\b`, 'i')),
   re('installing skills (the human runs "deir skills install --yes" in their own terminal after reading the plan)', new RegExp(DEIR + String.raw`skills\s+install\b[^;&|\n]*\s--yes\b`, 'i')),
   re('changing the skill sources or accepting a discovered skill (the human decides)', new RegExp(DEIR + String.raw`skills\s+(?:sources\s+(?:add|remove|rm)|accept|reject)\b`, 'i')),
   re('managing Deir accounts or members (a human runs "deir user" and "deir member" in their own terminal)', new RegExp(DEIR + String.raw`(?:user|member)s?\s+(?:add|list|ls|passwd|password|remove|rm|del|delete|reset-link|reset|profile|sessions?|revoke)\b`, 'i')),
@@ -53,8 +54,11 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('changing the guard rules (the human runs "deir guard set" in their own terminal)', new RegExp(DEIR + String.raw`guard\s+set\b`, 'i')),
   re('changing who works on a project or which flow it follows (the human runs "deir staff" and "deir flow use", uses the dashboard, or says it in chat)', new RegExp(DEIR + String.raw`(?:staff\s+(?:enable|disable|reset|add|remove)|flow\s+use)\b`, 'i')),
   re('moving a project between organizations (the human runs "deir project move" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+(?:move|mv)\b`, 'i')),
+  re('turning a project\'s sync with the server off or on (the human runs "deir project sync" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+sync\b[^|;&\n]*\s(?:on|off)(?=\s|$|[|;&])`, 'i')),
   re('linking this laptop to a server or unlinking it (the human runs "deir link" and "deir unlink" in their own terminal)', new RegExp(DEIR + String.raw`(?:link\s+(?!status\b)\S|unlink\b)`, 'i')),
+  re('opening the office on a phone or managing paired phones (the human runs "deir share" in their own terminal)', new RegExp(DEIR + String.raw`share\b`, 'i')),
   re("touching the key of this laptop's server link (DEIR_HOME/link.key)", /(?:^|[\s"'=/\\])link\.key\b/i),
+  re("touching the phone share's keys and state (DEIR_HOME/share)", /(?:\.deir|DEIR_HOME\}?)[/\\]share\b|(?:^|[\s"'=/\\])share[/\\]tls\b/i),
   re('touching Deir login data (DEIR_HOME/auth)', /(?:\.deir|DEIR_HOME\}?)[/\\]auth\b|(?:^|[\s"'=/\\])auth[/\\](?:users|sessions|members|resets)\.json\b/i),
   { why: 'reading .env secrets', test: (c) => /(?:^|[\s"'=<>/\\:(])\.env(?:\.(?!example\b)[\w-]+)?(?=$|[\s"';|&)>])/i.test(c) },
   re('skipping permission checks', /--dangerously-skip-permissions\b|\bbypassPermissions\b/),
@@ -113,6 +117,13 @@ export function isAuthPath(p: string): boolean {
   return /(?:^|\/)\.deir\/auth(?:\/|$)/.test(norm) || /(?:^|\/)auth\/(?:users|sessions|members|resets)\.json$/.test(norm);
 }
 
+/** True for the phone share's keys and state: DEIR_HOME/share/ (its certificate authority key above all). */
+export function isSharePath(p: string): boolean {
+  if (!p) return false;
+  const norm = p.replace(/\\/g, '/');
+  return /(?:^|\/)\.deir\/share(?:\/|$)/.test(norm) || /(?:^|\/)share\/tls\/[^/]+\.(?:pem|crt)$/.test(norm);
+}
+
 // Connector tools that act outside the repo in the human's name. Agents draft; the human sends.
 const MCP_ACTION =
   /(?:^|_)(send|reply|forward|post|publish|schedule|tweet|share|invite|write|create_?(?:campaign|contact|deal|invoice|charge|payment|post|event|envelope)|update_?(?:contact|deal|campaign)|delete|charge|pay|refund|sign|submit|merge|approve)(?:_|$)/i;
@@ -141,6 +152,8 @@ export function decideToolCall(
   if (FILE_TOOLS.has(tool) && isSecretPath(fp)) return 'reading or editing .env secrets';
   if (FILE_TOOLS.has(tool) && isAuthPath(fp)) return 'reading or writing Deir login data (DEIR_HOME/auth)';
   if ((tool === 'Grep' || tool === 'Glob') && isAuthPath(asString(ti.path))) return 'reading Deir login data (DEIR_HOME/auth)';
+  if (FILE_TOOLS.has(tool) && isSharePath(fp)) return "reading or writing the phone share's keys and state (DEIR_HOME/share)";
+  if ((tool === 'Grep' || tool === 'Glob') && isSharePath(asString(ti.path))) return "reading the phone share's keys and state (DEIR_HOME/share)";
   if (WRITE_TOOLS.has(tool) && isProtectedPath(fp)) return 'writing a file only deir writes (approvals, ledger, skills lock, project config, capability overrides, company budgets, hook settings)';
   if ((tool === 'Grep' || tool === 'Glob') && isSecretPath(asString(ti.path))) return 'reading .env secrets';
   if (tool.startsWith('mcp__')) {

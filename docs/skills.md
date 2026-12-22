@@ -23,6 +23,29 @@ from an **allowed source** (the catalog's own, plus the ones you add in `DEIR_HO
 **Skills** page shows the same registry per project, the discovery proposals, and the allowed sources
 (`github.com/owner/repo` links).
 
+## What each agent loads
+
+Each agent loads up to three installed skills from the start (Claude Code's `skills:` list in its agent file).
+Every other installed skill stays on call: any agent can use it when it needs one, and it costs tokens only
+when used. The project page's **Skills** card shows both, per agent, and which skills load only after
+`deir skills install --yes`.
+
+### Optional skills
+
+| Capability | Skill | Used by | Default |
+| --- | --- | --- | --- |
+| `lean-build` (Lean build) | Ponytail | builders | on |
+| `lean-review` (Lean review) | Ponytail review | code reviewer | on |
+| `terse-output` (Short replies) | caveman | builders, reviewer, QA, security, devops | off |
+
+```bash
+deir cap off lean-build      # switch it off here; it stays off (optional_capabilities_off in project.yaml)
+deir cap on terse-output     # switch it on here (optional_capabilities)
+```
+
+The Skills card has the same switches for the owner or an admin, at the computer (read-only on a phone).
+A change applies after `deir skills install --yes` in your terminal. Agents can't add or switch on skills.
+
 ## Capabilities with several skills
 
 A capability can use one skill or several together:

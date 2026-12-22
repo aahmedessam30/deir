@@ -63,6 +63,10 @@ export interface StartOptions {
   onProjectChanged?: (root: string) => void;
   /** Local mode: also serve https on this port with this key and certificate (made by "deir service domain"). */
   https?: { port: number; key: string; cert: string };
+  /** Local mode: share with paired phones while "deir share --keep" is on (default true). */
+  keepShare?: boolean;
+  /** Local mode: what the kept share and the notifier report (the terminal of "deir office"). */
+  log?: (line: string) => void;
 }
 
 /** The local-mode token kept in DEIR_HOME/office/local-token (made on first use, readable by this user only). */

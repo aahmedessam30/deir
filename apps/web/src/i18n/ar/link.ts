@@ -27,6 +27,12 @@ export const link: Dictionary = {
   'Unlink this laptop?': 'إلغاء ربط هذا الحاسوب؟',
   'The token is removed from this laptop and the server is told to revoke it. You can link again later with a new code.': 'يُحذف الرمز من هذا الحاسوب ويُطلب من الخادم إلغاء اعتماده. ويمكنك الربط مجددًا لاحقًا برمز جديد.',
   'Type the link code from the server.': 'اكتب رمز الربط الذي أنشأته على الخادم.',
+  'The server cannot be reached; {count} changes wait and go up when it answers.': 'تعذّر الوصول إلى الخادم؛ هناك {count} تغييرات تنتظر وستُرسل عندما يستجيب.',
+  '{count} changes were refused by the server.': 'رفض الخادم {count} تغييرات.',
+  '{count} changes wait to go up.': 'هناك {count} تغييرات تنتظر الإرسال.',
+  'Up to date. Last sent {when}.': 'كل شيء محدَّث. آخر إرسال {when}.',
+  'Up to date.': 'كل شيء محدَّث.',
+  '{count} changes belong to projects that are not on the server, or set not to sync; they are kept here.': 'هناك {count} تغييرات تخص مشاريع غير موجودة على الخادم أو موقوفة المزامنة؛ تبقى محفوظة هنا.',
 
   // Devices (the server)
   Devices: 'الأجهزة',
@@ -52,4 +58,12 @@ export const link: Dictionary = {
   'This laptop is already linked. Unlink it first.': 'هذا الحاسوب مرتبط بالفعل. ألغِ الربط أولًا.',
   'Cannot reach the server. Check the address and your connection.': 'تعذّر الوصول إلى الخادم. تحقّق من العنوان ومن اتصالك.',
   'You have 5 open link codes. Use one, or wait 10 minutes until they expire.': 'لديك 5 رموز ربط مفتوحة. استخدم أحدها، أو انتظر 10 دقائق حتى تنتهي صلاحيتها.',
+
+  // A project's sync (local mode, the project page)
+  'Sync with the server': 'المزامنة مع الخادم',
+  "Don't sync this project": 'لا تزامن هذا المشروع',
+  'Sync is on: changes in this project go up to the linked server.': 'المزامنة مفعّلة: تُرسل تغييرات هذا المشروع إلى الخادم المرتبط.',
+  'Sync is off: changes stay on this laptop and go up, once each, when you turn it back on.': 'المزامنة متوقفة: تبقى التغييرات على هذا الحاسوب، وتُرسل مرة واحدة لكلٍّ منها عند إعادة تفعيلها.',
+  "Only the project's owners and admins change this.": 'لا يغيّر هذا الإعداد إلا مالكو المشروع ومسؤولوه.',
+  'This laptop is not linked to a server yet. Once it is, you can keep this project off the server here.': 'هذا الحاسوب غير مرتبط بخادم بعد. وبعد ربطه يمكنك من هنا إبقاء هذا المشروع خارج الخادم.',
 };

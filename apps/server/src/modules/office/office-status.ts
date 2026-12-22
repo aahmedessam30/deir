@@ -1,6 +1,6 @@
 // The Office screen's agent states: what each event says about the agents it names, and each agent's status
 // now from the project's events and the pending approvals. Pure functions (no files, no HTTP).
-import { LIVE_MS, type AgentDef, type DeirEvent, type SessionRecord } from '@deir/core';
+import { runningSubagents, type AgentDef, type DeirEvent } from '@deir/core';
 
 /** An agent's state on the office floor. */
 export type OfficeAgentStatus = 'working' | 'done' | 'idle' | 'waiting' | 'blocked' | 'failed' | 'off';
@@ -24,6 +24,7 @@ export function statusesOf(e: DeirEvent): [string, OfficeAgentStatus][] {
       if (s(d.to) && s(d.to) !== 'human') out.push([s(d.to), 'working']);
       return out;
     }
+    case 'agent.started':
     case 'file.read':
     case 'file.write':
     case 'feature.created':
@@ -41,33 +42,21 @@ export function statusesOf(e: DeirEvent): [string, OfficeAgentStatus][] {
   }
 }
 
+export { SUBAGENT_MAX_MS } from '@deir/core';
+
 /**
- * The roles a live session keeps busy: a session not ended and seen by a hook within LIVE_MS (the
- * sessions board's "live"), with no pending approval for its feature (that card waits on you instead).
- * Hooks only record file events for feature files, so a Horus session that talks, plans or runs commands
- * leaves no event; its session record is the only sign it works. The sessions board counts it the same way.
+ * The roles a running sub-agent keeps busy (core's runningSubagents: started, not stopped, under two hours).
+ * A session lights the agents working in it at their own desks; the web adds the session's main role.
  */
-export function sessionBusyRoles(
-  sessions: Pick<SessionRecord, 'role' | 'feature' | 'last_at' | 'ended_at'>[],
-  pending: { feature?: string | null }[],
-  now: number = Date.now(),
-): Set<string> {
-  const out = new Set<string>();
-  for (const s of sessions) {
-    if (s.ended_at) continue;
-    const age = now - (Date.parse(s.last_at) || 0);
-    if (age < 0 || age >= LIVE_MS) continue;
-    if (pending.some((a) => (s.feature ? a.feature === s.feature : !a.feature))) continue;
-    out.add(s.role);
-  }
-  return out;
+export function subagentBusyRoles(events: Pick<DeirEvent, 'type' | 'actor' | 'session' | 'at' | 'data'>[], now: number = Date.now()): Set<string> {
+  return new Set(runningSubagents(events, now).map((r) => r.role));
 }
 
 /**
  * Each agent's status now, from the project's events (oldest first), the roles with a pending approval
- * and the roles a live session keeps busy (sessionBusyRoles). The latest news about an agent counts while
+ * and the roles a running sub-agent keeps busy (subagentBusyRoles). The latest news about an agent counts while
  * it is fresh: busy and done for ten minutes, blocked and failed for a day; then the agent is idle. A
- * pending approval wins (waiting); a live session makes its agent busy; a disabled agent is off.
+ * pending approval wins (waiting); a running sub-agent makes its role busy; a disabled agent is off.
  */
 export function officeStatuses(
   agents: Pick<AgentDef, 'role' | 'enabled'>[],

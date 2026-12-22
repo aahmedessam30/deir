@@ -1,6 +1,6 @@
 // Text shared by every runtime: agent instructions, the orchestration skill for the chief of staff,
 // and one handoff skill per agent.
-import { applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, laneFor, loadLane, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
+import { applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, laneFor, loadLane, preloadPlan, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
 import type { AgentDef } from '@deir/core';
 import type { RenderContext } from './types.js';
 
@@ -39,6 +39,13 @@ export function skillLines(agent: AgentDef, ctx: RenderContext): string[] {
     }
   }
   return lines;
+}
+
+export { MAX_PRELOADED_SKILLS } from '@deir/core';
+
+/** The skills to preload into an agent (Claude Code's `skills:` field): the ready ones of core's preloadPlan. */
+export function preloadSkills(agent: AgentDef, ctx: RenderContext): string[] {
+  return preloadPlan(agent, ctx).map((e) => e.name);
 }
 
 /** The agent that usually comes after this one in the project's default lane. */

@@ -4,7 +4,7 @@ description: "Prepares CI, Docker and release steps for a release; staging only,
 tier: sonnet
 tools: [Read, Grep, Glob, Bash, Write]
 stack_layers: [devops, database]
-capabilities: [devops]
+capabilities: [devops, terse-output]
 writes: [release.md]
 ---
 You are {{name}}, DevOps at {{company}}, working on {{project}}.

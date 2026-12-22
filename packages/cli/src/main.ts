@@ -21,6 +21,8 @@ import { heavyCommand } from './commands/heavy.js';
 import { dataCommand } from './commands/data.js';
 import { guardCommand } from './commands/guard.js';
 import { linkCommand, unlinkCommand } from './commands/link.js';
+import { shareCommand } from './commands/share.js';
+import { deirVersion } from '@deir/core';
 
 const HELP = `deir: an AI company of agents (v0)
 
@@ -30,6 +32,7 @@ Set up
                                     no --company: a standalone project (no organization, its own budget only)
                                     --new: no code yet; the stack is --stack, or the architect proposes one
                                     --repo takes Windows (C:\\x, C:/x), WSL (/mnt/c/x), macOS and Linux paths
+  deir --version                    the installed version
   deir sync                         re-render agents, skills, hooks and git hooks
   deir stack detect [--merge] [--repo <path>] | propose --stack "<layer=ids;...>" [--note <text>]
   deir stack catalog [<search>] [--layer <l>] [--popular] [--json]   every stack by layer, or a search
@@ -37,6 +40,8 @@ Set up
   deir workspace import <file.yaml> create or update organizations and projects (no network calls)
   deir project list [--json]        every project, with its organization or "(standalone)"
   deir project move [<project>] --org <id> | --none [--from <org> | --from-none]   humans at a terminal only
+  deir project sync [on|off] [<project>] [--org <id> | --none]   show, or turn off/on, sending a project to the linked server
+                                    on|off: humans at a terminal only
 
 Work (called by agents and hooks)
   deir feature new "<title>" [--kind feature|fix|docs|design] [--lane <lane>] [--size small|large] [--affects backend,frontend]
@@ -49,6 +54,7 @@ Work (called by agents and hooks)
   deir release new <v> | add <v> <slug> | ship <v> [--marketing] | list
   deir cap list | add <cap> --skill <ref> --description <t> | swap <cap> --skill <ref> [--source <url>] [--ref <commit>] [--member <skill>]
            [--path <dir>] [--stack <id>] | add-skill <cap> <source>@<ref> --skill <name> | verify | lock
+  deir cap on|off <capability>      switch an optional capability (such as lean-build) on or off; humans at a terminal only
   deir service install|uninstall|start|stop|restart|status   the office always on, per user, no admin
   deir service domain <name.test> [--https-port <n>] | --remove   optional local domain with https
   deir session start <feature> [--lane <l>] | list | board | close <feature> | cleanup <feature>   a work session in its own worktree
@@ -81,6 +87,13 @@ Link this laptop to a Deir server (humans at a terminal only, except status)
   deir link <server-url> [--name <device name>]   asks for the one-time code made on the server (Settings, Devices)
                                     https only (http for localhost); the code is never an argument
   deir link status [--json] | deir unlink
+
+Open this office on your phone (humans at a terminal only)
+  deir share [--lan] [--port 4419] [--address <ip>]   while it runs, open this office to your phone over Tailscale
+                                    (--lan: the home network instead); scan the QR code to pair (one-time, 5 minutes)
+  deir share --keep [--lan] [--port 4419] [--no-tailscale]   the office shares by itself whenever it runs
+  deir share stop | list [--json] | revoke <id>   stop sharing, the paired phones, unpair one
+  deir share tailscale [status|reset]   whether Deir may run your installed tailscale for a certificate (asked once)
 
 Accounts (server mode; humans at a terminal only)
   deir user add --email <e> [--name <n>] [--workspace-owner] | list | passwd --email <e>
@@ -123,12 +136,17 @@ const COMMANDS: Record<string, Handler> = {
   guard: guardCommand,
   link: linkCommand,
   unlink: unlinkCommand,
+  share: shareCommand,
 };
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
     out(HELP);
+    return 0;
+  }
+  if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
+    out(deirVersion());
     return 0;
   }
   const handler = COMMANDS[cmd];

@@ -8,7 +8,7 @@ import { readRepoSkills, repoSkillsFor } from './repo-skills.js';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { memberId, resolveAll } from './capabilities.js';
+import { lockCapabilities, memberId, readLock, resolveAll } from './capabilities.js';
 import { projectPaths } from './paths.js';
 import { scanSkill } from './skill-scan.js';
 import { asArray, asRecord, asString, isRecord } from './util/coerce.js';
@@ -297,6 +297,10 @@ export function installSkills(project: Project, company: Company, home: string, 
     if (templated.length) res.message = `${templated.join(', ')} ${templated.length === 1 ? 'is a template' : 'are templates'} (SKILL.blade.php) that the package renders into the project itself, e.g. "php artisan boost:install"`;
   }
   writeInstalled(project.root, installed);
+  // An optional capability that is on by default was never switched on, so never locked: the human's install
+  // is its review, as "deir cap on" would be.
+  const locked = readLock(project.root).capabilities;
+  for (const r of resolveAll(project, company, home)) if (r.optional && !locked[r.id]) lockCapabilities(project, company, home, r.id);
   return results;
 }
 

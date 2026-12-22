@@ -16,7 +16,12 @@ import { jsonBody } from './common/http/request.js';
 import { defaultWebDir, pages } from './common/http/pages.js';
 import { shell } from './common/http/shell.js';
 import { startLinkRotation } from './modules/devices/link-rotation.js';
-import type { ServerOptions } from './server-options.js';
+import { startPushNotifier } from './modules/push/push-notifier.js';
+import { vapidKeys } from './modules/push/push-store.js';
+import type { PushFetch } from './modules/push/web-push.js';
+import { startHeartbeat } from './modules/sync/heartbeat.js';
+import { startSyncRunner } from './modules/sync/sync.runner.js';
+import type { ServerOptions, ShareListenerOptions } from './server-options.js';
 import { localToken, newToken, type OfficeMode, type RunningOffice, type StartOptions } from './start-options.js';
 
 /** Options of createServerApp. */
@@ -44,8 +49,12 @@ export interface ServerAppOptions {
   localHosts?: string[];
   /** Called after the dashboard changed a project's staff or flows, to render its agents again. */
   onProjectChanged?: (root: string) => void;
+  /** Server mode: how push notifications are posted (default: fetch). */
+  pushFetch?: PushFetch;
   /** The database file; ':memory:' in tests. Default: DEIR_HOME/deir.db. */
   database?: string;
+  /** The share listener ("deir share"): paired phones only, on these addresses. */
+  share?: ShareListenerOptions;
 }
 
 /** A built server app, not listening: `handler` serves HTTP requests. */
@@ -76,6 +85,8 @@ export async function createServerApp(opts: ServerAppOptions): Promise<ServerApp
       ...(opts.setupToken ? { setupToken: opts.setupToken } : {}),
       ...(opts.loginLimit ? { loginLimit: opts.loginLimit } : {}),
       ...(opts.onProjectChanged ? { onProjectChanged: opts.onProjectChanged } : {}),
+      ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
+      ...(opts.share ? { share: opts.share } : {}),
     };
     app = await NestFactory.create(AppModule.forRoot(options, db), new ExpressAdapter(), { bodyParser: false, logger: false, abortOnError: false });
     app.useGlobalFilters(new ErrorFilter());
@@ -171,6 +182,19 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
   }
   // A linked laptop renews its device token while the service runs.
   const stopRotation = mode === 'local' ? startLinkRotation(opts.home) : () => undefined;
+  // Server mode: the VAPID keys exist from the first start. Both modes: new approvals and blocks go out as push
+  // notifications (local mode: to the paired phones that turned them on).
+  if (mode === 'server') vapidKeys(opts.home);
+  const stopPush = startPushNotifier(opts.home, { mode });
+  // Local mode: "deir share --keep" shares with paired phones whenever the office runs.
+  const stopKeeper =
+    mode === 'local' && opts.keepShare !== false
+      ? (await import('./modules/share/share-keeper.js')).startShareKeeper(opts.home, { ...(opts.webDir !== undefined ? { webDir: opts.webDir } : {}), ...(opts.log ? { log: opts.log } : {}) })
+      : async () => undefined;
+  // A linked laptop sends its changes up and takes the server's decisions while the service runs.
+  const stopSync = mode === 'local' ? startSyncRunner(opts.home) : () => undefined;
+  // A linked laptop tells the server once a minute that it is online.
+  const stopHeartbeat = mode === 'local' ? startHeartbeat(opts.home) : () => undefined;
   const base = mode === 'local' ? `http://127.0.0.1:${plain.port}` : `http://${urlHost(host)}:${plain.port}`;
   const httpsUrl = secure ? `https://${publicHost}${secure.port === 443 ? '' : `:${secure.port}`}/` : undefined;
   const homeUrl = httpsUrl ?? (opts.publicOrigin ? `${opts.publicOrigin}/` : `http://deir.localhost:${plain.port}/`);
@@ -184,6 +208,10 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
     port: plain.port,
     close: async () => {
       stopRotation();
+      stopPush();
+      stopSync();
+      stopHeartbeat();
+      await stopKeeper();
       await Promise.all([plain.close(), secure?.close()]);
       await app.close();
     },

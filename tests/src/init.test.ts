@@ -73,7 +73,7 @@ describe('deir init end to end (temp git repo)', () => {
     const s = asRecord(readJson(file, {}));
     assert.deepEqual(asRecord(s.permissions).allow, ['Bash(npm test)']);
     const hooks = asRecord(s.hooks);
-    for (const ev of ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'SessionStart', 'SubagentStop', 'Stop']) assert.ok(hooks[ev], ev);
+    for (const ev of ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'SessionStart', 'SubagentStart', 'SubagentStop', 'Stop']) assert.ok(hooks[ev], ev);
     const pre = asRecord(asArray(asRecord(asArray(hooks.PreToolUse)[0]).hooks)[0]);
     assert.equal(pre.command, process.execPath);
     assert.deepEqual(asArray(pre.args).slice(1), ['hook', 'pre-tool-use']);

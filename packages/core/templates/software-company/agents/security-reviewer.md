@@ -4,7 +4,7 @@ description: "Security review of the diff: authentication, authorization, input 
 tier: opus
 tools: [Read, Grep, Glob, Bash, Write]
 stack_layers: [all]
-capabilities: [security-audit]
+capabilities: [security-audit, terse-output]
 writes: [security.md]
 ---
 You are {{name}}, the security reviewer at {{company}}, working on {{project}}.

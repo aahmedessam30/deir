@@ -2,14 +2,14 @@
 // project's (roles on that project only, on top of organization roles; the only way, besides the workspace
 // owner, to reach a standalone project). Adding someone needs their account to exist already; people without
 // one are invited (invites.controller.ts).
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
   asRecord, asString, can, canProject, companyExists, findProjectEntry, findUserByEmail, getUser, isRole, listMembers, listProjectMembers, removeMember,
   removeProjectMember, setMember, setProjectMember, workspaceOwnerId, type Principal, type User as Account,
 } from '@deir/core';
 import { need, needProject, projectLabel } from '../../common/access.js';
 import { HttpError } from '../../common/errors/http-error.js';
-import { User } from '../../common/http/request.js';
+import { User, type DeirRequest } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 
 const ORG = 'companies/:org/projects/:project';
@@ -34,7 +34,7 @@ export class MembersController {
   }
 
   @Get('companies/:org/members')
-  orgMembers(@User() user: Principal, @Param('org') org: string): unknown {
+  orgMembers(@User() user: Principal, @Param('org') org: string, @Req() req: DeirRequest): unknown {
     const home = this.home;
     need(user, 'read', org);
     if (!companyExists(org, home)) throw new HttpError(404, `no company ${org}`);
@@ -48,7 +48,8 @@ export class MembersController {
       });
     return {
       org,
-      canManage: can(user, 'manage_members', org),
+      // A paired phone reads the list only: adding and removing people stays on the computer.
+      canManage: !req.phone && can(user, 'manage_members', org),
       members: [...(owner ? [{ userId: owner.id, name: owner.name, email: owner.email, role: 'owner', workspaceOwner: true }] : []), ...rows],
     };
   }
@@ -75,12 +76,12 @@ export class MembersController {
   // ---- A project's members, both scopes ----
 
   @Get(`${ORG}/members`)
-  orgProjectMembers(@User() user: Principal, @Param('org') org: string, @Param('project') project: string): unknown {
-    return this.projectMembers(user, org, project);
+  orgProjectMembers(@User() user: Principal, @Param('org') org: string, @Param('project') project: string, @Req() req: DeirRequest): unknown {
+    return this.projectMembers(user, org, project, Boolean(req.phone));
   }
   @Get(`${ONE}/members`)
-  oneProjectMembers(@User() user: Principal, @Query('org') org: string | undefined, @Param('project') project: string): unknown {
-    return this.projectMembers(user, org || null, project);
+  oneProjectMembers(@User() user: Principal, @Query('org') org: string | undefined, @Param('project') project: string, @Req() req: DeirRequest): unknown {
+    return this.projectMembers(user, org || null, project, Boolean(req.phone));
   }
 
   @Post(`${ORG}/members`)
@@ -105,13 +106,13 @@ export class MembersController {
     return this.removeProjectMember(user, org || null, project, userId);
   }
 
-  private projectMembers(user: Principal, org: string | null, project: string): unknown {
+  private projectMembers(user: Principal, org: string | null, project: string, phone: boolean): unknown {
     needProject(user, 'read', org, project);
     if (!findProjectEntry(org, project, this.home)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
     return {
       org,
       project,
-      canManage: canProject(user, 'manage_members', org, project),
+      canManage: !phone && canProject(user, 'manage_members', org, project),
       members: listProjectMembers(org, project, this.home).map((m) => {
         const u = getUser(m.userId, this.home);
         return { userId: m.userId, name: u?.name ?? m.userId, email: u?.email ?? '', role: m.role };

@@ -1,7 +1,7 @@
 // Event -> office mapping (src/office/live.ts): each core event type and what the floor does with it.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { actorName, eventToOffice, pendingAsks, roleWords, sessionHolds, type HoldCard, type OfficeAction, type Roster } from '../src/office/live.js';
+import { actorName, agentSessions, eventToOffice, MAX_TAGS, pendingAsks, roleWords, sessionHolds, sessionTags, sessionWorkers, type HoldCard, type OfficeAction, type Roster } from '../src/office/live.js';
 import { deskGrid, layoutOffice, meLabel, planFromRoster, roomSize } from '../src/office/plan.js';
 
 const roster: Roster = new Map([
@@ -20,12 +20,13 @@ const only = (a: OfficeAction[]) => {
 };
 
 describe('office: events to floor actions', () => {
-  it('handoff between agents walks from sender to receiver; a reviewer receiving makes it a review', () => {
+  it('a handoff is a new task carried by hand; a review coming back is a chat (nobody walks)', () => {
     const m = map('handoff', { actor: 'backend-builder', feature: 'contact-form', data: { from: 'backend-builder', to: 'code-reviewer', note: 'PR #41 ready', status: 'done', files: [] } });
-    assert.deepEqual(only(m.actions), { t: 'msg', from: 'backend-builder', to: 'code-reviewer', text: 'Review: PR #41 ready', after: 'done', toAfter: 'working', quiet: true });
+    assert.deepEqual(only(m.actions), { t: 'msg', from: 'backend-builder', to: 'code-reviewer', text: 'Review: PR #41 ready', kind: 'task', after: 'done', toAfter: 'working', quiet: true });
     assert.deepEqual(m.feed, { at, from: 'Ptah', to: 'Maat', text: 'Review: PR #41 ready', kind: 'msg' });
     const back = map('handoff', { data: { from: 'code-reviewer', to: 'backend-builder', note: 'Validate the phone field', status: 'done' } });
     assert.equal((only(back.actions) as { text: string }).text, 'Review back: Validate the phone field');
+    assert.equal((only(back.actions) as { kind: string }).kind, 'chat');
   });
 
   it('a blocked or failed handoff ends the sender red ochre; files stand in for a missing note', () => {
@@ -208,22 +209,80 @@ describe('office: floor plans (layout engine)', () => {
   });
 });
 
-describe('office: live sessions on the floor (the session tabs and the legend agree)', () => {
-  const card = (over: Partial<HoldCard>): HoldCard => ({ kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, ...over });
+describe('office: a session is a context, not a person', () => {
+  const card = (over: Partial<HoldCard>): HoldCard => ({ id: 's1', kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, last_at: at, ...over });
+  const depts = [
+    { id: 'leadership', name: 'Leadership', agents: [{ id: 'chief-of-staff', name: 'Horus', status: 'idle' as const }] },
+    { id: 'engineering', name: 'Engineering', agents: [{ id: 'backend-builder', name: 'Ptah', status: 'idle' as const }, { id: 'code-reviewer', name: 'Maat', status: 'idle' as const }] },
+  ];
 
-  it('every session the tabs show Working keeps its agent busy; two Horus sessions are one busy Horus', () => {
-    // The live office's case: two Horus sessions Working in the tabs, no event on a feature file.
-    const holds = sessionHolds([card({}), card({}), card({ kind: 'work', role: 'backend-builder', title: 'Contact form', feature: 'contact-form' })], roster);
-    assert.deepEqual(holds, { 'chief-of-staff': 'In a session with you', 'backend-builder': 'Working on Contact form' });
+  it('no desk is made for a session: the floor has the roster, whatever sessions are open', () => {
+    const plan = planFromRoster(depts);
+    assert.deepEqual(plan.agents.map((a) => a.id).sort(), ['backend-builder', 'chief-of-staff', 'code-reviewer']);
+    assert.ok(plan.agents.every((a) => !a.id.startsWith('session') && !a.name.startsWith('Session')));
   });
 
-  it('idle, waiting, in review, not live or unknown agents hold nobody', () => {
+  it("a session's workers: its main role while it is at work, and each sub-agent running in it", () => {
+    assert.deepEqual(sessionWorkers(card({ running: ['code-reviewer'] })), ['chief-of-staff', 'code-reviewer']);
+    assert.deepEqual(sessionWorkers(card({ kind: 'direct', role: 'backend-builder', status: 'waiting', live: false })), ['backend-builder'], 'waiting on you counts');
+    assert.deepEqual(sessionWorkers(card({ status: 'idle', live: false, running: ['code-reviewer'] })), ['code-reviewer'], 'a quiet session with a sub-agent still running');
+    assert.deepEqual(sessionWorkers(card({ status: 'review' })), []);
+    assert.deepEqual(sessionWorkers(card({ live: false })), []);
+    assert.deepEqual(sessionWorkers(card({ running: ['chief-of-staff'] })), ['chief-of-staff'], 'once each');
+  });
+
+  it("a session's events move the agents at their own desks; a sub-agent's task comes from the session's main role", () => {
+    const m = eventToOffice({ at, type: 'file.write', actor: 'chief-of-staff', session: 's2', data: { file: 'spec.md' } }, roster);
+    assert.equal((only(m.actions) as { who: string }).who, 'chief-of-staff');
+    assert.equal(m.feed?.from, 'Horus');
+    const mains = new Map([['s1', 'chief-of-staff'], ['s4', 'backend-builder']]);
+    const start = eventToOffice({ at, type: 'agent.started', actor: 'code-reviewer', session: 's1', feature: 'contact-form', data: { agent_id: 'a1' } }, roster, mains);
+    assert.deepEqual(only(start.actions), { t: 'msg', from: 'chief-of-staff', to: 'code-reviewer', text: 'New task: contact-form', kind: 'task', after: 'working', toAfter: 'working', quiet: true });
+    assert.deepEqual([start.feed?.from, start.feed?.to], ['Horus', 'Maat']);
+    assert.equal((only(eventToOffice({ at, type: 'agent.started', actor: 'code-reviewer', session: 's4' }, roster, mains).actions) as { from: string }).from, 'backend-builder', 'a direct session as Ptah: Ptah hands it over');
+    const stop = eventToOffice({ at, type: 'agent.stopped', actor: 'code-reviewer', session: 's1' }, roster, mains);
+    assert.deepEqual(only(stop.actions), { t: 'msg', from: 'code-reviewer', to: 'chief-of-staff', text: 'Done, over to you', kind: 'chat', after: 'done', quiet: true });
+    // an unknown session: Horus hands it over; a sub-agent type with no role on the floor moves nobody
+    assert.equal((only(eventToOffice({ at, type: 'agent.started', actor: 'qa-tester', session: 'zz' }, roster, mains).actions) as { from: string }).from, 'chief-of-staff');
+    assert.deepEqual(eventToOffice({ at, type: 'agent.started', actor: 'someone-new', session: 's1' }, roster, mains).actions, []);
+    assert.equal(eventToOffice({ at, type: 'session.named', session: 's1', data: { name: 'x' } }, roster).feed, null);
+  });
+});
+
+describe('office: all sessions, one of each agent with its session tags', () => {
+  const card = (over: Partial<HoldCard>): HoldCard => ({ id: 's1', kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, last_at: at, ...over });
+  const nw = card({ id: 'nw', name: 'NW · Northwind API', running: ['code-reviewer'] });
+  const ws = card({ id: 'ws', name: 'WS · Willow Studio web' });
+  const ops = card({ id: 'ops', name: 'OPS Release 1.3' });
+  const quiet = card({ id: 'q', name: 'Quiet one', status: 'idle', live: false });
+
+  it('one entry per agent, with the sessions it works in, in the tabs order', () => {
+    const by = agentSessions([nw, ws, quiet]);
+    assert.deepEqual([...by.keys()].sort(), ['chief-of-staff', 'code-reviewer']);
+    assert.deepEqual(by.get('chief-of-staff')!.map((c) => c.id), ['nw', 'ws']);
+    assert.deepEqual(by.get('code-reviewer')!.map((c) => c.id), ['nw']);
+  });
+
+  it('tags: the short names of the first two sessions, then "+N"; full names for the tooltip', () => {
+    assert.equal(MAX_TAGS, 2);
+    assert.deepEqual(sessionTags([nw, ws]), [{ id: 'nw', text: 'NW', full: 'NW · Northwind API' }, { id: 'ws', text: 'WS', full: 'WS · Willow Studio web' }]);
+    const four = sessionTags([nw, ws, ops, card({ id: 'x', feature: 'contact-form' })]);
+    assert.deepEqual(four.map((x) => x.text), ['NW', 'WS', '+2']);
+    assert.deepEqual(four[2], { id: '', text: '+2', full: 'OPS Release 1.3, contact-form' });
+  });
+
+  it('live sessions keep their workers busy at their own desks: Horus once for two sessions, the reviewer for its run', () => {
+    const holds = sessionHolds([nw, ws, card({ id: 'w', kind: 'work', role: 'backend-builder', title: 'Contact form', feature: 'contact-form', running: ['qa-tester'] })], roster);
+    assert.deepEqual(holds, { 'chief-of-staff': 'In a session with you', 'code-reviewer': 'On a task', 'backend-builder': 'Working on Contact form', 'qa-tester': 'Working on Contact form' });
+  });
+
+  it('idle, waiting, in review or not live sessions hold nobody, and roles off the floor are left out', () => {
     const holds = sessionHolds([
-      card({ status: 'idle', live: false }),
-      card({ role: 'architect', status: 'waiting' }),
-      card({ role: 'qa-tester', status: 'review' }),
-      card({ role: 'marketer', live: false }),
-      card({ role: 'someone-new' }),
+      card({ id: 's1', status: 'idle', live: false }),
+      card({ id: 's2', status: 'waiting' }),
+      card({ id: 's3', status: 'review' }),
+      card({ id: 's4', live: false }),
+      card({ id: 's5', role: 'someone-new' }),
     ], roster);
     assert.deepEqual(holds, {});
   });

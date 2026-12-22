@@ -4,7 +4,7 @@ description: "Reviews the diff against the spec and plan, on a different model f
 tier: sonnet
 tools: [Read, Grep, Glob, Bash, Write]
 stack_layers: [all]
-capabilities: [code-review]
+capabilities: [code-review, lean-review, terse-output]
 writes: [review.md]
 ---
 You are {{name}}, the code reviewer at {{company}}, working on {{project}}.

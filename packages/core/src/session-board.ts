@@ -18,6 +18,7 @@ import { eventStore } from './events.js';
 import { listFeatures, loadFeature } from './features.js';
 import { heavyStatus, type HeavyStatus } from './heavy-lock.js';
 import { readPreferences, type SessionPrefs } from './preferences.js';
+import { cleanSessionName, runningSubagents } from './session-names.js';
 import { endSession, listSessions, listWorktrees, unregisterWorktree, type SessionKind, type SessionRecord } from './sessions.js';
 import type { FeatureStatus, Project } from './types.js';
 
@@ -27,7 +28,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 /** A session counts as live when a hook saw it this recently. */
 export const LIVE_MS = 15 * 60_000;
 /** Sessions shown on the board: open ones seen in the last 3 days, finished ones of the last 7. */
-const OPEN_WINDOW_MS = 3 * 86_400_000;
+export const OPEN_WINDOW_MS = 3 * 86_400_000;
 const DONE_WINDOW_MS = 7 * 86_400_000;
 
 // ---------- this machine ----------
@@ -95,6 +96,8 @@ export type CleanupState = 'none' | 'ready' | 'dirty' | 'done';
 
 export interface SessionCard {
   id: string;
+  /** The session's name in Claude Code (its title), when it has one. */
+  name?: string;
   kind: SessionKind;
   role: string;
   feature?: string;
@@ -116,6 +119,8 @@ export interface SessionCard {
   minutes: number;
   /** The agents (roles) that did something in this session, for the Office's session filter. */
   members: string[];
+  /** The sub-agent roles running in this session now (an "agent.started" with no stop yet). */
+  running: string[];
   /** Pending approvals of its feature (Horus's session: those of no feature). */
   needs: number;
   cleanup: CleanupState;
@@ -185,6 +190,12 @@ export function buildSessionBoard(project: Project, opts: BoardOptions): Session
   const worktrees = listWorktrees(root);
   const pending = listApprovals(root, { status: 'pending' });
   const events = eventStore(root).list();
+  const names = new Map<string, string>();
+  for (const e of events) {
+    const n = e.type === 'session.named' ? cleanSessionName(e.data?.name) : null;
+    if (e.session && n) names.set(e.session, n);
+  }
+  const running = runningSubagents(events, now);
   const heavy = heavyStatus(root, now);
   // A lock or a place in line belongs to a session by its id, else to the feature's open work session.
   const heavyOf = (s: SessionRecord): 'holds' | 'waits' | undefined => {
@@ -225,7 +236,7 @@ export function buildSessionBoard(project: Project, opts: BoardOptions): Session
     const status: CardStatus = ended ? 'ended' : needs ? 'waiting' : pr?.state === 'OPEN' || (s.feature && dodOk(s.feature)) ? 'review' : live ? 'working' : 'idle';
     const mine = events.filter((e) => e.session === s.id);
     const members = new Set<string>([s.role]);
-    for (const e of mine) if (e.actor && !e.actor.startsWith('human')) members.add(e.actor);
+    for (const e of mine) if (e.actor && e.actor !== 'deir' && !e.actor.startsWith('human')) members.add(e.actor);
     if (f) for (const [role, p] of Object.entries(f.agents)) if (p.at >= s.started_at) members.add(role);
     const spent = ledger.filter((l) => l.session === s.id);
     const cost = {
@@ -238,6 +249,7 @@ export function buildSessionBoard(project: Project, opts: BoardOptions): Session
     const preview = f ? previewFor(project, f) : undefined;
     cards.push({
       id: s.id,
+      ...(names.has(s.id) ? { name: names.get(s.id) } : {}),
       kind: s.kind,
       role: s.role,
       ...(s.feature ? { feature: s.feature } : {}),
@@ -256,6 +268,7 @@ export function buildSessionBoard(project: Project, opts: BoardOptions): Session
       cost,
       minutes: Math.max(0, Math.round(((Date.parse(s.last_at) || 0) - (Date.parse(s.started_at) || 0)) / 60_000)),
       members: [...members],
+      running: ended ? [] : [...new Set(running.filter((r) => r.session === s.id).map((r) => r.role))],
       needs,
       cleanup,
       ...(heavyOf(s) && !ended ? { heavy: heavyOf(s) } : {}),

@@ -5,7 +5,7 @@
 **An AI company in your terminal: a team of named AI agents that turns a request into a merged change, with you approving every gate. Bring the AI coding tools you already use: Claude Code, Codex, Gemini CLI, Cursor, or any mix of them.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-c9973a.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.0--dev-1f2937.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.0-1f2937.svg)](CHANGELOG.md)
 [![CI](https://github.com/aahmedessam30/deir/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/aahmedessam30/deir/actions/workflows/ci.yml)
 
 [Docs](docs/install.md) · [How it works](docs/overview.md) · [Roadmap](ROADMAP.md) · [العربية](README.ar.md)
@@ -25,18 +25,31 @@
 - **Local and open.** It runs on your machine with your repos and your own AI tools. Files are the source of
   truth, and it is MIT licensed.
 
-## Quick start
+## Install
 
-Requires Node.js 22.13+, git and an AI coding tool. The example below uses [Claude Code](https://claude.com/claude-code),
-which has the fullest integration today (hooks and gates); Codex, Gemini CLI, Cursor and other `AGENTS.md`
-tools work too ([runtimes](docs/overview.md#how-it-runs)). Deir runs from a clone until it is on npm
-([full install guide](docs/install.md)):
+Requires Node.js 22.13 or newer, git and an AI coding tool. Deir supports [Claude Code](https://claude.com/claude-code)
+with the fullest integration today (hooks and gates); Codex, Gemini CLI, Cursor and other `AGENTS.md` tools
+work too ([runtimes](docs/overview.md#how-it-runs)).
+
+Deir is not on npm yet: install it from this repository.
 
 ```sh
-git clone https://github.com/aahmedessam30/deir.git && cd deir && npm install && npm run build
-cd packages/cli && npm link && cd ../.. && deir service install   # the dashboard, always on
-cd /path/to/your/repo && deir init --project my-app && claude      # then: /feature "Contact form"
+git clone https://github.com/aahmedessam30/deir.git && cd deir
+npm ci && npm run build
+cd packages/cli && npm link && cd ../..   # puts the `deir` command on your PATH
+deir --version
 ```
+
+## First run
+
+```sh
+deir service install                           # the dashboard at http://deir.localhost:4417, always on
+cd /path/to/your/repo && deir init --project my-app
+claude                                         # or the AI coding tool you use
+```
+
+In Claude Code, type `/feature "Contact form"`: Horus names the lane, runs the flow and asks you at each gate.
+Updating, running from a clone, Windows and every option: [install guide](docs/install.md).
 
 ## Run with Docker
 
@@ -71,6 +84,8 @@ Caddy gets the certificate ([details](docs/install.md#run-with-docker)).
 | [Sessions](docs/sessions.md) | Parallel sessions, one heavy step at a time |
 | [Skills](docs/skills.md) | Skills and capabilities |
 | [The office](docs/office.md) | The background service, local and server mode, roles |
+| [Open the office on your phone](docs/share.md) | `deir share`: pair a phone over Tailscale or the home network |
+| [Deir on your phone](docs/phone.md) | Install the dashboard as an app, notifications, laptops online |
 | [Reference](docs/reference.md) | Commands, repo layout, what is not in v0 |
 
 ## Contributing

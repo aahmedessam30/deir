@@ -420,6 +420,7 @@ function MessageBody({ message: m, all, agents, featureTitle, threadHref, onThre
         <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
           <Avatar party={m.from} agents={agents} />
           {partyName(m.from, agents)}
+          {m.session_name ? <span className="text-xs font-normal text-muted">· <bdi>{m.session_name}</bdi></span> : null}
         </span>
         {m.to ? (
           <>
@@ -550,6 +551,7 @@ export function ThreadMessages({
                   <Avatar party={m.from} agents={agents} />
                   <b className="text-[13px] font-semibold">{partyName(m.from, agents)}</b>
                   {m.to ? <span className="text-xs text-muted">{t('to {name}', { name: partyName(m.to, agents) })}</span> : null}
+                  {m.session_name ? <span className="text-xs text-muted" title={t('Session')}>· <bdi>{m.session_name}</bdi></span> : null}
                   <span className="font-mono text-[11.5px] text-muted">{hhmm(m.at)}</span>
                   <span className="ms-auto">
                     <KindBadge kind={m.kind} />

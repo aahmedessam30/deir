@@ -1,16 +1,19 @@
 // Skills and capabilities: the skills registry (every readable project's capabilities, skill by skill with
 // the lock, who uses them, pending swaps), skill discovery (the allowed sources, proposals and decisions on
-// them), and for one project (both scopes) its capabilities, swapping a capability's skills and adding one.
+// them), and for one project (both scopes) its capabilities, swapping a capability's skills and adding one,
+// the project page's Skills card (what each agent loads from the start) and its optional skill switches.
 // A swap or an added skill waits for a "skill" approval.
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
-  acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, discoverSkills, installPlan, listApprovals, listSources,
-  loadCapabilities, orgOf, parseBinding, parseSkillRef, readInstalled, readLock, readProposals, readRepoSkills, rejectProposal, removeSource,
-  resolveAll, swapCapability, usedByProject, verifyCapabilities, verifyInstalled, type Principal,
+  acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, capabilityOn, discoverSkills, installPlan, listApprovals, listSources,
+  loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan, readInstalled, readLock, readProposals, readRepoSkills, rejectProposal,
+  removeSource, resolveAll, resolveCapability, setOptionalCapability, swapCapability, usedByProject, verifyCapabilities, verifyInstalled, type Principal,
 } from '@deir/core';
 import { allContexts, canCtx, needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
-import { User } from '../../common/http/request.js';
+import { User, type DeirRequest } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 
 const ORG = 'companies/:org/projects/:project';
@@ -174,6 +177,26 @@ export class SkillsController {
     return this.addSkill(user, org || null, project, cap, body);
   }
 
+  @Get(`${ORG}/skills`)
+  orgSkillsCard(@User() user: Principal, @Req() req: DeirRequest, @Param('org') org: string, @Param('project') project: string): unknown {
+    return this.skillsCard(user, req, org, project);
+  }
+  @Get(`${ONE}/skills`)
+  oneSkillsCard(@User() user: Principal, @Req() req: DeirRequest, @Query('org') org: string | undefined, @Param('project') project: string): unknown {
+    return this.skillsCard(user, req, org || null, project);
+  }
+
+  @Post(`${ORG}/optional-skills/:cap`)
+  @HttpCode(200)
+  orgOptional(@User() user: Principal, @Req() req: DeirRequest, @Param('org') org: string, @Param('project') project: string, @Param('cap') cap: string, @Body() body: unknown): unknown {
+    return this.setOptional(user, req, org, project, cap, body);
+  }
+  @Post(`${ONE}/optional-skills/:cap`)
+  @HttpCode(200)
+  oneOptional(@User() user: Principal, @Req() req: DeirRequest, @Query('org') org: string | undefined, @Param('project') project: string, @Param('cap') cap: string, @Body() body: unknown): unknown {
+    return this.setOptional(user, req, org || null, project, cap, body);
+  }
+
   /** The project a discovery request names ({ org, project }), after the swap check. */
   private discoveryTarget(user: Principal, raw: unknown) {
     const body = asRecord(raw);
@@ -193,6 +216,75 @@ export class SkillsController {
       lock: readLock(ctx.project.root),
       verify: verifyCapabilities(ctx.project, ctx.company, this.home),
     };
+  }
+
+  // The Skills card: per enabled agent the skills it loads from the start (the renderer's choice, with the ones
+  // that load once installed), how many skills are installed, and the optional capabilities with their switch.
+  private skillsCard(user: Principal, req: DeirRequest, org: string | null, project: string): unknown {
+    needProject(user, 'read', org, project);
+    const ctx = projectContext(this.home, org, project);
+    const root = ctx.project.root;
+    const installed = Object.values(readInstalled(root)).map((r) => ({ ...r, skills: r.skills.filter((s) => fs.existsSync(path.join(root, ...s.path.split('/'), 'SKILL.md'))) }));
+    const capabilities = resolveAll(ctx.project, ctx.company, this.home);
+    const src = { project: ctx.project, capabilities, lock: readLock(root), repo: readRepoSkills(root), installed };
+    const sourceLabel = (source?: string) => {
+      if (!source) return null;
+      const gh = parseGithubSource(source);
+      return gh ? `${gh.owner}/${gh.repo}` : source;
+    };
+    const times = installed.filter((r) => r.skills.length).map((r) => r.installed_at).filter(Boolean).sort();
+    const agents = ctx.company.departments.flatMap((d, index) =>
+      d.agents
+        .filter((a) => a.enabled)
+        .map((a) => ({
+          role: a.role,
+          name: a.name,
+          department: d.id,
+          department_index: index,
+          skills: preloadPlan(a, src, { pending: true }).map((e) => ({
+            name: e.name,
+            capability: e.capability,
+            source: sourceLabel(e.source),
+            ref: e.ref ? e.ref.slice(0, 7) : null,
+            installed: e.ready,
+          })),
+        })),
+    );
+    const enabled = allAgents(ctx.company).filter((a) => a.enabled);
+    const optional = [...loadCapabilities(ctx.project, ctx.company, this.home).values()]
+      .filter((d) => d.optional)
+      .map((d) => ({
+        id: d.id,
+        description: d.description,
+        skills: resolveCapability(d, ctx.project.stack)?.binding.skills.map((m) => m.skill.split(':').pop() ?? m.skill) ?? [],
+        on: capabilityOn(ctx.project, d),
+        on_by_default: d.on_by_default === true,
+        used_by: enabled.filter((a) => a.capabilities.includes(d.id)).map((a) => ({ role: a.role, name: a.name })),
+      }));
+    return {
+      installed_count: installed.reduce((n, r) => n + r.skills.length, 0),
+      last_installed_at: times.at(-1) ?? null,
+      max_per_agent: MAX_PRELOADED_SKILLS,
+      agents,
+      optional,
+      // Switching changes what the agents load: the owner or an admin, at this computer (never from a phone).
+      can_switch: canCtx(user, 'swap_capability', ctx) && !req.phone,
+    };
+  }
+
+  private setOptional(user: Principal, req: DeirRequest, org: string | null, project: string, cap: string, raw: unknown): unknown {
+    needProject(user, 'swap_capability', org, project);
+    if (req.phone) throw new HttpError(403, 'not allowed from a phone: switch optional skills at the computer');
+    const body = asRecord(raw);
+    if (typeof body.on !== 'boolean') throw new HttpError(400, 'on (true or false) is required');
+    const ctx = projectContext(this.home, org, project);
+    try {
+      setOptionalCapability(ctx.project, ctx.company, this.home, cap, body.on);
+    } catch (e) {
+      throw new HttpError(400, messageOf(e));
+    }
+    this.options.onProjectChanged?.(ctx.project.root);
+    return { ok: true, capability: cap, on: body.on };
   }
 
   private swap(user: Principal, org: string | null, project: string, cap: string, raw: unknown): unknown {

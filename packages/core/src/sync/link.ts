@@ -282,6 +282,17 @@ function stopped(home: string, s: StoredLink, code: string, message: string): vo
 
 const TOKEN_REFUSALS = new Set(['device_revoked', 'device_token_expired', 'device_token_invalid']);
 
+/** True for a server answer that means the device token stopped working (revoked, expired or unknown). */
+export function isTokenRefusal(code: string): boolean {
+  return TOKEN_REFUSALS.has(code);
+}
+
+/** The sync runner got a token refusal: the link shows "Unlinked by the server" and the token is forgotten. */
+export function markLinkStopped(home: string, code: string, message: string): void {
+  const s = readStored(home);
+  if (s && s.state === 'linked') stopped(home, s, code, message);
+}
+
 /**
  * The service's rotation check: when the token is due (30 days after it was issued), asks the server for a
  * new one and stores it. A server that refuses the token stops the link ("Unlinked by the server"). Network

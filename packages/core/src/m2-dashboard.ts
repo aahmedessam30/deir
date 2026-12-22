@@ -157,9 +157,12 @@ export function cents(usd: number): number {
 /** Where a feature stands, for counting: done, blocked, waiting on a gate, someone working, or idle. */
 export type FeatureState = 'done' | 'blocked' | 'waiting' | 'working' | 'idle';
 
-/** The state of a feature from its status (and whether a shipped release holds it). */
-export function featureState(f: FeatureStatus, shipped: boolean): FeatureState {
-  if (shipped || f.stage === 'done' || f.stage === 'merged') return 'done';
+/**
+ * The state of a feature from its status, whether a shipped release holds it, and whether its PR was merged
+ * (the sessions board ends a feature's sessions with the reason "merged" when it sees the merge).
+ */
+export function featureState(f: FeatureStatus, shipped: boolean, merged = false): FeatureState {
+  if (shipped || merged || f.stage === 'done' || f.stage === 'merged') return 'done';
   const agents = Object.values(f.agents);
   if (agents.some((a) => a.status === 'blocked' || a.status === 'failed')) return 'blocked';
   if (Object.values(f.gates).some((g) => g === 'pending') || f.stage === 'merge') return 'waiting';
@@ -170,6 +173,18 @@ export function featureState(f: FeatureStatus, shipped: boolean): FeatureState {
 /** Slugs of the features in shipped releases. */
 export function shippedFeatures(releases: Release[]): Set<string> {
   return new Set(releases.filter((r) => r.status === 'shipped').flatMap((r) => r.features));
+}
+
+/** When each feature was done (its first shipped release, or its first merged PR), by slug. */
+export function doneTimes(releases: Release[], sessions: { feature?: string; ended_at?: string; ended_reason?: string }[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const keep = (slug: string, at: string) => {
+    const prev = out.get(slug);
+    if (!prev || at < prev) out.set(slug, at);
+  };
+  for (const r of releases) if (r.status === 'shipped') for (const slug of r.features) keep(slug, r.shipped_at ?? r.created_at);
+  for (const s of sessions) if (s.feature && s.ended_reason === 'merged' && s.ended_at) keep(s.feature, s.ended_at);
+  return out;
 }
 
 /** The last `limit` events of a project (newest first), optionally of one feature. */

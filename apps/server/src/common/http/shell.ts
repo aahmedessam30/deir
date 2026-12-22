@@ -9,6 +9,7 @@
 // device routes (server mode): a linked laptop's device token (Authorization: Bearer deir_dt_...), never a
 //   session cookie, no Origin check. A device token on any other route is refused, so a stolen one cannot
 //   reach the dashboard's data. The link-code route takes the code in its body (no session, no Origin).
+// share listener ("deir share"): paired phones only, on the phone routes (modules/share/phone-shell.ts).
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { authenticateDevice, DEVICE_TOKEN_PREFIX, DeviceAuthError, hasUsers, localPrincipal, ownerName, principalFor, readPreferences, sessionUser } from '@deir/core';
@@ -17,6 +18,7 @@ import { errorBody } from '../errors/error.filter.js';
 import { getCookie, setCookie } from './cookies.js';
 import { clientIp, hostname, ownOrigin, isHttps, type DeirRequest } from './request.js';
 import { DEVICE, LINK_CODE, OPEN, PUBLIC } from './routes.js';
+import { admitPhone, phoneShell } from '../../modules/share/phone-shell.js';
 
 export const LOCAL_COOKIE = 'deir_local';
 export const SESSION_COOKIE = 'deir_session';
@@ -61,6 +63,8 @@ export type Admission = 'host' | 'public' | 'private';
  * False: the request was answered (refused, or redirected to the login page).
  */
 export function admit(opts: ServerOptions, req: DeirRequest, res: ServerResponse, need: Admission): boolean {
+  // The share listener ("deir share") admits paired phones only.
+  if (opts.share) return admitPhone(opts, req, res, need);
   const origin = String(req.headers.origin ?? '');
   if (opts.mode === 'local') {
     const host = hostname(req);
@@ -153,6 +157,7 @@ function admitDevice(opts: ServerOptions, req: DeirRequest, res: ServerResponse)
 /** Express middleware: the shell, for every request the pages did not answer. */
 export function shell(opts: ServerOptions) {
   return (req: DeirRequest, res: ServerResponse, next: () => void): void => {
+    if (opts.share) return phoneShell(opts, req, res, next);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     if (DEVICE.has(req.method, req.url)) {
       if (admitDevice(opts, req, res)) next();

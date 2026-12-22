@@ -17,41 +17,42 @@ Claude Code أو Codex أو Gemini CLI أو Cursor، أو أي مزيج منها
 
 - Node.js 22.13 أو أحدث، مع npm
 - git
-- أداة برمجة بالذكاء الاصطناعي: [Claude Code](https://claude.com/claude-code) (أكمل تكامل حاليًا، مع الـ hooks
-  والبوابات)، أو Codex أو Gemini CLI أو Cursor أو غيرها من أدوات `AGENTS.md`، وحدها أو معًا.
+- أداة برمجة بالذكاء الاصطناعي. يدعم Deir أداة [Claude Code](https://claude.com/claude-code) بأكمل تكامل حاليًا
+  (الـ hooks والبوابات)، وتعمل معه أيضًا Codex وGemini CLI وCursor وغيرها من أدوات `AGENTS.md`.
 
 ## التثبيت
 
-Deir ليس على npm بعد، فيعمل من نسخة (clone):
+</div>
+
+<div dir="rtl">
+
+لم يُنشر Deir على npm بعد، لذا ثبّته من هذا المستودع:
 
 </div>
 
 ```sh
-git clone <repo-url> deir && cd deir
-npm install
-npm run build
-cd packages/cli && npm link && cd ../..   # puts `deir` on your PATH
-deir service install                      # the office starts now and at every sign-in (no admin)
+git clone https://github.com/aahmedessam30/deir.git && cd deir
+npm ci && npm run build
+cd packages/cli && npm link && cd ../..   # puts the `deir` command on your PATH
+deir --version
 ```
 
 <div dir="rtl">
 
-## التشغيل
+## التشغيل الأول
 
 </div>
 
 ```sh
-deir office                               # opens the dashboard at http://deir.localhost:4417
-cd /path/to/your/project                  # a git repo
-deir init --company northwind --project willow-studio --name "Willow Studio"
-deir skills install                       # shows the skills its agents need; add --yes to install them
-claude                                    # Horus starts
+deir service install                           # the dashboard at http://deir.localhost:4417, always on
+cd /path/to/your/repo && deir init --project my-app
+claude                                         # or the AI coding tool you use
 ```
 
 <div dir="rtl">
 
-في Claude Code اكتب `/feature "Contact form with WhatsApp button"`. يسمّي Horus الـ lane، ويشغّل المسار، ويسألك
-عند كل بوابة.
+في Claude Code اكتب `/feature "Contact form"`. يسمّي Horus الـ lane، ويشغّل المسار، ويسألك عند كل بوابة.
+للتحديث، والتشغيل من نسخة (clone)، وWindows، وكل الخيارات: [دليل التثبيت](docs/install.md).
 
 ## التشغيل عبر Docker
 
@@ -78,6 +79,8 @@ docker logs deir            # the one-time link that creates the owner account
 - [الجلسات والقفل الثقيل](docs/sessions.md): جلسات متوازية، وخطوة ثقيلة واحدة في كل مرة
 - [المهارات والقدرات](docs/skills.md)
 - [المكتب ولوحة التحكم](docs/office.md): الخدمة في الخلفية، والوضع المحلي ووضع الخادم، والأدوار
+- [افتح المكتب على هاتفك](docs/share.md): `deir share`، اربط هاتفك عبر Tailscale أو شبكة المنزل
+- [Deir على هاتفك](docs/phone.md): ثبّت لوحة التحكم كتطبيق، والإشعارات، والأجهزة المتصلة
 - [المرجع](docs/reference.md): الأوامر، وبنية المستودع، وقاعدة بيانات الحالة، وما ليس في v0
 - [خارطة الطريق](ROADMAP.md) و[سجل التغييرات](CHANGELOG.md)
 - [المساهمة](CONTRIBUTING.md)

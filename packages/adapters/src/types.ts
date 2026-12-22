@@ -1,6 +1,6 @@
 // The adapter contract: given a project, its company and its resolved capabilities, an adapter returns
 // the files a runtime reads (agents, skills, commands, instructions) and, optionally, hook settings.
-import type { AgentDef, CapabilityLock, CliInvocation, Company, Project, RepoScan, ResolvedCapability, RuntimeId } from '@deir/core';
+import type { AgentDef, CapabilityLock, CliInvocation, Company, InstallRecord, Project, RepoScan, ResolvedCapability, RuntimeId } from '@deir/core';
 
 /** One file an adapter wants written, relative to the repo root (forward slashes). */
 export interface FileWrite {
@@ -26,6 +26,8 @@ export interface RenderContext {
   deirCommand: string;
   /** The repo's own skills, commands and flows (scanned by deir init / sync). */
   repo?: RepoScan;
+  /** Skills "deir skills install" put in .claude/skills, with only the folders still on disk. */
+  installed?: InstallRecord[];
   /**
    * True when the project has its own unified flow in .deir/flow.md (Deir's lane merged with the repo's own
    * flow, written for this repo). The chief of staff reads it first; where it differs from the steps below, it wins.

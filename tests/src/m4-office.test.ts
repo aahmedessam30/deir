@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import {
-  createSession, createUser, decide, eventStore, listApprovals, loadContext, localPrincipal, principalFor, setMember, setProjectMember,
+  buildSessionBoard, createSession, createUser, decide, eventStore, listApprovals, loadContext, localPrincipal, principalFor, setMember, setProjectMember,
   type DeirEvent, type Principal,
 } from '@deir/core';
-import { officeStatuses, sessionBusyRoles, statusesOf } from '@deir/server';
+import { officeStatuses, statusesOf, SUBAGENT_MAX_MS, subagentBusyRoles } from '@deir/server';
 import { deir, hook, initProject, sandbox, type Sandbox } from './helpers.js';
 
 interface OfficeJson {
@@ -72,25 +72,26 @@ describe('office state from events', () => {
     assert.equal(s.get('a')?.since, at(3, now));
   });
 
-  it('a live session keeps its agent busy with no events at all, as the session tabs count it', () => {
-    // The live office's case: two Horus sessions open (tabs: Working), no feature file touched, so no event.
+  it('a running sub-agent keeps its role busy until it stops; a session alone makes nobody busy', () => {
     const now = Date.parse('2026-12-19T12:00:00Z');
-    const sessions = [
-      { role: 'chief-of-staff', last_at: at(2, now) },
-      { role: 'chief-of-staff', last_at: at(9, now) },
-      { role: 'architect', last_at: at(20, now) }, // seen 20 minutes ago: not live any more
-      { role: 'devops', last_at: at(1, now), ended_at: at(1, now) }, // ended
-      { role: 'researcher', feature: 'contact-form', last_at: at(1, now) }, // waits on an approval instead
-      { role: 'tech-writer', feature: 'docs', last_at: at(1, now) },
+    const ev = (type: string, actor: string, mins: number, agentId?: string, session = 's1') => ({ type, actor, session, at: at(mins, now), ...(agentId ? { data: { agent_id: agentId } } : {}) });
+    const events = [
+      ev('session.started', 'chief-of-staff', 30),
+      ev('agent.started', 'code-reviewer', 20, 'a1'),
+      ev('agent.started', 'security-reviewer', 20, 'a2'),
+      ev('agent.stopped', 'security-reviewer', 5, 'a2'), // stopped: done, not busy
+      ev('agent.started', 'qa-tester', 15), // no id: closed by a stop of the same role in the same session
+      ev('agent.stopped', 'qa-tester', 4),
+      ev('agent.started', 'architect', 200, 'a3'), // started over two hours ago, never stopped (a crashed session)
     ];
-    const busy = sessionBusyRoles(sessions, [{ feature: 'contact-form' }], now);
-    assert.deepEqual([...busy].sort(), ['chief-of-staff', 'tech-writer']);
-    const agents = ['chief-of-staff', 'architect', 'devops', 'researcher', 'tech-writer', 'qa-tester'].map((role) => ({ role, enabled: true }));
-    const s = officeStatuses(agents, [], new Set(['researcher']), now, busy);
+    const busy = subagentBusyRoles(events, now);
+    assert.deepEqual([...busy].sort(), ['code-reviewer']);
+    const agents = ['chief-of-staff', 'code-reviewer', 'security-reviewer', 'qa-tester', 'architect'].map((role) => ({ role, enabled: true }));
+    const s = officeStatuses(agents, events, new Set(), now, busy);
     assert.deepEqual(Object.fromEntries([...s].map(([k, v]) => [k, v.status])), {
-      'chief-of-staff': 'working', architect: 'idle', devops: 'idle', researcher: 'waiting', 'tech-writer': 'working', 'qa-tester': 'idle',
+      'chief-of-staff': 'idle', 'code-reviewer': 'working', 'security-reviewer': 'done', 'qa-tester': 'done', architect: 'idle',
     });
-    assert.equal(officeStatuses([{ role: 'chief-of-staff', enabled: false }], [], new Set(), now, busy).get('chief-of-staff')?.status, 'off');
+    assert.ok(SUBAGENT_MAX_MS >= 60 * 60_000);
   });
 });
 
@@ -188,7 +189,7 @@ describe('GET /api/office', () => {
     assert.equal(by['chief-of-staff'], 'working');
   });
 
-  it('a session the hooks saw just now shows its agent working, with no tool event on a feature file', async () => {
+  it('a session the hooks saw just now is a working card of its own (its desk on the floor), not its role working', async () => {
     const app = routeApp(sb.deirHome, () => localPrincipal());
     const statusOf = async (role: string) => {
       const o = (await (await get(app, '?org=northwind&project=willow-studio')).json()) as OfficeJson;
@@ -198,7 +199,10 @@ describe('GET /api/office', () => {
     // A session as the mobile builder starts (SessionStart records it); it touches no feature file.
     const r = hook(sb, 'session-start', { session_id: 'sess-mobile-1', agent_type: 'mobile-builder', source: 'startup' }, repo);
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(await statusOf('mobile-builder'), 'working', 'the floor agrees with the session tabs');
+    assert.equal(await statusOf('mobile-builder'), 'idle', 'the session has its own desk; the role is not drawn for it');
+    const card = buildSessionBoard(loadContext(repo).project, { home: sb.deirHome, prLookup: () => null }).cards.find((c) => c.id === 'sess-mobile-1');
+    assert.equal(card?.role, 'mobile-builder');
+    assert.equal(card?.status, 'working', 'the tabs and the floor show the session working');
   });
 
   it('read permission per organization and per project; deciding needs the right role', async () => {

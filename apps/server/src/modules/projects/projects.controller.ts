@@ -1,11 +1,11 @@
 // The screens' views and one project's routes: home, activity, an organization's overview, and for a project
 // (both scopes: /api/companies/<org>/projects/<id> and /api/projects/<id>?org=) its files, its overview, a
-// feature's graph, the flow choice and a feature's preview link.
+// feature's graph, the flow choice, a feature's preview link and, on a linked laptop, whether it syncs.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
   asRecord, asString, buildGraph, CORE_ROLES, can, canProject, cents, companyExists, compareFlows, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
-  listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, readRepoSkills, recentEvents, repoInfo, roleInProject, saveProject,
-  spendIndex, updateFeature, type Principal,
+  linkStatus, listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, readRepoSkills, recentEvents, repoInfo, roleInProject, saveProject,
+  setProjectSync, spendIndex, syncSkipped, updateFeature, type Principal,
 } from '@deir/core';
 import { eventView, orgSummaryOf, projectSummary, readableProjectsOf, SAFE_ID, SAFE_PROJECT_ID, weekStart } from '../../common/views.js';
 import { need, needProject, projectContext, projectLabel } from '../../common/access.js';
@@ -14,6 +14,18 @@ import { User } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 
 const ORG = 'companies/:org/projects/:project';
+
+/** Owners and admins of the project (organization or project role) may turn its sync off and on. */
+const canSync = (user: Principal, org: string | null, project: string): boolean => {
+  const role = roleInProject(user, org, project);
+  return role === 'owner' || role === 'admin';
+};
+
+/** Whether this laptop is linked and whether the project goes up to the server. */
+const syncView = (home: string, org: string | null, project: string) => ({
+  linked: linkStatus(home).linked,
+  on: !syncSkipped(home).has(`${org ?? '-'}/${project}`),
+});
 const ONE = 'projects/:project';
 
 @Controller('api')
@@ -60,7 +72,7 @@ export class ProjectsController {
       mode: this.options.mode,
       user: { id: user.id, name: user.name, workspaceOwner: user.workspaceOwner },
       stats: {
-        done_this_week: all.filter(({ f }) => f.state === 'done' && f.updated_at >= since).length,
+        done_this_week: all.filter(({ f }) => f.done_at !== null && f.done_at >= since).length,
         in_progress: open.length,
         in_progress_by_org: byOrg,
         waiting_on_you: approvals.length,
@@ -182,6 +194,17 @@ export class ProjectsController {
     return this.preview(user, org || null, project, feature, body);
   }
 
+  @Post(`${ORG}/sync`)
+  @HttpCode(200)
+  orgSync(@User() user: Principal, @Param('org') org: string, @Param('project') project: string, @Body() body: unknown): unknown {
+    return this.sync(user, org, project, body);
+  }
+  @Post(`${ONE}/sync`)
+  @HttpCode(200)
+  oneSync(@User() user: Principal, @Query('org') org: string | undefined, @Param('project') project: string, @Body() body: unknown): unknown {
+    return this.sync(user, org || null, project, body);
+  }
+
   /** The project's own files: its config, features, releases and approvals. */
   private project(user: Principal, org: string | null, project: string): unknown {
     needProject(user, 'read', org, project);
@@ -257,7 +280,9 @@ export class ProjectsController {
         swap: canProject(user, 'swap_capability', org, project),
         edit: canProject(user, 'edit_project', org, project),
         manage_budget: canProject(user, 'manage_org', org, project),
+        sync: canSync(user, org, project),
       },
+      sync: this.options.mode === 'local' ? syncView(home, org, project) : null,
     };
   }
 
@@ -279,6 +304,20 @@ export class ProjectsController {
     saveProject({ ...ctx.project, flows: { ...(ctx.project.flows ?? {}), [flow]: mode } });
     this.options.onProjectChanged?.(ctx.project.root);
     return { ok: true, flow, mode };
+  }
+
+  // Local mode, a project's owners and admins: send this project to the linked server, or keep it on this laptop.
+  // Off holds what waits and what comes next; on again sends the held rows (each item once, by its key).
+  private sync(user: Principal, org: string | null, project: string, raw: unknown): unknown {
+    if ((org !== null && !SAFE_ID.test(org)) || !SAFE_PROJECT_ID.test(project)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
+    needProject(user, 'read', org, project);
+    if (!canSync(user, org, project)) throw new HttpError(403, `not allowed: only the project's owners and admins change sync of ${projectLabel(org, project)}`);
+    if (this.options.mode !== 'local') throw new HttpError(409, 'sync is set on the laptop that sends the project', undefined, undefined, 'local_mode_only');
+    if (!findProjectEntry(org, project, this.home)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
+    const on = asRecord(raw).on;
+    if (typeof on !== 'boolean') throw new HttpError(400, 'on (true or false) is required');
+    setProjectSync({ org, id: project }, on, this.home);
+    return syncView(this.home, org, project);
   }
 
   // A feature's preview link (a deploy preview, a local URL); empty clears it.

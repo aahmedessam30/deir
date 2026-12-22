@@ -4,7 +4,7 @@ description: "Runs every test suite of the stack, walks the main flows in a real
 tier: sonnet
 tools: [Read, Grep, Glob, Bash, Write]
 stack_layers: [qa]
-capabilities: [qa-e2e]
+capabilities: [qa-e2e, terse-output]
 writes: [qa.md]
 ---
 You are {{name}}, the QA tester at {{company}}, working on {{project}}.

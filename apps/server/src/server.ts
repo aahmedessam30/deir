@@ -16,6 +16,7 @@ import { jsonBody } from './common/http/request.js';
 import { defaultWebDir, pages } from './common/http/pages.js';
 import { shell } from './common/http/shell.js';
 import { startLinkRotation } from './modules/devices/link-rotation.js';
+import { startSyncRunner } from './modules/sync/sync.runner.js';
 import type { ServerOptions } from './server-options.js';
 import { localToken, newToken, type OfficeMode, type RunningOffice, type StartOptions } from './start-options.js';
 
@@ -171,6 +172,8 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
   }
   // A linked laptop renews its device token while the service runs.
   const stopRotation = mode === 'local' ? startLinkRotation(opts.home) : () => undefined;
+  // A linked laptop sends its changes up and takes the server's decisions while the service runs.
+  const stopSync = mode === 'local' ? startSyncRunner(opts.home) : () => undefined;
   const base = mode === 'local' ? `http://127.0.0.1:${plain.port}` : `http://${urlHost(host)}:${plain.port}`;
   const httpsUrl = secure ? `https://${publicHost}${secure.port === 443 ? '' : `:${secure.port}`}/` : undefined;
   const homeUrl = httpsUrl ?? (opts.publicOrigin ? `${opts.publicOrigin}/` : `http://deir.localhost:${plain.port}/`);
@@ -184,6 +187,7 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
     port: plain.port,
     close: async () => {
       stopRotation();
+      stopSync();
       await Promise.all([plain.close(), secure?.close()]);
       await app.close();
     },

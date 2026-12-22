@@ -319,8 +319,20 @@ export interface DeviceInfo {
   revoked_at: string | null;
 }
 
+/** The laptop's sync with its server (GET /api/sync/status): what waits, what was refused, when it last went. */
+export interface SyncStatus {
+  linked: boolean;
+  state: 'idle' | 'syncing' | 'retrying' | 'stopped';
+  last_push_at?: string;
+  last_pull_at?: string;
+  last_error?: string;
+  retry_at?: string;
+  outbox: { pending: number; held: number; sent: number; rejected: { kind: string; project: { org: string | null; id: string } | null; reason: string }[] };
+}
+
 export const serverLink = {
   status: () => api<ServerLinkStatus>('/api/server-link'),
+  sync: () => api<SyncStatus>('/api/sync/status'),
   link: (server_url: string, code: string) => api<ServerLinkStatus>('/api/server-link', { method: 'POST', body: { server_url, code } }),
   unlink: () => api<{ was_linked: boolean; told_server: boolean }>('/api/server-link', { method: 'DELETE' }),
 };

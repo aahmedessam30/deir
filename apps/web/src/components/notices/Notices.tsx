@@ -1,6 +1,7 @@
 // Notices in the inbox: things that happened for you, with nothing to decide. A session's turn came and it
 // took the heavy lock by itself, or a session stopped while holding it and the lock freed itself. Read ones
-// are hidden ("Mark as read" remembers the time in this browser).
+// are hidden ("Mark as read" remembers the time in this browser). On a server: a linked laptop decided an
+// approval you had decided differently, and its decision stands (its agents had acted on it already).
 import { ScrollBox } from '../ui/scroll';
 import { Bell, Lock } from 'lucide-react';
 import { useState } from 'react';
@@ -15,7 +16,7 @@ import { heavyWhat } from '../../lib/event-words';
 export interface Notice {
   id: string;
   at: string;
-  kind: 'heavy.turn' | 'heavy.freed';
+  kind: 'heavy.turn' | 'heavy.freed' | 'approval.overridden';
   company: string | null;
   project: string;
   project_name: string;
@@ -25,6 +26,11 @@ export interface Notice {
   waited_since: string | null;
   reason: string | null;
   feature: string | null;
+  /** approval.overridden: the approval, both decisions, and whose laptop. */
+  approval_id?: string;
+  laptop_decision?: string;
+  device?: string;
+  person?: string;
 }
 
 const KEY = 'deir.notices.seen';
@@ -67,7 +73,14 @@ export function Notices() {
               <Lock className="mt-0.5 size-4 flex-none text-gold-ink" aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <p className="m-0 font-semibold">
-                  {n.kind === 'heavy.turn'
+                  {n.kind === 'approval.overridden'
+                    ? t("{person}'s laptop ({device}) decided {approval} differently: {decision}. The laptop's decision stands.", {
+                        person: n.person ?? '',
+                        device: n.device ?? '',
+                        approval: n.approval_id ?? '',
+                        decision: n.laptop_decision === 'approved' ? t('approved') : t('rejected'),
+                      })
+                    : n.kind === 'heavy.turn'
                     ? t('{who}: its turn came, and it took the heavy lock by itself to run {what}.', { who: n.label, what: heavyWhat(n.what ?? 'other') })
                     : t('{who} stopped while holding the heavy lock, so the lock freed itself.', { who: n.label })}
                 </p>

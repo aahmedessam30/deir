@@ -53,6 +53,8 @@ describe('paths on every OS', () => {
   // CI found this: on macOS the temp folder /var/... is really /private/var/..., on Windows a short name like
   // RUNNER~1 is really runneradmin, and git and process.cwd() give the real one. A link reproduces it here.
   it('finds a worktree registered through a link from its real path, and the other way round', () => {
+    // A sandbox DEIR_HOME: the worktree list lives in its database, never in the real one.
+    const sb = sandbox();
     const base = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-realpath-'));
     try {
       const real = path.join(base, 'real');
@@ -68,6 +70,7 @@ describe('paths on every OS', () => {
       assert.equal(worktreeFor(root, path.join(link, 'wt'))?.feature, 'checkout', 'linked cwd');
       assert.equal(worktreeFor(root, path.join(real, 'wt-other')), undefined, 'a sibling with the same prefix is not inside');
     } finally {
+      sb.cleanup();
       fs.rmSync(base, { recursive: true, force: true });
     }
   });

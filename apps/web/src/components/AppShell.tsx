@@ -1,6 +1,6 @@
 // The frame around every signed-in screen: the sidebar (mark, navigation with the organization and
 // project tree, live status, account menu) and a slim top bar (menu button on phones, search, theme).
-import { Menu, Search, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useApi } from '../hooks/useApi';
@@ -14,6 +14,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { CountBubble } from './ui/badge';
 import { Button } from './ui/button';
 import { UserMenu } from './UserMenu';
+import { SearchBox } from './search/SearchBox';
 import { NameQuestion } from './NameQuestion';
 import { LanguageToggle } from './LanguageToggle';
 import { t } from '../lib/i18n';
@@ -122,17 +123,8 @@ function TopBar({ onMenu, menuRef }: { onMenu: () => void; menuRef: RefObject<HT
       <Link to="/" className="flex items-center no-underline lg:hidden" aria-label={t('Deir home')}>
         <DeirLogo subtitle={false} />
       </Link>
-      <label className="relative ms-auto hidden w-full max-w-[360px] sm:block lg:ms-0">
-        <span className="sr-only">{t('Search')}</span>
-        <Search size={16} aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-faint" />
-        <input
-          type="search"
-          disabled
-          placeholder={t('Search projects, features, agents (soon)')}
-          className="h-9 w-full rounded-btn border border-line bg-subtle ps-9 pe-3 text-[13px] text-ink disabled:cursor-not-allowed"
-        />
-      </label>
-      <div className="ms-auto flex items-center gap-1 sm:gap-2">
+      <SearchBox />
+      <div className="flex items-center gap-1 sm:gap-2 sm:ms-auto">
         <LaptopStatus />
         <LanguageToggle />
         <ThemeToggle />

@@ -12,7 +12,7 @@ import { roleLabel } from '../../lib/labels';
 import { paths } from '../../lib/paths';
 import { useApi } from '../../hooks/useApi';
 import { workApi, type ProjectSkillsCard, type SkillInstallJob } from '../work/api';
-import { InstallSkillsPanel, InstallToast, installProblems, waiting } from '../skills/InstallSkills';
+import { InstallSkillsPanel, InstallToast, branchBlockText, installProblems, waiting } from '../skills/InstallSkills';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Card, CardHeader } from '../ui/card';
@@ -124,6 +124,8 @@ function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCar
             <Button variant="primary" size="sm" onClick={() => setPanel(true)}>
               {t('Review and install')}
             </Button>
+          ) : install.branch_block && !install.phone_modes.length ? (
+            <span className="text-xs text-muted">{`${branchBlockText(install.branch_block)} ${t('Install them at the computer.')}`}</span>
           ) : (
             <span className="text-xs text-muted">{t('The owner or an admin installs them.')}</span>
           )}

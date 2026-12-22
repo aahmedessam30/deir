@@ -19,7 +19,7 @@ interface Item { id: string; names: string[]; source: string; ref: string | null
 interface Job { id: string; status: string; done: number; total: number; installed: string[]; problems: { id: string; message: string }[]; pr_url: string | null; branch: string | null; message: string | null }
 interface Card {
   installed_count: number;
-  install: { items: Item[]; modes: string[]; git_exclude: boolean; can_install: boolean; pr: { url: string; branch: string } | null; running: Job | null };
+  install: { items: Item[]; modes: string[]; git_exclude: boolean; branch_block: string | null; can_install: boolean; pr: { url: string; branch: string } | null; running: Job | null };
 }
 
 /** A fake git fetch: Ponytail has its two skills, every other source one skill named after the repo. */
@@ -87,7 +87,9 @@ describe('installing skills in place', () => {
     const lean = c.install.items.find((i) => i.names.includes('ponytail'))!;
     assert.equal(lean.source, 'DietrichGebert/ponytail');
     assert.ok(lean.agents.length, 'an agent uses it');
-    assert.deepEqual(c.install.modes, ['branch', 'local']);
+    // No origin to push to: only in place, and the card says why.
+    assert.deepEqual(c.install.modes, ['local']);
+    assert.equal(c.install.branch_block, 'no_remote');
     assert.equal(c.install.git_exclude, false);
     assert.equal(c.install.can_install, true);
     assert.equal(c.install.running, null);
@@ -208,5 +210,35 @@ describe('a repo that keeps Deir out of git', () => {
     const job = await finished(app, (await install(app, { ids: [id], mode: 'local' }, `${local}/api/projects/willow-studio/skills/install?org=northwind`)).job!.id);
     assert.equal(job.status, 'done');
     assert.match(fs.readFileSync(path.join(root, '.git', 'info', 'exclude'), 'utf8'), /\.claude\/skills\/ponytail/);
+  });
+});
+
+describe('a repo that cannot take a branch yet', () => {
+  let sb: Sandbox;
+  let app: OfficeTestApp;
+  let root: string;
+  before(() => {
+    sb = sandbox();
+    root = initProject(sb, 'repo', [], { staffed: true });
+    // Back to a repo with no commit yet: the branch it is on has no history.
+    git(sb, root, ['update-ref', '-d', 'refs/heads/main']);
+    app = officeApp({ home: sb.deirHome, token, webDir: null, database: ':memory:', skillsFetch: fake });
+  });
+  after(() => sb.cleanup());
+
+  it('refuses a branch install up front when the repo has no commit, then no origin', async () => {
+    let c = await card(app);
+    assert.equal(c.install.branch_block, 'no_commit');
+    const refused = await install(app, { ids: [ponytailId(c)], mode: 'branch' });
+    assert.equal(refused.status, 400, 'no job that fails at once');
+    git(sb, root, ['add', '-A']);
+    git(sb, root, ['-c', 'user.name=Sam Carter', '-c', 'user.email=sam@example.com', 'commit', '-q', '-m', 'deir']);
+    c = await card(app);
+    assert.equal(c.install.branch_block, 'no_remote');
+    assert.deepEqual(c.install.modes, ['local']);
+    git(sb, root, ['remote', 'add', 'origin', path.join(sb.dir, 'remote.git')]);
+    c = await card(app);
+    assert.equal(c.install.branch_block, null);
+    assert.deepEqual(c.install.modes, ['branch', 'local']);
   });
 });

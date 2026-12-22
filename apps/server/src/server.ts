@@ -182,9 +182,15 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
   }
   // A linked laptop renews its device token while the service runs.
   const stopRotation = mode === 'local' ? startLinkRotation(opts.home) : () => undefined;
-  // Server mode: the VAPID keys exist from the first start; new approvals and blocks go out as push notifications.
+  // Server mode: the VAPID keys exist from the first start. Both modes: new approvals and blocks go out as push
+  // notifications (local mode: to the paired phones that turned them on).
   if (mode === 'server') vapidKeys(opts.home);
-  const stopPush = mode === 'server' ? startPushNotifier(opts.home) : () => undefined;
+  const stopPush = startPushNotifier(opts.home, { mode });
+  // Local mode: "deir share --keep" shares with paired phones whenever the office runs.
+  const stopKeeper =
+    mode === 'local' && opts.keepShare !== false
+      ? (await import('./modules/share/share-keeper.js')).startShareKeeper(opts.home, { ...(opts.webDir !== undefined ? { webDir: opts.webDir } : {}), ...(opts.log ? { log: opts.log } : {}) })
+      : async () => undefined;
   // A linked laptop sends its changes up and takes the server's decisions while the service runs.
   const stopSync = mode === 'local' ? startSyncRunner(opts.home) : () => undefined;
   // A linked laptop tells the server once a minute that it is online.
@@ -205,6 +211,7 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
       stopPush();
       stopSync();
       stopHeartbeat();
+      await stopKeeper();
       await Promise.all([plain.close(), secure?.close()]);
       await app.close();
     },

@@ -154,6 +154,7 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/share/pairing-code',
   'POST /api/share/stop',
   'DELETE /api/share/phones/:id',
+  'POST /api/share/phones/:id/test',
   'POST /api/share/pair',
   'GET /api/sync/status',
   'POST /api/companies/:org/projects/:project/sync',

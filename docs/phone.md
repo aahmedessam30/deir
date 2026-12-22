@@ -7,13 +7,13 @@ shows which of your linked laptops are online. Everything here is in **Settings*
 
 | | Local mode (`deir office`) | Server mode behind HTTPS |
 | --- | --- | --- |
-| Install as an app | On this computer only | On any phone or computer |
-| Notifications | From an open Deir tab on this computer | Push to each phone or browser you turn on, with the app closed |
+| Install as an app | On this computer, and on phones paired with `deir share` | On any phone or computer |
+| Notifications | Push to each paired phone you turn on; from an open Deir tab on this computer | Push to each phone or browser you turn on, with the app closed |
 | Laptops online | Not shown | A dot per linked laptop, and one in the top bar for yours |
 
-In local mode the office listens on this computer only, so a phone cannot reach it. To use Deir on a phone,
-run a Deir server in server mode and put it behind HTTPS (see [The office](office.md)): browsers only install
-apps and take push notifications on HTTPS sites (or `localhost`).
+In local mode the office listens on this computer only, until you share it with your phone: see
+[Open the office on your phone](share.md). Browsers only install apps and take push notifications on HTTPS
+sites (or `localhost`), and only when they trust the site's certificate.
 
 ## Install the app
 
@@ -49,8 +49,16 @@ The server makes its push keys the first time it starts in server mode and keeps
 in `DEIR_HOME`. To post a notification it contacts only the browser push services (Google, Mozilla, Apple
 and Microsoft), and the content is encrypted for your device.
 
-**Local mode.** Turn on **Notify me from this tab**. Notifications then show while a Deir tab is open in
-that browser and you are looking at another tab or window. Closing the last Deir tab stops them.
+**Local mode, on a phone.** Pair the phone with `deir share --keep` (see
+[Notifications on your phone](share.md#notifications-on-your-phone)), add Deir to its Home Screen, open it
+from there, then in Settings, Notifications, turn on **Notify this device**. The office on your computer
+makes its own push keys the first time a phone asks, keeps them in `DEIR_HOME`, and sends to the phone's
+push service while the computer is on and online, wherever the phone is. Settings on the computer lists the
+paired phones, whether each has notifications on, and **Send a test notification** for each.
+
+**Local mode, on this computer.** Turn on **Notify me from this tab**. Notifications then show while a Deir
+tab is open in that browser and you are looking at another tab or window. Closing the last Deir tab stops
+them.
 
 ## Laptops online
 

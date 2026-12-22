@@ -27,6 +27,8 @@ import { DevicesSection, ServerLinkSection } from '../components/settings/Server
 import { DevicesOnline } from '../components/settings/DevicesOnline';
 import { InstallApp } from '../components/pwa/InstallApp';
 import { NotificationSettings } from '../components/pwa/NotificationSettings';
+import { PairedPhones } from '../components/settings/PairedPhones';
+import { useOnPhone } from '../pwa/notify';
 
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
@@ -78,7 +80,9 @@ export default function Settings() {
   const settings = useApi(() => workApi.settings(), []);
   const budget = useApi(() => workApi.budget(), []);
   const [editing, setEditing] = useState<{ title: string; current: BudgetPolicy; save: (p: BudgetPolicy) => Promise<unknown>; note: string } | null>(null);
-  const mode = settings.data?.mode;
+  // A paired phone cannot read the office settings; it knows the mode from its sign-in status.
+  const mode = settings.data?.mode ?? authMode ?? undefined;
+  const phone = useOnPhone(mode);
 
   const budgetRows = budget.data
     ? [
@@ -143,12 +147,18 @@ export default function Settings() {
       </Section>
 
       <Section title={t('Phone app')} note={t('Use Deir like an app on your phone or computer. Applies to this device only.')}>
-        <InstallApp mode={mode} />
+        <InstallApp mode={mode} phone={phone} />
       </Section>
 
       <Section title={t('Notifications')} note={t('For this device only.')}>
-        <NotificationSettings mode={mode} />
+        <NotificationSettings mode={mode} phone={phone} />
       </Section>
+
+      {mode === 'local' && !phone ? (
+        <Section title={t('Phones')} note={t('Phones paired with this computer ("deir share"). Each one turns notifications on in Settings on the phone.')}>
+          <PairedPhones />
+        </Section>
+      ) : null}
 
       <Section title={t('How the agents talk to you')} note={t('For every project on this machine.')}>
         <AgentVoice canEdit={mode === 'local' || Boolean(user?.workspaceOwner)} />

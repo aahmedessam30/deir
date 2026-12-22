@@ -14,7 +14,7 @@ import {
   PAIRING_TTL_MS, PairingCodeInvalidError, PhoneAuthError, PHONE_UNUSED_TTL_MS, qrRows, qrTerminal, QrTooLongError, readQrCodewords, readShareState, redeemPairingCode,
   revokePhone, rsRemainder, setTailscaleConsent, shareAddresses, tailscaleCertificate, tailscaleConsent, versionBits, writeShareState,
 } from '@deir/core';
-import { API_ROUTES, localToken, PAIR_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES, startShareListener, type RunningShare } from '@deir/server';
+import { API_ROUTES, localToken, PAIR_ROUTES, PHONE_PUSH_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES, startShareListener, type RunningShare } from '@deir/server';
 import { officeApp } from './office-app.js';
 import { deir, sandbox, type Sandbox } from './helpers.js';
 
@@ -337,7 +337,7 @@ describe('share: the listener', () => {
   it('lists only real routes, and none of the owner routes, for the phone', () => {
     for (const r of [...PHONE_ROUTES, ...PAIR_ROUTES, ...SHARE_OWNER_ROUTES]) assert.ok(API_ROUTES.includes(r), r);
     for (const r of SHARE_OWNER_ROUTES) assert.ok(!PHONE_ROUTES.includes(r), r);
-    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide'));
+    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || PHONE_PUSH_ROUTES.includes(r)));
   });
 
   it('shuts a revoked phone out on its next request', async () => {
@@ -387,7 +387,7 @@ describe('share: the owner routes on this computer', () => {
   it('shows the share, makes pairing QR codes, stops it, and revokes phones', async () => {
     const app = officeApp({ home: sb.deirHome, token: TOKEN });
     let r = await app.request('/api/share', { headers: h });
-    assert.deepEqual(await r.json(), { sharing: false, addresses: [], phones: [] });
+    assert.deepEqual(await r.json(), { sharing: false, kept: false, addresses: [], phones: [] });
     r = await app.request('/api/share/pairing-code', { method: 'POST', headers: h });
     assert.equal(r.status, 409);
     assert.equal(((await r.json()) as { error: { code: string } }).error.code, 'share_not_running');
@@ -401,10 +401,11 @@ describe('share: the owner routes on this computer', () => {
     assert.equal(r.status, 201);
     const made = (await r.json()) as { links: Array<{ kind: string; url: string; qr: string[] }> };
     assert.equal(made.links.length, 2);
-    assert.match(made.links[0]!.url, /^https:\/\/192\.168\.1\.23:4419\/pair#code=[0-9A-Z]{20}$/);
-    assert.ok(made.links[0]!.qr.length >= 21 && made.links[0]!.qr.every((row) => /^[01]+$/.test(row)));
+    assert.deepEqual(made.links.map((l) => l.kind), ['tailscale', 'lan'], 'the Tailscale code first');
+    assert.match(made.links[1]!.url, /^https:\/\/192\.168\.1\.23:4419\/pair#code=[0-9A-Z]{20}$/);
+    assert.ok(made.links[1]!.qr.length >= 21 && made.links[1]!.qr.every((row) => /^[01]+$/.test(row)));
 
-    const pairing = made.links[0]!.url.split('#code=')[1]!;
+    const pairing = made.links[1]!.url.split('#code=')[1]!;
     const { phone } = redeemPairingCode(pairing, 'Willow Studio tablet', '192.168.1.40', sb.deirHome);
     r = await app.request('/api/share', { headers: h });
     assert.deepEqual(((await r.json()) as { phones: Array<{ id: string }> }).phones.map((p) => p.id), [phone.id]);
@@ -575,7 +576,7 @@ describe('share: humans only', () => {
       assert.match(r.stdout, /not sharing/);
       assert.match(r.stdout, /no paired phones/);
       r = deir(sb, ['share', 'list', '--json'], { cwd: sb.dir });
-      assert.deepEqual(JSON.parse(r.stdout), { sharing: false, phones: [] });
+      assert.deepEqual(JSON.parse(r.stdout), { sharing: false, kept: false, phones: [] });
       r = deir(sb, ['share', 'stop'], { cwd: sb.dir });
       assert.match(r.stdout, /not sharing/);
       r = deir(sb, ['share', 'revoke', 'ph-000000'], { cwd: sb.dir });

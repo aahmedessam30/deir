@@ -1,6 +1,7 @@
-// Settings, "Notifications": a new approval (or work handed to you) and a blocked agent. Server mode: push to
-// this device, which reaches a phone with the app closed, and a test notification. Local mode, or a browser
-// without push: notifications from the open tab, and a clear note that phone push needs server mode.
+// Settings, "Notifications": a new approval (or work handed to you) and a blocked agent. Server mode, and a
+// phone paired with this computer's office: push to this device, which reaches a phone with the app closed,
+// and a test notification. This computer in local mode, or a browser without push: notifications from the
+// open tab, and a note on how a phone gets them.
 import { Bell } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { errorMessage } from '../../lib/api';
@@ -27,15 +28,15 @@ function Toggle({ checked, disabled, onChange, label, hint }: { checked: boolean
   );
 }
 
-export function NotificationSettings({ mode }: { mode: 'local' | 'server' | undefined }) {
-  const canPush = mode === 'server' && pushSupported();
+export function NotificationSettings({ mode, phone }: { mode: 'local' | 'server' | undefined; phone: boolean }) {
+  const canPush = (mode === 'server' || phone) && pushSupported();
   return (
     <div className="flex flex-col gap-4 border-t border-line pt-4">
       <p className="m-0 flex items-center gap-2 text-[13px] text-ink-2">
         <Bell size={16} aria-hidden="true" className="flex-none text-gold-ink" />
         {t('Deir tells you when something waits on you (a new approval, or work handed to you) and when an agent is blocked.')}
       </p>
-      {canPush ? <PushToggle /> : <TabToggle mode={mode} />}
+      {canPush ? <PushToggle /> : <TabToggle mode={mode} phone={phone} />}
     </div>
   );
 }
@@ -109,7 +110,7 @@ function PushToggle() {
 }
 
 /** Local mode, or no push here: notifications from the open tab. */
-function TabToggle({ mode }: { mode: 'local' | 'server' | undefined }) {
+function TabToggle({ mode, phone }: { mode: 'local' | 'server' | undefined; phone: boolean }) {
   const on = useSyncExternalStore(subscribeTabNotifications, tabNotificationsOn, tabNotificationsOn);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -159,11 +160,11 @@ function TabToggle({ mode }: { mode: 'local' | 'server' | undefined }) {
       ) : null}
       <FormMessage kind={msg?.kind ?? 'success'}>{msg?.text}</FormMessage>
       <p className="m-0 rounded-card border border-line bg-subtle p-3 text-[13px] text-ink-2">
-        {mode === 'server'
+        {mode === 'server' || phone || isIos()
           ? isIos()
             ? t('On iPhone and iPad, push needs Deir on the Home Screen: add it from Safari (see Phone app above), open it from there, then turn notifications on.')
             : t('This browser cannot take push notifications here. Push needs HTTPS and a browser that supports it.')
-          : t('Phone push needs server mode or HTTPS. In local mode, notifications show only while a Deir tab is open on this computer.')}
+          : t('On this computer, notifications show while a Deir tab is open. For your phone, run "deir share --keep" in a terminal here, pair the phone, then turn notifications on in Settings on the phone.')}
       </p>
     </>
   );

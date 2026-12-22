@@ -1,10 +1,15 @@
-// Server mode: phone notifications for the two events a person must not miss: something waits on them (an
-// approval, or work handed to a human) and an agent is blocked. Every few seconds the event stores of all
-// projects are read past where they were; each such event goes to the subscribed people who may act on it (an
-// approval: those who may decide it; the rest: those who may read the project). The payload names the project
-// and the feature only, never the approval's text.
-import { allProjectRoots, allScopes, asRecord, asString, canProject, eventStore, listCompanies, listUsers, loadContext, orgOf, principalFor, type DeirEvent } from '@deir/core';
-import { removeSubscription, subscriptionsOf, vapidKeys, type StoredSubscription } from './push-store.js';
+// Phone notifications for the two events a person must not miss: something waits on them (an approval, or
+// work handed to a human) and an agent is blocked. Every few seconds the event stores of all projects are read
+// past where they were. Server mode: each such event goes to the subscribed people who may act on it (an
+// approval: those who may decide it; the rest: those who may read the project). Local mode: to every paired
+// phone that turned notifications on ("deir share"); a revoked phone, or one unpaired for disuse, gets
+// nothing and its subscriptions are dropped. The payload names the project and the feature only, never the
+// approval's text.
+import {
+  allProjectRoots, allScopes, asRecord, asString, canProject, eventStore, listCompanies, listPhones, listUsers, loadContext, orgOf, PHONE_UNUSED_TTL_MS, principalFor, touchPhone,
+  type DeirEvent,
+} from '@deir/core';
+import { dropPhoneSubscriptions, phoneHolder, removeSubscription, subscriptionsOf, vapidKeys, type StoredSubscription } from './push-store.js';
 import { fetchPush, sendPush, type PushFetch, type PushResult } from './web-push.js';
 
 export type NotifyKind = 'waits' | 'blocked';
@@ -58,15 +63,17 @@ export function testPayload(lang: 'en' | 'ar'): PushPayload {
 /** The VAPID contact: the office's own https origin, else a placeholder address. */
 const subjectOf = (s: StoredSubscription) => (s.origin.startsWith('https://') ? s.origin : 'mailto:deir@localhost');
 
-/** Sends a payload to every browser of a person; dead subscriptions are removed. */
+/** Sends a payload to every browser of a person or phone; dead subscriptions are removed. A push that reaches a phone counts as its use. */
 export async function deliver(userId: string, payload: (lang: 'en' | 'ar') => PushPayload, home: string, send: PushFetch = fetchPush): Promise<{ sent: number; failed: number }> {
   const keys = vapidKeys(home);
   let sent = 0;
   let failed = 0;
   for (const sub of subscriptionsOf(userId, home)) {
     const r: PushResult = await sendPush(sub, payload(sub.lang), keys, subjectOf(sub), send);
-    if (r === 'sent') sent++;
-    else {
+    if (r === 'sent') {
+      sent++;
+      if (userId.startsWith('phone:')) touchPhone(userId.slice('phone:'.length), home);
+    } else {
       failed++;
       if (r === 'gone') removeSubscription(userId, sub.endpoint, home);
     }
@@ -74,14 +81,27 @@ export async function deliver(userId: string, payload: (lang: 'en' | 'ar') => Pu
   return { sent, failed };
 }
 
+/** The paired phones that may still be reached: not revoked, and used within the last 30 days. */
+export function livePhones(home: string, now = Date.now()): string[] {
+  return listPhones(home)
+    .filter((p) => now - Date.parse(p.last_seen_at ?? p.created_at) <= PHONE_UNUSED_TTL_MS)
+    .map((p) => p.id);
+}
+
 /** Starts watching the event stores; the returned function stops it. The timer never keeps the process alive. */
-export function startPushNotifier(home: string, opts: { everyMs?: number; send?: PushFetch } = {}): () => void {
+export function startPushNotifier(home: string, opts: { everyMs?: number; send?: PushFetch; mode?: 'local' | 'server' } = {}): () => void {
+  const mode = opts.mode ?? 'server';
   const offsets = new Map<string, number>();
   let running = false;
   const check = async () => {
     if (running) return;
     running = true;
     try {
+      // Local mode with no phone to notify: nothing is read, and what happens meanwhile is not news later.
+      if (mode === 'local' && !livePhones(home).some((id) => subscriptionsOf(phoneHolder(id), home).length)) {
+        offsets.clear();
+        return;
+      }
       const contexts = allProjectRoots(home, allScopes(home, listCompanies(home))).map(({ entry }) => loadContext(entry.local_path ?? entry.path, home));
       const found: { kind: NotifyKind; event: DeirEvent; org: string | null; project: string }[] = [];
       for (const ctx of contexts) {
@@ -100,6 +120,15 @@ export function startPushNotifier(home: string, opts: { everyMs?: number; send?:
         }
       }
       if (!found.length) return;
+      if (mode === 'local') {
+        const phones = livePhones(home);
+        dropPhoneSubscriptions(phones, home);
+        for (const id of phones) {
+          if (!subscriptionsOf(phoneHolder(id), home).length) continue;
+          for (const f of found) await deliver(phoneHolder(id), (lang) => payloadFor(f.kind, f.event, f.org, f.project, lang), home, opts.send);
+        }
+        return;
+      }
       for (const user of listUsers(home)) {
         if (!subscriptionsOf(user.id, home).length) continue;
         const principal = principalFor(user.id, home);

@@ -25,10 +25,53 @@ Stop sharing with Ctrl+C, with `deir share stop` from another terminal, or with 
 | Command | What it does |
 | --- | --- |
 | `deir share [--port 4419] [--address <ip>] [--no-tailscale]` | Share until you stop it. `--address` picks one address when the computer has several. |
-| `deir share stop` | Stop sharing. |
+| `deir share --keep [--port 4419] [--no-tailscale]` | The office shares by itself whenever it runs, until `deir share stop`. Prints a pairing code. |
+| `deir share stop` | Stop sharing (and stop keeping it on). |
 | `deir share list [--json]` | Whether you are sharing, and the paired phones. |
 | `deir share revoke <id>` | Unpair a phone at once. |
 | `deir share tailscale [status\|reset]` | Whether Deir may run your Tailscale for a certificate; `reset` makes the next `deir share` ask again. |
+
+## Keep sharing
+
+`deir share` shares while it runs in a terminal. With `deir share --keep`, the running office (`deir
+office`, or the background service) shares by itself every time it starts, on the same port, until
+`deir share stop` or **Stop sharing** on the /share page. Pair a phone once; it then keeps working, and a
+tapped notification opens Deir, without running `deir share` again. A `deir share` in a terminal goes
+first while it runs.
+
+The phone reaches the office at this computer's address on your network. If that address changes (a new
+Wi-Fi, or the router hands out another one), the office moves to the new address within half a minute,
+and the /share page and Settings say so. Notifications still arrive, but a phone that added Deir to its Home
+Screen from the old address opens the old one: remove Deir from the Home Screen and scan a new code. To
+avoid this, reserve the computer's address in your router (often called a DHCP reservation, under the
+router's LAN or DHCP settings), or use the Tailscale code, whose name never changes.
+
+## Notifications on your phone
+
+The phone must trust the address it adds Deir from: a phone that showed the certificate warning and was
+tapped through cannot turn notifications on. `deir share --keep` shows two codes, Tailscale first:
+
+- **Tailscale (recommended, and the way for iPhone).** Install Tailscale on the computer and the phone, turn
+  on HTTPS certificates for your tailnet in the Tailscale admin console, and let Deir run `tailscale cert`
+  when `deir share --keep` asks (see [A proper certificate on Tailscale](#a-proper-certificate-on-tailscale)).
+  No certificate to install on the phone, the address never changes, and a tapped notification opens Deir
+  at home and away.
+- **Same Wi-Fi.** Works only at home, and only after the Deir share certificate authority is installed and
+  trusted on the phone (see [The certificate warning](#the-certificate-warning)). Reserve the computer's
+  address in your router so it stays the same.
+
+Then:
+
+1. On the computer: `deir share --keep`, and scan the code with the phone's camera.
+2. Add Deir to the Home Screen: on iPhone, **Share** in Safari, then **Add to Home Screen**; on Android, the
+   Chrome menu, then **Install app**.
+3. Open Deir from the Home Screen. In Settings, Notifications, turn on **Notify this device** and allow
+   notifications.
+4. On the computer, Settings, Phones: **Send a test notification**.
+
+A notification names the project and the feature, never the text of the request. A notification that
+reaches the phone counts as using it, so a phone that only receives notifications stays paired. A phone that
+is revoked, or unpaired after 30 days without use, gets no more notifications.
 
 ## The certificate warning
 
@@ -55,8 +98,8 @@ server, and managing sharing and phones. Those buttons answer "not available fro
 
 `deir share list` and the /share page show each phone: its name, when it paired, when and from where it
 was last seen. A phone stays paired when you stop sharing, and works again the next time you share. It
-is unpaired when you revoke it, or after 30 days without use. When a phone pairs, the terminal says so:
-if it was not yours, revoke it.
+is unpaired when you revoke it, or after 30 days without use (a notification that reaches it counts as
+use). When a phone pairs, the terminal says so: if it was not yours, revoke it.
 
 ## Safety
 

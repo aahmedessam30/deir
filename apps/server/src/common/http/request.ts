@@ -11,6 +11,8 @@ export interface DeirRequest extends IncomingMessage {
   principal?: Principal;
   /** Device routes: the linked laptop whose token the request carried. */
   device?: { id: string; user_id: string; name: string };
+  /** The share listener: the paired phone whose cookie the request carried. */
+  phone?: { id: string; name: string };
   body?: unknown;
 }
 

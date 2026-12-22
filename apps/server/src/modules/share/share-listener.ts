@@ -8,6 +8,7 @@ import { createServerApp } from '../../server.js';
 import { defaultWebDir } from '../../common/http/pages.js';
 import { newToken } from '../../start-options.js';
 import type { ShareListenerOptions } from '../../server-options.js';
+import type { PushFetch } from '../push/web-push.js';
 
 /** One address to listen on, with the certificate it serves. */
 export interface ShareBind {
@@ -27,6 +28,8 @@ export interface ShareListenerStart {
   onPair?: ShareListenerOptions['onPair'];
   webDir?: string | null;
   pollMs?: number;
+  /** How a phone's test notification is posted (tests pass their own). */
+  pushFetch?: PushFetch;
 }
 
 export interface RunningShare {
@@ -48,6 +51,7 @@ export async function startShareListener(opts: ShareListenerStart): Promise<Runn
     webDir: opts.webDir === undefined ? defaultWebDir() : opts.webDir,
     share: { hosts, ...(opts.onPair ? { onPair: opts.onPair } : {}) },
     ...(opts.pollMs ? { pollMs: opts.pollMs } : {}),
+    ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
   });
   const servers: https.Server[] = [];
   let port = opts.port;

@@ -1,5 +1,5 @@
 // What a paired phone may reach on the share listener ("deir share"): the dashboard's screens (their reads
-// and the event stream) and deciding an approval. Everything else is refused, including every route added
+// and the event stream), deciding an approval, and turning push notifications on and off for itself. Everything else is refused, including every route added
 // later until it is listed here: changing what the office runs (skills, staff, flows, budgets, sessions),
 // reading paths on this computer, linking to a server, accounts, and managing the share itself.
 import { RouteSet } from '../../common/http/routes.js';
@@ -8,7 +8,10 @@ import { RouteSet } from '../../common/http/routes.js';
 export const PAIR_ROUTES: readonly string[] = ['POST /api/share/pair'];
 
 /** The owner's routes for sharing (the dashboard's /share page on this computer). Never from a phone. */
-export const SHARE_OWNER_ROUTES: readonly string[] = ['GET /api/share', 'POST /api/share/pairing-code', 'POST /api/share/stop', 'DELETE /api/share/phones/:id'];
+export const SHARE_OWNER_ROUTES: readonly string[] = ['GET /api/share', 'POST /api/share/pairing-code', 'POST /api/share/stop', 'DELETE /api/share/phones/:id', 'POST /api/share/phones/:id/test'];
+
+/** A phone's own push notifications: its subscription and a test. */
+export const PHONE_PUSH_ROUTES: readonly string[] = ['GET /api/push', 'POST /api/push/subscriptions', 'POST /api/push/unsubscribe', 'POST /api/push/test'];
 
 export const PHONE_ROUTES: readonly string[] = [
   'GET /api/auth/status',
@@ -44,6 +47,7 @@ export const PHONE_ROUTES: readonly string[] = [
   'GET /api/communications',
   'GET /api/communications/threads/:id',
   'GET /api/events',
+  ...PHONE_PUSH_ROUTES,
 ];
 
 export const PHONE = new RouteSet(PHONE_ROUTES);

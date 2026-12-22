@@ -14,7 +14,6 @@ export const phone: Dictionary = {
   'Android: open this page in Chrome, open the menu, then Install app (or Add to Home screen).': 'أندرويد: افتح هذه الصفحة في Chrome، ثم افتح القائمة واختر «تثبيت التطبيق» (أو «إضافة إلى الشاشة الرئيسية»).',
   'iPhone and iPad: open this page in Safari, tap Share, then Add to Home Screen.': 'آيفون وآيباد: افتح هذه الصفحة في Safari، واضغط «مشاركة»، ثم «إضافة إلى الشاشة الرئيسية».',
   'Computer: Chrome and Edge show an install button in the address bar.': 'الحاسوب: يعرض Chrome وEdge زر التثبيت في شريط العنوان.',
-  'This office runs in local mode and answers this computer only, so a phone cannot reach it. To use Deir on your phone, run it in server mode behind HTTPS.': 'يعمل هذا المكتب في الوضع المحلي ولا يستجيب إلا لهذا الحاسوب، فلا يصل إليه الهاتف. لاستخدام دير على هاتفك، شغّله في وضع الخادم خلف HTTPS.',
 
   // Notifications
   Notifications: 'الإشعارات',
@@ -35,7 +34,6 @@ export const phone: Dictionary = {
   'This browser does not show notifications.': 'لا يعرض هذا المتصفح الإشعارات.',
   'On iPhone and iPad, push needs Deir on the Home Screen: add it from Safari (see Phone app above), open it from there, then turn notifications on.': 'على آيفون وآيباد، تحتاج إشعارات الدفع إلى وجود دير على الشاشة الرئيسية: أضِفه من Safari (انظر «التطبيق على الهاتف» أعلاه)، وافتحه من هناك، ثم فعّل الإشعارات.',
   'This browser cannot take push notifications here. Push needs HTTPS and a browser that supports it.': 'لا يستقبل هذا المتصفح إشعارات الدفع هنا. تحتاج إشعارات الدفع إلى HTTPS ومتصفح يدعمها.',
-  'Phone push needs server mode or HTTPS. In local mode, notifications show only while a Deir tab is open on this computer.': 'تحتاج إشعارات الهاتف إلى وضع الخادم أو HTTPS. في الوضع المحلي، لا تظهر الإشعارات إلا ما دام تبويب دير مفتوحًا على هذا الحاسوب.',
   'An approval waits on you.': 'طلب موافقة بانتظارك.',
   'Work is handed to you.': 'سُلِّم إليك عمل.',
   'An agent is blocked.': 'أحد الوكلاء متوقف.',
@@ -50,4 +48,17 @@ export const phone: Dictionary = {
   'Your laptop is online': 'حاسوبك متصل',
   'Your laptop is offline': 'حاسوبك غير متصل',
   '{n} of {total} laptops online': 'الحواسيب المتصلة: {n} من {total}',
+  "On this computer, notifications show while a Deir tab is open. For your phone, run \"deir share --keep\" in a terminal here, pair the phone, then turn notifications on in Settings on the phone.": "على هذا الحاسوب تظهر الإشعارات ما دام تبويب دير مفتوحًا. ولهاتفك: شغّل \"deir share --keep\" في الطرفية هنا، واقرن الهاتف، ثم فعّل الإشعارات من الإعدادات على الهاتف.",
+  "This office runs in local mode and answers this computer only. To use Deir on your phone, run \"deir share --keep\" in a terminal here and scan the code with the phone.": "يعمل هذا المكتب في الوضع المحلي ولا يجيب إلا هذا الحاسوب. لاستخدام دير على هاتفك، شغّل \"deir share --keep\" في الطرفية هنا وامسح الرمز بالهاتف.",
+  "Phones": "الهواتف",
+  "Phones paired with this computer (\"deir share\"). Each one turns notifications on in Settings on the phone.": "الهواتف المقترنة بهذا الحاسوب (\"deir share\"). يفعّل كل هاتف الإشعارات من الإعدادات عليه.",
+  "The push service did not take the notification. Turn notifications off and on again on the phone.": "لم تقبل خدمة الإشعارات هذا الإشعار. أوقف الإشعارات وشغّلها مجددًا على الهاتف.",
+  "The office shares with your phones whenever it runs, on {where}.": "يشارك المكتب مع هواتفك كلما عمل، على {where}.",
+  "Sharing now, until \"deir share\" stops. For phones that keep working, run \"deir share --keep\" instead.": "المشاركة جارية حتى يتوقف \"deir share\". لتبقى الهواتف تعمل دائمًا، شغّل \"deir share --keep\" بدلًا منه.",
+  "Kept on: the office shares with your phones when it runs.": "المشاركة دائمة: يشارك المكتب مع هواتفك متى عمل.",
+  "Not sharing. Run \"deir share --keep\" in a terminal here: the office then shares with your phones whenever it runs.": "لا مشاركة الآن. شغّل \"deir share --keep\" في الطرفية هنا، فيشارك المكتب مع هواتفك كلما عمل.",
+  "Notifications on": "الإشعارات مفعّلة",
+  "Notifications off: turn them on in Settings on the phone": "الإشعارات متوقفة: فعّلها من الإعدادات على الهاتف",
+  "Pair, revoke or stop sharing on the Share page": "الإقران والإلغاء وإيقاف المشاركة في صفحة المشاركة",
+  "This computer's network address changed (it was {old}). A phone that added Deir to its Home Screen from the old address needs a new code from the Share page. Reserve this computer's address in your router so it stays the same.": "تغيّر عنوان هذا الحاسوب على الشبكة (كان {old}). الهاتف الذي أضاف دير إلى شاشته الرئيسية من العنوان القديم يحتاج رمزًا جديدًا من صفحة المشاركة. احجز عنوان هذا الحاسوب في الموجّه (الراوتر) ليبقى ثابتًا.",
 };

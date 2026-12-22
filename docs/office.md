@@ -2,18 +2,17 @@
 
 ## The office, always on (per user, no admin)
 
-Deir is not on npm yet: run it from the clone (`node <clone>/packages/cli/dist/main.js`, or `npm link` in
-`packages/cli` for a `deir` command). Then:
+With Deir installed (`npm i -g deir`, or from a clone: see [Install](install.md)):
 
 **Windows** (PowerShell)
 ```powershell
-node <clone>\packages\cli\dist\main.js service install     # starts now and at every sign-in, hidden
-node <clone>\packages\cli\dist\main.js office              # opens http://deir.localhost:4417 in the browser
+deir service install     # starts now and at every sign-in, hidden
+deir office              # opens http://deir.localhost:4417 in the browser
 ```
 **macOS** / **Linux**
 ```sh
-node <clone>/packages/cli/dist/main.js service install        # a LaunchAgent / a systemd --user unit
-node <clone>/packages/cli/dist/main.js office                 # opens http://deir.localhost:4417
+deir service install     # a LaunchAgent / a systemd --user unit
+deir office              # opens http://deir.localhost:4417
 ```
 
 - One fixed link, http://deir.localhost:4417, with no token in it. The first time in a browser, `deir office`

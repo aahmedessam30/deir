@@ -6,7 +6,7 @@ import { currentLocale, setLocale, subscribeLocale, type Locale } from '../lib/i
 export function chooseLocale(l: Locale): void {
   setLocale(l);
   // Only the workspace owner can change the agents' language; for others this quietly does nothing.
-  void api('/api/preferences', { method: 'POST', body: { language: l }, quiet401: true }).catch(() => undefined);
+  void api('/api/preferences/language', { method: 'POST', body: { language: l }, quiet401: true }).catch(() => undefined);
 }
 
 /** The language on screen (en, ar) and a setter that the agents follow too. */

@@ -105,9 +105,19 @@ This certificate authority can only vouch for private network addresses (`10.x`,
 ## What a phone can do
 
 A paired phone sees the dashboard: organizations, projects, the office, approvals, communications,
-budgets and skills, live. It can approve or reject what waits on you. Everything else stays on the
-computer: adding projects, changing staff, flows, budgets or skills, cleaning up sessions, linking to a
-server, and managing sharing and phones. Those buttons answer "not available from a phone".
+budgets and skills, live. It can also:
+
+- search from the top bar;
+- read who is a member of an organization or a project;
+- see the runtimes your agents run in (Settings, Runtimes, and Profile, Where your agents run);
+- switch the dashboard's language (English or Arabic), which the agents follow too, and the theme,
+  which is kept on the phone itself;
+- approve or reject what waits on you, and turn notifications on for itself.
+
+Everything else stays on the computer: adding projects, changing staff, flows, budgets, skills or
+members, the other settings (the agents' names and signatures, session rules, skill sources), your
+profile, cleaning up sessions, linking to a server, and managing sharing and phones. Those buttons
+answer "not available from a phone".
 
 ## Paired phones
 

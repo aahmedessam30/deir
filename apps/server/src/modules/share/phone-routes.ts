@@ -1,7 +1,9 @@
-// What a paired phone may reach on the share listener ("deir share"): the dashboard's screens (their reads
-// and the event stream), deciding an approval, and turning push notifications on and off for itself. Everything else is refused, including every route added
-// later until it is listed here: changing what the office runs (skills, staff, flows, budgets, sessions),
-// reading paths on this computer, linking to a server, accounts, and managing the share itself.
+// What a paired phone may reach on the share listener ("deir share"): the dashboard's screens (their reads,
+// the header search, member lists, the runtimes, and the event stream), deciding an approval, switching the
+// dashboard's language, and turning push notifications on and off for itself. Everything else is refused,
+// including every route added later until it is listed here: changing what the office runs (skills, staff,
+// flows, budgets, sessions, members), the rest of the settings and preferences, reading paths on this
+// computer, linking to a server, accounts, and managing the share itself.
 import { RouteSet } from '../../common/http/routes.js';
 
 /** The route a phone pairs with: the one-time code is in its body. */
@@ -17,6 +19,8 @@ export const PHONE_ROUTES: readonly string[] = [
   'GET /api/auth/status',
   'GET /api/auth/me',
   'GET /api/preferences',
+  'POST /api/preferences/language',
+  'GET /api/settings/runtimes',
   'GET /api/profile/name',
   'GET /api/templates',
   'GET /api/stacks',
@@ -46,6 +50,10 @@ export const PHONE_ROUTES: readonly string[] = [
   'GET /api/projects/:project/sessions',
   'GET /api/communications',
   'GET /api/communications/threads/:id',
+  'GET /api/search',
+  'GET /api/companies/:org/members',
+  'GET /api/companies/:org/projects/:project/members',
+  'GET /api/projects/:project/members',
   'GET /api/events',
   ...PHONE_PUSH_ROUTES,
 ];

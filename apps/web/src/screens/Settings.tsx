@@ -78,10 +78,11 @@ export default function Settings() {
   const { locale, setLocale } = useLocale();
   const { user, mode: authMode } = useAuth();
   const settings = useApi(() => workApi.settings(), []);
+  const runtimes = useApi(() => workApi.runtimes(), []);
   const budget = useApi(() => workApi.budget(), []);
   const [editing, setEditing] = useState<{ title: string; current: BudgetPolicy; save: (p: BudgetPolicy) => Promise<unknown>; note: string } | null>(null);
-  // A paired phone cannot read the office settings; it knows the mode from its sign-in status.
-  const mode = settings.data?.mode ?? authMode ?? undefined;
+  // A paired phone cannot read the office settings (only the runtimes); it knows the mode from those or its sign-in status.
+  const mode = settings.data?.mode ?? runtimes.data?.mode ?? authMode ?? undefined;
   const phone = useOnPhone(mode);
 
   const budgetRows = budget.data
@@ -161,11 +162,11 @@ export default function Settings() {
       ) : null}
 
       <Section title={t('How the agents talk to you')} note={t('For every project on this machine.')}>
-        <AgentVoice canEdit={mode === 'local' || Boolean(user?.workspaceOwner)} />
+        <AgentVoice canEdit={mode === 'local' || Boolean(user?.workspaceOwner)} phone={phone} />
       </Section>
 
       <Section title={t('Sign-in')} note={t('How people reach this Deir.')}>
-        {settings.error && !settings.data ? <ErrorState message={settings.error} onRetry={settings.reload} /> : null}
+        {settings.error && !settings.data && !phone ? <ErrorState message={settings.error} onRetry={settings.reload} /> : null}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-4">
           <ModeCard
             icon={<Laptop size={20} aria-hidden="true" />}
@@ -201,7 +202,7 @@ export default function Settings() {
         ) : null}
       </Section>
 
-      {mode === 'local' && user?.workspaceOwner ? <ServerLinkSection /> : null}
+      {mode === 'local' && user?.workspaceOwner && !phone ? <ServerLinkSection /> : null}
       {mode === 'server' && user ? <DevicesSection me={user.id} /> : null}
       {mode === 'server' && user ? (
         <Section title={t('Laptops online')} note={t('A laptop is online when the server heard from it in the last 2 minutes.')}>
@@ -210,8 +211,9 @@ export default function Settings() {
       ) : null}
 
       <Section title={t('Runtimes')} note={t('The coding tools your agents run inside. Claude Code comes first; the rest read AGENTS.md.')}>
-        {settings.loading && !settings.data ? <LoadingState /> : null}
-        {settings.data ? (
+        {runtimes.error && !runtimes.data ? <ErrorState message={runtimes.error} onRetry={runtimes.reload} /> : null}
+        {runtimes.loading && !runtimes.data ? <LoadingState /> : null}
+        {runtimes.data ? (
           <ScrollBox size="table" table className="-mx-5">
             <table className="data-table">
               <thead>
@@ -228,7 +230,7 @@ export default function Settings() {
                 </tr>
               </thead>
               <tbody>
-                {settings.data.runtimes.map((r) => {
+                {runtimes.data.runtimes.map((r) => {
                   const info = RUNTIME_INFO[r.id];
                   const names = [...new Set(r.agents.map((a) => a.name))];
                   return (

@@ -44,9 +44,11 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/auth/me',
   'GET /api/preferences',
   'POST /api/preferences',
+  'POST /api/preferences/language',
   'GET /api/profile/name',
   'POST /api/profile/name',
   'GET /api/settings',
+  'GET /api/settings/runtimes',
   'GET /api/templates',
   // A project's staff (the project page's Add and department switches)
   'POST /api/companies/:org/projects/:project/staff',

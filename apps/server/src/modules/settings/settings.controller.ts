@@ -73,6 +73,18 @@ export class SettingsController {
     return writePreferences(this.home, { ...patch, ...(Object.keys(sessions).length ? { sessions } : {}) });
   }
 
+  // The dashboard's language switch: the language only, nothing else, so a paired phone may use it too.
+  @Post('preferences/language')
+  @HttpCode(200)
+  setLanguage(@User() user: Principal, @Body() raw: unknown): { language: 'en' | 'ar' } {
+    if (!user.workspaceOwner) throw new HttpError(403, 'not allowed: only the workspace owner changes how the agents talk');
+    const body = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+    const extra = body ? Object.keys(body).filter((k) => k !== 'language') : [];
+    if (!body || extra.length) throw new HttpError(400, `only language can be set here${extra.length ? `, not ${extra.join(', ')}` : ''}`);
+    if (body.language !== 'en' && body.language !== 'ar') throw new HttpError(400, 'language must be en or ar');
+    return { language: writePreferences(this.home, { language: body.language }).language };
+  }
+
   // The local owner's name: asked once at install or on the first visit, editable in Profile. Left empty,
   // git's user.name is used, then the OS account's display name, and only then a generic "Boss".
   @Get('profile/name')
@@ -110,14 +122,7 @@ export class SettingsController {
   // Settings: the mode, the runtimes the agents run in, and where skills come from.
   @Get('settings')
   settings(@User() user: Principal): unknown {
-    const orgIds = listCompanies(this.home).filter((id) => can(user, 'read', id));
-    const runtimes = RUNTIMES.map((id) => ({
-      id,
-      agents: orgIds.flatMap((org) => {
-        const co = loadCompany(org, this.home);
-        return allAgents(co).filter((a) => a.enabled && a.runtime === id).map((a) => ({ org, org_name: co.name, role: a.role, name: a.name }));
-      }),
-    }));
+    const runtimes = this.runtimes(user);
     const sources = new Map<string, { source: string; skills: Set<string>; projects: Set<string>; pinned: number; unpinned: number }>();
     for (const ctx of allContexts(this.home).filter((x) => canCtx(user, 'read', x))) {
       for (const r of resolveAll(ctx.project, ctx.company, this.home)) {
@@ -138,5 +143,23 @@ export class SettingsController {
       runtimes,
       sources: [...sources.values()].map((s) => ({ source: s.source, skills: [...s.skills].sort(), projects: [...s.projects].sort(), pinned: s.pinned, unpinned: s.unpinned })),
     };
+  }
+
+  // The runtimes alone (Settings, Profile), without the session rules, skill sources or templates.
+  @Get('settings/runtimes')
+  runtimesView(@User() user: Principal): unknown {
+    return { mode: this.options.mode, runtimes: this.runtimes(user) };
+  }
+
+  /** Each runtime with the enabled agents on it, in the organizations this person may read. */
+  private runtimes(user: Principal): { id: string; agents: { org: string; org_name: string; role: string; name: string }[] }[] {
+    const orgIds = listCompanies(this.home).filter((id) => can(user, 'read', id));
+    return RUNTIMES.map((id) => ({
+      id,
+      agents: orgIds.flatMap((org) => {
+        const co = loadCompany(org, this.home);
+        return allAgents(co).filter((a) => a.enabled && a.runtime === id).map((a) => ({ org, org_name: co.name, role: a.role, name: a.name }));
+      }),
+    }));
   }
 }

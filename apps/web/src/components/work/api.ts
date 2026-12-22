@@ -429,10 +429,21 @@ export interface DiscoveryRun {
   errors: string[];
 }
 
+export interface RuntimeUse {
+  id: 'claude-code' | 'codex' | 'generic';
+  agents: { org: string; org_name: string; role: string; name: string }[];
+}
+
+/** The runtimes alone (GET /api/settings/runtimes), which a paired phone may read too. */
+export interface RuntimesData {
+  mode: Mode;
+  runtimes: RuntimeUse[];
+}
+
 export interface SettingsData {
   mode: Mode;
   user: { id: string; name: string; workspaceOwner: boolean };
-  runtimes: { id: 'claude-code' | 'codex' | 'generic'; agents: { org: string; org_name: string; role: string; name: string }[] }[];
+  runtimes: RuntimeUse[];
   sources: { source: string; skills: string[]; projects: string[]; pinned: number; unpinned: number }[];
 }
 
@@ -497,6 +508,7 @@ export const workApi = {
   addSource: (url: string, note?: string) => api<SkillSource>('/api/skills/sources', { method: 'POST', body: { url, ...(note ? { note } : {}) } }),
   removeSource: (url: string) => api<{ removed: boolean }>(`/api/skills/sources?url=${e(url)}`, { method: 'DELETE' }),
   settings: () => api<SettingsData>('/api/settings'),
+  runtimes: () => api<RuntimesData>('/api/settings/runtimes'),
   templates: () => api<{ templates: TemplateSummary[]; default: string }>('/api/templates'),
   createOrg: (body: { id: string; name: string; template?: string; git_owner?: string; git_owner_kind?: 'user' | 'org'; budget?: BudgetPolicy }) =>
     api<{ id: string; name: string }>('/api/companies', { method: 'POST', body }),

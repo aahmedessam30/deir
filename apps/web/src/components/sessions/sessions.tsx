@@ -236,44 +236,48 @@ export function SessionTabs({
     </>
   );
   return (
-    <div className="flex items-end gap-2 border-b border-line">
-      <div ref={rowRef} className="relative flex min-w-0 flex-1 items-end gap-1">
-        {/* off-screen copies, only to measure each tab's width */}
-        <div ref={measureRef} aria-hidden="true" className="pointer-events-none invisible absolute start-0 top-0 flex gap-1" style={{ width: 'max-content' }}>
-          <span data-measure="all" className={tabClass(true)}>{allBody}</span>
-          {ordered.map((c) => (
-            <span key={c.id} data-measure={c.id} className={tabClass(true)}>{tabBody(c)}</span>
-          ))}
-          <span data-measure="more" className={tabClass(false)}>{t('+{n} more', { n: formatNumber(99) })}<ChevronDown className="size-4" /></span>
+    <div>
+      <div className="flex items-end gap-2 border-b border-line">
+        <div ref={rowRef} className="relative flex min-w-0 flex-1 items-end gap-1">
+          {/* off-screen copies, only to measure each tab's width */}
+          <div ref={measureRef} aria-hidden="true" className="pointer-events-none invisible absolute start-0 top-0 flex gap-1" style={{ width: 'max-content' }}>
+            <span data-measure="all" className={tabClass(true)}>{allBody}</span>
+            {ordered.map((c) => (
+              <span key={c.id} data-measure={c.id} className={tabClass(true)}>{tabBody(c)}</span>
+            ))}
+            <span data-measure="more" className={tabClass(false)}>{t('+{n} more', { n: formatNumber(99) })}<ChevronDown className="size-4" /></span>
+          </div>
+          <div role="tablist" aria-label={t('Sessions')} className="flex min-w-0 items-end gap-1 overflow-hidden">
+            <button type="button" role="tab" aria-selected={selected === 'all'} onClick={() => onSelect('all')} className={tabClass(selected === 'all')}>
+              {allBody}
+            </button>
+            {shown.map((id) => {
+              const c = byId.get(id)!;
+              const label = t('{session}: {status}', { session: sessionLabel(c), status: sessionStatus(c) });
+              return (
+                <button key={id} type="button" role="tab" aria-selected={selected === id} aria-label={label} title={`${sessionLabel(c)} · ${sessionWhat(c)} · ${sessionStatus(c)}`} onClick={() => onSelect(id)} className={tabClass(selected === id)}>
+                  {tabBody(c)}
+                </button>
+              );
+            })}
+          </div>
+          {rest.length ? <MoreTabs cards={rest.map((id) => byId.get(id)!)} markIndex={markIndex} onSelect={onSelect} className={tabClass(false)} /> : null}
+          {/* On a phone the note sits on its own line under the tabs (below), so the tab is not cut. */}
+          {!cards.length ? <p className="m-0 hidden self-center px-1 py-2 text-[13px] text-muted sm:block">{t('No open sessions. Start one with "deir session start <feature>" or a plain claude in the project.')}</p> : null}
         </div>
-        <div role="tablist" aria-label={t('Sessions')} className="flex min-w-0 items-end gap-1 overflow-hidden">
-          <button type="button" role="tab" aria-selected={selected === 'all'} onClick={() => onSelect('all')} className={tabClass(selected === 'all')}>
-            {allBody}
-          </button>
-          {shown.map((id) => {
-            const c = byId.get(id)!;
-            const label = t('{session}: {status}', { session: sessionLabel(c), status: sessionStatus(c) });
-            return (
-              <button key={id} type="button" role="tab" aria-selected={selected === id} aria-label={label} title={`${sessionLabel(c)} · ${sessionWhat(c)} · ${sessionStatus(c)}`} onClick={() => onSelect(id)} className={tabClass(selected === id)}>
-                {tabBody(c)}
-              </button>
-            );
-          })}
-        </div>
-        {rest.length ? <MoreTabs cards={rest.map((id) => byId.get(id)!)} markIndex={markIndex} onSelect={onSelect} className={tabClass(false)} /> : null}
-        {!cards.length ? <p className="m-0 self-center px-1 py-2 text-[13px] text-muted">{t('No open sessions. Start one with "deir session start <feature>" or a plain claude in the project.')}</p> : null}
+        <Button size="sm" className="mb-1.5 shrink-0" onClick={onOpenBoard} aria-haspopup="dialog" aria-label={t('Sessions board')}>
+          <LayoutList className="size-4" aria-hidden="true" />
+          <span className="hidden sm:inline">{t('Sessions board')}</span>
+          {heavy?.holder && !heavy.holder.stale ? (
+            <span className="inline-flex items-center gap-1 text-xs text-gold-ink" title={t('Heavy lock: {who}', { who: heavy.holder.label })}>
+              <Lock className="size-3.5" aria-hidden="true" />
+              {heavy.waiting.length ? formatNumber(heavy.waiting.length) : null}
+              <span className="sr-only">{tp(heavy.waiting.length, 'heavy lock held, {n} waits', 'heavy lock held, {n} wait')}</span>
+            </span>
+          ) : null}
+        </Button>
       </div>
-      <Button size="sm" className="mb-1.5 shrink-0" onClick={onOpenBoard} aria-haspopup="dialog" aria-label={t('Sessions board')}>
-        <LayoutList className="size-4" aria-hidden="true" />
-        <span className="hidden sm:inline">{t('Sessions board')}</span>
-        {heavy?.holder && !heavy.holder.stale ? (
-          <span className="inline-flex items-center gap-1 text-xs text-gold-ink" title={t('Heavy lock: {who}', { who: heavy.holder.label })}>
-            <Lock className="size-3.5" aria-hidden="true" />
-            {heavy.waiting.length ? formatNumber(heavy.waiting.length) : null}
-            <span className="sr-only">{tp(heavy.waiting.length, 'heavy lock held, {n} waits', 'heavy lock held, {n} wait')}</span>
-          </span>
-        ) : null}
-      </Button>
+      {!cards.length ? <p className="m-0 px-1 py-2 text-[13px] text-muted sm:hidden">{t('No open sessions. Start one with "deir session start <feature>" or a plain claude in the project.')}</p> : null}
     </div>
   );
 }

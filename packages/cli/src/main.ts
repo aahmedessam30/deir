@@ -88,8 +88,8 @@ Link this laptop to a Deir server (humans at a terminal only, except status)
   deir link status [--json] | deir unlink
 
 Open this office on your phone (humans at a terminal only)
-  deir share [--port 4419] [--address <ip>] [--no-tailscale]   https on this computer's network address while it
-                                    runs; scan the QR code to pair a phone (one-time code, 5 minutes)
+  deir share [--lan] [--port 4419] [--address <ip>]   while it runs, open this office to your phone over Tailscale
+                                    (--lan: the home network instead); scan the QR code to pair (one-time, 5 minutes)
   deir share stop | list [--json] | revoke <id>   stop sharing, the paired phones, unpair one
   deir share tailscale [status|reset]   whether Deir may run your installed tailscale for a certificate (asked once)
 

@@ -49,7 +49,7 @@ export function PairedPhones() {
       </p>
       {s.moved_from?.length ? (
         <FormMessage kind="error">
-          {t("This computer's network address changed (it was {old}). A phone that added Deir to its Home Screen from the old address needs a new code from the Share page.", { old: s.moved_from.join(', ') })}
+          {t("This computer's network address changed (it was {old}). A phone that added Deir to its Home Screen from the old address needs a new code from the Share page. Reserve this computer's address in your router so it stays the same.", { old: s.moved_from.join(', ') })}
         </FormMessage>
       ) : null}
       {s.phones.length ? (

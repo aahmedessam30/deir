@@ -61,7 +61,9 @@ export class ShareController {
     const s = readShareState(this.home);
     if (!s) throw new AppError(409, 'share_not_running', 'not sharing: run "deir share" in a terminal first');
     const { code, expires_at } = createPairingCode(this.home);
-    const links = s.addresses.map((a) => {
+    // Tailscale first: it has a certificate every phone trusts (the one to use on an iPhone).
+    const ordered = [...s.addresses].sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'tailscale' ? -1 : 1));
+    const links = ordered.map((a) => {
       const url = pairingUrl(a, s.port, code);
       return { kind: a.kind, host: a.host, url, qr: qrRows(encodeQr(url)) };
     });

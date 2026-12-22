@@ -149,6 +149,11 @@ export function authenticatePhone(token: string, ip: string, home: string = deir
   });
 }
 
+/** Counts as use of a paired phone (a push notification reached it): it is not unpaired for disuse. */
+export function touchPhone(id: string, home: string = deirHome(), now = Date.now()): boolean {
+  return db(home).run('UPDATE share_phones SET last_seen_at = ? WHERE id = ? AND revoked_at IS NULL', iso(now), id) === 1;
+}
+
 /** The paired phones (revoked ones are left out), newest first. */
 export function listPhones(home: string = deirHome()): PhoneInfo[] {
   return db(home).all<PhoneRow>('SELECT * FROM share_phones WHERE revoked_at IS NULL ORDER BY created_at DESC, id').map(info);

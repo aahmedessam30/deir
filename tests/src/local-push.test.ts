@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import https from 'node:https';
 import { after, before, describe, it } from 'node:test';
-import { clearShareState, createPairingCode, ensureShareCert, eventStore, listPhones, readShareState, revokePhone, setShareKeep, shareKeep } from '@deir/core';
-import { phoneHolder, startPushNotifier, startShareKeeper, startShareListener, subscriptionsOf, vapidKeys, type PushFetch, type RunningShare } from '@deir/server';
+import { clearShareState, createPairingCode, ensureShareCert, eventStore, homeDb, listPhones, PHONE_UNUSED_TTL_MS, readShareState, redeemPairingCode, revokePhone, setShareKeep, shareKeep } from '@deir/core';
+import { addSubscription, deliver, livePhones, phoneHolder, startPushNotifier, startShareKeeper, startShareListener, subscriptionsOf, vapidKeys, type PushFetch, type RunningShare } from '@deir/server';
 import { officeApp } from './office-app.js';
 import { initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -189,8 +189,6 @@ describe('local push: the notifier', () => {
     let stop = () => undefined as void;
     try {
       const repo = initProject(sb);
-      const { addSubscription } = await import('@deir/server');
-      const { redeemPairingCode } = await import('@deir/core');
       const kept = redeemPairingCode(createPairingCode(sb.deirHome).code, 'Sam Carter phone', '192.168.1.40', sb.deirHome).phone;
       const gone = redeemPairingCode(createPairingCode(sb.deirHome).code, 'Old tablet', '192.168.1.41', sb.deirHome).phone;
       const phones = { kept: browser(10), gone: browser(11, 'web.push.apple.com') };
@@ -217,6 +215,34 @@ describe('local push: the notifier', () => {
       assert.equal(subscriptionsOf(phoneHolder(gone.id), sb.deirHome).length, 0, 'its subscription is dropped');
     } finally {
       stop();
+      sb.cleanup();
+    }
+  });
+});
+
+describe('local push: the 30-day rule', () => {
+  it('a notification that reaches a phone counts as use, so a push-only phone stays paired', async () => {
+    const sb = sandbox();
+    try {
+      const DAY = 86_400_000;
+      const phone = redeemPairingCode(createPairingCode(sb.deirHome).code, 'Sam Carter phone', '192.168.1.40', sb.deirHome).phone;
+      const b = browser(20, 'web.push.apple.com');
+      addSubscription(phoneHolder(phone.id), { endpoint: b.endpoint, p256dh: b.p256dh, auth: b.authB64, origin: 'https://laptop.example.ts.net:4419', lang: 'en' }, sb.deirHome);
+      const lastOpened = new Date(Date.now() - 29 * DAY).toISOString();
+      homeDb(sb.deirHome).run('UPDATE share_phones SET last_seen_at = ? WHERE id = ?', lastOpened, phone.id);
+      const in2days = Date.now() + 2 * DAY;
+      assert.deepEqual(livePhones(sb.deirHome, in2days), [], 'without a push it would be unpaired in 2 days');
+
+      const failing: PushFetch = async () => ({ status: 500 });
+      await deliver(phoneHolder(phone.id), () => ({ title: 'Waits on you', body: 'willow-studio: An approval waits on you.', url: '/approvals', tag: 't' }), sb.deirHome, failing);
+      assert.deepEqual(livePhones(sb.deirHome, in2days), [], 'a push that did not arrive is not use');
+
+      const service = pushService();
+      const r = await deliver(phoneHolder(phone.id), () => ({ title: 'Waits on you', body: 'willow-studio: An approval waits on you.', url: '/approvals', tag: 't' }), sb.deirHome, service.send);
+      assert.deepEqual(r, { sent: 1, failed: 0 });
+      assert.deepEqual(livePhones(sb.deirHome, in2days), [phone.id], 'still paired after the 30 days from its last opening');
+      assert.ok(livePhones(sb.deirHome, Date.now() + PHONE_UNUSED_TTL_MS + DAY).length === 0, 'unused after that, it still goes');
+    } finally {
       sb.cleanup();
     }
   });

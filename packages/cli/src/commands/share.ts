@@ -16,9 +16,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function printCode(home: string, addresses: ShareAddress[], port: number): void {
   const { code, expires_at } = createPairingCode(home);
   const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
-  for (const a of addresses) {
+  // Tailscale first: recommended for an iPhone (no certificate step when Tailscale's certificate is used).
+  const ordered = [...addresses].sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'tailscale' ? -1 : 1));
+  for (const a of ordered) {
     const url = pairingUrl(a, port, code);
-    out('', a.kind === 'lan' ? 'Same Wi-Fi: scan with the phone camera' : 'Tailscale (from anywhere on your tailnet): scan with the phone camera', '', qrTerminal(encodeQr(url), { color }), '', `  ${url}`);
+    const label =
+      a.kind === 'lan'
+        ? 'Same Wi-Fi: scan with the phone camera. For notifications the phone must trust the Deir share certificate first (see "deir share" docs).'
+        : 'Tailscale, recommended for iPhone (works from anywhere on your tailnet): scan with the phone camera';
+    out('', label, '', qrTerminal(encodeQr(url), { color }), '', `  ${url}`);
   }
   out('', `This code works once, until ${new Date(expires_at).toLocaleTimeString()}.${process.stdin.isTTY ? ' Press Enter for a new one.' : ''}`);
 }
@@ -200,7 +206,7 @@ function list(argv: string[]): number {
   }
   const kept = shareKeep(home);
   out(s ? `sharing on ${s.addresses.map((x) => `https://${x.host}:${s.port}/`).join(' and ')} since ${s.started_at}${s.by === 'office' ? ' (the office keeps it on)' : ''}` : kept ? `kept on (port ${kept.port}): the office shares when it runs` : 'not sharing (start with: deir share, or deir share --keep)');
-  if (s?.moved_from?.length) out(`this computer's address changed from ${s.moved_from.join(', ')}: a phone that added Deir to its home screen from the old address needs the new one (scan a new code)`);
+  if (s?.moved_from?.length) out(`this computer's address changed from ${s.moved_from.join(', ')}: a phone that added Deir to its home screen from the old address needs the new one (scan a new code). Reserve this computer's address in your router so it stays the same.`);
   if (!phones.length) out('no paired phones');
   for (const p of phones) out(`${p.id}  ${p.name}  paired ${p.created_at}  last seen ${p.last_seen_at ?? 'never'}${p.last_ip ? ` from ${p.last_ip}` : ''}`);
   return 0;

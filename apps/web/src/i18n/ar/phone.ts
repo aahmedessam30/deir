@@ -57,8 +57,8 @@ export const phone: Dictionary = {
   "Sharing now, until \"deir share\" stops. For phones that keep working, run \"deir share --keep\" instead.": "المشاركة جارية حتى يتوقف \"deir share\". لتبقى الهواتف تعمل دائمًا، شغّل \"deir share --keep\" بدلًا منه.",
   "Kept on: the office shares with your phones when it runs.": "المشاركة دائمة: يشارك المكتب مع هواتفك متى عمل.",
   "Not sharing. Run \"deir share --keep\" in a terminal here: the office then shares with your phones whenever it runs.": "لا مشاركة الآن. شغّل \"deir share --keep\" في الطرفية هنا، فيشارك المكتب مع هواتفك كلما عمل.",
-  "This computer's network address changed (it was {old}). A phone that added Deir to its Home Screen from the old address needs a new code from the Share page.": "تغيّر عنوان هذا الحاسوب على الشبكة (كان {old}). الهاتف الذي أضاف دير إلى شاشته الرئيسية من العنوان القديم يحتاج رمزًا جديدًا من صفحة المشاركة.",
   "Notifications on": "الإشعارات مفعّلة",
   "Notifications off: turn them on in Settings on the phone": "الإشعارات متوقفة: فعّلها من الإعدادات على الهاتف",
   "Pair, revoke or stop sharing on the Share page": "الإقران والإلغاء وإيقاف المشاركة في صفحة المشاركة",
+  "This computer's network address changed (it was {old}). A phone that added Deir to its Home Screen from the old address needs a new code from the Share page. Reserve this computer's address in your router so it stays the same.": "تغيّر عنوان هذا الحاسوب على الشبكة (كان {old}). الهاتف الذي أضاف دير إلى شاشته الرئيسية من العنوان القديم يحتاج رمزًا جديدًا من صفحة المشاركة. احجز عنوان هذا الحاسوب في الموجّه (الراوتر) ليبقى ثابتًا.",
 };

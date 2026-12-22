@@ -39,5 +39,7 @@ export const share: Dictionary = {
   "Open the browser menu, then Install app (or Add to Home screen).": "افتح قائمة المتصفح، ثم تثبيت التطبيق (أو إضافة إلى الشاشة الرئيسية).",
   "Open Deir from the Home Screen, not from the browser.": "افتح دير من الشاشة الرئيسية، لا من المتصفح.",
   "In Settings, Notifications, turn on Notify this device, and allow notifications.": "في الإعدادات، الإشعارات، فعّل \"أرسل الإشعارات إلى هذا الجهاز\"، واسمح بالإشعارات.",
-  "Notifications need an address the phone trusts. If the phone warned about the certificate, use the Tailscale code, or install the Deir certificate on the phone first.": "تحتاج الإشعارات إلى عنوان يثق به الهاتف. إن حذّرك الهاتف من الشهادة، فاستخدم رمز Tailscale، أو ثبّت شهادة دير على الهاتف أولًا.",
+  "Notifications need an address the phone trusts. On iPhone, use the Tailscale code: it needs no certificate step. The Same Wi-Fi code works for notifications only after the Deir certificate is installed and trusted on the phone.": "تحتاج الإشعارات إلى عنوان يثق به الهاتف. على آيفون استخدم رمز Tailscale، فهو لا يحتاج إلى أي خطوة للشهادة. أما رمز \"شبكة Wi-Fi نفسها\" فلا تعمل معه الإشعارات إلا بعد تثبيت شهادة دير على الهاتف والوثوق بها.",
+  "Recommended for iPhone: no certificate step.": "موصى به لآيفون: بلا خطوة للشهادة.",
+  "Notifications need the Deir certificate installed and trusted on the phone first.": "تحتاج الإشعارات أولًا إلى تثبيت شهادة دير على الهاتف والوثوق بها.",
 };

@@ -401,10 +401,11 @@ describe('share: the owner routes on this computer', () => {
     assert.equal(r.status, 201);
     const made = (await r.json()) as { links: Array<{ kind: string; url: string; qr: string[] }> };
     assert.equal(made.links.length, 2);
-    assert.match(made.links[0]!.url, /^https:\/\/192\.168\.1\.23:4419\/pair#code=[0-9A-Z]{20}$/);
-    assert.ok(made.links[0]!.qr.length >= 21 && made.links[0]!.qr.every((row) => /^[01]+$/.test(row)));
+    assert.deepEqual(made.links.map((l) => l.kind), ['tailscale', 'lan'], 'the Tailscale code first');
+    assert.match(made.links[1]!.url, /^https:\/\/192\.168\.1\.23:4419\/pair#code=[0-9A-Z]{20}$/);
+    assert.ok(made.links[1]!.qr.length >= 21 && made.links[1]!.qr.every((row) => /^[01]+$/.test(row)));
 
-    const pairing = made.links[0]!.url.split('#code=')[1]!;
+    const pairing = made.links[1]!.url.split('#code=')[1]!;
     const { phone } = redeemPairingCode(pairing, 'Willow Studio tablet', '192.168.1.40', sb.deirHome);
     r = await app.request('/api/share', { headers: h });
     assert.deepEqual(((await r.json()) as { phones: Array<{ id: string }> }).phones.map((p) => p.id), [phone.id]);

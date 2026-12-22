@@ -54,7 +54,7 @@ export default function SharePair() {
             <li>{t('In Settings, Notifications, turn on Notify this device, and allow notifications.')}</li>
           </ol>
           <p className="m-0 text-[13px] text-muted">
-            {t('Notifications need an address the phone trusts. If the phone warned about the certificate, use the Tailscale code, or install the Deir certificate on the phone first.')}
+            {t('Notifications need an address the phone trusts. On iPhone, use the Tailscale code: it needs no certificate step. The Same Wi-Fi code works for notifications only after the Deir certificate is installed and trusted on the phone.')}
           </p>
           {/* A full load, so the dashboard starts with the phone's cookie. */}
           <a href="/" className={buttonVariants({ variant: 'primary' })}>

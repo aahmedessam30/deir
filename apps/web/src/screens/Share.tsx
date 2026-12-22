@@ -155,6 +155,9 @@ export default function Share() {
                         <bdi dir="ltr" className="font-mono text-xs text-muted">
                           {l.host}
                         </bdi>
+                        <span className="max-w-[220px] text-xs text-ink-2">
+                          {l.kind === 'tailscale' ? t('Recommended for iPhone: no certificate step.') : t('Notifications need the Deir certificate installed and trusted on the phone first.')}
+                        </span>
                       </figcaption>
                     </figure>
                   ))}

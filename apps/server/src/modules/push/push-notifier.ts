@@ -6,7 +6,7 @@
 // nothing and its subscriptions are dropped. The payload names the project and the feature only, never the
 // approval's text.
 import {
-  allProjectRoots, allScopes, asRecord, asString, canProject, eventStore, listCompanies, listPhones, listUsers, loadContext, orgOf, PHONE_UNUSED_TTL_MS, principalFor,
+  allProjectRoots, allScopes, asRecord, asString, canProject, eventStore, listCompanies, listPhones, listUsers, loadContext, orgOf, PHONE_UNUSED_TTL_MS, principalFor, touchPhone,
   type DeirEvent,
 } from '@deir/core';
 import { dropPhoneSubscriptions, phoneHolder, removeSubscription, subscriptionsOf, vapidKeys, type StoredSubscription } from './push-store.js';
@@ -63,15 +63,17 @@ export function testPayload(lang: 'en' | 'ar'): PushPayload {
 /** The VAPID contact: the office's own https origin, else a placeholder address. */
 const subjectOf = (s: StoredSubscription) => (s.origin.startsWith('https://') ? s.origin : 'mailto:deir@localhost');
 
-/** Sends a payload to every browser of a person; dead subscriptions are removed. */
+/** Sends a payload to every browser of a person or phone; dead subscriptions are removed. A push that reaches a phone counts as its use. */
 export async function deliver(userId: string, payload: (lang: 'en' | 'ar') => PushPayload, home: string, send: PushFetch = fetchPush): Promise<{ sent: number; failed: number }> {
   const keys = vapidKeys(home);
   let sent = 0;
   let failed = 0;
   for (const sub of subscriptionsOf(userId, home)) {
     const r: PushResult = await sendPush(sub, payload(sub.lang), keys, subjectOf(sub), send);
-    if (r === 'sent') sent++;
-    else {
+    if (r === 'sent') {
+      sent++;
+      if (userId.startsWith('phone:')) touchPhone(userId.slice('phone:'.length), home);
+    } else {
       failed++;
       if (r === 'gone') removeSubscription(userId, sub.endpoint, home);
     }

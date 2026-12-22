@@ -8,6 +8,8 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- On a phone, the Office page's sessions bar keeps the **All sessions** tab whole and puts the "No open
+  sessions" note on its own line under the tabs.
 - When skills do not install, the dashboard says why: how many the scan stopped and what it found, and which
   come with Laravel Boost, instead of "Nothing was installed". **I read it: install** installs a skill the scan
   stopped, at the computer.

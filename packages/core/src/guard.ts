@@ -53,6 +53,7 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('changing the guard rules (the human runs "deir guard set" in their own terminal)', new RegExp(DEIR + String.raw`guard\s+set\b`, 'i')),
   re('changing who works on a project or which flow it follows (the human runs "deir staff" and "deir flow use", uses the dashboard, or says it in chat)', new RegExp(DEIR + String.raw`(?:staff\s+(?:enable|disable|reset|add|remove)|flow\s+use)\b`, 'i')),
   re('moving a project between organizations (the human runs "deir project move" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+(?:move|mv)\b`, 'i')),
+  re('turning a project\'s sync with the server off or on (the human runs "deir project sync" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+sync\b[^|;&\n]*\s(?:on|off)(?=\s|$|[|;&])`, 'i')),
   re('linking this laptop to a server or unlinking it (the human runs "deir link" and "deir unlink" in their own terminal)', new RegExp(DEIR + String.raw`(?:link\s+(?!status\b)\S|unlink\b)`, 'i')),
   re('opening the office on a phone or managing paired phones (the human runs "deir share" in their own terminal)', new RegExp(DEIR + String.raw`share\b`, 'i')),
   re("touching the key of this laptop's server link (DEIR_HOME/link.key)", /(?:^|[\s"'=/\\])link\.key\b/i),

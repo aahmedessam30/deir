@@ -1,4 +1,4 @@
-import type { Mailer } from '@deir/core';
+import type { Fetcher, Mailer, PullRequestOpener } from '@deir/core';
 import type { PushFetch } from './modules/push/web-push.js';
 import type { OfficeMode } from './start-options.js';
 
@@ -23,6 +23,10 @@ export interface ServerOptions {
   loginLimit?: { max: number; windowMs: number };
   /** Server mode: how push notifications are posted (tests pass their own). */
   pushFetch?: PushFetch;
+  /** How the dashboard's skill install fetches a source (tests pass their own). */
+  skillsFetch?: Fetcher;
+  /** How a skill install on a branch opens its pull request (tests pass their own; default "gh pr create"). */
+  openPullRequest?: PullRequestOpener;
   /** Called after the dashboard changed a project's staff or flows. */
   onProjectChanged?: (root: string) => void;
   /** Set on the share listener ("deir share") only: the addresses it answers to; paired phones only. */

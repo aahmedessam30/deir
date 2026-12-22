@@ -1,15 +1,17 @@
 // Skills and capabilities: the skills registry (every readable project's capabilities, skill by skill with
 // the lock, who uses them, pending swaps), skill discovery (the allowed sources, proposals and decisions on
 // them), and for one project (both scopes) its capabilities, swapping a capability's skills and adding one,
-// the project page's Skills card (what each agent loads from the start) and its optional skill switches.
-// A swap or an added skill waits for a "skill" approval.
+// the project page's Skills card (what each agent loads from the start, what waits to be installed) and its
+// optional skill switches, and installing skills from the dashboard (in place, or on a branch with a pull
+// request). A swap or an added skill waits for a "skill" approval.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
-  acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, capabilityOn, discoverSkills, installPlan, listApprovals, listSources,
-  loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan, readInstalled, readLock, readProposals, readRepoSkills, rejectProposal,
-  removeSource, resolveAll, resolveCapability, setOptionalCapability, swapCapability, usedByProject, verifyCapabilities, verifyInstalled, type Principal,
+  abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
+  installPlan, installSkills, installStatus, listApprovals, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
+  readGitExclude, readInstalled, readLock, readProposals, readRepoSkills, readSkillsPr, rejectProposal, removeSource, resolveAll, resolveCapability, setOptionalCapability,
+  startBranchInstall, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type InstallResult, type Principal,
 } from '@deir/core';
 import { allContexts, canCtx, needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -19,9 +21,43 @@ import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 const ORG = 'companies/:org/projects/:project';
 const ONE = 'projects/:project';
 
+/** One install started from the dashboard, polled until it is done. */
+interface InstallJob {
+  id: string;
+  key: string;
+  mode: 'local' | 'branch';
+  ids: string[];
+  total: number;
+  done: number;
+  /** The skill being installed now. */
+  current: string | null;
+  status: 'running' | 'done' | 'failed';
+  /** Skill folders installed (or already there). */
+  installed: string[];
+  /** Items that did not install, with why. */
+  problems: { id: string; message: string }[];
+  branch: string | null;
+  pr_url: string | null;
+  compare_url: string | null;
+  message: string | null;
+  started_at: string;
+}
+
+/** Installs by job id; the last one per project stays readable after it ends. */
+const JOBS = new Map<string, InstallJob>();
+
+function problemOf(r: InstallResult): string | null {
+  if (r.status === 'installed' || r.status === 'up-to-date') return null;
+  if (r.status === 'flagged') return `flagged by the scan, not installed: ${r.flagged.map((f) => f.name).join(', ')} (read it, then install it with "deir skills install --yes --allow-flagged")`;
+  return r.message ?? (r.missing.length ? `not in the source: ${r.missing.join(', ')}` : r.status);
+}
+
 @Controller('api')
 export class SkillsController {
   constructor(@Inject(SERVER_OPTIONS) private readonly options: ServerOptions) {}
+
+  /** Installs started from the dashboard or a phone (one map for both listeners of this process). */
+  private readonly jobs = JOBS;
 
   private get home(): string {
     return this.options.home;
@@ -197,6 +233,26 @@ export class SkillsController {
     return this.setOptional(user, req, org || null, project, cap, body);
   }
 
+  @Post(`${ORG}/skills/install`)
+  @HttpCode(202)
+  orgInstall(@User() user: Principal, @Req() req: DeirRequest, @Param('org') org: string, @Param('project') project: string, @Body() body: unknown): unknown {
+    return this.startInstall(user, req, org, project, body);
+  }
+  @Post(`${ONE}/skills/install`)
+  @HttpCode(202)
+  oneInstall(@User() user: Principal, @Req() req: DeirRequest, @Query('org') org: string | undefined, @Param('project') project: string, @Body() body: unknown): unknown {
+    return this.startInstall(user, req, org || null, project, body);
+  }
+
+  @Get(`${ORG}/skills/install/:job`)
+  orgInstallJob(@User() user: Principal, @Param('org') org: string, @Param('project') project: string, @Param('job') job: string): unknown {
+    return this.installJob(user, org, project, job);
+  }
+  @Get(`${ONE}/skills/install/:job`)
+  oneInstallJob(@User() user: Principal, @Query('org') org: string | undefined, @Param('project') project: string, @Param('job') job: string): unknown {
+    return this.installJob(user, org || null, project, job);
+  }
+
   /** The project a discovery request names ({ org, project }), after the swap check. */
   private discoveryTarget(user: Principal, raw: unknown) {
     const body = asRecord(raw);
@@ -262,6 +318,7 @@ export class SkillsController {
         used_by: enabled.filter((a) => a.capabilities.includes(d.id)).map((a) => ({ role: a.role, name: a.name })),
       }));
     return {
+      install: this.installCard(user, req, ctx, org, project, enabled),
       installed_count: installed.reduce((n, r) => n + r.skills.length, 0),
       last_installed_at: times.at(-1) ?? null,
       max_per_agent: MAX_PRELOADED_SKILLS,
@@ -270,6 +327,140 @@ export class SkillsController {
       // Switching changes what the agents load: the owner or an admin, at this computer (never from a phone).
       can_switch: canCtx(user, 'swap_capability', ctx) && !req.phone,
     };
+  }
+
+  // What the install panel lists: every skill Deir can fetch for this project, new, to update, installed, or
+  // waiting in an open pull request; who uses it; how it may be saved; and an install still running.
+  private installCard(user: Principal, req: DeirRequest, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, enabled: ReturnType<typeof allAgents>) {
+    const items = installStatus(ctx.project, ctx.company, this.home);
+    let pr = readSkillsPr(this.home, org, project);
+    if (pr && pr.ids.every((id) => items.find((i) => i.id === id)?.status !== 'new')) {
+      writeSkillsPr(this.home, org, project, null);
+      pr = null;
+    }
+    const roles = new Map<string, { department: string; index: number }>();
+    ctx.company.departments.forEach((d, index) => d.agents.forEach((a) => roles.set(a.role, { department: d.id, index })));
+    const branchOk = !ctx.project.git_exclude;
+    const modes: ('branch' | 'local')[] = branchOk ? ['branch', 'local'] : ['local'];
+    const running = [...this.jobs.values()].find((j) => j.key === projectLabel(org, project) && j.status === 'running') ?? null;
+    return {
+      items: items.map((i) => {
+        const gh = parseGithubSource(i.source);
+        const inPr = pr?.ids.includes(i.id) && i.status !== 'installed';
+        return {
+          id: i.id,
+          names: i.names,
+          capabilities: i.capabilities,
+          source: gh ? `${gh.owner}/${gh.repo}` : i.source,
+          ref: i.ref ? i.ref.slice(0, 7) : null,
+          status: inPr ? ('in-pr' as const) : i.status,
+          agents: enabled
+            .filter((a) => a.capabilities.some((c) => i.capabilities.includes(c)))
+            .map((a) => ({ role: a.role, name: a.name, department: roles.get(a.role)?.department ?? '', department_index: roles.get(a.role)?.index ?? 0 })),
+        };
+      }),
+      pr: pr ? { url: pr.url, branch: pr.branch } : null,
+      modes,
+      // A phone saves on a branch only: an install in place changes this computer's files unreviewed.
+      phone_modes: req.phone ? modes.filter((m) => m === 'branch') : modes,
+      git_exclude: !!ctx.project.git_exclude,
+      can_install: canCtx(user, 'swap_capability', ctx) && (!req.phone || branchOk),
+      running: running ? this.jobView(running) : null,
+    };
+  }
+
+  private jobView(j: InstallJob) {
+    const { key: _key, ...view } = j;
+    return view;
+  }
+
+  private startInstall(user: Principal, req: DeirRequest, org: string | null, project: string, raw: unknown): unknown {
+    needProject(user, 'swap_capability', org, project);
+    const ctx = projectContext(this.home, org, project);
+    const body = asRecord(raw);
+    const mode = asString(body.mode);
+    if (mode !== 'local' && mode !== 'branch') throw new HttpError(400, 'mode is "branch" or "local"');
+    if (req.phone && mode !== 'branch') throw new HttpError(403, 'not allowed from a phone: install in place at the computer, or on a branch');
+    if (mode === 'branch' && ctx.project.git_exclude) throw new HttpError(400, 'this repo keeps Deir’s files out of git: install in place');
+    const known = new Map(installStatus(ctx.project, ctx.company, this.home).map((i) => [i.id, i]));
+    const ids = [...new Set(asArray(body.ids).map((i) => asString(i)).filter(Boolean))];
+    if (!ids.length) throw new HttpError(400, 'ids: choose at least one skill');
+    const unknown = ids.filter((i) => !known.has(i));
+    if (unknown.length) throw new HttpError(400, `not in this project's install plan: ${unknown.join(', ')}`);
+    const key = projectLabel(org, project);
+    if ([...this.jobs.values()].some((j) => j.key === key && j.status === 'running')) throw new HttpError(409, 'an install is already running for this project');
+    for (const [id, j] of this.jobs) if (j.key === key) this.jobs.delete(id);
+    const job: InstallJob = {
+      id: `inst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      key,
+      mode,
+      ids,
+      total: ids.length,
+      done: 0,
+      current: null,
+      status: 'running',
+      installed: [],
+      problems: [],
+      branch: null,
+      pr_url: null,
+      compare_url: null,
+      message: null,
+      started_at: new Date().toISOString(),
+    };
+    this.jobs.set(job.id, job);
+    void this.runInstall(job, ctx, org, project, (id) => known.get(id)?.names.join(', ') ?? id);
+    return { job: this.jobView(job) };
+  }
+
+  private async runInstall(job: InstallJob, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, label: (id: string) => string): Promise<void> {
+    const opts = this.options.skillsFetch ? { fetch: this.options.skillsFetch } : {};
+    let work: BranchWork | null = null;
+    try {
+      if (job.mode === 'branch') {
+        work = startBranchInstall(ctx.project, this.home);
+        job.branch = work.branch;
+      }
+      for (const id of job.ids) {
+        job.current = label(id);
+        // Let the request that started this, and the polls, answer before the fetch holds the process.
+        await new Promise((r) => setImmediate(r));
+        const results = work ? installOnBranch(work, ctx.project, ctx.company, this.home, { ...opts, only: [id] }) : installSkills(ctx.project, ctx.company, this.home, { ...opts, only: [id] });
+        for (const r of results) {
+          job.installed.push(...r.installed.map((s) => s.name));
+          const why = problemOf(r);
+          if (why) job.problems.push({ id, message: why });
+        }
+        job.done++;
+      }
+      job.current = null;
+      if (work) {
+        const done = finishBranchInstall(work, { skills: job.installed, ...(this.options.openPullRequest ? { open: this.options.openPullRequest } : {}) });
+        work = null;
+        job.pr_url = done.pr_url;
+        job.compare_url = done.compare_url;
+        job.message = done.message ?? null;
+        if (!done.committed) job.branch = null;
+        const url = done.pr_url ?? done.compare_url;
+        if (url && done.pushed) writeSkillsPr(this.home, org, project, { ids: job.ids, url, branch: done.branch, at: new Date().toISOString() });
+      } else if (ctx.project.git_exclude) {
+        // A team repo keeps Deir's files out of git: the copied skills join the block in .git/info/exclude.
+        updateGitExclude(ctx.project.root, [...readGitExclude(ctx.project.root), ...installedSkillPaths(ctx.project.root)]);
+      }
+      job.status = job.installed.length || !job.problems.length ? 'done' : 'failed';
+    } catch (e) {
+      job.status = 'failed';
+      job.current = null;
+      job.message = messageOf(e);
+      if (work) abandonBranchInstall(work);
+    }
+    this.options.onProjectChanged?.(ctx.project.root);
+  }
+
+  private installJob(user: Principal, org: string | null, project: string, id: string): unknown {
+    needProject(user, 'read', org, project);
+    const job = this.jobs.get(id);
+    if (!job || job.key !== projectLabel(org, project)) throw new HttpError(404, 'no such install');
+    return { job: this.jobView(job) };
   }
 
   private setOptional(user: Principal, req: DeirRequest, org: string | null, project: string, cap: string, raw: unknown): unknown {

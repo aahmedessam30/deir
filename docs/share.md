@@ -112,7 +112,9 @@ budgets and skills, live. It can also:
 - see the runtimes your agents run in (Settings, Runtimes, and Profile, Where your agents run);
 - switch the dashboard's language (English or Arabic), which the agents follow too, and the theme,
   which is kept on the phone itself;
-- approve or reject what waits on you, and turn notifications on for itself.
+- approve or reject what waits on you, and turn notifications on for itself;
+- install a project's skills on a branch with a pull request (the owner or an admin; never in place, and
+  not in a repo that keeps Deir's files out of git).
 
 Everything else stays on the computer: adding projects, changing staff, flows, budgets, skills or
 members, the other settings (the agents' names and signatures, session rules, skill sources), your

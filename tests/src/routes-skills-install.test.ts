@@ -1,0 +1,212 @@
+// Installing skills from the dashboard: the Skills card lists what is new, to update or installed, and the
+// install route runs in place (the working copy) or on a branch (a worktree under DEIR_HOME, committed,
+// pushed, a pull request opened). A repo that keeps Deir's files out of git installs in place only.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { type Fetcher } from '@deir/core';
+import { isApiRoute, PHONE_ROUTES } from '@deir/server';
+import { officeApp, type OfficeTestApp } from './office-app.js';
+import { git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+
+const token = 'skills-install-token-0123456789ab';
+const local = 'http://127.0.0.1';
+const json = { 'x-deir-token': token, 'content-type': 'application/json', origin: local };
+const ORG_URL = `${local}/api/companies/northwind/projects/willow-studio`;
+
+interface Item { id: string; names: string[]; source: string; ref: string | null; status: string; agents: { role: string }[] }
+interface Job { id: string; status: string; done: number; total: number; installed: string[]; problems: { id: string; message: string }[]; pr_url: string | null; branch: string | null; message: string | null }
+interface Card {
+  installed_count: number;
+  install: { items: Item[]; modes: string[]; git_exclude: boolean; can_install: boolean; pr: { url: string; branch: string } | null; running: Job | null };
+}
+
+/** A fake git fetch: Ponytail has its two skills, every other source one skill named after the repo. */
+const fake: Fetcher = (repoUrl, ref, dest) => {
+  fs.mkdirSync(dest, { recursive: true });
+  if (repoUrl.includes('DietrichGebert/ponytail')) {
+    writeFiles(dest, {
+      'skills/ponytail/SKILL.md': '---\nname: ponytail\ndescription: lean\n---\nKeep it small.\n',
+      'skills/ponytail-review/SKILL.md': '---\nname: ponytail-review\ndescription: lean review\n---\nCut what is not needed.\n',
+    });
+  }
+  // A pinned commit is fetched as itself; a branch resolves to some commit.
+  return /^[0-9a-f]{7,40}$/.test(ref) ? ref.padEnd(40, '0') : 'c0ffee0000000000000000000000000000000004';
+};
+
+async function card(app: OfficeTestApp, url = `${ORG_URL}/skills`): Promise<Card> {
+  const res = await app.request(url, { headers: json });
+  assert.equal(res.status, 200);
+  return (await res.json()) as Card;
+}
+
+async function install(app: OfficeTestApp, body: unknown, url = `${ORG_URL}/skills/install`): Promise<{ status: number; job?: Job }> {
+  const res = await app.request(url, { method: 'POST', headers: json, body: JSON.stringify(body) });
+  const out = (await res.json()) as { job?: Job };
+  return { status: res.status, ...(out.job ? { job: out.job } : {}) };
+}
+
+async function finished(app: OfficeTestApp, id: string): Promise<Job> {
+  for (let i = 0; i < 200; i++) {
+    const res = await app.request(`${local}/api/companies/northwind/projects/willow-studio/skills/install/${id}`, { headers: json });
+    assert.equal(res.status, 200);
+    const { job } = (await res.json()) as { job: Job };
+    if (job.status !== 'running') return job;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('the install did not finish');
+}
+
+const ponytailId = (c: Card) => c.install.items.find((i) => i.names.includes('ponytail'))!.id;
+
+describe('the install routes', () => {
+  it('are API routes, and the phone may install on a branch', () => {
+    assert.ok(isApiRoute('POST', '/api/companies/northwind/projects/willow-studio/skills/install'));
+    assert.ok(isApiRoute('GET', '/api/projects/willow-studio/skills/install/inst-1?org=northwind'));
+    assert.ok(PHONE_ROUTES.includes('POST /api/projects/:project/skills/install'));
+  });
+});
+
+describe('installing skills in place', () => {
+  let sb: Sandbox;
+  let app: OfficeTestApp;
+  let root: string;
+  const changed: string[] = [];
+  before(() => {
+    sb = sandbox();
+    root = initProject(sb, 'repo', [], { staffed: true });
+    app = officeApp({ home: sb.deirHome, token, webDir: null, database: ':memory:', skillsFetch: fake, onProjectChanged: (r) => changed.push(r) });
+  });
+  after(() => sb.cleanup());
+
+  it('lists every fetchable skill as new, with its source and the agents that use it', async () => {
+    const c = await card(app);
+    assert.ok(c.install.items.length > 1);
+    assert.ok(c.install.items.every((i) => i.status === 'new'), 'nothing is installed yet');
+    const lean = c.install.items.find((i) => i.names.includes('ponytail'))!;
+    assert.equal(lean.source, 'DietrichGebert/ponytail');
+    assert.ok(lean.agents.length, 'an agent uses it');
+    assert.deepEqual(c.install.modes, ['branch', 'local']);
+    assert.equal(c.install.git_exclude, false);
+    assert.equal(c.install.can_install, true);
+    assert.equal(c.install.running, null);
+  });
+
+  it('refuses a bad mode, no skills, and a skill outside the plan', async () => {
+    const id = ponytailId(await card(app));
+    assert.equal((await install(app, { ids: [id], mode: 'somewhere' })).status, 400);
+    assert.equal((await install(app, { ids: [], mode: 'local' })).status, 400);
+    assert.equal((await install(app, { ids: ['github:nobody/nothing#x'], mode: 'local' })).status, 400);
+  });
+
+  it('installs the chosen skills, and the card shows them installed at once', async () => {
+    const id = ponytailId(await card(app));
+    const started = await install(app, { ids: [id], mode: 'local' });
+    assert.equal(started.status, 202);
+    assert.equal(started.job?.total, 1);
+    const job = await finished(app, started.job!.id);
+    assert.equal(job.status, 'done');
+    assert.deepEqual(job.installed, ['ponytail']);
+    assert.ok(fs.existsSync(path.join(root, '.claude', 'skills', 'ponytail', 'SKILL.md')));
+    const c = await card(app);
+    assert.equal(c.install.items.find((i) => i.id === id)?.status, 'installed');
+    assert.equal(c.installed_count, 1);
+    // macOS: the temp folder is a link (/var to /private/var); the office names the real path.
+    assert.ok(changed.map((r) => fs.realpathSync(r)).includes(fs.realpathSync(root)), 'the agents are rendered again');
+  });
+
+  it('reports a source with nothing to install as a problem, not a crash', async () => {
+    const other = (await card(app)).install.items.find((i) => i.status === 'new')!;
+    const job = await finished(app, (await install(app, { ids: [other.id], mode: 'local' })).job!.id);
+    assert.equal(job.status, 'failed');
+    assert.equal(job.problems[0]?.id, other.id);
+  });
+});
+
+describe('installing skills on a branch with a pull request', () => {
+  let sb: Sandbox;
+  let app: OfficeTestApp;
+  let root: string;
+  let remote: string;
+  const opened: { branch: string; base: string; title: string }[] = [];
+  // The office commits with the person's git identity; a CI machine has none, so this run names one.
+  const identity = { GIT_AUTHOR_NAME: 'Sam Carter', GIT_AUTHOR_EMAIL: 'sam@example.com', GIT_COMMITTER_NAME: 'Sam Carter', GIT_COMMITTER_EMAIL: 'sam@example.com' };
+  const saved: Record<string, string | undefined> = {};
+  before(() => {
+    for (const [k, v] of Object.entries(identity)) {
+      saved[k] = process.env[k];
+      process.env[k] = v;
+    }
+    sb = sandbox();
+    root = initProject(sb, 'repo', [], { staffed: true });
+    git(sb, root, ['add', '-A']);
+    git(sb, root, ['commit', '-q', '-m', 'deir']);
+    remote = path.join(sb.dir, 'remote.git');
+    git(sb, sb.dir, ['init', '-q', '--bare', remote]);
+    git(sb, root, ['remote', 'add', 'origin', remote]);
+    git(sb, root, ['push', '-q', 'origin', 'main']);
+    app = officeApp({
+      home: sb.deirHome,
+      token,
+      webDir: null,
+      database: ':memory:',
+      skillsFetch: fake,
+      openPullRequest: (_cwd, branch, base, title) => {
+        opened.push({ branch, base, title });
+        return 'https://github.example/northwind/willow-studio/pull/7';
+      },
+    });
+  });
+  after(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    sb.cleanup();
+  });
+
+  it('commits on a new branch, pushes it, opens the pull request, and leaves the working copy alone', async () => {
+    const before = git(sb, root, ['status', '--porcelain']).stdout;
+    const id = ponytailId(await card(app));
+    const job = await finished(app, (await install(app, { ids: [id], mode: 'branch' })).job!.id);
+    assert.equal(job.status, 'done', JSON.stringify(job));
+    assert.equal(job.pr_url, 'https://github.example/northwind/willow-studio/pull/7');
+    assert.match(job.branch ?? '', /^deir\/skills-/);
+    assert.deepEqual(opened.map((o) => o.base), ['main']);
+    assert.match(opened[0]!.title, /ponytail/);
+    const files = git(sb, remote, ['ls-tree', '-r', '--name-only', job.branch!]).stdout.split('\n');
+    assert.ok(files.includes('.claude/skills/ponytail/SKILL.md'));
+    assert.ok(files.includes('.deir/skills.lock.json'));
+    assert.equal(git(sb, root, ['status', '--porcelain']).stdout, before, 'the working copy is untouched');
+    assert.ok(!fs.existsSync(path.join(root, '.claude', 'skills', 'ponytail')));
+    assert.equal(git(sb, root, ['worktree', 'list']).stdout.split('\n').length, 1, 'the worktree is removed');
+    const c = await card(app);
+    assert.equal(c.install.items.find((i) => i.id === id)?.status, 'in-pr');
+    assert.equal(c.install.pr?.url, 'https://github.example/northwind/willow-studio/pull/7');
+  });
+});
+
+describe('a repo that keeps Deir out of git', () => {
+  let sb: Sandbox;
+  let app: OfficeTestApp;
+  let root: string;
+  before(() => {
+    sb = sandbox();
+    root = initProject(sb, 'repo', [], { staffed: true });
+    fs.appendFileSync(path.join(root, '.deir', 'project.yaml'), '\ngit_exclude: true\n');
+    app = officeApp({ home: sb.deirHome, token, webDir: null, database: ':memory:', skillsFetch: fake });
+  });
+  after(() => sb.cleanup());
+
+  it('installs in place only, and keeps the skills out of git', async () => {
+    const c = await card(app);
+    assert.deepEqual(c.install.modes, ['local']);
+    assert.equal(c.install.git_exclude, true);
+    const id = ponytailId(c);
+    assert.equal((await install(app, { ids: [id], mode: 'branch' })).status, 400);
+    const job = await finished(app, (await install(app, { ids: [id], mode: 'local' }, `${local}/api/projects/willow-studio/skills/install?org=northwind`)).job!.id);
+    assert.equal(job.status, 'done');
+    assert.match(fs.readFileSync(path.join(root, '.git', 'info', 'exclude'), 'utf8'), /\.claude\/skills\/ponytail/);
+  });
+});

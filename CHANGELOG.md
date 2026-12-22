@@ -6,6 +6,20 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Install skills from the dashboard.** The project page's Skills card says how many skills are new or
+  updated, and **Review and install** opens a panel (a bottom sheet on a phone) with each skill's source,
+  version and agents. Save the install on a branch with a pull request (your checkout is left alone; works from
+  a paired phone) or leave the changes in the repo. A repo that keeps Deir's files out of git installs in
+  place only.
+- The **Skills** page lists each project's skills, installed or waiting, with a filter, the same install
+  panel, and per skill its capability, pinned version, content hash, scan and swap.
+
+### Changed
+
+- The Skills card shows a skill's whole name on a phone, and the installed skills right after an install.
+
 ## 0.1.0 - 2026-12-22
 
 The first release.

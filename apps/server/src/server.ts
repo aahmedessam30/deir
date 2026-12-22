@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import type { INestApplication } from '@nestjs/common';
-import { Database, hasUsers, homeDb, type Mailer } from '@deir/core';
+import { Database, hasUsers, homeDb, type Fetcher, type Mailer, type PullRequestOpener } from '@deir/core';
 import { AppModule } from './app.module.js';
 import { ErrorFilter } from './common/errors/error.filter.js';
 import { jsonBody } from './common/http/request.js';
@@ -51,6 +51,10 @@ export interface ServerAppOptions {
   onProjectChanged?: (root: string) => void;
   /** Server mode: how push notifications are posted (default: fetch). */
   pushFetch?: PushFetch;
+  /** How the dashboard's skill install fetches a source (tests pass their own; default git). */
+  skillsFetch?: Fetcher;
+  /** How a skill install on a branch opens its pull request (tests pass their own; default "gh pr create"). */
+  openPullRequest?: PullRequestOpener;
   /** The database file; ':memory:' in tests. Default: DEIR_HOME/deir.db. */
   database?: string;
   /** The share listener ("deir share"): paired phones only, on these addresses. */
@@ -87,6 +91,8 @@ export async function createServerApp(opts: ServerAppOptions): Promise<ServerApp
       ...(opts.onProjectChanged ? { onProjectChanged: opts.onProjectChanged } : {}),
       ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
       ...(opts.share ? { share: opts.share } : {}),
+      ...(opts.skillsFetch ? { skillsFetch: opts.skillsFetch } : {}),
+      ...(opts.openPullRequest ? { openPullRequest: opts.openPullRequest } : {}),
     };
     app = await NestFactory.create(AppModule.forRoot(options, db), new ExpressAdapter(), { bodyParser: false, logger: false, abortOnError: false });
     app.useGlobalFilters(new ErrorFilter());

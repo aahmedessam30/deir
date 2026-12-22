@@ -455,8 +455,52 @@ export interface TemplateSummary {
   departments: { id: string; name: string; agents: { role: string; name: string; enabled: boolean; perRelease: boolean }[] }[];
 }
 
+/** One skill Deir can fetch for a project, and where it stands. */
+export interface SkillInstallItem {
+  /** source#skill: what the install route takes. */
+  id: string;
+  names: string[];
+  capabilities: string[];
+  /** owner/repo for GitHub sources. */
+  source: string;
+  ref: string | null;
+  status: 'new' | 'update' | 'installed' | 'in-pr';
+  agents: { role: string; name: string; department: string; department_index: number }[];
+}
+
+/** An install started from the dashboard. */
+export interface SkillInstallJob {
+  id: string;
+  mode: 'branch' | 'local';
+  ids: string[];
+  total: number;
+  done: number;
+  current: string | null;
+  status: 'running' | 'done' | 'failed';
+  installed: string[];
+  problems: { id: string; message: string }[];
+  branch: string | null;
+  pr_url: string | null;
+  compare_url: string | null;
+  message: string | null;
+  started_at: string;
+}
+
+/** What the install panel needs: the skills, how they may be saved, and an install still running. */
+export interface SkillInstallState {
+  items: SkillInstallItem[];
+  pr: { url: string; branch: string } | null;
+  modes: ('branch' | 'local')[];
+  /** The modes this device may use (a phone: the branch only). */
+  phone_modes: ('branch' | 'local')[];
+  git_exclude: boolean;
+  can_install: boolean;
+  running: SkillInstallJob | null;
+}
+
 /** The project page's Skills card. */
 export interface ProjectSkillsCard {
+  install: SkillInstallState;
   installed_count: number;
   last_installed_at: string | null;
   max_per_agent: number;
@@ -518,6 +562,9 @@ export const workApi = {
   addSkill: (org: string | null, project: string, cap: string, skill: SkillInput) =>
     api<{ approval: Approval }>(`${projectBase(org, project)}/capabilities/${e(cap)}/skills`, { method: 'POST', body: skill }),
   skillsCard: (org: string | null, project: string) => api<ProjectSkillsCard>(`${projectBase(org, project)}/skills`),
+  installSkills: (org: string | null, project: string, ids: string[], mode: 'branch' | 'local') =>
+    api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install`, { method: 'POST', body: { ids, mode } }),
+  installJob: (org: string | null, project: string, id: string) => api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install/${e(id)}`),
   setOptionalSkill: (org: string | null, project: string, cap: string, on: boolean) =>
     api<{ ok: true; capability: string; on: boolean }>(`${projectBase(org, project)}/optional-skills/${e(cap)}`, { method: 'POST', body: { on } }),
   discovery: () => api<DiscoveryData>('/api/skills/discovery'),

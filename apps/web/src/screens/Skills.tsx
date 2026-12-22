@@ -8,10 +8,11 @@ import { ShieldCheck, ShieldAlert } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApprovalActions } from '../components/work/ApprovalActions';
-import { workApi, type ApprovalRow, type CapabilityRow, type SkillRow, type SkillsProject } from '../components/work/api';
+import { workApi, type ApprovalRow, type CapabilityRow, type SkillInstallItem, type SkillRow, type SkillsProject } from '../components/work/api';
 import { ColLabel, EmptyState, ErrorState, LoadingState, requesterLabel, shortHash, useLiveReload } from '../components/work/ui';
 import { RepoSkills } from '../components/skills/RepoSkills';
 import { SkillDiscovery } from '../components/skills/SkillDiscovery';
+import { ProjectSkillsInstall } from '../components/skills/ProjectSkillsInstall';
 import { PageHeader } from '../components/PageHeader';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -22,18 +23,6 @@ import { useApi } from '../hooks/useApi';
 import { errorMessage } from '../lib/api';
 import { relativeTime } from '../lib/format';
 import { formatNumber, t, tp } from '../lib/i18n';
-
-/** A translated sentence with a command in it: `{command}` in the text marks where the <code> goes. */
-function WithCommand({ text, command }: { text: string; command: string }) {
-  const [before = '', after = ''] = t(text).split('{command}');
-  return (
-    <>
-      {before}
-      <code dir="ltr">{command}</code>
-      {after}
-    </>
-  );
-}
 
 function keyOf(p: Pick<SkillsProject, 'org' | 'project'>): string {
   return `${p.org ?? ''}/${p.project}`;
@@ -116,17 +105,26 @@ export default function Skills() {
                     sources: tp(current.installed.sources_planned, '{n} source', '{n} sources'),
                   })}
                   {current.installed.changed.length ? t('; changed since install: {skills}', { skills: current.installed.changed.join(t(', ')) }) : ''}
-                  {current.installed.sources_installed < current.installed.sources_planned ? (
-                    <>
-                      {' '}
-                      <WithCommand text="(run {command} in your terminal)" command="deir skills install --yes" />
-                    </>
-                  ) : null}
+                  {current.installed.sources_installed < current.installed.sources_planned ? ` ${t('(install them in the list below)')}` : null}
                 </span>
               ) : null}
             </p>
           </div>
           {notice ? <FormMessage kind="success">{notice}</FormMessage> : null}
+          <ProjectSkillsInstall
+            key={keyOf(current)}
+            org={current.org}
+            project={current.project}
+            details={(item) => (
+              <SkillDetails
+                item={item}
+                caps={caps}
+                canSwap={current.can_swap}
+                onSwap={(c) => setDialog({ kind: 'swap', cap: c })}
+              />
+            )}
+          />
+          <h2 className="m-0 mt-2 font-sans text-xs font-semibold uppercase tracking-[0.05em] text-muted">{t('Capabilities and versions')}</h2>
           <Card className="p-0">
             <ScrollBox size="table" table label={t('Skill registry, scrolls')}>
               {/* Wide enough that ids, sources and hashes keep their shape; narrower screens scroll it sideways. */}
@@ -206,6 +204,56 @@ export default function Skills() {
         </>
       ) : null}
     </>
+  );
+}
+
+/** A skill's details on the Skills page: per capability it serves, the version, hash, scan, review and the swap. */
+function SkillDetails({ item, caps, canSwap, onSwap }: { item: SkillInstallItem; caps: CapabilityRow[]; canSwap: boolean; onSwap: (c: CapabilityRow) => void }) {
+  const rows = item.capabilities.flatMap((id) => {
+    const c = caps.find((x) => x.id === id);
+    if (!c) return [];
+    const s = c.skills.find((x) => x.source && shortSource(x.source) === item.source) ?? c.skills[0];
+    return s ? [{ c, s }] : [];
+  });
+  if (!rows.length) return <span className="text-xs text-muted">{t('No capability here uses it now.')}</span>;
+  return (
+    <dl className="m-0 grid gap-3">
+      {rows.map(({ c, s }) => (
+        <div key={c.id} className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px] sm:grid-cols-[repeat(5,auto)_1fr] sm:items-center">
+          <div className="flex flex-col">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted">{t('Capability')}</dt>
+            <dd className="m-0 font-mono">
+              <bdi dir="ltr">{c.id}</bdi>
+            </dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted">{t('Pinned')}</dt>
+            <dd className="m-0 font-mono text-xs">{s.ref && s.ref !== 'to-pin' ? <bdi dir="ltr">{shortRef(s.ref)}</bdi> : <span className="text-gold-ink">{t('to pin')}</span>}</dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted">{t('Content hash')}</dt>
+            <dd className="m-0 font-mono text-xs">{s.sha256 ? <bdi dir="ltr">{shortHash(s.sha256)}</bdi> : <span className="text-muted">{t('none')}</span>}</dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted">{t('Scan')}</dt>
+            <dd className="m-0">
+              <ScanCell s={s} />
+            </dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted">{t('Status')}</dt>
+            <dd className="m-0">{reviewBadge(s.review)}</dd>
+          </div>
+          {canSwap ? (
+            <div className="sm:justify-self-end">
+              <Button size="sm" onClick={() => onSwap(c)}>
+                {t('Swap')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ))}
+    </dl>
   );
 }
 

@@ -45,6 +45,7 @@ export * from './staff.js';
 export * from './preferences.js';
 export * from './sessions.js';
 export * from './session-board.js';
+export * from './session-names.js';
 export * from './search.js';
 export * from './heavy-lock.js';
 export * from './identity.js';

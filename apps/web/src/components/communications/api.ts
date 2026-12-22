@@ -25,6 +25,8 @@ export interface CommMessage {
   event: string;
   status?: string;
   needs_you?: boolean;
+  /** The Claude Code session it came from, by its name. */
+  session_name?: string;
 }
 
 export interface WorkSpan {

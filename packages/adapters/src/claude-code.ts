@@ -1,5 +1,6 @@
 // Claude Code adapter (first-class): subagents in .claude/agents, skills in .claude/skills, the /feature
-// command, and hooks for PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStop and Stop.
+// command, and hooks for PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStart,
+// SubagentStop and Stop.
 import { agentInstructions, featureFlowSkill, handoffSkill } from './content.js';
 import { GENERATED_MARK, type Adapter, type FileWrite, type HookMatcherGroup, type HookSettings, type RenderContext } from './types.js';
 
@@ -9,6 +10,7 @@ export const CLAUDE_HOOK_EVENTS: Record<string, { command: string; matcher?: str
   PostToolUse: { command: 'post-tool-use', matcher: 'Read|Edit|Write|MultiEdit|NotebookEdit', timeout: 30 },
   UserPromptSubmit: { command: 'user-prompt-submit', timeout: 30 },
   SessionStart: { command: 'session-start', timeout: 30 },
+  SubagentStart: { command: 'subagent-start', timeout: 30 },
   SubagentStop: { command: 'subagent-stop', timeout: 60 },
   Stop: { command: 'stop', timeout: 60 },
 };

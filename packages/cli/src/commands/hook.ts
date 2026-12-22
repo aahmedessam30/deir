@@ -8,6 +8,7 @@ import {
   requestBudgetRaise, sessionContext, StackNotApprovedError, tryLoadContext, updateFeature, type ProjectContext,
   parseStaffIntent, setProjectDepartment, realPath, recordSession, loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention,
   roleTitle, readPreferences, heavyCommandIn, heavyPatterns, type SessionKind, findProjectRoot, guardPolicy, loadProject,
+  noteSessionName, roleForAgentType,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -141,7 +142,10 @@ function userPromptSubmit(input: HookInput): number {
     );
   }
   const sid = asString(input.session_id);
-  if (sid) touchSession(ctx.project.root, sid);
+  if (sid) {
+    touchSession(ctx.project.root, sid);
+    noteSessionName(ctx.project.root, sid, asString(input.transcript_path));
+  }
   // "@Ptah ..." / "@backend ...": the human addressed one agent; Horus passes it on as is.
   const mention = verdict.kind === 'decision' ? null : parseMention(ctx.company, prompt);
   if (mention && actorRole(ctx, input) === 'chief-of-staff' && mention.agent.role !== 'chief-of-staff') {
@@ -177,6 +181,7 @@ function sessionStart(input: HookInput): number {
     const isNew = !loadSession(ctx.project.root, sid);
     recordSession(ctx.project.root, { id: sid, ...rec });
     if (isNew) eventStore(ctx.project.root).append({ type: 'session.started', actor: role, session: sid, ...(feature ? { feature } : {}), data: { kind, source: asString(input.source) || 'startup' } });
+    noteSessionName(ctx.project.root, sid, asString(input.transcript_path));
   }
   const who = ctx.company.departments.flatMap((d) => d.agents).find((a) => a.role === role);
   const text = [sessionContext(ctx), ...sessionRoleLines(rec, { name: who?.name ?? role, role })].join('\n');
@@ -232,6 +237,37 @@ export function lastHandoffLine(transcript: string): Record<string, string> | nu
   return null;
 }
 
+/**
+ * A sub-agent started or stopped: the role its type stands for works, or is done. Only metadata is
+ * recorded (role, session, the sub-agent's id, the time); never its prompt or its output. Sub-agent types
+ * that stand for no Deir role (general-purpose, Explore, ...) record nothing.
+ */
+function subagentEvent(ctx: ProjectContext, input: HookInput, type: 'agent.started' | 'agent.stopped'): void {
+  const role = roleForAgentType(ctx.company, input.agent_type);
+  if (!role) return;
+  const plain = (v: string) => (/^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : '');
+  const sid = plain(asString(input.session_id));
+  const agentId = plain(asString(input.agent_id));
+  const session = sid ? loadSession(ctx.project.root, sid) : null;
+  const slug = session?.feature ?? activeFeature(ctx.project.root);
+  const feature = slug && listFeatures(ctx.project.root).includes(slug) ? slug : undefined;
+  if (sid) touchSession(ctx.project.root, sid);
+  eventStore(ctx.project.root).append({
+    type,
+    actor: role,
+    ...(feature ? { feature } : {}),
+    ...(sid ? { session: sid } : {}),
+    ...(agentId ? { data: { agent_id: agentId } } : {}),
+  });
+}
+
+/** SubagentStart: the sub-agent's role turns busy on the office floor. */
+function subagentStart(input: HookInput): number {
+  const ctx = tryLoadContext(cwdOf(input));
+  if (ctx) subagentEvent(ctx, input, 'agent.started');
+  return 0;
+}
+
 /** SubagentStop and Stop: spend, the subagent's handoff line, status, and what the DoD still misses. */
 function stopEvent(input: HookInput, subagent: boolean): number {
   const ctx = tryLoadContext(cwdOf(input));
@@ -240,6 +276,8 @@ function stopEvent(input: HookInput, subagent: boolean): number {
   const transcript = asString(subagent ? input.agent_transcript_path : input.transcript_path);
   const notes: string[] = [];
   if (transcript) recordTranscriptSpend(ctx.home, ctx.company, ctx.project, role, transcript, asString(input.session_id) || undefined);
+  if (subagent) subagentEvent(ctx, input, 'agent.stopped');
+  else if (asString(input.session_id)) noteSessionName(ctx.project.root, asString(input.session_id), asString(input.transcript_path));
   const slug = activeFeature(ctx.project.root);
   if (!slug || !listFeatures(ctx.project.root).includes(slug)) return 0;
 
@@ -265,7 +303,6 @@ function stopEvent(input: HookInput, subagent: boolean): number {
         if (s.agents[role]?.status !== 'done') s.agents[role] = { status: 'stopped', at: new Date().toISOString() };
       });
     }
-    eventStore(ctx.project.root).append({ type: 'agent.stopped', actor: role, feature: slug, ...(asString(input.session_id) ? { session: asString(input.session_id) } : {}) });
   }
 
   const dod = checkDod(ctx.project, slug);
@@ -288,20 +325,33 @@ export async function hookCommand(argv: string[]): Promise<number> {
     }
     return 0;
   }
+  if (event === 'pre-tool-use') return preToolUse(input);
+  if (!HOOK_EVENTS.has(event ?? '')) throw new UsageError(`usage: deir hook <${[...HOOK_EVENTS].join('|')}>`);
+  // Every other hook only records and informs: it never fails or blocks the session, whatever its input.
+  try {
+    return otherHook(event!, input);
+  } catch {
+    return 0;
+  }
+}
+
+const HOOK_EVENTS = new Set(['pre-tool-use', 'post-tool-use', 'user-prompt-submit', 'session-start', 'subagent-start', 'subagent-stop', 'stop']);
+
+function otherHook(event: string, input: HookInput): number {
   switch (event) {
-    case 'pre-tool-use':
-      return preToolUse(input);
     case 'user-prompt-submit':
       return userPromptSubmit(input);
     case 'session-start':
       return sessionStart(input);
     case 'post-tool-use':
       return postToolUse(input);
+    case 'subagent-start':
+      return subagentStart(input);
     case 'subagent-stop':
       return stopEvent(input, true);
     case 'stop':
       return stopEvent(input, false);
     default:
-      throw new UsageError('usage: deir hook <pre-tool-use|post-tool-use|user-prompt-submit|session-start|subagent-stop|stop>');
+      return 0;
   }
 }

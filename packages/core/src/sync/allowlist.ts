@@ -38,6 +38,8 @@ export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   'stack.approved': ['approval'],
   // Types that send no data: the type, time and actor only.
   'agent.stopped': [],
+  // A session's title is free text the person typed: it stays on the laptop.
+  'session.named': [],
   'guard.set': [],
   'project.move': [],
   'release.marketing_requested': [],

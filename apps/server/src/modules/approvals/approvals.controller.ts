@@ -3,7 +3,7 @@
 // lock was freed). On a server, the approvals synced from linked laptops are listed and decided here too: a
 // decision goes down to the laptop that raised the approval.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
-import { asRecord, asString, canProject, decide, eventStore, heavyKind, homeDb, listApprovals, listFeatures, loadFeature, orgOf, type Principal } from '@deir/core';
+import { asRecord, asString, canProject, decide, eventStore, heavyKind, homeDb, listApprovals, listFeatures, loadFeature, orgOf, sessionNames, type Principal } from '@deir/core';
 import { AppError } from '../../common/errors/app-error.js';
 import { allContexts, canCtx, findApproval, needProject } from '../../common/access.js';
 import { HttpError } from '../../common/errors/http-error.js';
@@ -52,8 +52,9 @@ export class ApprovalsController {
     const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
     return allContexts(this.options.home)
       .filter((ctx) => canCtx(user, 'read', ctx))
-      .flatMap((ctx) =>
-        eventStore(ctx.project.root)
+      .flatMap((ctx) => {
+        const names = sessionNames(ctx.project.root);
+        return eventStore(ctx.project.root)
           .list()
           .filter((e) => e.at >= since && ((e.type === 'heavy.taken' && asRecord(e.data).waited_since) || (e.type === 'heavy.released' && asRecord(e.data).auto)))
           .map((e) => {
@@ -66,14 +67,15 @@ export class ApprovalsController {
               project: ctx.project.id,
               project_name: ctx.project.name,
               label: asString(d.label),
+              session_name: (e.session && names.get(e.session)) || null,
               command: asString(d.command),
               what: e.type === 'heavy.taken' ? asString(d.kind) || heavyKind(asString(d.command)) : null,
               waited_since: asString(d.waited_since) || null,
               reason: asString(d.reason) || null,
               feature: e.feature ?? null,
             };
-          }),
-      )
+          });
+      })
       .concat(this.options.mode === 'server' ? (overrideNotices(homeDb(this.options.home), user, since) as never[]) : [])
       .sort((a, b) => b.at.localeCompare(a.at))
       .slice(0, 50);

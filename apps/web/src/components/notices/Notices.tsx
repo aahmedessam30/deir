@@ -21,6 +21,8 @@ export interface Notice {
   project: string;
   project_name: string;
   label: string;
+  /** The name of the session that held the lock, when it has one. */
+  session_name?: string | null;
   command: string;
   what: string | null;
   waited_since: string | null;
@@ -81,8 +83,8 @@ export function Notices() {
                         decision: n.laptop_decision === 'approved' ? t('approved') : t('rejected'),
                       })
                     : n.kind === 'heavy.turn'
-                    ? t('{who}: its turn came, and it took the heavy lock by itself to run {what}.', { who: n.label, what: heavyWhat(n.what ?? 'other') })
-                    : t('{who} stopped while holding the heavy lock, so the lock freed itself.', { who: n.label })}
+                    ? t('{who}: its turn came, and it took the heavy lock by itself to run {what}.', { who: n.session_name || n.label, what: heavyWhat(n.what ?? 'other') })
+                    : t('{who} stopped while holding the heavy lock, so the lock freed itself.', { who: n.session_name || n.label })}
                 </p>
                 <p className="m-0 text-muted">
                   {n.kind === 'heavy.turn' ? tp(mins, 'It waited {n} minute.', 'It waited {n} minutes.') + ' ' : ''}

@@ -23,8 +23,8 @@ sessions board, settings and profile, plus sign-in, setup and password reset.
 
 - **Claude Code** has the fullest integration. `deir init` renders `.claude/agents/*.md` (one subagent per enabled
   agent, model from its tier), `.claude/skills/deir-feature-flow` (the chief of staff's flow),
-  `.claude/skills/deir-handoff-<agent>` (one per agent), the `/feature` command, and merges six hooks
-  (PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStop, Stop) into
+  `.claude/skills/deir-handoff-<agent>` (one per agent), the `/feature` command, and merges seven hooks
+  (PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStart, SubagentStop, Stop) into
   `.claude/settings.local.json` in exec form. Your other settings are kept.
 - **Codex** gets an `AGENTS.md` section and `.agents/skills`. **Cursor, OpenCode, Gemini CLI** and other
   tools that read `AGENTS.md` and Agent Skills use the `generic` runtime. They have no Deir hooks.

@@ -4,7 +4,7 @@
 // cleanup on unmount, and the scene built with the real three@0.128 (WebGLRenderer stubbed).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { eventToOffice, pendingAsks } from '../src/office/live.js';
+import { eventToOffice, pendingAsks, sessionDesks, sessionFigure, sessionHolds } from '../src/office/live.js';
 import { planFromRoster } from '../src/office/plan.js';
 import { boot, checkLayout, makeEl, rectOverlap } from './office-harness.js';
 
@@ -105,29 +105,51 @@ describe('office engine: live floor', () => {
     b.engine.destroy();
   });
 
-  it('a handoff travels the corridor as a packet with the task name, the receiver turns busy, the sender ends done and settles back to idle', async () => {
+  it('a new task: the sender walks to the receiver, says the task in a bubble, walks back; then the receiver works', async () => {
     const b = await boot({ plan: livePlan(), demo: false });
-    const [act] = eventToOffice({ at: '2026-12-19T10:00:00Z', type: 'handoff', actor: 'backend-builder', feature: 'contact-form',
-      data: { from: 'backend-builder', to: 'code-reviewer', note: 'PR #41 ready', status: 'done', files: ['build-log.md'] } }, roster).actions;
+    const [act] = eventToOffice({ at: '2026-12-19T10:00:00Z', type: 'handoff', actor: 'architect', feature: 'contact-form',
+      data: { from: 'architect', to: 'backend-builder', note: 'Plan v2 ready', status: 'done', files: ['plan.md'] } }, roster).actions;
+    assert.equal(act.kind, 'task');
     b.engine.apply(act);
-    const ptah = b.api.A['backend-builder'], maat = b.api.A['code-reviewer'];
-    assert.equal(b.api.packets.length, 1, 'no packet set off');
-    const pk = b.api.packets[0];
-    assert.equal(ptah.state, 'seat', 'the sender stays at the desk');
-    assert.equal(ptah.status, 'working');
-    b.step(30);
-    const tag = b.api.buildItems(b.api.V2).find((i) => i.kind === 'tag');
-    assert.match(tag?.text ?? '', /^Review: PR #41 ready/, 'the task name rides over the packet');
-    let moved = false;
-    for (let i = 0; i < 2000 && b.api.packets.length; i++) { b.step(1); moved ||= Math.hypot(pk.x - ptah.seat.x, pk.y - ptah.seat.y) > 3; }
-    assert.ok(moved, 'the packet never left the desk');
-    assert.equal(b.api.packets.length, 0, 'the packet never arrived');
-    assert.equal(maat.status, 'working');
-    assert.match(b.api.actOf(maat), /^Review: PR #41 ready/, 'the receiver says what it works on');
-    b.step(2);
-    assert.equal(ptah.state, 'seat'); assert.equal(ptah.status, 'done');
+    const imhotep = b.api.A.architect, ptah = b.api.A['backend-builder'];
+    assert.equal(imhotep.state, 'walk', 'the sender gets up');
+    assert.equal('packets' in b.api, false, 'no packet any more');
+    let arrived = false;
+    for (let i = 0; i < 4000 && !arrived; i++) { b.step(1); arrived = imhotep.state === 'visit'; }
+    assert.ok(arrived, 'the sender never reached the desk');
+    assert.ok(Math.hypot(imhotep.x - ptah.out[0][0], imhotep.y - ptah.out[0][1]) < 0.01, "he stands behind the receiver's chair");
+    assert.equal(ptah.status, 'idle', 'the receiver waits for the task');
+    b.engine.setView('2d'); b.step(2);
+    const bubble = b.api.buildItems(b.api.V2).find((it) => it.kind === 'bubble' && it.task);
+    assert.match(bubble?.lines.join(' ') ?? '', /Plan v2 ready/, 'the task name shows in a bubble over the sender');
+    for (let i = 0; i < 400 && ptah.status !== 'working'; i++) b.step(1);
+    assert.equal(ptah.status, 'working', 'the receiver starts once told');
+    assert.match(b.api.actOf(ptah), /Plan v2 ready/);
+    for (let i = 0; i < 4000 && imhotep.state !== 'seat'; i++) b.step(1);
+    assert.equal(imhotep.state, 'seat', 'he walks back to his desk');
+    assert.ok(Math.hypot(imhotep.x - imhotep.seat.x, imhotep.y - imhotep.seat.y) < 0.01);
+    assert.equal(imhotep.status, 'done');
     b.step(3000); // > 40 s later
-    assert.equal(ptah.status, 'idle', 'done never settled');
+    assert.equal(imhotep.status, 'idle', 'done never settled');
+    b.engine.destroy();
+  });
+
+  it('a short message: nobody walks; a chat bubble over the sender and a message icon on the receiver desk', async () => {
+    const b = await boot({ plan: livePlan(), demo: false });
+    b.engine.apply({ t: 'msg', kind: 'chat', from: 'code-reviewer', to: 'backend-builder', text: 'Review back: validate the phone field', after: 'done', toAfter: 'working', quiet: true });
+    const maat = b.api.A['code-reviewer'], ptah = b.api.A['backend-builder'];
+    assert.equal(maat.state, 'seat'); assert.equal(ptah.state, 'seat');
+    assert.equal(maat.path.length + ptah.path.length, 0, 'nobody walks');
+    assert.equal(maat.bubble.kind, 'chat');
+    assert.equal(ptah.status, 'working');
+    for (const view of ['2d', '3d']) {
+      b.engine.setView(view); if (view === '3d') b.api.setPr3(b.api.o3); b.step(2);
+      const items = b.api.buildItems(view === '2d' ? b.api.V2 : b.api.V3);
+      assert.ok(items.some((it) => it.kind === 'bubble' && it.chat), `${view}: no chat bubble`);
+      assert.ok(items.some((it) => it.kind === 'mail'), `${view}: no message icon on the desk`);
+    }
+    b.step(1200); // ~20 s: the icon goes out
+    assert.equal(ptah.mail, null);
     b.engine.destroy();
   });
 
@@ -260,23 +282,31 @@ describe('office engine with the real three@0.128 (WebGLRenderer stubbed)', () =
   });
 });
 
-describe('office engine: live activity (sessions, bubbles, packets, lit rooms, approval marks, the agent card)', () => {
+describe('office engine: live activity (sessions, bubbles, chats, lit rooms, approval marks, the agent card)', () => {
   const livePlan = () => planFromRoster(TEMPLATE, 'You');
 
-  it('a live session keeps its agent working with no events, says what it works on, and lets go when the session stops', async () => {
-    const b = await boot({ plan: livePlan(), demo: false });
-    const horus = b.api.A['chief-of-staff'];
-    assert.equal(horus.status, 'idle');
-    b.engine.setHeld({ 'chief-of-staff': 'In a session with you' });
+  it('two live sessions are two working desks under their own names; the legend counts them, Horus stays idle', async () => {
+    const cards = [
+      { id: 's1', name: 'Northwind API', kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, last_at: '2026-12-19T10:00:00Z' },
+      { id: 's2', name: 'Willow Studio web', kind: 'horus', role: 'chief-of-staff', title: 'Horus', status: 'working', live: true, last_at: '2026-12-19T10:00:00Z' },
+    ];
+    const plan = planFromRoster(sessionDesks(TEMPLATE, cards), 'You');
+    const desks = new Map([...roster, ...cards.map((c) => [sessionFigure(c.id), { name: c.name, role: c.role }])]);
+    const b = await boot({ plan, demo: false });
+    const one = b.api.A['session:s1'], two = b.api.A['session:s2'], horus = b.api.A['chief-of-staff'];
+    assert.equal(one.name, 'Northwind API'); assert.equal(two.name, 'Willow Studio web');
+    assert.equal(one.dept, 'leadership');
+    b.engine.setHeld(sessionHolds(cards, desks));
     b.step(2);
-    assert.equal(horus.status, 'working', 'the floor agrees with the session tabs');
-    assert.equal(b.engine.state.counts.working, 1);
-    assert.equal(b.engine.agentInfo('chief-of-staff').act, 'In a session with you');
-    horus.statusAt = -1000; // no news for a long time: a held agent does not settle to idle
+    assert.equal(one.status, 'working'); assert.equal(two.status, 'working');
+    assert.equal(horus.status, 'idle', 'Horus is not drawn for every session');
+    assert.equal(b.engine.state.counts.working, 2, 'the legend agrees with the two working tabs');
+    assert.equal(b.engine.agentInfo('session:s1').act, 'In a session with you');
+    one.statusAt = -1000; // no news for a long time: a held desk does not settle to idle
     b.step(2);
-    assert.equal(horus.status, 'working');
+    assert.equal(one.status, 'working');
     b.engine.setHeld(null);
-    assert.equal(horus.status, 'idle', 'the session stopped: idle at once');
+    assert.equal(one.status, 'idle', 'the session stopped: idle at once');
     b.engine.destroy();
   });
 
@@ -291,13 +321,13 @@ describe('office engine: live activity (sessions, bubbles, packets, lit rooms, a
     b.engine.destroy();
   });
 
-  it('reduced motion: a handoff draws a link instead of a moving packet', async () => {
+  it('reduced motion: a new task draws a link and nobody walks', async () => {
     const b = await boot({ plan: livePlan(), demo: false, reducedMotion: true });
-    const [act] = eventToOffice({ at: '2026-12-19T10:00:00Z', type: 'handoff', data: { from: 'backend-builder', to: 'code-reviewer', note: 'PR #41 ready', status: 'done' } }, roster).actions;
+    const [act] = eventToOffice({ at: '2026-12-19T10:00:00Z', type: 'handoff', data: { from: 'architect', to: 'backend-builder', note: 'Plan v2', status: 'done' } }, roster).actions;
     b.engine.apply(act);
-    assert.equal(b.api.packets.length, 0);
+    assert.equal(b.api.A.architect.path.length, 0);
     assert.equal(b.api.links.length, 1);
-    assert.equal(b.api.A['code-reviewer'].status, 'working');
+    assert.equal(b.api.A['backend-builder'].status, 'working');
     b.engine.destroy();
   });
 

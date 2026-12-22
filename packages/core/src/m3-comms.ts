@@ -52,6 +52,8 @@ export interface CommMessage {
   status?: string;
   /** Waits on the human: a pending approval, or a question to the human nobody answered yet. */
   needs_you?: boolean;
+  /** The Claude Code session it came from, by its name (when the session has one). */
+  session_name?: string;
 }
 
 /** A stretch of time an agent was working, blocked, or waiting on the human. end null: still going. */
@@ -188,6 +190,8 @@ function messageOf(e: DeirEvent, requesters: Map<string, string>): Omit<CommMess
       const missing = asArray(d.missing).map((m) => asString(m)).filter(Boolean);
       return { ...base, kind: 'status', from: partyOf(e.actor), to: null, text: `${asString(d.gate, 'Gate')} ${ok ? 'passes' : `still misses: ${missing.join('; ')}`}` };
     }
+    case 'agent.started':
+      return { ...base, kind: 'status', from: 'chief-of-staff', to: partyOf(e.actor), text: 'Started a task' };
     case 'agent.stopped':
       return { ...base, kind: 'status', from: partyOf(e.actor), to: 'chief-of-staff', text: 'Stopped and reported back' };
     case 'release.created':
@@ -218,13 +222,15 @@ export function messagesOf(org: string | null, project: string, events: DeirEven
   const pending = new Set(approvals.filter((a) => a.status === 'pending').map((a) => a.id));
   const requesters = new Map<string, string>();
   const out: CommMessage[] = [];
+  const names = new Map<string, string>();
   events.forEach((e, i) => {
+    if (e.type === 'session.named' && e.session && typeof e.data?.name === 'string') names.set(e.session, e.data.name);
     const m = messageOf(e, requesters);
     if (!m) return;
     const { threadName: name, ...rest } = m;
     const tname = name ? threadName(name) : '';
     const key = tname ? `t.${tname}` : m.feature && ID_PART.test(m.feature) ? `f.${m.feature}` : 'p';
-    const msg: CommMessage = { id: `${org ?? '_'}~${project}~${i}`, org, project, thread: threadId(org, project, key), ...rest };
+    const msg: CommMessage = { id: `${org ?? '_'}~${project}~${i}`, org, project, thread: threadId(org, project, key), ...rest, ...(e.session && names.has(e.session) ? { session_name: names.get(e.session)! } : {}) };
     if (msg.kind === 'approval' && msg.ref && pending.has(msg.ref)) msg.needs_you = true;
     out.push(msg);
   });
@@ -300,6 +306,9 @@ export function workSpansOf(org: string | null, project: string, events: DeirEve
         if (to !== HUMAN) signal(to, e.at, e.feature);
         break;
       }
+      case 'agent.started':
+        signal(actor, e.at, e.feature);
+        break;
       case 'agent.stopped':
         close(actor, e.at);
         last.set(actor, e.at);

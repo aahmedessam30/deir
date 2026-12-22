@@ -18,6 +18,7 @@ import { eventStore } from './events.js';
 import { listFeatures, loadFeature } from './features.js';
 import { heavyStatus, type HeavyStatus } from './heavy-lock.js';
 import { readPreferences, type SessionPrefs } from './preferences.js';
+import { cleanSessionName } from './session-names.js';
 import { endSession, listSessions, listWorktrees, unregisterWorktree, type SessionKind, type SessionRecord } from './sessions.js';
 import type { FeatureStatus, Project } from './types.js';
 
@@ -95,6 +96,8 @@ export type CleanupState = 'none' | 'ready' | 'dirty' | 'done';
 
 export interface SessionCard {
   id: string;
+  /** The session's name in Claude Code (its title), when it has one. */
+  name?: string;
   kind: SessionKind;
   role: string;
   feature?: string;
@@ -185,6 +188,11 @@ export function buildSessionBoard(project: Project, opts: BoardOptions): Session
   const worktrees = listWorktrees(root);
   const pending = listApprovals(root, { status: 'pending' });
   const events = eventStore(root).list();
+  const names = new Map<string, string>();
+  for (const e of events) {
+    const n = e.type === 'session.named' ? cleanSessionName(e.data?.name) : null;
+    if (e.session && n) names.set(e.session, n);
+  }
   const heavy = heavyStatus(root, now);
   // A lock or a place in line belongs to a session by its id, else to the feature's open work session.
   const heavyOf = (s: SessionRecord): 'holds' | 'waits' | undefined => {
@@ -225,7 +233,7 @@ export function buildSessionBoard(project: Project, opts: BoardOptions): Session
     const status: CardStatus = ended ? 'ended' : needs ? 'waiting' : pr?.state === 'OPEN' || (s.feature && dodOk(s.feature)) ? 'review' : live ? 'working' : 'idle';
     const mine = events.filter((e) => e.session === s.id);
     const members = new Set<string>([s.role]);
-    for (const e of mine) if (e.actor && !e.actor.startsWith('human')) members.add(e.actor);
+    for (const e of mine) if (e.actor && e.actor !== 'deir' && !e.actor.startsWith('human')) members.add(e.actor);
     if (f) for (const [role, p] of Object.entries(f.agents)) if (p.at >= s.started_at) members.add(role);
     const spent = ledger.filter((l) => l.session === s.id);
     const cost = {
@@ -238,6 +246,7 @@ export function buildSessionBoard(project: Project, opts: BoardOptions): Session
     const preview = f ? previewFor(project, f) : undefined;
     cards.push({
       id: s.id,
+      ...(names.has(s.id) ? { name: names.get(s.id) } : {}),
       kind: s.kind,
       role: s.role,
       ...(s.feature ? { feature: s.feature } : {}),

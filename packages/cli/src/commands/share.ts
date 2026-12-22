@@ -26,7 +26,7 @@ function printCode(home: string, addresses: ShareAddress[], port: number): void 
         : 'Tailscale, recommended for iPhone (works from anywhere on your tailnet): scan with the phone camera';
     out('', label, '', qrTerminal(encodeQr(url), { color }), '', `  ${url}`);
   }
-  out('', `This code works once, until ${new Date(expires_at).toLocaleTimeString()}.${process.stdin.isTTY ? ' Press Enter for a new one.' : ''}`);
+  out('', `This code works once, until ${new Date(expires_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}.${process.stdin.isTTY ? ' Press Enter for a new one.' : ''}`);
 }
 
 /** Asks once, at a terminal, whether Deir may run the installed tailscale command. Enter means no. */

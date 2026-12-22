@@ -112,7 +112,8 @@ describe('installing skills in place', () => {
     const c = await card(app);
     assert.equal(c.install.items.find((i) => i.id === id)?.status, 'installed');
     assert.equal(c.installed_count, 1);
-    assert.ok(changed.includes(root), 'the agents are rendered again');
+    // macOS: the temp folder is a link (/var to /private/var); the office names the real path.
+    assert.ok(changed.map((r) => fs.realpathSync(r)).includes(fs.realpathSync(root)), 'the agents are rendered again');
   });
 
   it('reports a source with nothing to install as a problem, not a crash', async () => {

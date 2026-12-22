@@ -193,6 +193,8 @@ export interface ShareState {
 export interface ShareKeep {
   port: number;
   tailscale: boolean;
+  /** Also (or, without Tailscale, only) the home network: "deir share --keep --lan". */
+  lan?: boolean;
   /** The network addresses it shared on last (so a change of address can be told). */
   last_hosts?: string[];
 }
@@ -203,7 +205,7 @@ const KEEP_KEY = 'share:keep';
 export function shareKeep(home: string = deirHome()): ShareKeep | null {
   const v = readSetting(home, KEEP_KEY) as Partial<ShareKeep> | null | undefined;
   if (!v || typeof v.port !== 'number' || !Number.isInteger(v.port) || v.port < 1 || v.port > 65535) return null;
-  return { port: v.port, tailscale: v.tailscale !== false, ...(Array.isArray(v.last_hosts) ? { last_hosts: v.last_hosts.filter((h): h is string => typeof h === 'string') } : {}) };
+  return { port: v.port, tailscale: v.tailscale !== false, ...(v.lan === true ? { lan: true } : {}), ...(Array.isArray(v.last_hosts) ? { last_hosts: v.last_hosts.filter((h): h is string => typeof h === 'string') } : {}) };
 }
 
 /** Keeps sharing on (with its port), or turns it off (null). */

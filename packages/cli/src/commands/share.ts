@@ -115,14 +115,19 @@ async function officeShare(home: string, ms: number): Promise<ShareState | null>
 }
 
 /** deir share --keep: the office shares whenever it runs, on the same port; this prints the pairing code. */
-async function keep(home: string, port: number, tailscale: boolean): Promise<number> {
+async function keep(home: string, port: number, tailscale: boolean, lan: boolean): Promise<number> {
   // Asked here, at the terminal, once: the office never asks.
   if (tailscale && findTailscale() && tailscaleConsent(home) === undefined) {
     const answer = await askTailscale();
     if (answer !== null) setTailscaleConsent(home, /^\s*y(?:es)?\s*$/i.test(answer) ? 'yes' : 'no');
   }
+  if (tailscale && !lan && !findTailscale()) {
+    header();
+    tailscaleSteps(false);
+    return 1;
+  }
   const before = shareKeep(home);
-  setShareKeep({ port, tailscale, ...(before?.last_hosts ? { last_hosts: before.last_hosts } : {}) }, home);
+  setShareKeep({ port, tailscale, ...(lan ? { lan: true } : {}), ...(before?.last_hosts ? { last_hosts: before.last_hosts } : {}) }, home);
   const s = await officeShare(home, 10_000);
   if (!s) {
     out(
@@ -136,7 +141,7 @@ async function keep(home: string, port: number, tailscale: boolean): Promise<num
     `Kept on: the office shares on ${s.addresses.map((x) => `https://${x.host}:${s.port}/`).join(' and ')} whenever it runs, until "deir share stop".`,
     'Pair a phone once. It then stays paired, and gets notifications when you turn them on in Settings on the phone.',
   );
-  printCode(home, s.addresses, s.port);
+  printCode(home, s.addresses, s.port, lan);
   return 0;
 }
 
@@ -148,7 +153,7 @@ async function start(argv: string[]): Promise<number> {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new UsageError('--port must be a port number (1-65535)');
   if (a.bool('keep')) {
     if (a.str('address')) throw new UsageError('--keep shares on every network address of this computer, so it follows a change of address; leave out --address');
-    return keep(home, port, !a.bool('no-tailscale'));
+    return keep(home, port, !a.bool('no-tailscale'), Boolean(a.bool('lan')));
   }
   const running = readShareState(home);
   if (running) {

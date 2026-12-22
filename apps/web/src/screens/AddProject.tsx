@@ -3,13 +3,14 @@
 // git URL), the stack (detected and editable, or picked from the whole catalog, or left to Imhotep, who
 // proposes one for the human to approve), and staffing and budget. POST /api/projects registers it; the
 // screen then shows the "deir init" line that sets the repo up.
-import { AlertTriangle, Check, CheckCircle2, Copy, FolderGit2, GitBranch, Info, Loader2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FolderGit2, GitBranch, Info, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/PageHeader';
 import { Badge } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Field, FormMessage, Input } from '../components/ui/input';
+import { CopyLine } from '../components/ui/copy-line';
 import { useApi } from '../hooks/useApi';
 import { errorMessage } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -171,40 +172,6 @@ function StaffList({ staff, loading }: { staff: StaffSuggestion[] | undefined; l
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function CopyLine({ text }: { text: string }) {
-  const [done, setDone] = useState<boolean | 'failed'>(false);
-  // The tick (or the failure) shows for a moment; the timer goes with the component.
-  useEffect(() => {
-    if (done === false) return;
-    const id = setTimeout(() => setDone(false), done === true ? 1500 : 4000);
-    return () => clearTimeout(id);
-  }, [done]);
-  return (
-    <div className="flex items-center gap-2 rounded-btn border border-line bg-subtle px-3 py-2">
-      <code dir="ltr" className="min-w-0 flex-auto text-start text-[12.5px] [overflow-wrap:anywhere]">
-        {text}
-      </code>
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={t('Copy the command')}
-        onClick={() => {
-          if (!navigator.clipboard) return setDone('failed');
-          navigator.clipboard.writeText(text).then(
-            () => setDone(true),
-            () => setDone('failed'),
-          );
-        }}
-      >
-        {done === true ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
-      </Button>
-      <span role="status" className={done === 'failed' ? 'text-xs text-ochre' : 'sr-only'}>
-        {done === 'failed' ? t('Copy failed: select the command and copy it yourself.') : done ? t('Copied') : ''}
-      </span>
     </div>
   );
 }

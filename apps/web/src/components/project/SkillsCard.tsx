@@ -2,7 +2,7 @@
 // from the start (up to three each, the same choice the agent files get), that every installed skill is on
 // call, and the optional skills with their switch. Only the per-agent list scrolls; the card grows with it.
 import { useCallback, useEffect, useState } from 'react';
-import { LoaderCircle, Sparkles } from 'lucide-react';
+import { LoaderCircle, Sparkles, Wrench } from 'lucide-react';
 import { Link } from 'react-router';
 import { AgentIcon, useDepartmentColour } from '../agents/AgentCard';
 import { errorMessage } from '../../lib/api';
@@ -11,11 +11,12 @@ import { dateTime } from '../../lib/format';
 import { roleLabel } from '../../lib/labels';
 import { paths } from '../../lib/paths';
 import { useApi } from '../../hooks/useApi';
-import { workApi, type ProjectSkillsCard, type SkillInstallJob } from '../work/api';
+import { workApi, type MissingStackTool, type ProjectSkillsCard, type SkillInstallJob } from '../work/api';
 import { InstallSkillsPanel, InstallToast, branchBlockText, installProblems, waiting } from '../skills/InstallSkills';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Card, CardHeader } from '../ui/card';
+import { CopyLine } from '../ui/copy-line';
 import { FormMessage } from '../ui/input';
 import { ScrollBox } from '../ui/scroll';
 import { Switch } from '../ui/switch';
@@ -131,6 +132,9 @@ function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCar
           )}
         </div>
       ) : null}
+      {install.missing_tools.map((m) => (
+        <MissingTool key={`${m.stack}:${m.name}`} tool={m} />
+      ))}
       {install.pr ? (
         <p className="m-0 flex flex-wrap items-center gap-x-2 text-[13px] text-ink-2">
           {tp(install.items.filter((i) => i.status === 'in-pr').length, '{n} skill waits in an open pull request: it arrives when you merge and pull.', '{n} skills wait in an open pull request: they arrive when you merge and pull.')}
@@ -219,5 +223,28 @@ function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCar
       <InstallSkillsPanel open={panel} org={org} project={project} state={install} onClose={() => setPanel(false)} onFinished={finished} />
       {toast ? <InstallToast job={toast} project={project} onClose={closeToast} /> : null}
     </Card>
+  );
+}
+
+/** A tool the stack expects that the project lacks: why it matters, and the commands to run in the project. */
+function MissingTool({ tool }: { tool: MissingStackTool }) {
+  const vars = { tool: tool.name, stack: tool.stack_label };
+  return (
+    <div className="flex flex-col gap-2 rounded-btn border border-line px-3 py-2.5">
+      <span className="flex items-start gap-2 text-sm font-semibold">
+        <Wrench size={16} className="mt-0.5 flex-none text-ochre" aria-hidden="true" />
+        {t('{tool} is not in this project', vars)}
+      </span>
+      <p className="m-0 text-[13px] text-ink-2">
+        {tool.skills
+          ? tp(tool.skills, 'This {stack} project expects {tool}, and {n} of its skills comes with it.', 'This {stack} project expects {tool}, and {n} of its skills come with it.', vars)
+          : t('This {stack} project expects {tool}, and its skills come with it.', vars)}{' '}
+        {tool.ready ? t('Run these in the project:') : t('Once the {stack} app is in the repository, run these in it:', vars)}
+      </p>
+      {tool.commands.map((c) => (
+        <CopyLine key={c} text={c} />
+      ))}
+      <p className="m-0 text-xs text-muted">{t('Deir does not run them: they change files in the project, so review the diff before you commit.')}</p>
+    </div>
   );
 }

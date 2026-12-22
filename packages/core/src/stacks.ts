@@ -18,6 +18,29 @@ interface DetectRule {
   text: { file: string; contains: string }[];
 }
 
+/** A tool a stack expects in the project, whose skills come with it (Laravel Boost for Laravel). */
+export interface StackToolDef {
+  name: string;
+  /** The GitHub owner/repo its skills come from, to count them. */
+  source: string;
+  /** What shows the tool is there. */
+  detect: DetectRule;
+  /** What a person runs in the project to add it, in order. */
+  commands: string[];
+}
+
+function detectRule(d: Record<string, unknown>): DetectRule {
+  return {
+    npm: asStringList(d.npm),
+    composer: asStringList(d.composer),
+    python: asStringList(d.python),
+    gem: asStringList(d.gem),
+    env: asStringList(d.env),
+    files: asStringList(d.files),
+    text: asArray(d.text).map((t) => ({ file: asString(asRecord(t).file), contains: asString(asRecord(t).contains) })),
+  };
+}
+
 /** One stack entry of data/stacks.yaml. */
 export interface StackDef {
   id: string;
@@ -36,6 +59,8 @@ export interface StackDef {
    */
   core: boolean;
   detect: DetectRule | null;
+  /** Tools the stack expects in the project (data/stacks.yaml `tooling`). */
+  tools: StackToolDef[];
   alwaysWith?: Layer;
   /** Raw entry, for display (skills, risks). */
   raw: Record<string, unknown>;
@@ -80,15 +105,14 @@ export function loadStacks(): Map<string, StackDef> {
       core: st.core !== false,
       raw: st,
       ...(isLayer(always) ? { alwaysWith: always } : {}),
-      detect: d && {
-        npm: asStringList(d.npm),
-        composer: asStringList(d.composer),
-        python: asStringList(d.python),
-        gem: asStringList(d.gem),
-        env: asStringList(d.env),
-        files: asStringList(d.files),
-        text: asArray(d.text).map((t) => ({ file: asString(asRecord(t).file), contains: asString(asRecord(t).contains) })),
-      },
+      detect: d && detectRule(d),
+      tools: asArray(st.tooling).flatMap((t) => {
+        const r = asRecord(t);
+        const name = asString(r.name);
+        const commands = asStringList(r.commands);
+        if (!name || !commands.length || !isRecord(r.detect)) return [];
+        return [{ name, source: asString(r.source), detect: detectRule(r.detect), commands }];
+      }),
     });
   }
   cache = out;
@@ -388,6 +412,38 @@ export function detectStackReport(root: string): { stack: Stack; ruledOut: strin
   if (pruned.frontend.length < out.frontend.length) ruledOut.push('html-css-js');
   out = pruned;
   return { stack: out, ruledOut };
+}
+
+/** A tool the project's stack expects that its code does not have yet. */
+export interface MissingStackTool {
+  stack: string;
+  stack_label: string;
+  name: string;
+  source: string;
+  commands: string[];
+  /** The stack's own files are in the repo, so the commands can run now (an empty repo has nothing to add it to). */
+  ready: boolean;
+}
+
+/**
+ * The tools the declared stack expects that the code in `root` does not have: Laravel without Laravel Boost.
+ * Deir only names them and their commands; a person runs them, since they change the project's files.
+ */
+export function missingStackTools(root: string, stack: Stack): MissingStackTool[] {
+  const stacks = loadStacks();
+  const ids = stackIds(stack).filter((id) => stacks.get(id)?.tools.length);
+  if (!ids.length) return [];
+  const sig = signals(root);
+  const out: MissingStackTool[] = [];
+  for (const id of ids) {
+    const st = stacks.get(id)!;
+    const ready = !!st.detect && matches(st.detect, sig, root);
+    for (const tool of st.tools) {
+      if (matches(tool.detect, sig, root)) continue;
+      out.push({ stack: id, stack_label: st.label, name: tool.name, source: tool.source, commands: tool.commands, ready });
+    }
+  }
+  return out;
 }
 
 /** Detect the stack of the code in `root`, layer by layer. */

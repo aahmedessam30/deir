@@ -264,6 +264,11 @@ stacks:
                 risk: "boost:install writes CLAUDE.md, AGENTS.md and .mcp.json: review the diff" }]
     fallback: { pack: anthropic-official, skills: php-lsp, license: Apache-2.0 }
     detect: { composer: [laravel/framework] }
+    # Tools the stack expects in the project: missing ones are named on the Skills card with the commands
+    # a person runs (Deir never runs them: boost:install writes CLAUDE.md, AGENTS.md and .mcp.json).
+    tooling:
+      - { name: Laravel Boost, source: laravel/boost, detect: { composer: [laravel/boost] },
+          commands: ["composer require laravel/boost --dev", "php artisan boost:install"] }
   symfony:
     layer: backend
     label: Symfony

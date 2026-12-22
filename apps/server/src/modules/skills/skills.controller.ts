@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
   abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
-  installPlan, installSkills, installStatus, listApprovals, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
+  installPlan, installSkills, installStatus, listApprovals, missingStackTools, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
   readGitExclude, readInstalled, readLock, readProposals, readRepoSkills, readSkillsPr, rejectProposal, removeSource, resolveAll, resolveCapability, setOptionalCapability,
   startBranchInstall, installProblem, readInstallProblems, updateInstallProblems, type InstallProblem, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type Principal,
 } from '@deir/core';
@@ -365,6 +365,13 @@ export class SkillsController {
       git_exclude: !!ctx.project.git_exclude,
       // Why a branch and pull request is not offered (no commit yet, no branch, no origin, or git_exclude).
       branch_block: block,
+      // Tools the stack expects that the project lacks (Laravel without Laravel Boost): their skills come with them.
+      missing_tools: missingStackTools(ctx.project.root, ctx.project.stack).map((m) => ({
+        ...m,
+        skills: items
+          .filter((i) => i.status !== 'installed' && sourceIs(i.source, m.source))
+          .flatMap((i) => i.names).length,
+      })),
       can_install: canCtx(user, 'swap_capability', ctx) && (!req.phone || branchOk),
       running: running ? this.jobView(running) : null,
     };
@@ -524,4 +531,10 @@ export class SkillsController {
       throw new HttpError(400, messageOf(e));
     }
   }
+}
+
+/** Whether a skill source is the GitHub repo owner/repo (case ignored). */
+function sourceIs(source: string, ownerRepo: string): boolean {
+  const gh = parseGithubSource(source);
+  return !!gh && `${gh.owner}/${gh.repo}`.toLowerCase() === ownerRepo.toLowerCase();
 }

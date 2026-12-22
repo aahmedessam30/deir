@@ -511,6 +511,12 @@ export const work: Dictionary = {
   'The scan stopped it: {findings}': 'أوقفها الفحص: {findings}',
   'Its package makes it in the project: in a Laravel app, run php artisan boost:install.': 'تُنشئها حزمتها داخل المشروع: في تطبيق Laravel شغّل php artisan boost:install.',
   'I read it: install': 'قرأتها: ثبّتها',
+  '{tool} is not in this project': '{tool} غير موجودة في هذا المشروع',
+  'This {stack} project expects {tool}, and {n} of its skills come with it.': { zero: 'مشروع {stack} هذا يحتاج {tool}، ومهاراتها تأتي معها.', one: 'مشروع {stack} هذا يحتاج {tool}، ومهارة واحدة من مهاراتها تأتي معها.', two: 'مشروع {stack} هذا يحتاج {tool}، ومهارتان من مهاراتها تأتيان معها.', few: 'مشروع {stack} هذا يحتاج {tool}، و{n} من مهاراتها تأتي معها.', many: 'مشروع {stack} هذا يحتاج {tool}، و{n} من مهاراتها تأتي معها.', other: 'مشروع {stack} هذا يحتاج {tool}، و{n} من مهاراتها تأتي معها.' },
+  'This {stack} project expects {tool}, and its skills come with it.': 'مشروع {stack} هذا يحتاج {tool}، ومهاراتها تأتي معها.',
+  'Run these in the project:': 'شغّل هذه الأوامر داخل المشروع:',
+  'Once the {stack} app is in the repository, run these in it:': 'عندما يصبح تطبيق {stack} في المستودع، شغّل هذه الأوامر داخله:',
+  'Deir does not run them: they change files in the project, so review the diff before you commit.': 'لا يشغّلها Deir: فهي تغيّر ملفات في المشروع، فراجع التغييرات قبل الحفظ.',
   'Install {n}': { zero: 'تثبيت', one: 'تثبيت مهارة', two: 'تثبيت مهارتين', few: 'تثبيت {n}', many: 'تثبيت {n}', other: 'تثبيت {n}' },
   'Installed {n} skills · pull request opened in {project}': {
     zero: 'لم تُثبَّت مهارات',

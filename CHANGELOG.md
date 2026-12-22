@@ -12,8 +12,8 @@ The first release.
 
 ### Added
 
-- **Install it.** `npm i -g deir` gives you the `deir` command with the office server and the dashboard in one
-  package (Node.js 22.13 or newer). `deir --version` prints the version. `deir service install` keeps the office
+- **Install it** from the repository (`npm ci && npm run build`, then `npm link` in `packages/cli`): the
+  `deir` command with the office server and the dashboard (Node.js 22.13 or newer). The npm package comes later. `deir --version` prints the version. `deir service install` keeps the office
   running in the background, without admin rights, at `http://deir.localhost:4417` (or `https://deir.test` with
   `deir service domain`).
 - **Run a team server with Docker.** A server-mode image (non-root, data on a `/data` volume, health check on
@@ -42,9 +42,9 @@ The first release.
   laptop to a paired phone. A notification names only the project and the feature.
 - **Search.** The header search finds organizations, projects, features, agents and sessions you can read
   (Ctrl+K, Cmd+K or `/`), in English and Arabic. An agent result opens the Office on that agent.
-- **The Office floor.** Every agent at a desk, room by room, in 3D or 2D, light or dark. Each session shows
-  under its own name at its own desk, sub-agents show by role while they run, and a handed-off task walks
-  the corridor. An orange mark shows who waits on you; click it to reach the approval. After updating, run
+- **The Office floor.** Every agent at a desk, room by room, in 3D or 2D, light or dark. One tab per session
+  shows who works in it, sub-agents show by role while they run, and a handed-off task walks to the next
+  desk. An orange mark shows who waits on you; click it to reach the approval. After updating, run
   `deir sync` in each project to add the new hooks.
 - **Sessions and the heavy lock.** Work sessions in their own git worktrees, and `deir chat <agent>` for a
   direct session. Sessions run in parallel; a heavy step (full tests, a build, Docker) runs one at a time

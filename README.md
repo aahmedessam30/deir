@@ -31,8 +31,12 @@ Requires Node.js 22.13 or newer, git and an AI coding tool. Deir supports [Claud
 with the fullest integration today (hooks and gates); Codex, Gemini CLI, Cursor and other `AGENTS.md` tools
 work too ([runtimes](docs/overview.md#how-it-runs)).
 
+Deir is not on npm yet: install it from this repository.
+
 ```sh
-npm i -g deir
+git clone https://github.com/aahmedessam30/deir.git && cd deir
+npm ci && npm run build
+cd packages/cli && npm link && cd ../..   # puts the `deir` command on your PATH
 deir --version
 ```
 

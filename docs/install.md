@@ -6,8 +6,12 @@ You need **Node.js 22.13 or newer** (with npm), **git**, and an AI coding tool f
 **Claude Code** with the fullest integration (hooks and gates); **Codex**, **Gemini CLI**, **Cursor** and
 other `AGENTS.md` tools work too, alone or mixed.
 
+Deir is not on npm yet: install it from the repository.
+
 ```sh
-npm i -g deir                       # the `deir` command, the office server and the dashboard
+git clone https://github.com/aahmedessam30/deir.git && cd deir
+npm ci && npm run build
+cd packages/cli && npm link && cd ../..   # the `deir` command, the office server and the dashboard
 deir --version
 deir service install                # the office starts now and at every sign-in (no admin)
 deir office                         # opens http://deir.localhost:4417 in your browser
@@ -25,8 +29,8 @@ claude                              # Horus (or the AI coding tool you use)
 Optional after that: `deir prefs language ar` to have the agents talk to you in Arabic, `deir prefs name
 "Your name"` for the greeting, and `deir service domain deir.test` for `https://deir.test` (see [The office, always on](office.md#the-office-always-on-per-user-no-admin)).
 
-**Update:** `npm i -g deir@latest`, then `deir service restart`. **Remove:** `deir service uninstall`, then
-`npm rm -g deir`. Your data stays in `DEIR_HOME` (`~/.deir` by default) either way.
+**Update:** `git pull`, `npm ci && npm run build` in the repository, then `deir service restart`. **Remove:**
+`deir service uninstall`, then `npm rm -g deir-cli`. Your data stays in `DEIR_HOME` (`~/.deir` by default) either way.
 
 ### From a clone
 

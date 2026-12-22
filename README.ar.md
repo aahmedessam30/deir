@@ -24,8 +24,16 @@ Claude Code أو Codex أو Gemini CLI أو Cursor، أو أي مزيج منها
 
 </div>
 
+<div dir="rtl">
+
+لم يُنشر Deir على npm بعد، لذا ثبّته من هذا المستودع:
+
+</div>
+
 ```sh
-npm i -g deir
+git clone https://github.com/aahmedessam30/deir.git && cd deir
+npm ci && npm run build
+cd packages/cli && npm link && cd ../..   # puts the `deir` command on your PATH
 deir --version
 ```
 

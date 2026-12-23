@@ -161,4 +161,6 @@ export const agents: Dictionary = {
   'Slate': 'رمادي',
   'Switch on': 'تشغيل',
   'Switched on': 'مُشغَّل',
+  'Other organizations': 'مؤسسات أخرى',
+  'Organization: {name}. Change it': 'المؤسسة: {name}. غيّرها',
 };

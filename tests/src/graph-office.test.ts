@@ -61,8 +61,11 @@ describe('office API', () => {
     assert.equal((await app().request('http://127.0.0.1/api/companies')).status, 403);
     assert.equal((await app().request('http://127.0.0.1/api/companies', { headers: { 'x-deir-token': 'nope' } })).status, 403);
     assert.equal((await app().request('http://evil.example/api/companies', { headers })).status, 403);
-    const companies = (await (await app().request('http://127.0.0.1/api/companies', { headers })).json()) as { id: string }[];
+    const companies = (await (await app().request('http://127.0.0.1/api/companies', { headers })).json()) as { id: string; agents: number }[];
     assert.deepEqual(companies.map((c) => c.id), ['northwind']);
+    const overview = (await (await app().request('http://127.0.0.1/api/companies/northwind/overview', { headers })).json()) as { agents: number };
+    assert.ok(overview.agents > 0);
+    assert.equal(companies[0]?.agents, overview.agents);
     for (const url of [
       '/api/companies/northwind',
       '/api/companies/northwind/projects/willow-studio',

@@ -2,7 +2,7 @@
 // summary, the projects the person can read, registering a project, and the stack catalog.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  allScopes, asRecord, asString, budgetReport, can, canProject, companyExists, createOrganization, departmentView, describeBudget, findProjectEntry, gitOwnerOf,
+  allAgents, allScopes, asRecord, asString, budgetReport, can, canProject, companyExists, createOrganization, departmentView, describeBudget, findProjectEntry, gitOwnerOf,
   LAYER_LABELS, LAYERS, listApprovals, listCompanies, listProjects, loadCompany, loadStacks, newOrganizationProblems, parseProjectPath,
   parseProjectSpec, projectEntryOf, registerProject, roleIn, roleInProject, searchStacks, stackSkills,
   type Layer, type Principal, type ProjectEntry, type StackDef,
@@ -137,7 +137,7 @@ export class OrganizationsController {
     const home = this.home;
     return listCompanies(home).filter((id) => can(user, 'read', id)).map((id) => {
       const co = loadCompany(id, home);
-      return { id, name: co.name, template: co.template, role: roleIn(user, id), projects: listProjects(id, home) };
+      return { id, name: co.name, template: co.template, role: roleIn(user, id), agents: allAgents(co).length, projects: listProjects(id, home) };
     });
   }
 

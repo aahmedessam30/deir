@@ -245,6 +245,8 @@ export interface Company {
   name: string;
   template?: string;
   role: Role | null;
+  /** How many agents it has, on or off. */
+  agents: number;
   projects: ProjectEntry[];
 }
 

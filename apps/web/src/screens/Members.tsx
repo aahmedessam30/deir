@@ -8,7 +8,7 @@ import { ScrollBox, Stepped } from '../components/ui/scroll';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
-import { OrgPicker } from '../components/OrgPicker';
+import { OrgSwitcher } from '../components/OrgPicker';
 import { PageHeader } from '../components/PageHeader';
 import { Badge } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
@@ -20,6 +20,7 @@ import { errorMessage, org as orgApi, ROLES, type Action, type Invite, type Memb
 import { dateTime, initials, ROLE_LABELS } from '../lib/format';
 import { t, tp } from '../lib/i18n';
 import { toast } from '../lib/toast';
+import { recentFirst, recentOrgs } from '../lib/org-list';
 import { paths } from '../lib/paths';
 import { rich } from '../lib/rich';
 
@@ -46,7 +47,7 @@ export default function Members() {
   const [params, setParams] = useSearchParams();
   const companies = useApi(() => orgApi.list(), []);
   const list = companies.data ?? [];
-  const selected = params.get('org') ?? list[0]?.id ?? '';
+  const selected = params.get('org') ?? (recentFirst(list, recentOrgs()).recent[0] ?? list[0])?.id ?? '';
   const company = list.find((c) => c.id === selected);
   const members = useApi(selected ? () => orgApi.members(selected) : null, [selected]);
   const { mode, user } = useAuth();
@@ -60,7 +61,7 @@ export default function Members() {
         crumbs={[{ label: t('Organizations'), to: paths.home() }, ...(company ? [{ label: company.name || company.id, to: paths.org(company.id) }] : []), { label: t('Members') }]}
         title={t('Members')}
         description={company ? t('People who can open {org} in Deir, and what each of them may decide.', { org: company.name || company.id }) : t('People who can open each organization in Deir, and what each of them may decide.')}
-        picker={<OrgPicker list={list} value={selected} onChange={(id) => setParams({ org: id }, { replace: true })} />}
+        picker={<OrgSwitcher list={list} value={selected} onChange={(id) => setParams({ org: id }, { replace: true })} />}
       />
       {companies.error ? <FormMessage kind="error">{companies.error}</FormMessage> : null}
       {companies.data && !list.length ? (

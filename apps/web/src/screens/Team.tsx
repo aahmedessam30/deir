@@ -10,7 +10,7 @@ import { AddAgentDialog, CustomAgentsCard, type AgentStart } from '../components
 import { agentsApi, type DepartmentInfo } from '../components/agents/custom-agents-api';
 import { DepartmentSwitch, useOrgStaff } from '../components/agents/OrgStaff';
 import { DepartmentDialog, DepartmentMark } from '../components/agents/Department';
-import { OrgPicker } from '../components/OrgPicker';
+import { OrgSwitcher } from '../components/OrgPicker';
 import { PageHeader } from '../components/PageHeader';
 import { PhoneNote } from '../components/PhoneNote';
 import { Button, ButtonLink } from '../components/ui/button';
@@ -23,6 +23,7 @@ import { departmentAnchor, useDepartmentLink } from '../hooks/useDepartmentLink'
 import { errorMessage, org as orgApi } from '../lib/api';
 import { departmentName } from '../lib/department-name';
 import { t, tp } from '../lib/i18n';
+import { recentFirst, recentOrgs } from '../lib/org-list';
 import { paths } from '../lib/paths';
 import { toast } from '../lib/toast';
 
@@ -30,7 +31,7 @@ export default function Team() {
   const [params, setParams] = useSearchParams();
   const companies = useApi(() => orgApi.list(), []);
   const list = companies.data ?? [];
-  const selected = params.get('org') ?? list[0]?.id ?? '';
+  const selected = params.get('org') ?? (recentFirst(list, recentOrgs()).recent[0] ?? list[0])?.id ?? '';
   const company = list.find((c) => c.id === selected);
   const { data, error, reload } = useApi(selected ? () => workApi.orgOverview(selected) : null, [selected]);
 
@@ -40,7 +41,7 @@ export default function Team() {
         crumbs={[{ label: t('Organizations'), to: paths.home() }, ...(company ? [{ label: company.name || company.id, to: paths.org(company.id) }] : []), { label: t('Team') }]}
         title={t('Team')}
         description={t('The departments of an organization and the agents in them. Add your own, and switch a department on or off for every project.')}
-        picker={<OrgPicker list={list} value={selected} onChange={(id) => setParams({ org: id }, { replace: true })} />}
+        picker={<OrgSwitcher list={list} value={selected} onChange={(id) => setParams({ org: id }, { replace: true })} />}
       />
       {companies.data && !list.length ? (
         <Card>

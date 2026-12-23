@@ -2,14 +2,16 @@
 // project tree, live status, account menu) and a slim top bar (menu button on phones, search, theme).
 import { Menu, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useApi } from '../hooks/useApi';
 import { useEvents } from '../hooks/useEvents';
 import { org, workspace, type Company, type ProjectRow } from '../lib/api';
 import { cn } from '../lib/cn';
+import { orgOfPage, RECENT_SHOWN, recentFirst, recentOrgs, rememberOrg } from '../lib/org-list';
 import { paths } from '../lib/paths';
 import { DeirLogo, LotusFrieze } from './brand';
 import { Icon, type IconName } from './icons';
+import { OrgListDialog } from './OrgPicker';
 import { ThemeToggle } from './ThemeToggle';
 import { CountBubble } from './ui/badge';
 import { Button } from './ui/button';
@@ -17,7 +19,7 @@ import { UserMenu } from './UserMenu';
 import { SearchBox } from './search/SearchBox';
 import { NameQuestion } from './NameQuestion';
 import { LanguageToggle } from './LanguageToggle';
-import { t } from '../lib/i18n';
+import { formatNumber, t } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
 import { LaptopStatus } from './presence/LaptopStatus';
 import { useTabNotifications } from '../pwa/useTabNotifications';
@@ -75,6 +77,16 @@ export function AppShell({ nav }: { nav: NavItem[] }) {
     return () => window.removeEventListener(WORKSPACE_CHANGED_EVENT, reload);
   }, [reload]);
 
+  // The organizations opened last lead the sidebar's list; "Show all" opens the full one.
+  const navigate = useNavigate();
+  const current = orgOfPage(location.pathname, location.search);
+  const known = current !== null && !!data?.companies.some((c) => c.id === current);
+  const [recent, setRecent] = useState(recentOrgs);
+  const [allOrgs, setAllOrgs] = useState(false);
+  useEffect(() => {
+    if (known && current) setRecent(rememberOrg(current));
+  }, [known, current]);
+
   // Close the phone drawer on navigation.
   useEffect(() => setOpen(false), [location.pathname]);
 
@@ -103,7 +115,18 @@ export function AppShell({ nav }: { nav: NavItem[] }) {
       </a>
       <NameQuestion />
       {open ? <div className="fixed inset-0 z-30 bg-[rgba(15,17,21,0.45)] lg:hidden" onClick={() => setOpen(false)} aria-hidden="true" /> : null}
-      <Sidebar nav={nav} data={data} live={status} open={open} onClose={() => setOpen(false)} />
+      <Sidebar nav={nav} data={data} recent={recent} live={status} open={open} onClose={() => setOpen(false)} onShowAll={() => setAllOrgs(true)} />
+      <OrgListDialog
+        open={allOrgs}
+        list={data?.companies ?? []}
+        value={current}
+        onClose={() => setAllOrgs(false)}
+        onPick={(id) => {
+          setAllOrgs(false);
+          setOpen(false);
+          navigate(paths.org(id));
+        }}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onMenu={() => setOpen(true)} menuRef={menuButton} />
         <main id="main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 px-4 pb-14 pt-6 outline-none sm:px-6 lg:px-10 lg:pt-7">
@@ -136,15 +159,19 @@ function TopBar({ onMenu, menuRef }: { onMenu: () => void; menuRef: RefObject<HT
 function Sidebar({
   nav,
   data,
+  recent,
   live,
   open,
   onClose,
+  onShowAll,
 }: {
   nav: NavItem[];
   data: ShellData | undefined;
+  recent: string[];
   live: string;
   open: boolean;
   onClose: () => void;
+  onShowAll: () => void;
 }) {
   const { pathname } = useLocation();
   const { mode } = useAuth();
@@ -189,7 +216,7 @@ function Sidebar({
                 <span>{t(item.label)}</span>
                 {item.count === 'approvals' ? <CountBubble count={data?.pendingApprovals ?? 0} /> : null}
               </NavLink>
-              {item.tree && data ? <OrgTree data={data} pathname={pathname} /> : null}
+              {item.tree && data ? <OrgTree data={data} recent={recent} pathname={pathname} onShowAll={onShowAll} /> : null}
             </div>
           );
         })}
@@ -205,12 +232,15 @@ function Sidebar({
   );
 }
 
-function OrgTree({ data, pathname }: { data: ShellData; pathname: string }) {
+/** The organizations opened last (filled up with the others by name), and the standalone projects. */
+function OrgTree({ data, recent, pathname, onShowAll }: { data: ShellData; recent: string[]; pathname: string; onShowAll: () => void }) {
   const sub = 'flex min-h-[30px] items-center gap-2 rounded-md pe-2.5 no-underline hover:bg-band';
   if (!data.companies.length && !data.standalone.length) return null;
+  const ordered = recentFirst(data.companies, recent);
+  const shown = [...ordered.recent, ...ordered.rest].slice(0, RECENT_SHOWN);
   return (
     <div className="flex flex-col pb-1.5 pt-0.5">
-      {data.companies.map((c) => {
+      {shown.map((c) => {
         const orgPath = paths.org(c.id);
         const inside = pathname === orgPath || pathname.startsWith(`${orgPath}/`);
         return (
@@ -233,6 +263,12 @@ function OrgTree({ data, pathname }: { data: ShellData; pathname: string }) {
           </div>
         );
       })}
+      {data.companies.length > shown.length ? (
+        <button type="button" aria-haspopup="dialog" onClick={onShowAll} className={cn(sub, 'cursor-pointer border-0 bg-transparent ps-10 text-start text-[13px] font-semibold text-lapis-ink')}>
+          <span>{t('Show all')}</span>
+          <span className="ms-auto text-xs font-normal text-muted">{formatNumber(data.companies.length)}</span>
+        </button>
+      ) : null}
       {data.standalone.length ? (
         <div className="flex flex-col">
           <span className="flex min-h-[30px] items-center ps-10 text-[11px] uppercase tracking-[0.06em] text-muted">{t('Standalone')}</span>

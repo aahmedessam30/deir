@@ -1,5 +1,6 @@
 // Handoffs: an agent finishes its step and hands the feature to the next agent. Deir refuses a handoff
-// that would skip a gate the human has not approved (for example building before G2).
+// that would skip a gate the human has not approved (for example building before G2), or that the runner refuses
+// (runner.ts: the tests-first loop of an item with numbered acceptance criteria).
 import { isApproved } from './approvals.js';
 import { findAgent } from './company.js';
 import { eventStore } from './events.js';
@@ -7,6 +8,7 @@ import { loadFeature, updateFeature } from './features.js';
 import { builderRoles, gateApplies, loadLane, stepIndexForRole } from './pipelines.js';
 import { stackPending } from './stack-approval.js';
 import { assertNotPastPause } from './feature-pause.js';
+import { checkRunHandoff } from './runner.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
 import { nowIso } from './util/fs.js';
 import type { AgentProgress, ApprovalKind, FeatureStatus } from './types.js';
@@ -89,11 +91,13 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
   const idx = stepIndexForRole(lane, ctx.project, to);
   // The human asked the work to stop after a step: nobody past it starts until they resume it.
   if (to !== 'chief-of-staff') assertNotPastPause(feature, to === 'human' ? lane.steps.length : idx);
+  // The tests-first loop: RED before the build, green before the review, per-criterion verdicts, at most 3 failed rounds.
+  const runStep = checkRunHandoff(ctx.project, feature, from, to);
   const at = nowIso();
   const updated = updateFeature(root, feature.slug, (s) => {
     s.agents[from] = { status: input.status ?? 'done', at, ...(input.note ? { note: input.note } : {}) };
     if (to !== 'human') s.agents[to] = { status: 'ready', at };
-    const step = idx >= 0 && to !== 'chief-of-staff' ? lane.steps[idx] : undefined;
+    const step = runStep ? lane.steps.find((x) => x.id === runStep) : idx >= 0 && to !== 'chief-of-staff' ? lane.steps[idx] : undefined;
     if (step) s.stage = step.id;
     else if (to === 'human') s.stage = 'merge';
   });

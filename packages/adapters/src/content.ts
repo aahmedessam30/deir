@@ -270,6 +270,16 @@ ${
   with no gaps. Before you request G1 (or G2 for a fix), run \`${d} ac check --feature <slug>\` and send a bad format back.
   QA and the builders tag each test evidence row with the criteria it proves (\`${d} evidence add ... --ac AC-1,AC-2\`);
   every criterion needs a passing row. \`${d} ac status --feature <slug>\` shows which do not have one yet.
+- The runner drives the loop from the plan to the merge when the spec has numbered criteria (and the project has a
+  test framework): ask it who goes next, \`${d} run next --feature <slug>\`, and delegate to that agent with its reason.
+  1. Tests first: after G2 (after the brief in the fast lane) hand the item to QA, not the builders. QA writes a failing
+     test per criterion and records the files (\`${d} run tests\`) and the RED runs (\`${d} evidence add --stage red\`).
+     deir refuses the handoff to the builders until every criterion has one.
+  2. Build until green: deir refuses the handoff from the builders to review while a criterion has no passing test, or
+     while a test file QA wrote changed with no recorded reason (\`${d} run edit --file <path> --reason "..."\`).
+  3. Review by criterion: the code reviewer and QA each write \`- AC-1: PASS\` or \`- AC-1: FAIL: <reason>\` per criterion.
+  4. A FAIL goes straight back to the builders with its reason. After 3 failed rounds the runner stops: tell the human in
+     one line and wait; only they resume it (\`deir run resume\`). \`${d} run status --feature <slug>\` shows every criterion.
 - \`${d} gate --feature <slug>\` checks the Definition of Done of the item's lane. Send every missing item back to its owner.
 - When it passes, tell the human the item is ready to merge. The human merges and pushes; the local git hooks
   (pre-push, pre-merge-commit) check the Definition of Done again, with any git host.

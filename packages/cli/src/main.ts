@@ -3,6 +3,7 @@
 // only for init and, if they like, a terminal view; approvals happen in the conversation.
 import { err, out, UsageError } from './args.js';
 import { acCommand, evidenceCommand } from './commands/ac.js';
+import { runCommand } from './commands/run.js';
 import { approvalCommand } from './commands/approval.js';
 import { capCommand } from './commands/cap.js';
 import { featureCommand, gateCommand, graphCommand, handoffCommand } from './commands/feature.js';
@@ -55,7 +56,13 @@ Work (called by agents and hooks)
                                     the item's acceptance criteria ("- AC-1: <text>" in spec.md, plan.md in the fix lane);
                                     check: exit 1 on a bad format or none; status: exit 1 until each has a passing test
   deir evidence add --suite <s> --command <c> --result "PASS (...)" [--ac AC-1,AC-2] [--feature <slug>] | list [--json]
-                                    a row of the qa.md test evidence table, tagged with the criteria it proves
+                                    a row of the qa.md test evidence table, tagged with the criteria it proves;
+                                    --stage red --result "FAIL (...)": the failing run of new tests, before the build
+  deir run status|next [--feature <slug>] [--json]   the runner: tests first, build until green, review per criterion,
+                                    at most 3 failed rounds; next: which agent goes next and why
+  deir run tests --files <a,b> | edit --file <path> --reason "<why>"   the test files written before the build; a
+                                    recorded reason for changing one of them
+  deir run resume [--feature <slug>]   go on after the runner stopped at its limit of failed rounds (humans only)
   deir approval request --kind G1|G2|skill|budget|stack|release|marketing|other --title <text> [--feature <slug>]
   deir approval list [--pending]
   deir approval decide <id> approve|reject [--note]   humans at a terminal only
@@ -121,6 +128,7 @@ const COMMANDS: Record<string, Handler> = {
   gate: gateCommand,
   ac: acCommand,
   evidence: evidenceCommand,
+  run: runCommand,
   approval: approvalCommand,
   release: releaseCommand,
   cap: capCommand,

@@ -14,6 +14,15 @@ Every notable change to Deir is recorded here. The format follows
   the criteria it proves. The Definition of Done fails while a criterion has no passing tagged row
   ("AC-2 has no passing test") or a failing one. A spec with no criteria is checked as before; a lane can set
   `dod: { acceptance: required }`. The product manager, architect, QA and builders are told to write and tag them.
+- The runner: for an item whose spec has numbered criteria (in a project with a test framework), Deir drives the
+  work from the plan to the merge as a loop and refuses handoffs that break it. QA writes a failing test per
+  criterion before the build and records the files (`deir run tests`, hashed) and the failing runs
+  (`deir evidence add --stage red`); the builders cannot start until every criterion has one. The handoff to review
+  is refused while a criterion is not green or a test file QA wrote changed with no reason (`deir run edit`). The code
+  reviewer and QA give PASS or FAIL per criterion (`- AC-2: FAIL: <reason>`); a FAIL goes straight back to the
+  builders, and after 3 failed rounds the runner stops and waits for you (`deir run resume`, yours only).
+  `deir run next` tells the chief of staff which agent goes next and why; `deir run status` shows each criterion.
+  The Definition of Done asks for the passed round. The agents are told their part.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 

@@ -3,7 +3,7 @@
 ## Commands
 
 `deir --version | init [--new] | sync | stack detect [--merge]|propose|set|catalog [<search>] | feature new|classify|status|preview|list | handoff |
-gate | ac list|check|status | evidence add|list | approval request|list|decide | release new|add|ship|list | cap list|add|swap|add-skill|verify|lock|on|off |
+gate | ac list|check|status | evidence add|list | run status|next|tests|edit|resume | approval request|list|decide | release new|add|ship|list | cap list|add|swap|add-skill|verify|lock|on|off |
 budget [set] | graph | githooks install | hook <event> | office | workspace import | project list|move|sync |
 staff [list]|enable|disable|add|remove | guard [show]|set | flow [use] |
 user add|list|passwd|reset-link | member add|remove|list [--org <id> | --project <id>] |

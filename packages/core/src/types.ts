@@ -256,6 +256,8 @@ export interface FeatureStatus {
   release?: string;
   /** Where this feature can be tried (a deploy preview, a local URL); set by "deir feature preview". */
   preview_url?: string;
+  /** The step after which the work stops until the human says to go on ("deir feature pause --after spec"). */
+  pause_after?: string;
   created_at: string;
   updated_at: string;
   gates: Record<string, GateState>;

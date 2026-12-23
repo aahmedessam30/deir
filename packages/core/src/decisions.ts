@@ -4,6 +4,7 @@ import { appendDecision, requestApproval, type ApprovalRequest } from './approva
 import { applySkillDecision } from './capabilities.js';
 import { eventStore } from './events.js';
 import { listFeatures, updateFeature } from './features.js';
+import { loadLane } from './pipelines.js';
 import { markMarketingDone, shipRelease } from './releases.js';
 import { applyStackDecision } from './stack-approval.js';
 import { LOCAL_USER_ID } from './permissions.js';
@@ -44,6 +45,8 @@ export function decide(ctx: ProjectContext, id: string, decision: Decision, sour
   if (a.feature && (a.kind === 'G1' || a.kind === 'G2') && listFeatures(root).includes(a.feature)) {
     updateFeature(root, a.feature, (s) => {
       s.gates[a.kind] = decision;
+      // Approving the gate of the step the work was paused after is the human's go-ahead: the pause ends.
+      if (decision === 'approved' && s.pause_after && loadLane(s.lane).steps.find((st) => st.id === s.pause_after)?.gate === a.kind) delete s.pause_after;
     });
   }
   if (a.kind === 'skill') applySkillDecision(ctx.project, ctx.company, ctx.home, a);

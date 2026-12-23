@@ -18,6 +18,7 @@ export * from './decisions.js';
 export * from './features.js';
 export * from './pipelines.js';
 export * from './handoff.js';
+export * from './feature-pause.js';
 export * from './dod.js';
 export * from './releases.js';
 export * from './capabilities.js';

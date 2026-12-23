@@ -1,30 +1,30 @@
 // The project's staff: Horus on top as the project lead, then every department in its office room's colour,
 // one card per agent (icon, name, role, model, and whether it works now, waits on you or is idle). Agents
 // that are off sit dimmed at the end of their department, with "Add" where this project can staff them.
-// A department that works per release (marketing) has a switch for the whole team, and folds.
-import { ChevronDown, Plus, RotateCcw, X } from 'lucide-react';
+// A department that is off in the organization is one line with a link to the organization page.
+import { Plus, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 import { LEAD_DEPARTMENTS } from '../../office/floor-config';
 import { AgentGrid, AgentTile, LeadCard, useDepartmentColour, type AgentStatus } from '../agents/AgentCard';
 import { errorMessage } from '../../lib/api';
-import { cn } from '../../lib/cn';
 import { formatNumber, t } from '../../lib/i18n';
+import { paths } from '../../lib/paths';
 import { toast } from '../../lib/toast';
 import { useAuth } from '../../auth/AuthProvider';
+import { departmentAnchor, useDepartmentLink } from '../../hooks/useDepartmentLink';
 import { PhoneNote } from '../PhoneNote';
 import { workApi, type ProjectAgent, type ProjectOverview } from '../work/api';
-import { Button } from '../ui/button';
+import { Button, ButtonLink } from '../ui/button';
 import { Card, CardHeader } from '../ui/card';
 import { ConfirmDialog } from '../ui/dialog';
-import { Switch } from '../ui/switch';
 
 type Status = AgentStatus;
 
 export function StaffingCard({ data, org, project, reload }: { data: ProjectOverview; org: string | null; project: string; reload: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ProjectAgent | null>(null);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
   const colour = useDepartmentColour();
+  useDepartmentLink();
   const { phone } = useAuth();
   // Staffing writes the project's files: a synced project's staff is changed on the laptop.
   const mayManage = data.can.manage && !data.project.synced;
@@ -77,39 +77,34 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
           const c = colour(d.id, depIndex(d.id));
           const staffed = members.filter((a) => a.enabled);
           const off = members.filter((a) => !a.enabled);
-          const folded = d.per_release;
-          const expanded = !folded || open[d.id] !== false;
+          // Every agent of it is off in the organization: nothing to add here, so say where to switch it on.
+          const offAbove = members.every((a) => !a.enabled && !a.unstaffed);
           return (
-            <section key={d.id} aria-label={t(d.name)} className="flex flex-col gap-2">
+            <section key={d.id} id={departmentAnchor(d.id)} aria-label={t(d.name)} className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: c }} />
-                {folded ? (
-                  <button type="button" aria-expanded={expanded} onClick={() => setOpen((o) => ({ ...o, [d.id]: !expanded }))} className="flex items-center gap-1.5 border-0 bg-transparent p-0 text-start font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">
-                    {t(d.name)}
-                    <ChevronDown size={14} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
-                  </button>
-                ) : (
-                  <h3 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{t(d.name)}</h3>
-                )}
-                <span className="text-xs text-muted">
-                  {t('{on} of {total} on', { on: formatNumber(staffed.length), total: formatNumber(members.length) })}
-                  {folded ? ` · ${t('works per release, when you ask')}` : ''}
-                </span>
-                {folded && canManage ? (
-                  <span className="ms-auto flex items-center gap-2 text-xs text-muted">
-                    {d.on ? t('on here') : t('off here')}
-                    <Switch
-                      on={d.on}
-                      disabled={busy !== null}
-                      label={d.on ? t('Switch {name} off', { name: t(d.name) }) : t('Switch {name} on', { name: t(d.name) })}
-                      onChange={(v) => void run(d.id, () => workApi.setDepartment(org, project, d.id, v), v ? t('{name} is on for this project. The agents were rendered again.', { name: t(d.name) }) : t('{name} is off for this project. The agents were rendered again.', { name: t(d.name) }))}
-                    />
+                <h3 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{t(d.name)}</h3>
+                {offAbove ? null : (
+                  <span className="text-xs text-muted">
+                    {t('{on} of {total} on', { on: formatNumber(staffed.length), total: formatNumber(members.length) })}
+                    {d.per_release ? ` · ${t('works per release, when you ask')}` : ''}
                   </span>
-                ) : folded ? (
-                  <span className="ms-auto text-xs text-muted">{d.on ? t('on here') : t('off here')}</span>
-                ) : null}
+                )}
               </div>
-              {expanded ? (
+              {offAbove ? (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-btn border border-dashed border-line bg-subtle px-3 py-2.5">
+                  <span className="text-[13px] text-ink-2">
+                    {org
+                      ? t('Off in the organization: {names}. Switch them on there, then add them here.', { names: members.map((a) => a.name).join(t(', ')) })
+                      : t('Off in the workspace: {names}. To switch them on, run {command} in the repo.', { command: `deir staff enable ${d.id}`, names: members.map((a) => a.name).join(t(', ')) })}
+                  </span>
+                  {org ? (
+                    <ButtonLink size="sm" to={`${paths.org(org)}#${d.id}`}>
+                      {t('Open the organization')}
+                    </ButtonLink>
+                  ) : null}
+                </div>
+              ) : (
                 <AgentGrid count={staffed.length + off.length}>
                   {[...staffed, ...off].map((a) => {
                     const addable = !a.enabled && a.unstaffed && canManage;
@@ -145,7 +140,7 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
                     );
                   })}
                 </AgentGrid>
-              ) : null}
+              )}
             </section>
           );
         })}

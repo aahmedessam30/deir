@@ -60,6 +60,8 @@ export interface AgentDef {
   perRelease: boolean;
   /** Set when the agent is on the roster but not staffed on this project (project.yaml "agents"). */
   unstaffed?: boolean;
+  /** Switched off for the whole organization (its roster, or the custom agent's file): no project can switch it on. */
+  scopeOff?: boolean;
   /** Card body with {{placeholders}}. */
   body: string;
   /** A custom agent: added by a human from an agent file in the scope's agents/ folder. */

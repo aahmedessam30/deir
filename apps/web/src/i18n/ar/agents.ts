@@ -76,4 +76,5 @@ export const agents: Dictionary = {
   Next: 'التالي',
   'Write the agent file': 'كتابة ملف الوكيل',
   '{n} custom agents': { zero: 'لا وكلاء مخصصون', one: 'وكيل مخصص واحد', two: 'وكيلان مخصصان', few: '{n} وكلاء مخصصين', many: '{n} وكيلًا مخصصًا', other: '{n} وكيل مخصص' },
+  'The agent is in the organization. Add it to a project from that project’s page.': 'أُضيف الوكيل إلى المؤسسة. أضفه إلى أي مشروع من صفحة ذلك المشروع.',
 };

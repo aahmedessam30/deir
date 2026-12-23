@@ -393,13 +393,14 @@ export function departmentSwitch(departments: Record<string, boolean> | undefine
 /**
  * The roster as one project sees it: agents not staffed on the project are switched off, and so are
  * per-release departments (marketing) unless the project switches them on. A department set to true or
- * false wins over both, and a department that is on leaves out its roles in `off`. No list and no
+ * false wins over both (never over an agent the organization switched off), and a department that is on leaves out its roles in `off`. No list and no
  * departments = the whole roster.
  */
 export function staffedCompany(company: Company, staff: string[] | undefined, departments?: Record<string, boolean>, off?: Record<string, string[]>): Company {
   if (!staff && !departments) return company;
   const on = staff ? new Set(staff) : null;
   const pick = (a: Company['departments'][number]['agents'][number]) => {
+    if (a.scopeOff) return a;
     const dep = departmentSwitch(departments, a.department);
     if (dep === true && off?.[a.department]?.includes(a.role)) return { ...a, enabled: false, unstaffed: true };
     if (dep === true) return { ...a, enabled: true };

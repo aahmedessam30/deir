@@ -42,8 +42,9 @@ function permissionLine(a: CustomAgent): string {
   return parts.join(' · ');
 }
 
-export function CustomAgentsCard({ org }: { org: string }) {
-  const { data, error, loading, reload } = useApi(() => agentsApi.list(org), [org]);
+/** `rosterKey` changes when the organization's agents do (the list loads again); `onChanged` tells the page of a change here. */
+export function CustomAgentsCard({ org, rosterKey, onChanged }: { org: string; rosterKey: number; onChanged: () => void }) {
+  const { data, error, loading, reload } = useApi(() => agentsApi.list(org), [org, rosterKey]);
   const [adding, setAdding] = useState<{ text: string; replace: boolean } | null>(null);
   const [removing, setRemoving] = useState<CustomAgent | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,9 +114,10 @@ export function CustomAgentsCard({ org }: { org: string }) {
               start={adding}
               onClose={() => setAdding(null)}
               onSaved={() => {
-                toast({ kind: 'success', text: t('The agent is saved.') });
+                toast({ kind: 'success', text: adding.replace ? t('The agent is saved.') : t('The agent is in the organization. Add it to a project from that project’s page.') });
                 setAdding(null);
                 reload();
+                onChanged();
               }}
             />
           ) : null}
@@ -136,6 +138,7 @@ export function CustomAgentsCard({ org }: { org: string }) {
                 toast({ kind: 'success', text: t('{name} was removed.', { name: removing.name }) });
                 setRemoving(null);
                 reload();
+                onChanged();
               } catch (e) {
                 setRemoveError(e instanceof Error ? e.message : String(e));
               } finally {

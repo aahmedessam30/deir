@@ -99,8 +99,8 @@ export const office: Dictionary = {
 
   // ---- office floor (canvas labels, notes, feed lines) ----
   '{room} · Off': '{room} · مقفول',
-  'Enable the team': 'تشغيل الفريق',
-  'Enable {team}': 'تشغيل فريق {team}',
+  'Choose agents': 'اختيار الوكلاء',
+  'Choose the agents of {team}': 'اختيار وكلاء قسم {team}',
   '{name} · off': '{name} · خارج الدوام',
   'Your office': 'مكتبك',
   'Sam (you)': 'سام (أنت)',

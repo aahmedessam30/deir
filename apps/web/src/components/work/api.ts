@@ -169,6 +169,8 @@ export interface OrgAgent {
   runtime: string;
   enabled: boolean;
   perRelease: boolean;
+  /** How many of the organization's projects it works in. */
+  projects: number;
   working: { project: string; feature: string; title: string; stage: string }[];
   spent_month_usd: number;
 }
@@ -580,8 +582,9 @@ export const workApi = {
   },
   orgOverview: (org: string) => api<OrgOverviewData>(`/api/companies/${e(org)}/overview`),
   projectOverview: (org: string | null, project: string) => api<ProjectOverview>(`${projectBase(org, project)}/overview`),
-  setDepartment: (org: string | null, project: string, department: string, on: boolean | null) =>
-    api<{ ok: true }>(`${projectBase(org, project)}/staff`, { method: 'POST', body: { department, on } }),
+  /** One agent, or a whole department, on or off for every project of the organization. */
+  setOrgStaff: (org: string, target: { role: string } | { department: string }, on: boolean) =>
+    api<{ ok: true; changed: string[] }>(`/api/companies/${e(org)}/staff`, { method: 'POST', body: { ...target, on } }),
   setRole: (org: string | null, project: string, role: string, on: boolean) =>
     api<{ ok: true }>(`${projectBase(org, project)}/staff`, { method: 'POST', body: { role, on } }),
   setFlow: (org: string | null, project: string, flow: 'feature' | 'fix', mode: FlowMode) =>

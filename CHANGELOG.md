@@ -8,6 +8,10 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **Choose an organization's agents on its page.** Owners switch a department (Operations, say) or one agent on or
+  off for every project there; an agent that is off in the organization is off in all its projects, and each
+  project keeps its own choice for when it is back. Each agent shows how many projects it is in. On a project page,
+  a department that is off in the organization is one line with a link there.
 - **Nothing of your machine goes in git.** Agent files and skills call the CLI `deir` instead of the full node
   and script paths of your laptop, so a team can commit `.claude/`. A new pre-commit hook, and
   `deir privacy check [--all]`, refuse a commit that adds `.claude/settings.local.json`, `.deir/local.yaml` or the
@@ -57,6 +61,10 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Changed
 
+- The project page has no switch for the whole Marketing team: its agents are added and removed like any other.
+  A closed room on the Office floor opens that department there, instead of switching the whole team on.
+- Organization cards on the home page have one height and their projects scroll inside; with five organizations or
+  more, a search shows above them. The skills list scrolls inside its card.
 - **Engineering is two departments.** Engineering keeps the architect, the builders, the code reviewer and the tech
   writer; the new Quality & Operations has the QA tester, the security reviewer and devops. The team page, the office
   floor and the agents' roster show both. Every organization gets this with the update; names, models and who is on a

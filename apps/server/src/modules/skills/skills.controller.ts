@@ -63,7 +63,7 @@ export class SkillsController {
   @Get('skills')
   registry(@User() user: Principal): unknown {
     const home = this.home;
-    const projects = allContexts(home)
+    const projects = allContexts(home, this.options.mode === 'server')
       .filter((ctx) => canCtx(user, 'read', ctx))
       .map((ctx) => {
         const lock = readLock(ctx.project.root);
@@ -114,7 +114,7 @@ export class SkillsController {
   // owner's; accepting a proposal adds the skill as pending behind a "skill" approval.
   @Get('skills/discovery')
   discovery(@User() user: Principal): unknown {
-    const readable = new Set(allContexts(this.home).filter((ctx) => canCtx(user, 'read', ctx)).map((ctx) => projectLabel(orgOf(ctx.company), ctx.project.id)));
+    const readable = new Set(allContexts(this.home, this.options.mode === 'server').filter((ctx) => canCtx(user, 'read', ctx)).map((ctx) => projectLabel(orgOf(ctx.company), ctx.project.id)));
     return {
       sources: listSources(this.home),
       can_manage_sources: user.workspaceOwner,
@@ -255,12 +255,12 @@ export class SkillsController {
     const project = asString(body.project);
     if (!project) throw new HttpError(400, 'project is required');
     needProject(user, 'swap_capability', org, project);
-    return { body, ctx: projectContext(this.home, org, project) };
+    return { body, ctx: projectContext(this.home, org, project, this.options.mode === 'server') };
   }
 
   private capabilities(user: Principal, org: string | null, project: string): unknown {
     needProject(user, 'read', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.options.mode === 'server');
     return {
       defined: [...loadCapabilities(ctx.project, ctx.company, this.home).values()],
       resolved: resolveAll(ctx.project, ctx.company, this.home),
@@ -273,7 +273,7 @@ export class SkillsController {
   // that load once installed), how many skills are installed, and the optional capabilities with their switch.
   private skillsCard(user: Principal, req: DeirRequest, org: string | null, project: string): unknown {
     needProject(user, 'read', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.options.mode === 'server');
     const root = ctx.project.root;
     const installed = Object.values(readInstalled(root)).map((r) => ({ ...r, skills: r.skills.filter((s) => fs.existsSync(path.join(root, ...s.path.split('/'), 'SKILL.md'))) }));
     const capabilities = resolveAll(ctx.project, ctx.company, this.home);
@@ -384,7 +384,7 @@ export class SkillsController {
 
   private startInstall(user: Principal, req: DeirRequest, org: string | null, project: string, raw: unknown): unknown {
     needProject(user, 'swap_capability', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.options.mode === 'server');
     const body = asRecord(raw);
     const mode = asString(body.mode);
     if (mode !== 'local' && mode !== 'branch') throw new HttpError(400, 'mode is "branch" or "local"');
@@ -484,7 +484,7 @@ export class SkillsController {
     if (req.phone) throw new HttpError(403, 'not allowed from a phone: switch optional skills at the computer');
     const body = asRecord(raw);
     if (typeof body.on !== 'boolean') throw new HttpError(400, 'on (true or false) is required');
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.options.mode === 'server');
     try {
       setOptionalCapability(ctx.project, ctx.company, this.home, cap, body.on);
     } catch (e) {
@@ -496,7 +496,7 @@ export class SkillsController {
 
   private swap(user: Principal, org: string | null, project: string, cap: string, raw: unknown): unknown {
     needProject(user, 'swap_capability', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.options.mode === 'server');
     const body = asRecord(raw);
     // One skill ({ skill, source, ref, path }) or several used together ({ skills: [...] }).
     const binding = parseBinding(Array.isArray(body.skills) ? { skills: asArray(body.skills) } : body);
@@ -519,7 +519,7 @@ export class SkillsController {
   // Add one skill to a capability's set; it waits for an approval like a swap.
   private addSkill(user: Principal, org: string | null, project: string, cap: string, raw: unknown): unknown {
     needProject(user, 'swap_capability', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.options.mode === 'server');
     const body = asRecord(raw);
     const skill = parseSkillRef(body);
     if (!skill || !skill.source) throw new HttpError(400, 'skill and source are required (ref is recommended)');

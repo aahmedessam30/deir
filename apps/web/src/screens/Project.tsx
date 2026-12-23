@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApprovalActions } from '../components/work/ApprovalActions';
 import { workApi, type FeatureRow, type ProjectOverview } from '../components/work/api';
+import { ServerCopyNote } from '../components/work/ServerCopyNote';
 import { BudgetDialog } from '../components/work/BudgetEditor';
 import { FlowsCard, RepoCard } from '../components/project/ProjectRepo';
 import { StaffingCard } from '../components/project/Staffing';
@@ -124,7 +125,8 @@ export default function Project() {
       {loading && !data ? <LoadingState label={t('Loading the project')} /> : null}
       {data && p ? (
         <>
-          {!p.initialized ? (
+          {p.synced ? <SyncedCard synced={p.synced} /> : null}
+          {!p.initialized && !p.synced ? (
             <Card>
               <CardHeader title={p.cloned ? t('Not set up on this machine yet') : t('Not cloned on this machine yet')} />
               <p className="m-0 text-[13px] text-muted">
@@ -170,6 +172,24 @@ export default function Project() {
         </>
       ) : null}
     </>
+  );
+}
+
+/** A synced project on a server: read only here, from what the linked laptops sent. */
+function SyncedCard({ synced }: { synced: NonNullable<ProjectOverview['project']['synced']> }) {
+  return (
+    <Card>
+      {synced.server_copy ? <ServerCopyNote /> : null}
+      <CardHeader title={t('Synced from linked laptops')} note={synced.last_at ? t('Last change {time}', { time: relativeTime(synced.last_at) }) : undefined} />
+      <p className="m-0 text-[13px] text-muted">
+        {synced.devices
+          ? t('Read only here: sessions, features, events and spend from {laptops} ({people}). Code, prompts and messages stay on the laptops.', {
+              laptops: tp(synced.devices, '{n} laptop', '{n} laptops'),
+              people: synced.people.join(t(', ')),
+            })
+          : t('No laptop has synced this project yet. Link a laptop with deir link; its sessions, features and events show up here.')}
+      </p>
+    </Card>
   );
 }
 

@@ -5,9 +5,10 @@
 //
 // Synced rows land in the tables the dashboard reads, keyed "org/id" ("-/id" standalone), with user_id,
 // device_id and origin_seq. Append-only kinds (events, spend) are unique on (device, local row number), so a
-// resend is a duplicate. Changing kinds (sessions, features, approvals) are kept only when the incoming
+// resend is a duplicate. Changing kinds (sessions, features, approvals, the heavy lock) are kept only when the incoming
 // version is newer than or equal to the stored one, so an old resend cannot undo a newer state.
-import { canProject, findProjectEntry, getUser, SYNC_KINDS, TITLE_MAX, type Database, type Principal, type PushResult, type SyncKind } from '@deir/core';
+import { AGENT_STATES, canProject, findProjectEntry, GATE_STATES, getUser, SYNC_KINDS, TITLE_MAX, type Database, type Principal, type PushResult, type SyncKind } from '@deir/core';
+import { readLocks, writeLock } from '../../common/synced.js';
 
 /** Most items in one push. */
 export const MAX_PUSH_ITEMS = 500;
@@ -61,6 +62,18 @@ const optOneOf = (...vals: string[]) => (x: unknown) => x === undefined || x ===
 const plainValue = (x: unknown): boolean =>
   x === null || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x)) || (typeof x === 'string' && x.length <= 200) ||
   (Array.isArray(x) && x.length <= 100 && x.every((y) => y === null || typeof y === 'boolean' || typeof y === 'number' || (typeof y === 'string' && y.length <= 200)));
+const LABEL = /^[A-Za-z0-9][A-Za-z0-9 ._:@-]{0,127}$/;
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+/** A feature's agents (feature.progress): role -> { status, at }. */
+const agentMap = (x: unknown) =>
+  x === undefined ||
+  (isObj(x) && Object.keys(x).length <= 40 && Object.entries(x).every(([k, v]) => NAME.test(k) && isObj(v) && Object.keys(v).every((f) => f === 'status' || f === 'at') && oneOf(...AGENT_STATES)(v.status) && (v.at === '' || iso(v.at))));
+/** A feature's gates (feature.progress): gate -> state. */
+const gateMap = (x: unknown) => x === undefined || (isObj(x) && Object.keys(x).length <= 20 && Object.entries(x).every(([k, v]) => NAME.test(k) && oneOf(...GATE_STATES)(v)));
+/** Who holds a heavy lock (heavy.lock): a label with no slash in it, the session, and since when. */
+const lockHolder = (x: unknown) =>
+  x === null ||
+  (isObj(x) && Object.keys(x).every((k) => k === 'label' || k === 'session' || k === 'since') && typeof x.label === 'string' && LABEL.test(x.label) && optId(x.session) && iso(x.since));
 const smallData = (x: unknown) => x === undefined || (isObj(x) && Object.keys(x).length <= 10 && Object.entries(x).every(([k, v]) => k.length <= 40 && plainValue(v)));
 
 const SCHEMAS: Record<SyncKind, Record<string, (x: unknown) => boolean>> = {
@@ -70,6 +83,8 @@ const SCHEMAS: Record<SyncKind, Record<string, (x: unknown) => boolean>> = {
   },
   feature: {
     slug: id, title: text(TITLE_MAX), kind: optText(20), lane: optText(40), size: optOneOf('small', 'large'), stage: optText(40), updated_at: iso,
+    // feature.progress (optional: older laptops do not send them)
+    created_at: optIso, agents: agentMap, gates: gateMap,
   },
   event: {
     seq: seq, type: nonEmpty(80), at: iso, actor: optText(120), feature: optId, session: optId, data: smallData,
@@ -83,6 +98,8 @@ const SCHEMAS: Record<SyncKind, Record<string, (x: unknown) => boolean>> = {
     seq: seq, day: (x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x), at: iso, agent: nonEmpty(80), usd: money,
     input_tokens: count, output_tokens: count, source: nonEmpty(80), session: optId,
   },
+  // heavy.lock: the laptop's heavy lock of a project, never its command
+  heavy: { at: iso, holder: lockHolder, waiting: count },
 };
 
 const SAFE_ORG = /^[a-z0-9][a-z0-9-]*$/i;
@@ -156,6 +173,13 @@ function apply(db: Database, home: string, user: Principal, device: SyncDevice, 
   const p = item.payload;
   const key = syncProjectKey(item.org, item.project);
   switch (item.kind) {
+    case 'heavy': {
+      const old = readLocks(home, key)[device.id];
+      if (old && (p.at as string) <= old.at) return 'duplicate';
+      const holder = p.holder as { label: string; session?: string | null; since: string } | null;
+      writeLock(home, key, device.id, { user_id: user.id, at: p.at as string, received_at: at, holder: holder && { label: holder.label, session: holder.session ?? null, since: holder.since }, waiting: p.waiting as number });
+      return 'applied';
+    }
     case 'event': {
       const n = db.run(
         'INSERT OR IGNORE INTO events (project, at, type, actor, feature, session, data_json, user_id, device_id, origin_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -186,13 +210,19 @@ function apply(db: Database, home: string, user: Principal, device: SyncDevice, 
     }
     case 'feature': {
       const old = db.get<{ user_id: string | null; updated_at: string; status_json: string }>('SELECT user_id, updated_at, status_json FROM features WHERE project = ? AND slug = ?', key, p.slug as string);
-      const status = JSON.stringify({ slug: p.slug, title: p.title, kind: p.kind ?? 'feature', lane: p.lane ?? 'full', size: p.size ?? 'small', stage: p.stage ?? '', updated_at: p.updated_at, gates: {}, agents: {} });
+      // A laptop that sends no progress (an older one) leaves the stored progress as it is.
+      const kept = old ? (JSON.parse(old.status_json) as { created_at?: string; gates?: unknown; agents?: unknown }) : {};
+      const created = (p.created_at as string | null | undefined) ?? kept.created_at ?? null;
+      const status = JSON.stringify({
+        slug: p.slug, title: p.title, kind: p.kind ?? 'feature', lane: p.lane ?? 'full', size: p.size ?? 'small', stage: p.stage ?? '', updated_at: p.updated_at,
+        ...(created ? { created_at: created } : {}), gates: p.gates ?? kept.gates ?? {}, agents: p.agents ?? kept.agents ?? {},
+      });
       if (old && (p.updated_at as string) < old.updated_at) return 'duplicate';
       if (old && old.status_json === status) return 'duplicate';
       db.run(
         `INSERT INTO features (project, slug, status_json, created_at, updated_at, user_id, device_id) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (project, slug) DO UPDATE SET status_json = excluded.status_json, updated_at = excluded.updated_at, user_id = excluded.user_id, device_id = excluded.device_id`,
-        key, p.slug as string, status, p.updated_at as string, p.updated_at as string, user.id, device.id,
+        key, p.slug as string, status, created ?? (p.updated_at as string), p.updated_at as string, user.id, device.id,
       );
       return 'applied';
     }

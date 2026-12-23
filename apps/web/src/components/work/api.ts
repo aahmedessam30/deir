@@ -74,6 +74,8 @@ export interface ProjectView {
   registry_status: string | null;
   cloned: boolean;
   initialized: boolean;
+  /** On a server: a project shown from what linked laptops synced (null otherwise). */
+  synced?: SyncedSource | null;
   url: string | null;
   notes: string | null;
   stack: Stack | null;
@@ -246,6 +248,15 @@ export interface ProjectOverview {
   repo_skills?: RepoSkillsView | null;
   departments?: DepartmentView[];
   guard?: GuardView | null;
+}
+
+/** Who synced a project to the server, and when it last changed. */
+export interface SyncedSource {
+  devices: number;
+  people: string[];
+  last_at: string | null;
+  /** The server has its own clone too, which is not what is shown. */
+  server_copy?: boolean;
 }
 
 /** Whether a project goes up to the linked server. */

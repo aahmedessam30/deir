@@ -4,11 +4,12 @@
 // approval: those who may decide it; the rest: those who may read the project). Local mode: to every paired
 // phone that turned notifications on ("deir share"); a revoked phone, or one unpaired for disuse, gets
 // nothing and its subscriptions are dropped. The payload names the project and the feature only, never the
-// approval's text.
+// approval's text. On a server, a project synced from laptops is left out: its clone there is not what is shown.
 import {
-  allProjectRoots, allScopes, asRecord, asString, canProject, decideAction, eventStore, listCompanies, listPhones, listUsers, loadContext, orgOf, PHONE_UNUSED_TTL_MS, principalFor, touchPhone,
+  asRecord, asString, canProject, decideAction, eventStore, listPhones, listUsers, orgOf, PHONE_UNUSED_TTL_MS, principalFor, touchPhone,
   type DeirEvent,
 } from '@deir/core';
+import { allContexts } from '../../common/access.js';
 import { dropPhoneSubscriptions, phoneHolder, removeSubscription, subscriptionsOf, vapidKeys, type StoredSubscription } from './push-store.js';
 import { fetchPush, sendPush, type PushFetch, type PushResult } from './web-push.js';
 
@@ -102,7 +103,7 @@ export function startPushNotifier(home: string, opts: { everyMs?: number; send?:
         offsets.clear();
         return;
       }
-      const contexts = allProjectRoots(home, allScopes(home, listCompanies(home))).map(({ entry }) => loadContext(entry.local_path ?? entry.path, home));
+      const contexts = allContexts(home, mode === 'server');
       const found: { kind: NotifyKind; event: DeirEvent; org: string | null; project: string }[] = [];
       for (const ctx of contexts) {
         const store = eventStore(ctx.project.root, home);

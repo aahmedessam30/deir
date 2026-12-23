@@ -39,6 +39,15 @@ Every notable change to Deir is recorded here. The format follows
   the organization page's Custom agents card (upload, paste, copy an agent, or step by step; owners and admins).
   They render, pick skills and are guarded like the built-in agents. Only people create or change them: the CLI
   and the guard refuse agents.
+- **Pages for synced projects on a server.** A project on a server shows what the linked laptops sent:
+  its page (features by stage, approvals, spend, activity, and who synced it and when), each feature's flow, the Office floor and feed, and the sessions board with cost per session. Read
+  only, with the organization's roles: only admins and owners approve or reject. When the server has its own
+  clone too, the laptops' data is still what is shown, never mixed with the clone, and the project page and
+  the sessions board say so. A project no laptop has synced keeps showing the server's clone.
+- The sessions board on a server shows each linked laptop's heavy lock, read only: who holds it, since when and
+  how many wait. A laptop never sends the command, and only sends the lock to servers that say they accept it.
+- A linked laptop also sends each feature's agent states and gate states (never the notes), to servers that
+  say they accept them; older servers get what they got before.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 - **Two more roles: approver and billing.** An approver decides the gates (G1, G2 and the design gate GD) and

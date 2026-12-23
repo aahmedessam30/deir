@@ -9,6 +9,7 @@ import { allContexts, canCtx, findApproval, needProject } from '../../common/acc
 import { HttpError } from '../../common/errors/http-error.js';
 import { User } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
+import { syncedFeatures, syncKey } from '../../common/synced.js';
 import { AlreadyDecidedError, decideSynced, findSyncedApproval, listSyncedApprovals, overrideNotices } from '../sync/down-queue.js';
 
 @Controller('api')
@@ -17,7 +18,7 @@ export class ApprovalsController {
 
   @Get('approvals')
   list(@User() user: Principal, @Query('status') status?: string): unknown {
-    return allContexts(this.options.home)
+    return allContexts(this.options.home, this.options.mode === 'server')
       .filter((ctx) => canCtx(user, 'read', ctx))
       .flatMap((ctx) =>
         listApprovals(ctx.project.root)
@@ -37,10 +38,17 @@ export class ApprovalsController {
   /** Approvals synced from linked laptops (server mode only). */
   private synced(user: Principal) {
     if (this.options.mode !== 'server') return [];
+    const titles = new Map<string, Map<string, string>>();
+    const titleOf = (org: string | null, project: string, slug?: string) => {
+      if (!slug) return null;
+      const key = syncKey(org, project);
+      if (!titles.has(key)) titles.set(key, new Map(syncedFeatures(this.options.home, key).map((f) => [f.slug, f.title])));
+      return titles.get(key)!.get(slug) ?? null;
+    };
     return listSyncedApprovals(homeDb(this.options.home), this.options.home, user).map((a) => ({
       ...a,
       org_name: null,
-      feature_title: null,
+      feature_title: titleOf(a.company, a.project, a.feature),
       canDecide: canDecideOn(user, a.kind, a.company, a.project),
     }));
   }
@@ -50,7 +58,7 @@ export class ApprovalsController {
   @Get('notices')
   notices(@User() user: Principal): unknown {
     const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    return allContexts(this.options.home)
+    return allContexts(this.options.home, this.options.mode === 'server')
       .filter((ctx) => canCtx(user, 'read', ctx))
       .flatMap((ctx) => {
         const names = sessionNames(ctx.project.root);
@@ -100,7 +108,7 @@ export class ApprovalsController {
         }
       }
     }
-    const { ctx, approval } = findApproval(this.options.home, id);
+    const { ctx, approval } = findApproval(this.options.home, id, this.options.mode === 'server');
     if (!canCtx(user, 'read', ctx)) throw new HttpError(404, `no approval ${approval.id}`);
     needProject(user, decideAction(approval.kind), orgOf(ctx.company), ctx.project.id);
     if (approval.status !== 'pending') throw new AppError(409, 'approval_already_decided', `approval ${approval.id} is already ${approval.status}`);

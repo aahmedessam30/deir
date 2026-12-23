@@ -7,8 +7,10 @@ import {
   stackCard,
   allAgents, allScopes, can, canProject, cents, checkBudget, describeBudget, doneTimes, featureState, findAgent, forecastStopDay, gitOwnerOf, listApprovals,
   listCompanies, listFeatures, listProjects, listReleases, loadCompany, loadContext, listSessions, loadFeature, loadRelease, projectPaths, recentEvents, remoteWebUrl, roleIn,
-  roleInProject, shippedFeatures, workSpansOf, UNLIMITED, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry,
+  roleInProject, shippedFeatures, spendIndex, workSpansOf, UNLIMITED, loadScope, type Company, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry,
 } from '@deir/core';
+
+import { hasSyncedData, recentSyncedEvents, syncedApprovals, syncedFeatures, syncedReleases, syncedEvents, syncedSessions, syncedSource, syncKey, type SyncedSource } from './synced.js';
 
 export type SpendMap = Map<string, { today_usd: number; month_usd: number }>;
 
@@ -27,8 +29,30 @@ export function contextOf(home: string, entry: ProjectEntry): ProjectContext | n
   }
 }
 
-function agentName(ctx: ProjectContext | null, role: string): string {
-  return (ctx && findAgent(ctx.company, role)?.name) || role;
+/** On a server, a project shown from what linked laptops sent: they sent something, or there is no clone here. */
+export function isSynced(home: string, org: string | null, entry: ProjectEntry, server: boolean): boolean {
+  return server && (hasSyncedData(home, syncKey(org, entry.id)) || !contextOf(home, entry));
+}
+
+/** The registered project's folder is on this machine. */
+export function hasCopy(entry: ProjectEntry): boolean {
+  return !!(entry.cloned && entry.local_path);
+}
+
+/** Spend totals (spendIndex). On a server, a synced project's are what its laptops sent; the organization's count all spend. */
+export function spendOf(home: string, server: boolean): SpendMap {
+  if (!server) return spendIndex(home);
+  const synced = new Map<string, boolean>();
+  return spendIndex(home, undefined, (e) => {
+    if (e.device_id) return false;
+    const key = syncKey(e.company || null, e.project);
+    if (!synced.has(key)) synced.set(key, hasSyncedData(home, key));
+    return synced.get(key)!;
+  });
+}
+
+function agentName(company: Company | null, role: string): string {
+  return (company && findAgent(company, role)?.name) || role;
 }
 
 /** How many of a project's latest events are read to tell which sub-agents run now. */
@@ -41,45 +65,51 @@ export function weekStart(now = new Date()): string {
   return d.toISOString();
 }
 
-/** One project as the M2 screens show it, plus its loaded context (not sent). */
-export function projectSummary(home: string, user: Principal, org: string | null, entry: ProjectEntry, spend: SpendMap) {
-  const ctx = contextOf(home, entry);
+/**
+ * One project as the M2 screens show it, plus its loaded context (not sent). On a server (`server` true), a
+ * synced project (see isSynced) shows the features, sessions, events, releases and approvals the linked laptops
+ * sent, never those of a clone the server has too; `synced` says who sent them, when, and whether there is one.
+ */
+export function projectSummary(home: string, user: Principal, org: string | null, entry: ProjectEntry, spend: SpendMap, server = false) {
+  const key = syncKey(org, entry.id);
+  const synced: SyncedSource | null = isSynced(home, org, entry, server) ? syncedSource(home, key, hasCopy(entry)) : null;
+  const ctx = synced ? null : contextOf(home, entry);
   const root = ctx?.project.root;
-  const releases = root ? listReleases(root).map((v) => loadRelease(root, v)) : [];
+  const events = synced ? syncedEvents(home, key) : null;
+  // Agent names: the clone's roster, or for a synced project that of its organization (or the workspace).
+  const company: Company | null = ctx?.company ?? (synced ? (org ? loadCompany(org, home) : loadScope(null, home, entry.name)) : null);
+  const releases = root ? listReleases(root).map((v) => loadRelease(root, v)) : events ? syncedReleases(events) : [];
   const shipped = shippedFeatures(releases);
-  const doneAt = root ? doneTimes(releases, listSessions(root)) : new Map<string, string>();
-  const features = root
-    ? listFeatures(root).map((slug) => {
-        const f = loadFeature(root, slug);
-        const state = featureState(f, shipped.has(slug), doneAt.has(slug));
-        return { ...f, state, done_at: state === 'done' ? doneAt.get(slug) ?? f.updated_at : null };
-      })
-    : [];
+  const doneAt = root ? doneTimes(releases, listSessions(root)) : synced ? doneTimes(releases, syncedSessions(home, key)) : new Map<string, string>();
+  const loaded = root ? listFeatures(root).map((slug) => loadFeature(root, slug)) : synced ? syncedFeatures(home, key) : [];
+  const features = loaded.map((f) => {
+    const state = featureState(f, shipped.has(f.slug), doneAt.has(f.slug));
+    return { ...f, state, done_at: state === 'done' ? doneAt.get(f.slug) ?? f.updated_at : null };
+  });
   const open = features.filter((f) => f.state !== 'done');
   const holding = open.flatMap((f) =>
     Object.entries(f.agents)
       // A handoff makes the receiver "ready": it holds the work from then on, so both count.
       .filter(([, a]) => a.status === 'working' || a.status === 'ready')
-      .map(([role, a]) => ({ role, name: agentName(ctx, role), status: a.status, feature: f.slug, title: f.title, stage: f.stage, lane: f.lane, since: a.at, ...(a.note ? { note: a.note } : {}) })),
+      .map(([role, a]) => ({ role, name: agentName(company, role), status: a.status, feature: f.slug, title: f.title, stage: f.stage, lane: f.lane, since: a.at, ...(a.note ? { note: a.note } : {}) })),
   );
   // Sub-agents running right now (their start and stop hooks, as the office floor shows them), on open work.
-  const running = root
-    ? workSpansOf(org, entry.id, recentEvents(root, LIVE_EVENTS).reverse()).filter((s) => s.state === 'running' && s.end === null && s.feature)
-    : [];
+  const live = root ? recentEvents(root, LIVE_EVENTS).reverse() : events ? events.slice(-LIVE_EVENTS) : [];
+  const running = workSpansOf(org, entry.id, live).filter((s) => s.state === 'running' && s.end === null && s.feature);
   const working = [...holding];
   for (const s of running) {
     const f = open.find((x) => x.slug === s.feature);
     if (!f) continue;
     const held = working.findIndex((w) => w.role === s.agent && w.feature === f.slug);
     if (held >= 0) working[held] = { ...working[held]!, status: 'working', since: s.start };
-    else working.push({ role: s.agent, name: agentName(ctx, s.agent), status: 'working', feature: f.slug, title: f.title, stage: f.stage, lane: f.lane, since: s.start });
+    else working.push({ role: s.agent, name: agentName(company, s.agent), status: 'working', feature: f.slug, title: f.title, stage: f.stage, lane: f.lane, since: s.start });
   }
   const blocked = open.flatMap((f) =>
     Object.entries(f.agents)
       .filter(([, a]) => a.status === 'blocked' || a.status === 'failed')
-      .map(([role, a]) => ({ role, name: agentName(ctx, role), feature: f.slug, title: f.title, status: a.status, at: a.at, ...(a.note ? { note: a.note } : {}) })),
+      .map(([role, a]) => ({ role, name: agentName(company, role), feature: f.slug, title: f.title, status: a.status, at: a.at, ...(a.note ? { note: a.note } : {}) })),
   );
-  const pending = root ? listApprovals(root, { status: 'pending' }) : [];
+  const pending = root ? listApprovals(root, { status: 'pending' }) : synced ? syncedApprovals(home, key, 'pending') : [];
   const registryBudget = entry.budget;
   const policy = registryBudget ?? ctx?.project.budget ?? UNLIMITED;
   const check = ctx ? checkBudget(home, ctx.company, ctx.project) : null;
@@ -98,6 +128,7 @@ export function projectSummary(home: string, user: Principal, org: string | null
     registry_status: entry.status ?? null,
     cloned: !!entry.cloned,
     initialized: !!ctx,
+    synced,
     url: remoteWebUrl(entry.url) ?? (entry.url && /^https?:\/\//.test(entry.url) ? entry.url : null),
     remote: entry.url ?? null,
     notes: entry.notes ?? null,
@@ -122,17 +153,23 @@ export function projectSummary(home: string, user: Principal, org: string | null
     blocked_by_budget: check && !check.ok ? check.reason ?? 'over budget' : null,
     can_manage_budget: canProject(user, 'manage_budget', org, entry.id),
   };
-  return { view, ctx, features, releases, pending };
+  return { view, ctx, company, features, releases, pending, synced };
 }
 
 /** One project's summary (see projectSummary). */
 export type ProjectSummary = ReturnType<typeof projectSummary>;
 
 /** Every project the person can read, by scope, with its summary. */
-export function readableProjectsOf(home: string, user: Principal, spend: SpendMap, only?: (org: string | null) => boolean): ProjectSummary[] {
+export function readableProjectsOf(home: string, user: Principal, spend: SpendMap, only?: (org: string | null) => boolean, server = false): ProjectSummary[] {
 return allScopes(home, listCompanies(home))
     .filter((org) => !only || only(org))
-    .flatMap((org) => listProjects(org, home).filter((p) => canProject(user, 'read', org, p.id)).map((p) => projectSummary(home, user, org, p, spend)));
+    .flatMap((org) => listProjects(org, home).filter((p) => canProject(user, 'read', org, p.id)).map((p) => projectSummary(home, user, org, p, spend, server)));
+}
+
+/** A project's latest events, newest first: of its clone, or the synced ones of a synced project. */
+export function latestEvents(home: string, s: ProjectSummary, limit: number, feature?: string): DeirEvent[] {
+  if (s.ctx) return recentEvents(s.ctx.project.root, limit, feature);
+  return s.synced ? recentSyncedEvents(home, syncKey(s.view.org, s.view.id), limit, feature) : [];
 }
 
 /** An event as the activity lists show it: where it happened and who did it, by name. */
@@ -142,7 +179,7 @@ return {
   company: s.view.org,
   org_name: s.view.org_name,
   project: s.view.id,
-  actor_name: e.actor && !e.actor.startsWith('human') && e.actor !== 'deir' ? agentName(s.ctx, e.actor) : null,
+  actor_name: e.actor && !e.actor.startsWith('human') && e.actor !== 'deir' ? agentName(s.company, e.actor) : null,
   feature_title: e.feature ? s.features.find((f) => f.slug === e.feature)?.title ?? null : null,
 };
 }

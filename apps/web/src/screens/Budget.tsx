@@ -199,7 +199,7 @@ function ProjectTable({
                   <Link to={paths.project(p.org, p.id)} className="font-mono text-[13px] font-semibold text-ink no-underline hover:text-lapis">
                     <bdi dir="ltr">{p.id}</bdi>
                   </Link>
-                  {!p.initialized ? <span className="text-xs text-muted">{p.cloned ? t('Not initialized') : t('Not cloned yet')}</span> : null}
+                  {!p.initialized && !p.synced?.devices ? <span className="text-xs text-muted">{p.cloned ? t('Not initialized') : t('Not cloned yet')}</span> : null}
                   {p.blocked_by_budget ? (
                     <Badge tone="danger" dot className="self-start">
                       {t('Paused: {reason}', { reason: p.blocked_by_budget })}

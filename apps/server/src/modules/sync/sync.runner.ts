@@ -8,8 +8,8 @@
 // A token the server refuses (revoked, expired) stops the runner and the link shows "Unlinked by the server".
 // The clock, the timers and the transport are injected, so the tests run it without waiting.
 import {
-  applyDownItems, downCursor, enqueueHistory, isTokenRefusal, linkStatus, linkToken, markLinkStopped, nextBatch, ProjectMatcher, pruneOutbox,
-  readSetting, recordFailure, recordResults, releaseHeld, resetDownCursor, writeSetting, type DownItem, type Fetch, type SyncProject,
+  applyDownItems, downCursor, enqueueHistory, heavyItems, isTokenRefusal, linkStatus, linkToken, markLinkStopped, nextBatch, ProjectMatcher, pruneOutbox,
+  readSetting, recordFailure, recordHeavySent, recordResults, releaseHeld, resetDownCursor, writeSetting, type DownItem, type Fetch, type SyncProject,
 } from '@deir/core';
 import { HttpSyncTransport, TransportError, type SyncTransport } from './transport.js';
 
@@ -71,6 +71,7 @@ export class SyncRunner {
   readonly #useStream: boolean;
   #failures = 0;
   #projects: SyncProject[] | undefined;
+  #accepts: string[] = [];
   #projectsAt = 0;
   #prunedAt = 0;
   #timer: unknown;
@@ -138,12 +139,20 @@ export class SyncRunner {
       enqueueHistory(this.#home, { server_id: link.server_id!, linked_at: link.linked_at! });
       const now = this.#now();
       if (!this.#projects || now - this.#projectsAt >= PROJECTS_EVERY_MS) {
-        const list = (await transport.projects()).map((p) => ({ org: p.org ?? null, id: p.id }));
+        const shared = await transport.projects();
+        const list = shared.map((p) => ({ org: p.org ?? null, id: p.id }));
         if (JSON.stringify(list) !== JSON.stringify(this.#projects)) releaseHeld(this.#home);
         this.#projects = list;
+        this.#accepts = shared.accepts ?? [];
         this.#projectsAt = now;
       }
-      const matcher = new ProjectMatcher(this.#projects, this.#home);
+      const matcher = new ProjectMatcher(this.#projects, this.#home, this.#accepts);
+      // The heavy lock first: the events behind it make open pages read it again.
+      const locks = heavyItems(this.#home, link.device_id!, matcher, now);
+      if (locks.length) {
+        await transport.push(locks);
+        recordHeavySent(this.#home, link.device_id!, locks);
+      }
       for (;;) {
         const batch = nextBatch(this.#home, link.device_id!, matcher);
         if (!batch.items.length) break;

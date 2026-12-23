@@ -297,7 +297,7 @@ export default function FeatureFlow() {
                 </Badge>
               ))}
               <span className="text-[13px] text-muted">
-                {rich(t('Branch {branch} · opened {time}'), { branch: <code>{f.branch}</code>, time: relativeTime(f.created_at) })}
+                {f.branch ? rich(t('Branch {branch} · opened {time}'), { branch: <code>{f.branch}</code>, time: relativeTime(f.created_at) }) : t('Opened {time}', { time: relativeTime(f.created_at) })}
               </span>
             </span>
           ) : (

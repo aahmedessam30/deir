@@ -2,14 +2,15 @@
 // never sent. Never sent at all: source code, diffs, file contents or names, prompts, transcripts, message
 // and note text, commands, environment variables and local paths (a session's folder, the repo root, which
 // is also the local project key). Pure functions: a database row in, the payload out.
+import type { HeavyStatus } from '../heavy-lock.js';
 import { asRecord, asString } from '../util/coerce.js';
 
 /** The record types that go up. */
-export const SYNC_KINDS = ['session', 'feature', 'event', 'approval', 'spend'] as const;
+export const SYNC_KINDS = ['session', 'feature', 'event', 'approval', 'spend', 'heavy'] as const;
 export type SyncKind = (typeof SYNC_KINDS)[number];
 
 /** Kinds whose record changes over time (sent again when it changes); the others are append-only. */
-export const CHANGING_KINDS: readonly SyncKind[] = ['session', 'feature', 'approval'];
+export const CHANGING_KINDS: readonly SyncKind[] = ['session', 'feature', 'approval', 'heavy'];
 
 /** An approval's title is cut to this many characters: deciding on the server needs it, no more. */
 export const TITLE_MAX = 200;
@@ -100,10 +101,29 @@ export function sessionPayload(r: Row): Record<string, unknown> {
   };
 }
 
-/** A features row: the summary fields of its status, never the agents' notes or any feature document. */
-export function featurePayload(r: Row): Record<string, unknown> {
+/**
+ * What a server says it accepts beyond the first payloads (GET /api/sync/projects, `accepts`). A laptop sends
+ * the extra fields (feature.progress) and records (heavy.lock) only to a server that lists them, so an older
+ * server never sees anything it would refuse.
+ */
+export const SYNC_EXTRAS = ['feature.progress', 'heavy.lock'] as const;
+export type SyncExtra = (typeof SYNC_EXTRAS)[number];
+
+/** Agent progress states a feature sends with `feature.progress`. */
+export const AGENT_STATES = ['ready', 'working', 'done', 'blocked', 'failed', 'stopped'] as const;
+/** Gate states a feature sends with `feature.progress`. */
+export const GATE_STATES = ['pending', 'approved', 'rejected', 'pass', 'fail'] as const;
+
+/** A role or gate name as a key: short, plain. */
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+
+/**
+ * A features row: the summary fields of its status, never the agents' notes, its branch or any feature
+ * document. With `feature.progress`: also when it was opened, each agent's state and time, and each gate's state.
+ */
+export function featurePayload(r: Row, extras: ReadonlySet<SyncExtra> = new Set()): Record<string, unknown> {
   const s = json(r.status_json);
-  return {
+  const out: Record<string, unknown> = {
     slug: asString(r.slug),
     title: asString(s.title, asString(r.slug)).slice(0, TITLE_MAX),
     kind: str(s.kind),
@@ -112,6 +132,20 @@ export function featurePayload(r: Row): Record<string, unknown> {
     stage: str(s.stage),
     updated_at: asString(r.updated_at),
   };
+  if (extras.has('feature.progress')) {
+    const agents: Record<string, { status: string; at: string }> = {};
+    for (const [role, raw] of Object.entries(asRecord(s.agents)).slice(0, 40)) {
+      const a = asRecord(raw);
+      const status = asString(a.status);
+      if (NAME.test(role) && (AGENT_STATES as readonly string[]).includes(status)) agents[role] = { status, at: asString(a.at) };
+    }
+    const gates: Record<string, string> = {};
+    for (const [gate, state] of Object.entries(asRecord(s.gates)).slice(0, 20)) {
+      if (NAME.test(gate) && typeof state === 'string' && (GATE_STATES as readonly string[]).includes(state)) gates[gate] = state;
+    }
+    Object.assign(out, { created_at: str(r.created_at), agents, gates });
+  }
+  return out;
 }
 
 /** An events row: type, time, actor, feature, session, and the `data` keys of its type only. */
@@ -164,13 +198,39 @@ export function spendPayload(r: Row): Record<string, unknown> {
   };
 }
 
-/** The payload of a row of `kind`. */
-export function payloadOf(kind: SyncKind, row: Row): Record<string, unknown> {
+/** An id that is safe to send as it is: no spaces, no slashes (so never a path or a command). */
+const PLAIN_ID = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
+
+/**
+ * The heavy lock (`heavy.lock`): who holds it (a label and the session), since when, and how many wait. Never
+ * its command, branch, commit, process or machine, nor the lock file. The label is the feature, or a fixed
+ * word: a branch name or the text of another tool's lock file stays on the laptop. A dead holder is not sent:
+ * its lock is free to take.
+ */
+export function heavyPayload(status: HeavyStatus, at: string): Record<string, unknown> {
+  const h = status.holder && !status.holder.stale ? status.holder : null;
+  const id = (v: string | undefined) => (v && PLAIN_ID.test(v) ? v : null);
+  const since = h ? Date.parse(h.since) : NaN;
+  return {
+    at,
+    holder: h
+      ? {
+          label: id(h.feature) ?? (h.pid < 0 ? 'repo lock' : h.session ? 'session' : 'terminal'),
+          session: id(h.session),
+          since: Number.isFinite(since) ? new Date(since).toISOString() : at,
+        }
+      : null,
+    waiting: status.waiting.length,
+  };
+}
+
+/** The payload of a row of `kind`, with the extra fields the server accepts. */
+export function payloadOf(kind: Exclude<SyncKind, 'heavy'>, row: Row, extras: ReadonlySet<SyncExtra> = new Set()): Record<string, unknown> {
   switch (kind) {
     case 'session':
       return sessionPayload(row);
     case 'feature':
-      return featurePayload(row);
+      return featurePayload(row, extras);
     case 'event':
       return eventPayload(row);
     case 'approval':

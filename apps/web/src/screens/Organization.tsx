@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { workApi, type OrgAgent, type OrgOverviewData, type ProjectView } from '../components/work/api';
 import { BudgetDialog } from '../components/work/BudgetEditor';
+import { DepartmentSwitch, useOrgStaff } from '../components/agents/OrgStaff';
 import { DepartmentMark, NoAgents } from '../components/agents/Department';
 import { AgentGrid, AgentTile, LeadCard, useDepartmentColour, type AgentStatus } from '../components/agents/AgentCard';
 import { budgetLabel, EmptyState, ErrorState, LoadingState, Meter, usd, usdShort, useLiveReload } from '../components/work/ui';
@@ -17,18 +18,13 @@ import { PhoneNote } from '../components/PhoneNote';
 import { Badge } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Card, CardHeader, CardRow } from '../components/ui/card';
-import { ConfirmDialog } from '../components/ui/dialog';
-import { Switch } from '../components/ui/switch';
 import { useApi } from '../hooks/useApi';
 import { departmentAnchor, useDepartmentLink } from '../hooks/useDepartmentLink';
-import { errorMessage } from '../lib/api';
-import { toast } from '../lib/toast';
 import { LEAD_DEPARTMENTS } from '../office/floor-config';
 import { departmentName } from '../lib/department-name';
 import { formatNumber, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
 import { useAuth } from '../auth/AuthProvider';
-
 
 export default function Organization() {
   const { org = '' } = useParams();
@@ -100,28 +96,12 @@ function InProjects({ a }: { a: OrgAgent }) {
   return <span className="text-xs text-muted">{a.projects ? tp(a.projects, 'In {n} project', 'In {n} projects') : t('In no project')}</span>;
 }
 
-type Off = { agent: OrgAgent } | { department: OrgOverviewData['departments'][number]; agents: OrgAgent[] };
-
 function Departments({ data, org, reload }: { data: OrgOverviewData; org: string; reload: () => void }) {
   const { phone } = useAuth();
   useDepartmentLink();
   const colour = useDepartmentColour();
-  const [busy, setBusy] = useState(false);
-  const [off, setOff] = useState<Off | null>(null);
+  const staff = useOrgStaff(org, reload);
   const canManage = data.can_manage && !phone;
-
-  async function set(target: { role: string } | { department: string }, on: boolean, done: string) {
-    setBusy(true);
-    try {
-      await workApi.setOrgStaff(org, target, on);
-      toast({ kind: 'success', text: done });
-      reload();
-    } catch (e) {
-      toast({ kind: 'error', text: errorMessage(e) });
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const all = data.departments.flatMap((d) => d.agents);
   const lead = all.find((a) => a.role === 'chief-of-staff') ?? data.departments.find((d) => LEAD_DEPARTMENTS.includes(d.id))?.agents[0];
@@ -129,7 +109,6 @@ function Departments({ data, org, reload }: { data: OrgOverviewData; org: string
   const groups = data.departments
     .map((d, i) => ({ d, i, members: d.agents.filter((a) => a !== lead) }))
     .filter((g) => g.members.length || g.d.custom);
-  const offName = off ? ('agent' in off ? off.agent.name : departmentName(off.department)) : '';
   return (
     <section aria-label={t('Departments')} className="flex flex-col gap-5">
       <p className="m-0 text-[13px] text-muted">{t('The agents the projects of this organization can use. Each project adds the ones it needs on its own page.')}</p>
@@ -153,12 +132,7 @@ function Departments({ data, org, reload }: { data: OrgOverviewData; org: string
               </span>
               {canManage && members.length ? (
                 <span className="ms-auto">
-                  <Switch
-                    on={on.length > 0}
-                    disabled={busy}
-                    label={on.length ? t('Switch {name} off', { name: departmentName(d) }) : t('Switch {name} on', { name: departmentName(d) })}
-                    onChange={(v) => (v ? void set({ department: d.id }, true, t('{name} is on in the organization. Projects can add its agents now.', { name: departmentName(d) })) : setOff({ department: d, agents: on }))}
-                  />
+                  <DepartmentSwitch d={d} members={members} staff={staff} />
                 </span>
               ) : null}
             </div>
@@ -176,10 +150,10 @@ function Departments({ data, org, reload }: { data: OrgOverviewData; org: string
                         size="sm"
                         variant="ghost"
                         className="size-7 flex-none p-0 text-muted hover:text-ochre"
-                        disabled={busy}
+                        disabled={staff.busy}
                         aria-label={t('Remove {name} from the organization', { name: a.name })}
                         title={t('Remove')}
-                        onClick={() => setOff({ agent: a })}
+                        onClick={() => staff.askAgentOff(a)}
                       >
                         <X size={14} aria-hidden="true" />
                       </Button>
@@ -188,9 +162,9 @@ function Departments({ data, org, reload }: { data: OrgOverviewData; org: string
                         size="sm"
                         variant="secondary"
                         className="h-7 flex-none gap-1 px-2 text-xs"
-                        disabled={busy}
+                        disabled={staff.busy}
                         aria-label={t('Add {name} to the organization', { name: a.name })}
-                        onClick={() => void set({ role: a.role }, true, t('{name} is on in the organization. Projects can add it now.', { name: a.name }))}
+                        onClick={() => staff.addAgent(a)}
                       >
                         <Plus size={13} aria-hidden="true" />
                         {t('Add')}
@@ -205,28 +179,7 @@ function Departments({ data, org, reload }: { data: OrgOverviewData; org: string
           </section>
         );
       })}
-      <ConfirmDialog
-        open={off !== null}
-        title={off && 'department' in off ? t('Switch {name} off?', { name: offName }) : t('Remove {name} from the organization?', { name: offName })}
-        confirmLabel={off && 'department' in off ? t('Switch off') : t('Remove')}
-        busy={busy}
-        onClose={() => setOff(null)}
-        onConfirm={() => {
-          if (!off) return;
-          setOff(null);
-          void set('agent' in off ? { role: off.agent.role } : { department: off.department.id }, false, t('{name} is off in the organization.', { name: offName }));
-        }}
-      >
-        {off ? (
-          <p className="m-0 text-sm text-ink-2">
-            {'agent' in off
-              ? off.agent.projects
-                ? tp(off.agent.projects, 'It leaves the {n} project it works in. Add brings it back there too.', 'It leaves the {n} projects it works in. Add brings it back there too.')
-                : t('No project uses it now. Add brings it back.')
-              : t('These agents leave every project of this organization: {names}. Switching it on again brings them back.', { names: off.agents.map((a) => a.name).join(t(', ')) })}
-          </p>
-        ) : null}
-      </ConfirmDialog>
+      {staff.dialog}
     </section>
   );
 }

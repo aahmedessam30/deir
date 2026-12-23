@@ -8,6 +8,7 @@ import { ScrollBox, Stepped } from '../components/ui/scroll';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { OrgPicker } from '../components/OrgPicker';
 import { PageHeader } from '../components/PageHeader';
 import { Badge } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
@@ -59,23 +60,7 @@ export default function Members() {
         crumbs={[{ label: t('Organizations'), to: paths.home() }, ...(company ? [{ label: company.name || company.id, to: paths.org(company.id) }] : []), { label: t('Members') }]}
         title={t('Members')}
         description={company ? t('People who can open {org} in Deir, and what each of them may decide.', { org: company.name || company.id }) : t('People who can open each organization in Deir, and what each of them may decide.')}
-        actions={
-          list.length > 1 ? (
-            <div className="min-w-[220px]">
-              <Field label={t('Organization')}>
-                {({ id }) => (
-                  <Select id={id} value={selected} onChange={(e) => setParams({ org: e.target.value }, { replace: true })}>
-                    {list.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name || c.id}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            </div>
-          ) : undefined
-        }
+        picker={<OrgPicker list={list} value={selected} onChange={(id) => setParams({ org: id }, { replace: true })} />}
       />
       {companies.error ? <FormMessage kind="error">{companies.error}</FormMessage> : null}
       {companies.data && !list.length ? (

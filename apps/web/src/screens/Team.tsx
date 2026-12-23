@@ -1,6 +1,6 @@
 // The team of one organization: every department, the built-in ones and its own, with their agents. Owners and
-// admins add a department (names, colour, icon) and add custom agents to any department here. Switching agents
-// and departments on and off stays on the organization page. /team?org=<id> opens one organization.
+// admins add a department (names, colour, icon) and add custom agents to any department here. They
+// switch a department on and off for the organization here too; one agent, on the organization page. /team?org=<id> opens one organization.
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -8,13 +8,14 @@ import { useAuth } from '../auth/AuthProvider';
 import { AgentGrid, AgentTile, useDepartmentColour } from '../components/agents/AgentCard';
 import { AddAgentDialog, CustomAgentsCard, type AgentStart } from '../components/agents/CustomAgents';
 import { agentsApi, type DepartmentInfo } from '../components/agents/custom-agents-api';
+import { DepartmentSwitch, useOrgStaff } from '../components/agents/OrgStaff';
 import { DepartmentDialog, DepartmentMark } from '../components/agents/Department';
+import { OrgPicker } from '../components/OrgPicker';
 import { PageHeader } from '../components/PageHeader';
 import { PhoneNote } from '../components/PhoneNote';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Card, CardHeader } from '../components/ui/card';
 import { ConfirmDialog } from '../components/ui/dialog';
-import { Field, Select } from '../components/ui/input';
 import { workApi, type OrgOverviewData } from '../components/work/api';
 import { ErrorState, LoadingState } from '../components/work/ui';
 import { useApi } from '../hooks/useApi';
@@ -38,24 +39,8 @@ export default function Team() {
       <PageHeader
         crumbs={[{ label: t('Organizations'), to: paths.home() }, ...(company ? [{ label: company.name || company.id, to: paths.org(company.id) }] : []), { label: t('Team') }]}
         title={t('Team')}
-        description={t('The departments of an organization and the agents in them. Add your own departments and agents here; switch them on and off on the organization page.')}
-        actions={
-          list.length > 1 ? (
-            <div className="min-w-[220px]">
-              <Field label={t('Organization')}>
-                {({ id }) => (
-                  <Select id={id} value={selected} onChange={(e) => setParams({ org: e.target.value }, { replace: true })}>
-                    {list.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name || c.id}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            </div>
-          ) : undefined
-        }
+        description={t('The departments of an organization and the agents in them. Add your own, and switch a department on or off for every project.')}
+        picker={<OrgPicker list={list} value={selected} onChange={(id) => setParams({ org: id }, { replace: true })} />}
       />
       {companies.data && !list.length ? (
         <Card>
@@ -82,6 +67,7 @@ function Departments({ org, data, reload }: { org: string; data: OrgOverviewData
   const agents = useApi(phone ? null : () => agentsApi.list(org), [org, phone]);
   const manage = agents.data?.can_manage ? agents.data : null;
   const colour = useDepartmentColour();
+  const staff = useOrgStaff(org, reload);
   useDepartmentLink();
   const [editing, setEditing] = useState<{ start?: DepartmentInfo } | null>(null);
   const [adding, setAdding] = useState<AgentStart | null>(null);
@@ -133,6 +119,9 @@ function Departments({ org, data, reload }: { org: string; data: OrgOverviewData
                         <Trash2 size={14} aria-hidden="true" />
                       </Button>
                     ) : null}
+                    <span className="me-1.5">
+                      <DepartmentSwitch d={d} members={d.agents} staff={staff} />
+                    </span>
                     <Button size="sm" className="h-7 gap-1 px-2 text-xs" aria-label={t('Add an agent to {name}', { name })} onClick={() => setAdding({ text: '', replace: false, department: d.id })}>
                       <Plus size={13} aria-hidden="true" />
                       {t('Add an agent')}
@@ -172,6 +161,7 @@ function Departments({ org, data, reload }: { org: string; data: OrgOverviewData
         />
       ) : null}
       {adding && manage ? <AddAgentDialog org={org} data={manage} start={adding} onDepartment={changed} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); changed(); }} /> : null}
+      {staff.dialog}
       <ConfirmDialog
         open={removing !== null}
         title={t('Remove {name}?', { name: removing ? departmentName(removing) : '' })}

@@ -88,6 +88,10 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- **Marketing agents come and go one by one.** Switching Marketing on brought in all seven, with no way to take one
+  out. Each now has Remove and Add on the project page (`deir staff remove|add <role>`), so a project can keep only
+  the content writer and the SEO specialist. With no marketing lead on, Horus writes their brief. The Marketing
+  section on the project and organization pages is open from the start, like the others.
 - **What a button did is now shown on top of the page.** Results and errors of actions (the team, flows, skills,
   approvals, budgets, sessions, sharing, notifications, members) come up as a message at the top of the screen,
   wherever the page is scrolled and above an open dialog. Before, they were written at the end of a card and were

@@ -178,6 +178,8 @@ export interface ProjectConfig {
   optional_capabilities_off?: string[];
   /** Departments switched on or off for this project only (e.g. { marketing: true }). */
   departments?: Record<string, boolean>;
+  /** Roles left out of a department that is switched on here, by department (e.g. { marketing: [marketer] }). */
+  agents_off?: Record<string, string[]>;
   /**
    * A team repo where Deir's files stay out of git: "deir sync" lists the files it made (and .deir/) in
    * .git/info/exclude, which is local to this clone and shared by its worktrees (never .gitignore).

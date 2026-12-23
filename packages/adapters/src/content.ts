@@ -322,6 +322,13 @@ ${
           `  3. Delegate to ${marketer.name} again to merge their files into .deir/releases/<version>-marketing.md, then ask the human for the "marketing" approval.`,
           '  The human can also talk to the lead directly (a session started as that agent can run the specialists itself).',
         ].join('\n')
+      : team.length
+        ? [
+            `- Marketing runs once per release, only when the human asks: \`${d} release ship <version> --marketing\`. The team has no lead on this project, so you brief it:`,
+            '  1. Write .deir/releases/<version>-marketing-plan.md: the positioning, and a short brief for each specialist you need.',
+            `  2. Run them, in parallel: ${team.map((a) => `${a.name} (${a.slug}, ${a.role})`).join(', ')}. No one else from marketing is on here.`,
+            '  3. Merge their files into .deir/releases/<version>-marketing.md, then ask the human for the "marketing" approval.',
+          ].join('\n')
       : `- Marketing is off for this project. When the human asks for it ("شغّل الماركتنج على المشروع ده", "enable marketing"), deir records it from their words and switches the team on; they can also run \`${d} staff enable marketing\` or use the project page. Never switch it on yourself.`
   }
 

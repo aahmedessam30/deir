@@ -1,7 +1,7 @@
 // The project's staff: Horus on top as the project lead, then every department in its office room's colour,
 // one card per agent (icon, name, role, model, and whether it works now, waits on you or is idle). Agents
 // that are off sit dimmed at the end of their department, with "Add" where this project can staff them.
-// A department that works per release (marketing) stays folded, with its on/off switch.
+// A department that works per release (marketing) has a switch for the whole team, and folds.
 import { ChevronDown, Plus, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 import { LEAD_DEPARTMENTS } from '../../office/floor-config';
@@ -78,7 +78,7 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
           const staffed = members.filter((a) => a.enabled);
           const off = members.filter((a) => !a.enabled);
           const folded = d.per_release;
-          const expanded = !folded || open[d.id] === true;
+          const expanded = !folded || open[d.id] !== false;
           return (
             <section key={d.id} aria-label={t(d.name)} className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -112,8 +112,8 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
               {expanded ? (
                 <AgentGrid count={staffed.length + off.length}>
                   {[...staffed, ...off].map((a) => {
-                    const addable = !a.enabled && a.unstaffed && !a.perRelease && canManage;
-                    const removable = a.enabled && !a.perRelease && canManage && a.role !== 'chief-of-staff';
+                    const addable = !a.enabled && a.unstaffed && canManage;
+                    const removable = a.enabled && canManage && a.role !== 'chief-of-staff';
                     return (
                       <AgentTile
                         key={a.role}

@@ -115,6 +115,31 @@ describe('staffing: the marketing team and other departments', () => {
     assert.deepEqual(on({ engineering: false, quality: true }), ['qa-tester', 'security-reviewer', 'devops']);
   });
 
+  it('marketing agents one by one: remove from the team, add while it is off, and Horus briefs a team with no lead', () => {
+    const roles = () => loadContext(repo).company.departments.find((d) => d.id === 'marketing')!.agents.filter((a) => a.enabled).map((a) => a.role);
+    const staff = (...args: string[]) => assert.equal(deir(sb, ['staff', ...args], { cwd: repo }).status, 0, args.join(' '));
+    const list = loadProject(repo).agents;
+    staff('enable', 'marketing');
+    for (const r of ['marketer', 'brand-strategist', 'social-media', 'performance-ads', 'launch-pr']) staff('remove', r);
+    assert.deepEqual(roles(), ['content-writer', 'seo-specialist']);
+    assert.deepEqual(loadProject(repo).agents, list, 'the rest of the staff is untouched');
+    const files = fs.readdirSync(path.join(repo, '.claude', 'agents'));
+    assert.ok(files.includes('nephthys.md') && files.includes('wepwawet.md') && !files.includes('hapi.md'));
+    const flow = fs.readFileSync(path.join(repo, '.claude/skills/deir-feature-flow/SKILL.md'), 'utf8');
+    assert.match(flow, /no lead on this project, so you brief it/);
+    assert.doesNotMatch(flow, /Marketing is off/);
+
+    staff('remove', 'content-writer');
+    staff('remove', 'seo-specialist');
+    assert.deepEqual(loadProject(repo).departments, { marketing: false });
+    staff('add', 'seo-specialist');
+    assert.deepEqual(roles(), ['seo-specialist']);
+    staff('disable', 'marketing');
+    staff('enable', 'marketing');
+    assert.equal(roles().length, 7, 'the switch is for the whole team');
+    staff('disable', 'marketing');
+  });
+
   it("a project's own unified flow (.deir/flow.md) is read first, and only when it exists", () => {
     const skill = () => fs.readFileSync(path.join(repo, '.claude/skills/deir-feature-flow/SKILL.md'), 'utf8');
     assert.doesNotMatch(skill(), /\.deir\/flow\.md/);

@@ -140,7 +140,8 @@ repo's tools, branches and PR rules). The agents follow that one only. The fix l
 **Who works here.** `deir staff` lists it. Departments that work per release (marketing: a lead, Hapi, and
 six specialists) stay off in a project until you switch them on: `deir staff enable marketing`, the project
 page's Staffing card, or tell Horus in chat ("شغّل الماركتنج على المشروع ده", "enable marketing"). Roles:
-`deir staff add|remove <role>`. A backend with Firebase (or any database) never brings in the mobile builder.
+`deir staff add|remove <role>`, in marketing too: remove the ones you do not need, or add one while the team is
+off. With no lead on, Horus writes the brief for the specialists. A backend with Firebase (or any database) never brings in the mobile builder.
 
 **Custom agents.** Add your own agents next to the built-in ones, for one organization (or, with `--none`, for
 the standalone projects). An agent file is Markdown with YAML frontmatter, close to a Claude Code subagent file;

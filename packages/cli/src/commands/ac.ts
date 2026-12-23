@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  acceptanceStatus, addTestEvidence, evidenceStatus, featureAcceptance, loadContext, loadFeature, loadLane, missingCriteria, parseAcceptanceCriteria, parseAcTags, projectPaths, readText,
+  acceptanceStatus, addTestEvidence, evidenceStatus, featureAcceptance, loadContext, loadFeature, loadLane, missingCriteria, parseAcceptanceCriteria, parseAcTags, projectPaths, readText, recordRed,
   testEvidenceRows, type AcceptanceParse,
 } from '@deir/core';
 import { out, outJson, parse, UsageError } from '../args.js';
@@ -69,12 +69,14 @@ export function acCommand(argv: string[]): number {
   return 1;
 }
 
-/** deir evidence add --suite <s> --command <c> --result <r> [--ac AC-1,AC-2] [--feature <slug>] | list [--json] */
+/** deir evidence add --suite <s> --command <c> --result <r> [--ac AC-1,AC-2] [--stage red|green] [--feature <slug>] | list [--json] */
 export function evidenceCommand(argv: string[]): number {
   const [sub, ...rest] = argv;
   const ctx = loadContext();
   if (sub === 'add') {
-    const a = parse(rest, { feature: { type: 'string' }, suite: { type: 'string' }, command: { type: 'string' }, result: { type: 'string' }, ac: { type: 'string' } });
+    const a = parse(rest, { feature: { type: 'string' }, suite: { type: 'string' }, command: { type: 'string' }, result: { type: 'string' }, ac: { type: 'string' }, stage: { type: 'string' } });
+    const stage = a.str('stage') ?? 'green';
+    if (stage !== 'red' && stage !== 'green') throw new UsageError('--stage is red (the failing run of new tests, before the build) or green (the default)');
     const slug = featureOrActive(ctx, a.str('feature'));
     const suite = a.need('suite');
     if (!/^[a-z0-9][a-z0-9_-]*$/i.test(suite)) throw new UsageError('--suite is one word, such as backend, frontend, e2e, a11y, build or manual');
@@ -87,6 +89,12 @@ export function evidenceCommand(argv: string[]): number {
       const ids = new Set(known.criteria.map((c) => c.id));
       const unknown = tags.ids.filter((id) => !ids.has(id));
       if (unknown.length) throw new UsageError(`--ac: ${unknown.join(', ')} not in ${known.file ?? 'spec.md (not written yet)'}${ids.size ? ` (it has ${[...ids].join(', ')})` : ''}`);
+    }
+    if (stage === 'red') {
+      // The failing run before the build goes to the runner's record, not to the qa.md table the DoD reads.
+      recordRed(ctx.project, slug, { suite: suite.toLowerCase(), command: a.need('command'), result, acs: tags.ids });
+      out(`RED run recorded for ${tags.ids.join(', ')}: ${suite.toLowerCase()} ${result}`);
+      return 0;
     }
     const file = addTestEvidence(ctx.project, slug, { suite, command: a.need('command'), result, acs: tags.ids });
     out(`test evidence recorded in ${path.relative(ctx.project.root, file).replace(/\\/g, '/')}: ${suite.toLowerCase()} ${result}${tags.ids.length ? ` for ${tags.ids.join(', ')}` : ''}`);
@@ -102,5 +110,5 @@ export function evidenceCommand(argv: string[]): number {
     else out(...rows.map((r) => `${r.suite}  ${r.command}  ->  ${r.result}${r.acs.length ? `  [${r.acs.join(', ')}]` : ''}`));
     return 0;
   }
-  throw new UsageError('usage: deir evidence add --suite <suite> --command <command> --result "PASS (...)" [--ac AC-1,AC-2] [--feature <slug>] | list [--feature <slug>] [--json]');
+  throw new UsageError('usage: deir evidence add --suite <suite> --command <command> --result "PASS (...)" [--ac AC-1,AC-2] [--stage red|green] [--feature <slug>] | list [--feature <slug>] [--json]');
 }

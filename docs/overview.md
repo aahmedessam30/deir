@@ -90,12 +90,47 @@ gaps or duplicates (the fix lane has no spec: the architect writes them in `plan
   ("AC-2 has no passing test", "AC-3 has a failing test"), a right format, and no tag naming a criterion the spec
   does not have. `deir ac status` shows the same per criterion (exit 1 until all pass).
 - The full lane requires criteria, and features already in progress follow the rule too: with none, the Definition of
-  Done fails and says to add `- AC-1: <text>` lines to spec.md. `deir ac check`, `deir ac status` and
-  `deir approval request --kind G1` (or G2) say it earlier.
+  Done fails and says to add `- AC-1: <text>` lines to spec.md. Deir also refuses to hand such a feature to a builder,
+  and `deir ac check`, `deir ac status` and `deir approval request --kind G1` (or G2) say it earlier.
 - A lane's `dod.acceptance` picks the rule: `required` (the full lane: a spec without criteria fails), `auto` (the
   default: checked when the spec has criteria) or `none`; a lane with `tests: none` defaults to `none`.
 - A suite may now have several rows (one per command). For the suite checks the first failing row wins, then the
   first passing one.
+
+## The runner: tests first, build until green, review per criterion
+
+When the spec (plan in the fix lane) has numbered criteria, the lane has a build step and the project has a test
+framework, Deir runs the work from the plan to the merge as a loop, and checks every handoff against it. The chief
+of staff does not decide the order: `deir run next --feature <slug>` names the agent that goes next and why, and
+`deir run status` shows each criterion (RED run, test result, each reviewer's verdict, the round).
+
+1. **Tests first.** After G2 (after the brief in the fast lane) QA writes at least one failing test per criterion,
+   and no app code. It records the test files, which Deir hashes (`deir run tests --files tests/Feature/ContactTest.php`),
+   and the failing run of each criterion (`deir evidence add --stage red --suite backend --command "php artisan test --filter Contact" --result "FAIL (2 failed)" --ac AC-1,AC-2`).
+   The RED runs are kept with the item's status, not in the qa.md table. A handoff to the builders is refused until
+   every criterion has one.
+2. **Build until green.** The handoff from the builders to review (or to any later step) is refused while a criterion
+   has no passing tagged test row, or while a test file QA recorded changed with no recorded reason. A builder records
+   one with `deir run edit --file <path> --reason "<why>"`; the reviewers see it in `deir run status`.
+3. **Review by criterion.** The code reviewer (review.md) and QA (qa.md), on a different model from the builders,
+   give each criterion a verdict, one list line each:
+   ```
+   ## Acceptance criteria
+   - AC-1: PASS
+   - AC-2: FAIL: the thank-you note does not show on a phone
+   ```
+   Deir reads them when the reviewer hands off (or stops). A missing line, a FAIL with no reason, or a file unchanged
+   since the reviewer's previous round is refused.
+4. **FAIL loop.** A FAIL closes the round at once and sends the work back to the builders with its reason: nobody but
+   a builder hands it on. The round passes when every reviewer passes every criterion. After 3 failed rounds the runner
+   stops: no handoff goes on, the Stop hook says so in one line, and only you go on with `deir run resume` (3 more
+   rounds), or change the spec.
+5. The Definition of Done asks for the passed round as well.
+
+Features already in progress follow the runner too, even past the build. Such an item goes back to QA first:
+`deir run next` names the criteria that still need a RED run. QA writes their tests and runs them against the code from
+before the change (a worktree of the base branch, say), records both, and the loop goes on from there. An item without
+criteria on a lane that does not require them, or a project without a test framework, is checked as before.
 
 ## New projects without code
 

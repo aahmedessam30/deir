@@ -11,6 +11,7 @@ import { loadFeature, updateFeature } from './features.js';
 import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
 import { acceptanceMode, acceptanceStatus, missingCriteria, testEvidenceRows } from './acceptance.js';
+import { runStatus } from './runner.js';
 import type { ApprovalKind, FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
 
 interface DodConfig {
@@ -155,6 +156,12 @@ export function checkDod(project: Project, slug: string): GateResult {
       } else fail(`${c.id} has no passing test`, `a PASS test evidence row tagged ${c.id} in qa.md`);
     }
     for (const id of ac.unknown) fail(`qa.md tags ${id}, which ${where} does not have`, `${id} in ${where}, or the tag removed from qa.md`);
+    // The runner: tests written first, then a review round that passed every criterion.
+    const run = runStatus(project, slug);
+    if (run.active) {
+      if (run.stage === 'passed') pass(`runner: every criterion passed review in round ${run.round}`);
+      else fail(`runner (${run.stage}, round ${run.round}): ${run.next.why}`, `the runner's review round passed for every criterion (deir run status)`);
+    }
   }
 
   const docs = path.join(dir, dod.docsFile);

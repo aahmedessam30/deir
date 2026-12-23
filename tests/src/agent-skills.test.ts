@@ -127,6 +127,19 @@ describe('agents preload their installed skills', () => {
     sync();
   });
 
+  it('lists a skill the scan stopped once a person allowed it in', () => {
+    // An install keeps a flagged skill only when a person allowed it (--allow-flagged, or "I read it: install").
+    const lockFile = path.join(repo, '.deir', 'skills.lock.json');
+    const before = fs.readFileSync(lockFile, 'utf8');
+    const lock = JSON.parse(before) as { installed: Record<string, { skills: { name: string; scan: { status: string; findings: string[] } }[] }> };
+    for (const rec of Object.values(lock.installed)) for (const sk of rec.skills) if (sk.name === 'beta') sk.scan = { status: 'flagged', findings: ['SKILL.md: reads .env secrets'] };
+    fs.writeFileSync(lockFile, JSON.stringify(lock));
+    sync();
+    assert.deepEqual(frontMatter(repo, builder).skills, ['ponytail', 'beta', 'gamma']);
+    fs.writeFileSync(lockFile, before);
+    sync();
+  });
+
   it('switches the optional skills on per project; only their skill folders are installed', () => {
     assert.ok(checkCommand('deir cap on lean-build'), 'agents cannot switch it on');
     const refused = deir(sb, ['cap', 'on', 'lean-build'], { cwd: repo, env: { CLAUDECODE: '1' } });

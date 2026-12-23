@@ -1,11 +1,11 @@
 {
   "name": "deir-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "MIT",
   "type": "module",
   "engines": { "node": ">=22.13" },
   "bin": { "deir": "./dist/main.js" },
   "main": "./dist/main.js",
-  "dependencies": { "@deir/core": "0.1.0", "@deir/adapters": "0.1.0", "@deir/server": "0.1.0" }
+  "dependencies": { "@deir/core": "0.1.1", "@deir/adapters": "0.1.1", "@deir/server": "0.1.1" }
 }

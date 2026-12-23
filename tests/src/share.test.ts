@@ -371,7 +371,7 @@ describe('share: the listener', () => {
   it('lists only real routes, and none of the owner routes, for the phone', () => {
     for (const r of [...PHONE_ROUTES, ...PAIR_ROUTES, ...SHARE_OWNER_ROUTES]) assert.ok(API_ROUTES.includes(r), r);
     for (const r of SHARE_OWNER_ROUTES) assert.ok(!PHONE_ROUTES.includes(r), r);
-    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || r === 'POST /api/preferences/language' || PHONE_PUSH_ROUTES.includes(r)));
+    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || r === 'POST /api/preferences/language' || r.endsWith('/skills/install') || PHONE_PUSH_ROUTES.includes(r)));
   });
 
   it('shuts a revoked phone out on its next request', async () => {

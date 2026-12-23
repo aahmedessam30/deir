@@ -25,10 +25,13 @@ from an **allowed source** (the catalog's own, plus the ones you add in `DEIR_HO
 
 ## What each agent loads
 
-Each agent loads up to three installed skills from the start (Claude Code's `skills:` list in its agent file).
+Each agent loads up to three installed skills from the start (Claude Code's `skills:` list in its agent file),
+once they are reviewed: installing a skill, from the dashboard or `deir skills install --yes`, is that review.
+When the catalog moves a capability to another skill or version, its skill shows **Update** until you install
+it again; until then agents still call it on demand.
 Every other installed skill stays on call: any agent can use it when it needs one, and it costs tokens only
-when used. The project page's **Skills** card shows both, per agent, and which skills load only after
-`deir skills install --yes`.
+when used. The project page's **Skills** card shows both, per agent, and which skills load only once
+installed.
 
 ### Optional skills
 
@@ -44,7 +47,37 @@ deir cap on terse-output     # switch it on here (optional_capabilities)
 ```
 
 The Skills card has the same switches for the owner or an admin, at the computer (read-only on a phone).
-A change applies after `deir skills install --yes` in your terminal. Agents can't add or switch on skills.
+A skill you switch on waits to be installed. Agents can't add or switch on skills.
+
+## Install from the dashboard
+
+When skills are new or updated since the last install, the project page's **Skills** card says how many, with
+**Review and install**. The panel lists each skill, its source and version, and the agents that use it; tick
+the ones to install. It saves them one of two ways:
+
+- **Branch and pull request** (the default): Deir installs the skills in a worktree of the current branch
+  under `DEIR_HOME`, commits them on a new `deir/skills-...` branch, pushes it and opens a pull request with
+  the GitHub CLI (`gh`), or links to GitHub's page to open one. Your checkout is not touched: the skills arrive
+  when you merge and pull. It works from a paired phone too.
+- **Leave the changes in the repo**: Deir installs them in your checkout, not committed, at the computer only.
+
+A branch needs a commit to start from and an `origin` remote to push to: a new repo with neither installs in
+place only, and the panel says why. A repo that keeps Deir's files out of git (`git_exclude: true`) installs in
+place only too, and the skills join the block in `.git/info/exclude`. The **Skills** page lists the same skills per project, installed or not,
+with the same panel; open a row for its capability, pinned version, content hash, scan and **Swap**. Only
+the owner or an admin installs; `deir skills install --yes` does the same from a terminal.
+
+A skill the scan stops (risky text such as reading `.env`) is not installed: the panel and the Skills page say
+what the scan found, and **I read it: install** installs it once you have read it (at the computer, like
+`--allow-flagged`). A skill its package renders in the project (Laravel Boost's `SKILL.blade.php`) says so: it
+arrives with `php artisan boost:install` in a Laravel app.
+
+A stack can expect a tool in the project whose skills come with it: Laravel expects Laravel Boost. When the
+project lacks it, the Skills card says so, with the commands to run in the project
+(`composer require laravel/boost --dev`, then `php artisan boost:install`) and a copy button for each. Deir
+never runs them, since `boost:install` writes `CLAUDE.md`, `AGENTS.md` and `.mcp.json`; review the diff. A
+repository with no Laravel app yet gets the same note, to run once the app is there. The tools a stack
+expects are listed under `tooling` in `data/stacks.yaml`.
 
 ## Capabilities with several skills
 

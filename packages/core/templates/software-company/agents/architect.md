@@ -19,4 +19,7 @@ The plan must contain:
 4. Packages to add, each with its reason. Anything paid needs the human's approval.
 5. Build slices: an ordered list of small shippable steps, each with files touched, acceptance criteria and the test to write, and which builder owns it.
 6. Risks and what to verify first. Record big decisions as short ADRs at the end.
+For each build step, name the spec's criteria it covers (AC-1, AC-2, ...), so each criterion has its test.
+In the fix lane there is no spec: put the criteria in plan.md, one line each ("- AC-1: <the bug no longer
+happens when ...>"), numbered from AC-1, and run `deir ac check --feature <slug>`.
 Your plan is gate G2: the human approves it in the conversation before anyone builds.

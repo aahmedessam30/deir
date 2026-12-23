@@ -25,7 +25,7 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
   const [msg, setMsg] = useState<Msg>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const colour = useDepartmentColour();
-  const canManage = data.can.manage_budget;
+  const canManage = data.can.manage;
   const agents = data.agents;
   const deps = data.departments ?? [];
   const depIndex = (id: string) => Math.max(0, deps.findIndex((d) => d.id === id));

@@ -90,7 +90,7 @@ describe('invite-only registration through the API', () => {
     assert.match(link, /^http:\/\/office\.test\/join\?token=[\w-]{20,}$/);
     assert.equal(invite.tokenHash, undefined);
     const list = (await (await send('/api/companies/northwind/invites', 'GET', undefined, owner)).json()) as { roles: string[]; invites: { email: string; role: string }[] };
-    assert.deepEqual(list.roles, ['owner', 'admin', 'member', 'viewer']);
+    assert.deepEqual(list.roles, ['owner', 'admin', 'approver', 'billing', 'member', 'viewer']);
     assert.deepEqual(list.invites.map((i) => [i.email, i.role]), [['ada@example.com', 'admin']]);
 
     const token = tokenOf(link);
@@ -114,7 +114,7 @@ describe('invite-only registration through the API', () => {
     const asMember = await send('/api/companies/northwind/invites', 'POST', { email: 'mo@example.com', role: 'member' }, admin);
     assert.equal(asMember.status, 201);
     const roles = (await (await send('/api/companies/northwind/invites', 'GET', undefined, admin)).json()) as { roles: string[] };
-    assert.deepEqual(roles.roles, ['admin', 'member', 'viewer']);
+    assert.deepEqual(roles.roles, ['admin', 'approver', 'billing', 'member', 'viewer']);
     const joined = await send('/api/auth/join', 'POST', { token: tokenOf(((await asMember.json()) as { link: string }).link), name: 'Mo', password: 'mo-password-123' });
     member = cookieOf(joined);
     assert.equal((await send('/api/companies/northwind/invites', 'POST', { email: 'x@example.com', role: 'viewer' }, member)).status, 403);

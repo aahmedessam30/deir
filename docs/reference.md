@@ -3,7 +3,7 @@
 ## Commands
 
 `deir --version | init [--new] | sync | stack detect [--merge]|propose|set|catalog [<search>] | feature new|classify|status|preview|list | handoff |
-gate | approval request|list|decide | release new|add|ship|list | cap list|add|swap|add-skill|verify|lock|on|off |
+gate | ac list|check|status | evidence add|list | run status|next|tests|edit|resume | approval request|list|decide | release new|add|ship|list | cap list|add|swap|add-skill|verify|lock|on|off |
 budget [set] | graph | githooks install | privacy check [--all] | hook <event> | office | workspace import | project list|move|sync |
 staff [list]|enable|disable|add|remove | agent list|show|format|add|copy|remove | guard [show]|set | flow [use] |
 user add|list|passwd|reset-link | member add|remove|list [--org <id> | --project <id>] |
@@ -30,7 +30,7 @@ Only `https://` servers are accepted, plus `http://localhost` and `http://127.0.
 token is kept in `deir.db`, encrypted (AES-256-GCM) with the key file `DEIR_HOME/link.key` (mode 0600); the
 server stores only its sha256. The local service renews the token every 30 days; a token unused for 90 days
 stops working. The token reaches only the sync routes. On the server, the Devices list shows your laptops
-(owners and admins also see their organization's members' laptops) with when and from where each was last
+(owners and admins also see the laptops of their organization's members ranked no higher) with when and from where each was last
 seen, and **Revoke** stops a token at once. `deir link` and `deir unlink` are for a human at a terminal.
 
 `deir project sync [<project>]` shows whether a project goes up to the linked server; `deir project sync off`

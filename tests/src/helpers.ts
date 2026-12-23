@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeHomeDbs } from '@deir/core';
+import { closeHomeDbs, loadProject, recordRed, recordReview, recordTests } from '@deir/core';
 
 export const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages', 'cli', 'dist', 'main.js');
 
@@ -126,21 +126,34 @@ export function initProject(sb: Sandbox, name = 'repo', extra: string[] = [], op
 export function doneFiles(slug: string): Record<string, string> {
   const d = `.deir/features/${slug}`;
   return {
-    [`${d}/review.md`]: '# Review\nAll good.\nVerdict: PASS\n',
+    [`${d}/spec.md`]: '# Spec\n## Acceptance criteria\n- AC-1: The form sends the message\n',
+    [`${d}/review.md`]: '# Review\nAll good.\n- AC-1: PASS\nVerdict: PASS\n',
     [`${d}/security.md`]: '# Security\nNo findings.\nVerdict: PASS\n',
     [`${d}/qa.md`]: [
       '# QA',
       '## Test evidence',
-      '| suite | command | result |',
-      '| --- | --- | --- |',
-      '| backend | php artisan test | PASS (12 passed) |',
+      '| suite | command | result | ac |',
+      '| --- | --- | --- | --- |',
+      '| backend | php artisan test | PASS (12 passed) | AC-1 |',
       '| frontend | npx vitest run | PASS (8 passed) |',
       '| e2e | npx playwright test | PASS (3 passed) |',
       '| a11y | npx playwright test a11y | PASS (0 violations) |',
+      '',
+      '- AC-1: PASS',
       '',
       'Verdict: PASS',
       '',
     ].join('\n'),
     [`${d}/docs.md`]: 'Docs updated: README.md\n',
   };
+}
+
+/** Write doneFiles and take the runner through its loop: the tests first with their RED run, then a passed review round. */
+export function finishFeature(root: string, slug: string): void {
+  const test = 'tests/Feature/ContactTest.php';
+  writeFiles(root, { ...doneFiles(slug), [test]: "<?php\nit('AC-1: sends the message');\n" });
+  const project = loadProject(root);
+  recordTests(project, slug, [test]);
+  recordRed(project, slug, { suite: 'backend', command: 'php artisan test', result: 'FAIL (1 failed)', acs: ['AC-1'] });
+  for (const role of ['code-reviewer', 'qa-tester']) recordReview(project, slug, role);
 }

@@ -102,7 +102,7 @@ function projectMemberCommand(sub: string | undefined, a: { str(n: string): stri
     else out(...(rows.length ? rows.map((m) => `${m.email}  ${m.role}`) : [`no project members of ${label}${org ? ` (members of ${org} reach it through the organization)` : ' (only the workspace owner reaches it)'}`]));
     return 0;
   }
-  throw new UsageError('usage: deir member add --project <id> [--org <id>] --email <e> --role owner|admin|member|viewer | remove --project <id> [--org <id>] --email <e> | list --project <id> [--org <id>] [--json]');
+  throw new UsageError('usage: deir member add --project <id> [--org <id>] --email <e> --role owner|admin|approver|billing|member|viewer | remove --project <id> [--org <id>] --email <e> | list --project <id> [--org <id>] [--json]');
 }
 
 /** deir member add|remove|list --org <id>, or --project <id> for a role on one project */
@@ -143,5 +143,5 @@ export function memberCommand(argv: string[]): number {
     }
     return 0;
   }
-  throw new UsageError('usage: deir member add --org <id> --email <e> --role owner|admin|member|viewer | remove --org <id> --email <e> | list --org <id> [--json]');
+  throw new UsageError('usage: deir member add --org <id> --email <e> --role owner|admin|approver|billing|member|viewer | remove --org <id> --email <e> | list --org <id> [--json]');
 }

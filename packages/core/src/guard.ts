@@ -52,6 +52,7 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('managing Deir accounts or members (a human runs "deir user" and "deir member" in their own terminal)', new RegExp(DEIR + String.raw`(?:user|member)s?\s+(?:add|list|ls|passwd|password|remove|rm|del|delete|reset-link|reset|profile|sessions?|revoke)\b`, 'i')),
   re('changing a budget or setting a stack (the human decides: "deir budget set" and "deir stack set" are theirs; agents use "deir stack propose")', new RegExp(DEIR + String.raw`(?:budget|stack)\s+set\b`, 'i')),
   re('resuming paused work (the human runs "deir feature resume" in their own terminal, or approves the gate)', new RegExp(DEIR + String.raw`feature\s+resume\b`, 'i')),
+  re('resuming a runner that stopped at its limit of failed rounds (the human runs "deir run resume" in their own terminal)', new RegExp(DEIR + String.raw`run\s+resume\b`, 'i')),
   re('changing the guard rules (the human runs "deir guard set" in their own terminal)', new RegExp(DEIR + String.raw`guard\s+set\b`, 'i')),
   re('changing who works on a project or which flow it follows (the human runs "deir staff" and "deir flow use", uses the dashboard, or says it in chat)', new RegExp(DEIR + String.raw`(?:staff\s+(?:enable|disable|reset|add|remove)|flow\s+use)\b`, 'i')),
   re('creating or changing custom agents (a human runs "deir agent add|copy|remove" in their own terminal, or uses the organization page)', new RegExp(DEIR + String.raw`agents?\s+(?!(?:list|ls|show|format)(?=\s|$|[|;&]))\S`, 'i')),

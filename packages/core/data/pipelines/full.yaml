@@ -2,6 +2,8 @@
 # Steps whose agent is switched off fall back to the chief of staff. "when: has_ui" skips UI-only steps.
 name: full
 description: New feature from brief to human merge, with spec (G1) and plan (G2) approvals.
+dod:
+  acceptance: required   # spec.md must have numbered criteria (- AC-1: ...), also for an item already in progress
 steps:
   - { id: brief,         role: chief-of-staff,    reads: [],                                       writes: [brief.md] }
   - { id: research,      role: researcher,        reads: [brief.md],                               writes: [research.md] }

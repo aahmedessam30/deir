@@ -21,8 +21,8 @@ Every notable change to Deir is recorded here. The format follows
   the criteria it proves. The Definition of Done fails while a criterion has no passing tagged row
   ("AC-2 has no passing test") or a failing one. The full lane requires criteria (`dod: { acceptance: required }`),
   and features already in progress follow the rule too: with none, the Definition of Done says to add `- AC-1: <text>`
-  lines to spec.md, and `deir ac check` and the G1/G2 request say it earlier. On the other lanes a spec with no
-  criteria is checked as before. The product manager, architect, QA and builders are told to write and tag them.
+  lines to spec.md, `deir ac check` and the G1/G2 request say it earlier, and no builder can start on the feature. On
+  the other lanes a spec with no criteria is checked as before. The product manager, architect, QA and builders are told to write and tag them.
 - The runner: for an item whose spec has numbered criteria (in a project with a test framework), Deir drives the
   work from the plan to the merge as a loop and refuses handoffs that break it. QA writes a failing test per
   criterion before the build and records the files (`deir run tests`, hashed) and the failing runs

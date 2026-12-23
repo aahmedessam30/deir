@@ -267,8 +267,8 @@ ${
 - Code review, QA and security can run in parallel after the build. Their heavy steps (full suite, build, Docker)
   run one session at a time: \`${d} heavy run -- <command>\`.
 - Acceptance criteria are numbered: spec.md (plan.md in the fix lane) lists each one as \`- AC-1: <text>\`, from AC-1
-  with no gaps. The full lane requires them, also for an item already in progress: with none, the Definition of Done
-  fails. Before you request G1 or G2, run \`${d} ac check --feature <slug>\`; send a missing or badly written list back
+  with no gaps. The full lane requires them, also for an item already in progress: with none, no builder can
+  start and the Definition of Done fails. Before you request G1 or G2, run \`${d} ac check --feature <slug>\`; send a missing or badly written list back
   to the product manager (the architect for a fix).
   QA and the builders tag each test evidence row with the criteria it proves (\`${d} evidence add ... --ac AC-1,AC-2\`);
   every criterion needs a passing row. \`${d} ac status --feature <slug>\` shows which do not have one yet.

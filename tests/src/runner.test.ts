@@ -41,8 +41,14 @@ describe('the runner: tests first, green before review, per-criterion verdicts, 
     assert.doesNotMatch(run(['run', 'next', '--feature', slug]).stdout, /in progress/);
   });
 
-  it('refuses the build until QA recorded the test files and a RED run for every criterion', () => {
+  it('refuses the build until the spec has criteria and QA recorded the test files and a RED run for every criterion', () => {
+    const spec = fs.readFileSync(`${repo}/${dir}/spec.md`, 'utf8');
+    writeFiles(repo, { [`${dir}/spec.md`]: '# Spec\nA contact form.\n' });
     let r = handoff('architect', 'backend-builder');
+    assert.equal(r.status, 1, 'the full lane starts no code without criteria');
+    assert.match(r.stderr, /the build of contact-form cannot start: no acceptance criteria in spec\.md.*"- AC-1: <text>"/);
+    writeFiles(repo, { [`${dir}/spec.md`]: spec });
+    r = handoff('architect', 'backend-builder');
     assert.equal(r.status, 1);
     assert.match(r.stderr, /the tests come first.*AC-1, AC-2/);
     assert.equal(handoff('architect', 'qa-tester').status, 0, 'QA may start: it writes the tests first');

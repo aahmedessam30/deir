@@ -364,7 +364,11 @@ export function resumeRun(project: Project, slug: string, actor = 'human:cli'): 
  * at the build step, not at its later qa step.
  */
 export function checkRunHandoff(project: Project, feature: FeatureStatus, from: string, to: string): string | null {
-  if (to === 'chief-of-staff' || inactiveReason(project, feature)) return null;
+  if (to === 'chief-of-staff') return null;
+  // A lane that requires criteria starts no code without them, with or without a test framework.
+  const missing = builderRoles(project).includes(to) ? missingCriteria(project, feature.slug, loadLane(feature.lane)) : null;
+  if (missing) throw new RunRefusedError(`the build of ${feature.slug} cannot start: ${missing}.`);
+  if (inactiveReason(project, feature)) return null;
   let view = runStatus(project, feature.slug);
   if (view.stage === 'review' && view.reviewers.some((r) => r.role === from)) view = recordReview(project, feature.slug, from);
   const lane = loadLane(feature.lane);

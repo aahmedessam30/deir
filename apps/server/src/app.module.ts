@@ -3,6 +3,7 @@ import { Database } from '@deir/core';
 import { HealthController } from './modules/health/health.controller.js';
 import { SettingsController } from './modules/settings/settings.controller.js';
 import { StaffingController } from './modules/staffing/staffing.controller.js';
+import { AgentsController } from './modules/agents/agents.controller.js';
 import { OrganizationsController } from './modules/organizations/organizations.controller.js';
 import { ProjectSetupController } from './modules/project-setup/project-setup.controller.js';
 import { ProjectsController } from './modules/projects/projects.controller.js';
@@ -32,7 +33,7 @@ export class AppModule {
   static forRoot(options: ServerOptions, db: Database): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, SettingsController, StaffingController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, SyncController, SearchController, EventsController, PushController, PresenceController, ShareController],
+      controllers: [HealthController, SettingsController, StaffingController, AgentsController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, SyncController, SearchController, EventsController, PushController, PresenceController, ShareController],
       providers: [
         { provide: SERVER_OPTIONS, useValue: options },
         { provide: Database, useValue: db },

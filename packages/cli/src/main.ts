@@ -16,6 +16,7 @@ import { workspaceCommand } from './commands/workspace.js';
 import { projectCommand } from './commands/project.js';
 import { skillsCommand } from './commands/skills.js';
 import { flowCommand, staffCommand } from './commands/staff.js';
+import { agentCommand } from './commands/agent.js';
 import { serviceCommand } from './commands/service.js';
 import { prefsCommand } from './commands/prefs.js';
 import { chatCommand, sessionCommand } from './commands/session.js';
@@ -78,6 +79,9 @@ Work (called by agents and hooks)
   deir chat <agent> [--feature <slug>]   talk to one agent directly (deir chat ptah, deir chat backend)
   deir prefs [language <en|ar>] [persona <on|off>] [name "<your name>"]   how the agents talk to you, and your name
   deir staff [list] | enable|disable <department> | add|remove <role>   who works here (humans only to change)
+  deir agent list | show <role> | format [--org <id> | --none]   custom agents of the organization (or standalone projects)
+  deir agent add --file <agent.md> | --stdin [--replace] | copy <existing> <role> --name <Name> | remove <role>
+                                    humans at a terminal only
   deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
   deir guard set [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
                                     humans at a terminal only
@@ -147,6 +151,7 @@ const COMMANDS: Record<string, Handler> = {
   project: projectCommand,
   skills: skillsCommand,
   staff: staffCommand,
+  agent: agentCommand,
   flow: flowCommand,
   service: serviceCommand,
   prefs: prefsCommand,

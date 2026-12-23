@@ -62,6 +62,12 @@ export interface AgentDef {
   unstaffed?: boolean;
   /** Card body with {{placeholders}}. */
   body: string;
+  /** A custom agent: added by a human from an agent file in the scope's agents/ folder. */
+  custom?: boolean;
+  /** Tools the agent may never use (Claude Code disallowedTools). */
+  disallowedTools?: string[];
+  /** Claude Code permission mode; unset is the default mode. */
+  permissionMode?: 'default' | 'plan';
 }
 
 export interface Department {
@@ -112,6 +118,8 @@ export interface Company {
   budgetLegacy?: boolean;
   prices: PriceTable;
   departments: Department[];
+  /** Custom agent files of this scope that could not be used, with their problems. */
+  customAgentProblems?: { file: string; problems: { field: string; message: string }[] }[];
   /** DEIR_HOME/companies/<id> */
   dir: string;
 }

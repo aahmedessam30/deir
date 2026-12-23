@@ -33,6 +33,12 @@ Every notable change to Deir is recorded here. The format follows
   `deir run next` tells the chief of staff which agent goes next and why; `deir run status` shows each criterion.
   The Definition of Done asks for the passed round. Features already in progress follow the runner too: `deir run next`
   names the criteria that need a failing run first. The agents are told their part.
+- **Custom agents.** Add your own agents to an organization from an agent file (Markdown with frontmatter: role,
+  name, description, department, model tier, tools, disallowed tools, permission mode, capabilities). `deir agent
+  add --file <f> | --stdin`, `deir agent copy <existing> <role> --name <Name>`, `deir agent list|show|remove`, and
+  the organization page's Custom agents card (upload, paste, copy an agent, or step by step; owners and admins).
+  They render, pick skills and are guarded like the built-in agents. Only people create or change them: the CLI
+  and the guard refuse agents.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 - **Two more roles: approver and billing.** An approver decides the gates (G1, G2 and the design gate GD) and

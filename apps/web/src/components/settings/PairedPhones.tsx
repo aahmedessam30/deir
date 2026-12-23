@@ -7,26 +7,23 @@ import { useApi } from '../../hooks/useApi';
 import { errorMessage } from '../../lib/api';
 import { relativeTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 import { share, type PhoneInfo } from '../share/api';
 import { Button } from '../ui/button';
 import { FormMessage } from '../ui/input';
 import { ErrorState, LoadingState } from '../work/ui';
 
-type Msg = { id: string; kind: 'error' | 'success'; text: string } | null;
-
 export function PairedPhones() {
   const status = useApi(() => share.status(), []);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<Msg>(null);
 
   const test = async (p: PhoneInfo) => {
     setBusy(p.id);
-    setMsg(null);
     try {
       const r = await share.testPhone(p.id);
-      setMsg(r.sent ? { id: p.id, kind: 'success', text: t('Sent. It should arrive in a few seconds.') } : { id: p.id, kind: 'error', text: t('The push service did not take the notification. Turn notifications off and on again on the phone.') });
+      toast(r.sent ? { kind: 'success', text: t('Sent. It should arrive in a few seconds.') } : { kind: 'error', text: t('The push service did not take the notification. Turn notifications off and on again on the phone.') });
     } catch (e) {
-      setMsg({ id: p.id, kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(null);
     }
@@ -66,7 +63,6 @@ export function PairedPhones() {
                   {p.notifications ? t('Notifications on') : t('Notifications off: turn them on in Settings on the phone')}
                   {p.last_seen_at ? ` · ${t('Last seen {when}', { when: relativeTime(p.last_seen_at) })}` : ''}
                 </span>
-                {msg?.id === p.id ? <FormMessage kind={msg.kind}>{msg.text}</FormMessage> : null}
               </div>
               <Button size="sm" onClick={() => void test(p)} disabled={busy !== null || !p.notifications}>
                 {t('Send a test notification')}

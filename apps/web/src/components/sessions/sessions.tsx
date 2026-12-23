@@ -16,6 +16,9 @@ import { ConfirmDialog } from '../ui/dialog';
 import { heavyWhat } from '../../lib/event-words';
 import { useNow } from '../../hooks/useNow';
 import { projectBase } from '../work/api';
+import { toast } from '../../lib/toast';
+import { useAuth } from '../../auth/AuthProvider';
+import { PhoneNote } from '../PhoneNote';
 import { ServerCopyNote } from '../work/ServerCopyNote';
 import { sessionName, withFallbackSuffixes } from '../../lib/session-name';
 import { filterTabs, fitCount, orderTabs, splitTabs } from './tab-fit';
@@ -464,9 +467,9 @@ export function LockCard({
   className?: string;
 }) {
   const now = useNow();
+  const { phone } = useAuth();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
   const h = heavy.holder;
   const held = !!h && !h.stale;
   const who = (r: HeavyRecord) => {
@@ -475,12 +478,12 @@ export function LockCard({
   };
   const release = async () => {
     setBusy(true);
-    setMsg(null);
     try {
       await api(`${projectBase(org, project)}/heavy/release`, { method: 'POST' });
+      toast({ kind: 'success', text: t('The heavy lock is free.') });
       onChanged();
     } catch (e) {
-      setMsg(errorMessage(e));
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
       setConfirm(false);
@@ -512,12 +515,11 @@ export function LockCard({
             {h.sha ? <span> · {t('commit {sha}', { sha: h.sha })}</span> : null}
           </p>
           {h.stale ? <p className="m-0 text-ochre">{t('Its session stopped ({why}), so the next session to run a heavy step takes it over.', { why: t(h.stale.startsWith('no heartbeat') ? 'no sign of life for a while' : 'its process ended') })}</p> : null}
-          {canManage ? (
+          {canManage && !phone ? (
             <div>
               <Button size="sm" disabled={busy} onClick={() => setConfirm(true)}>{t('Release')}</Button>
             </div>
           ) : null}
-          {msg ? <p role="alert" className="m-0 text-ochre">{msg}</p> : null}
         </div>
       ) : (
         <p className="m-0 text-[13px] text-muted">{t('No heavy step is running. The next one starts right away.')}</p>
@@ -723,9 +725,9 @@ export function SessionsBoard({
   nameOf?: (role: string) => string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const { phone } = useAuth();
   const [confirm, setConfirm] = useState<SessionCard | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -736,25 +738,23 @@ export function SessionsBoard({
   const cleanup = async (c: SessionCard) => {
     if (!c.feature) return;
     setBusy(true);
-    setMsg(null);
     try {
       const r = await api<{ message: string }>(`${projectBase(org, project)}/sessions/${encodeURIComponent(c.feature)}/cleanup`, { method: 'POST' });
-      setMsg({ ok: true, text: r.message });
+      toast({ kind: 'success', text: r.message });
       onChanged();
     } catch (e) {
-      setMsg({ ok: false, text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
       setConfirm(null);
     }
   };
   const saveSettings = async (patch: Partial<SessionSettings>) => {
-    setMsg(null);
     try {
       await api('/api/preferences', { method: 'POST', body: { sessions: patch } });
       onChanged();
     } catch (e) {
-      setMsg({ ok: false, text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     }
   };
 
@@ -784,7 +784,6 @@ export function SessionsBoard({
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto overscroll-contain px-4 pb-8 pt-3">
           {error ? <p role="alert" className="m-0 text-[13px] text-ochre">{error}</p> : null}
-          {msg ? <p role="status" className={cn('m-0 text-[13px]', msg.ok ? 'text-malachite' : 'text-ochre')}>{msg.text}</p> : null}
           {data?.cleaned.length ? <p role="status" className="m-0 text-[13px] text-malachite">{data.cleaned.map((c) => c.message).join(' ')}</p> : null}
           {!data && !error ? <p className="m-0 text-muted">{t('Loading the sessions…')}</p> : null}
           {data ? (
@@ -809,7 +808,7 @@ export function SessionsBoard({
                 <h3 id="done-head" className="m-0 mt-2 font-display text-base">{t('Finished')}</h3>
                 <p className="m-0 text-xs text-muted">{t('A session ends when its PR is merged.')}</p>
                 {data.finished.map((c) => (
-                  <CardView key={c.id} c={c} index={null} canManage={data.canManage} busy={busy} onCleanup={() => setConfirm(c)} nameOf={nameOf} synced={data.synced} />
+                  <CardView key={c.id} c={c} index={null} canManage={data.canManage && !phone} busy={busy} onCleanup={() => setConfirm(c)} nameOf={nameOf} synced={data.synced} />
                 ))}
                 {!data.finished.length ? <p className="m-0 text-[13px] text-muted">{t('Nothing finished this week.')}</p> : null}
               </section>
@@ -817,11 +816,12 @@ export function SessionsBoard({
               {data.settings ? (
               <section aria-labelledby="rules-head" className="flex flex-col gap-2.5 rounded-card border border-line p-3">
                 <h3 id="rules-head" className="m-0 font-sans text-sm font-semibold">{t('Session rules on this machine')}</h3>
+                <PhoneNote>{t('Change these, clean up sessions and release the lock from the computer.')}</PhoneNote>
                 <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
                   <legend className="mb-1 p-0 text-[13px] font-semibold">{t('Cleanup after a merge')}</legend>
                   {(['button', 'auto'] as const).map((v) => (
                     <label key={v} className="flex cursor-pointer items-start gap-2 text-[13px]">
-                      <input type="radio" name="cleanup" className="mt-0.5 size-4 accent-lapis" checked={data.settings?.cleanup === v} disabled={!data.canChangeSettings} onChange={() => void saveSettings({ cleanup: v })} />
+                      <input type="radio" name="cleanup" className="mt-0.5 size-4 accent-lapis" checked={data.settings?.cleanup === v} disabled={!data.canChangeSettings || phone} onChange={() => void saveSettings({ cleanup: v })} />
                       <span>
                         {v === 'button' ? t('With the Clean up button (default)') : t('Automatically')}
                         <small className="block text-xs text-muted">

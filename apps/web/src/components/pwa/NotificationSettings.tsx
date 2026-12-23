@@ -6,6 +6,7 @@ import { Bell } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { errorMessage } from '../../lib/api';
 import { t } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 import { isIos } from '../../pwa/register';
 import {
   currentSubscription, disablePush, enablePush, notificationsSupported, permission, pushApi, pushSupported, setTabNotifications, showFromTab,
@@ -13,8 +14,6 @@ import {
 } from '../../pwa/notify';
 import { Button } from '../ui/button';
 import { FormMessage } from '../ui/input';
-
-type Msg = { kind: 'error' | 'success'; text: string } | null;
 
 function Toggle({ checked, disabled, onChange, label, hint }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; label: string; hint: string }) {
   return (
@@ -45,7 +44,6 @@ export function NotificationSettings({ mode, phone }: { mode: 'local' | 'server'
 function PushToggle() {
   const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
 
   useEffect(() => {
     let live = true;
@@ -59,7 +57,6 @@ function PushToggle() {
 
   const change = async (next: boolean) => {
     setBusy(true);
-    setMsg(null);
     try {
       if (next) {
         const status = await pushApi.status();
@@ -68,7 +65,7 @@ function PushToggle() {
       } else await disablePush();
       setOn(next);
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
     }
@@ -76,12 +73,11 @@ function PushToggle() {
 
   const test = async () => {
     setBusy(true);
-    setMsg(null);
     try {
       const r = await pushApi.test();
-      setMsg(r.sent ? { kind: 'success', text: t('Sent. It should arrive in a few seconds.') } : { kind: 'error', text: t('The push service did not take the notification. Turn notifications off and on again.') });
+      toast(r.sent ? { kind: 'success', text: t('Sent. It should arrive in a few seconds.') } : { kind: 'error', text: t('The push service did not take the notification. Turn notifications off and on again.') });
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
     }
@@ -104,7 +100,6 @@ function PushToggle() {
           </Button>
         </div>
       ) : null}
-      <FormMessage kind={msg?.kind ?? 'success'}>{msg?.text}</FormMessage>
     </>
   );
 }
@@ -113,27 +108,24 @@ function PushToggle() {
 function TabToggle({ mode, phone }: { mode: 'local' | 'server' | undefined; phone: boolean }) {
   const on = useSyncExternalStore(subscribeTabNotifications, tabNotificationsOn, tabNotificationsOn);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
   const supported = notificationsSupported();
 
   const change = async (next: boolean) => {
     setBusy(true);
-    setMsg(null);
     try {
       await setTabNotifications(next);
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
     }
   };
 
   const test = async () => {
-    setMsg(null);
     try {
       await showFromTab(t('Test notification'), t('Notifications from Deir reach this device.'), '/settings', 'deir-test');
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     }
   };
 
@@ -158,7 +150,6 @@ function TabToggle({ mode, phone }: { mode: 'local' | 'server' | undefined; phon
           </Button>
         </div>
       ) : null}
-      <FormMessage kind={msg?.kind ?? 'success'}>{msg?.text}</FormMessage>
       <p className="m-0 rounded-card border border-line bg-subtle p-3 text-[13px] text-ink-2">
         {mode === 'server' || phone || isIos()
           ? isIos()

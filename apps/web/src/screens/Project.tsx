@@ -27,6 +27,8 @@ import { useApi } from '../hooks/useApi';
 import { relativeTime } from '../lib/format';
 import { formatNumber, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
+import { useAuth } from '../auth/AuthProvider';
+import { PhoneNote } from '../components/PhoneNote';
 import { rich } from '../lib/rich';
 
 const STATUS_LABELS: Record<string, string> = { ready: 'Ready', working: 'Working', blocked: 'Blocked', done: 'Done' };
@@ -279,6 +281,7 @@ function LanesCard({ data }: { data: ProjectOverview }) {
 
 function BudgetCard({ data, onEdit, reload }: { data: ProjectOverview; onEdit: () => void; reload: () => void }) {
   const p = data.project;
+  const { phone } = useAuth();
   const raises = data.approvals.filter((a) => a.kind === 'budget' && a.status === 'pending');
   return (
     <Card>
@@ -286,13 +289,14 @@ function BudgetCard({ data, onEdit, reload }: { data: ProjectOverview; onEdit: (
         title={t('Budget')}
         note={budgetLabel(p.budget)}
         action={
-          data.can.manage_budget ? (
+          data.can.manage_budget && !phone ? (
             <Button size="sm" onClick={onEdit}>
               {p.budget.mode === 'limited' ? t('Edit limit') : t('Set a limit')}
             </Button>
           ) : undefined
         }
       />
+      {data.can.manage_budget ? <PhoneNote>{t('Change budgets from the computer.')}</PhoneNote> : null}
       <div className="flex flex-col gap-1.5">
         <span className="text-[13px]">
           <b className="font-semibold">{usd(p.spent_month_usd)}</b> <span className="text-muted">{p.monthly_limit_usd !== null ? t('of {amount} monthly limit', { amount: usdShort(p.monthly_limit_usd) }) : t('this month · Unlimited')}</span>

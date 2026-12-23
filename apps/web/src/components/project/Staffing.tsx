@@ -9,24 +9,26 @@ import { AgentGrid, AgentTile, LeadCard, useDepartmentColour, type AgentStatus }
 import { errorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatNumber, t } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
+import { useAuth } from '../../auth/AuthProvider';
+import { PhoneNote } from '../PhoneNote';
 import { workApi, type ProjectAgent, type ProjectOverview } from '../work/api';
 import { Button } from '../ui/button';
 import { Card, CardHeader } from '../ui/card';
 import { ConfirmDialog } from '../ui/dialog';
-import { FormMessage } from '../ui/input';
 import { Switch } from '../ui/switch';
 
-type Msg = { kind: 'error' | 'success'; text: string } | null;
 type Status = AgentStatus;
 
 export function StaffingCard({ data, org, project, reload }: { data: ProjectOverview; org: string | null; project: string; reload: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ProjectAgent | null>(null);
-  const [msg, setMsg] = useState<Msg>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const colour = useDepartmentColour();
+  const { phone } = useAuth();
   // Staffing writes the project's files: a synced project's staff is changed on the laptop.
-  const canManage = data.can.manage && !data.project.synced;
+  const mayManage = data.can.manage && !data.project.synced;
+  const canManage = mayManage && !phone;
   const agents = data.agents;
   const deps = data.departments ?? [];
   const depIndex = (id: string) => Math.max(0, deps.findIndex((d) => d.id === id));
@@ -37,13 +39,12 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
 
   async function run(key: string, work: () => Promise<unknown>, done: string) {
     setBusy(key);
-    setMsg(null);
     try {
       await work();
-      setMsg({ kind: 'success', text: done });
+      toast({ kind: 'success', text: done });
       reload();
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(null);
     }
@@ -69,6 +70,7 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
   return (
     <Card>
       <CardHeader title={t('Staffing')} note={t('{on} of {total} on', { on: formatNumber(on), total: formatNumber(agents.length) })} />
+      {mayManage ? <PhoneNote>{t('Add and remove agents from the computer.')}</PhoneNote> : null}
       {lead ? <LeadCard a={lead} colour={leadColour} status={statusOf(lead)} title={t('Project lead')} /> : null}
       <div className="flex flex-col gap-4">
         {groups.map(({ d, members }) => {
@@ -148,7 +150,6 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
           );
         })}
       </div>
-      {msg ? <FormMessage kind={msg.kind}>{msg.text}</FormMessage> : null}
       <ConfirmDialog
         open={removing !== null}
         title={removing ? (removing.core ? t('Disable {name} in this project?', { name: removing.name }) : t('Remove {name} from this project?', { name: removing.name })) : ''}

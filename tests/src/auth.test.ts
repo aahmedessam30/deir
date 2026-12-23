@@ -131,7 +131,8 @@ describe('office modes and permissions', () => {
     const fresh = await server('another-setup-token-0123456789').request(`${base}/api/auth/setup`, post('', { ...form, email: 'third@example.com', token: 'another-setup-token-0123456789' }));
     assert.equal(fresh.status, 409, 'setup is closed for good once a user exists');
     // The setup account is the workspace owner and sees everything.
-    const me = (await (await app.request(`${base}/api/auth/me`, { headers: { cookie: cookieOf(ok) } })).json()) as { user: Principal };
+    const me = (await (await app.request(`${base}/api/auth/me`, { headers: { cookie: cookieOf(ok) } })).json()) as { user: Principal; phone: boolean };
+    assert.equal(me.phone, false, 'a browser is not a paired phone');
     assert.equal(me.user.workspaceOwner, true);
   });
 

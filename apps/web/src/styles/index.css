@@ -181,9 +181,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .live-dot { animation: deir-pulse 1.6s ease-in-out infinite; }
+  .toast-in { animation: deir-toast 0.18s ease-out; }
 }
 /* Reduced motion: no slides, spins or fades anywhere (the drawer, chevrons, button transitions). */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+@keyframes deir-toast { from { opacity: 0; transform: translateY(-12px); } }
 @keyframes deir-pulse { 50% { opacity: 0.35; } }

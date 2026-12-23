@@ -18,6 +18,7 @@ import { useApi } from '../hooks/useApi';
 import { errorMessage, org as orgApi, ROLES, type Action, type Invite, type Member, type Role, type RoleRule } from '../lib/api';
 import { dateTime, initials, ROLE_LABELS } from '../lib/format';
 import { t, tp } from '../lib/i18n';
+import { toast } from '../lib/toast';
 import { paths } from '../lib/paths';
 import { rich } from '../lib/rich';
 
@@ -128,17 +129,15 @@ function Members({
 }) {
   const { user } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [resetFor, setResetFor] = useState<{ email: string; link: string; expiresAt: string } | null>(null);
 
   async function resetLink(m: Member) {
     setBusy(m.userId);
-    setMsg(null);
     try {
       setResetFor(await orgApi.resetLink(m.userId));
     } catch (err) {
-      setMsg(errorMessage(err));
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(null);
     }
@@ -146,12 +145,12 @@ function Members({
 
   async function changeRole(m: Member, role: Role) {
     setBusy(m.userId);
-    setMsg(null);
     try {
       await orgApi.setMember(org, { userId: m.userId }, role);
+      toast({ kind: 'success', text: t('{name} is now {role} of {org}.', { name: m.name, role: t(ROLE_LABELS[role]).toLowerCase(), org: orgName }) });
       reload();
     } catch (err) {
-      setMsg(errorMessage(err));
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(null);
     }
@@ -159,13 +158,12 @@ function Members({
 
   async function remove(m: Member) {
     setBusy(m.userId);
-    setMsg(null);
     try {
       await orgApi.removeMember(org, m.userId);
       setRemoving(null);
       reload();
     } catch (err) {
-      setMsg(errorMessage(err));
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(null);
     }
@@ -176,7 +174,6 @@ function Members({
     <Card>
       <CardHeader title={t('Members')} note={members ? tp(count, '{n} person in {org}', '{n} people in {org}', { org: orgName }) : t('Loading…')} />
       {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-      {msg ? <FormMessage kind="error">{msg}</FormMessage> : null}
       {resetFor ? (
         <div className="flex flex-col gap-2">
           <FormMessage kind="success">{t('Reset link for {email}. Send it yourself; it works once, until {time}.', { email: resetFor.email, time: dateTime(resetFor.expiresAt) })}</FormMessage>
@@ -286,7 +283,7 @@ function AddMember({ org, orgName, onAdded }: { org: string; orgName: string; on
     setMsg(null);
     try {
       const m = await orgApi.setMember(org, { email: email.trim() }, role);
-      setMsg({ kind: 'success', text: t('{name} is now {role} of {org}.', { name: m.name, role: t(ROLE_LABELS[m.role]).toLowerCase(), org: orgName }) });
+      toast({ kind: 'success', text: t('{name} is now {role} of {org}.', { name: m.name, role: t(ROLE_LABELS[m.role]).toLowerCase(), org: orgName }) });
       setEmail('');
       onAdded();
     } catch (err) {

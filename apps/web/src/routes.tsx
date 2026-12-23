@@ -5,6 +5,8 @@ import { currentLocale, subscribeLocale } from './lib/i18n';
 import { AuthProvider } from './auth/AuthProvider';
 import { PublicOnly, RequireUser, ServerOnly } from './auth/guards';
 import { AppShell, type NavItem } from './components/AppShell';
+import { ComputerOnly } from './components/PhoneNote';
+import { Toaster } from './components/ui/toaster';
 import { lazy, Suspense, useSyncExternalStore, type ComponentType, type LazyExoticComponent } from 'react';
 import Home from './screens/Home';
 import NotFound from './screens/NotFound';
@@ -66,6 +68,7 @@ function Root() {
   return (
     <AuthProvider>
       <Outlet key={locale} />
+      <Toaster />
     </AuthProvider>
   );
 }
@@ -97,11 +100,11 @@ export function createRouter() {
               errorElement: <RouteError />,
               children: [
             { path: '/', element: <Home /> },
-            { path: '/orgs/new', element: page(AddOrganization) },
+            { path: '/orgs/new', element: <ComputerOnly>{page(AddOrganization)}</ComputerOnly> },
             { path: '/orgs/:org', element: page(Organization) },
             { path: '/orgs/:org/projects/:project', element: page(Project) },
             { path: '/orgs/:org/projects/:project/features/:feature', element: page(FeatureFlow) },
-            { path: '/projects/new', element: page(AddProject) },
+            { path: '/projects/new', element: <ComputerOnly>{page(AddProject)}</ComputerOnly> },
             { path: '/projects/:project', element: page(Project) },
             { path: '/projects/:project/features/:feature', element: page(FeatureFlow) },
             { path: '/approvals', element: page(Approvals) },

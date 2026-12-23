@@ -2,7 +2,7 @@
 // right here) and who is working now, the organizations with their projects, standalone projects, and
 // the latest activity. Refreshes when live events arrive.
 import { Link } from 'react-router';
-import { useUser } from '../auth/AuthProvider';
+import { useAuth, useUser } from '../auth/AuthProvider';
 import { ActivityList } from '../components/work/ActivityList';
 import { ApprovalActions } from '../components/work/ApprovalActions';
 import { workApi, type HomeData, type OrgSummary, type ProjectView } from '../components/work/api';
@@ -33,6 +33,7 @@ function across(names: string[]): string {
 }
 
 export default function Home() {
+  const { phone } = useAuth();
   const user = useUser();
   const first = firstName(user.name);
   const { data, error, loading, reload } = useApi(() => workApi.home(), []);
@@ -57,8 +58,8 @@ export default function Home() {
         }
         actions={
           <>
-            <ButtonLink to={paths.addProject()}>{t('Add project')}</ButtonLink>
-            {!data || data.can_add_org ? (
+            {phone ? null : <ButtonLink to={paths.addProject()}>{t('Add project')}</ButtonLink>}
+            {!phone && (!data || data.can_add_org) ? (
               <ButtonLink to={paths.addOrganization()} variant="primary">
                 {t('Add organization')}
               </ButtonLink>
@@ -74,6 +75,7 @@ export default function Home() {
 }
 
 function HomeBody({ data, reload, live }: { data: HomeData; reload: () => void; live: string }) {
+  const { phone } = useAuth();
   const s = data.stats;
   const nothing = !data.organizations.length && !data.standalone.length && !data.shared.length;
   if (nothing) {
@@ -83,12 +85,12 @@ function HomeBody({ data, reload, live }: { data: HomeData; reload: () => void; 
           title={t('Start your first organization')}
           action={
             <>
-              {data.can_add_org ? (
+              {data.can_add_org && !phone ? (
                 <ButtonLink to={paths.addOrganization()} variant="primary">
                   {t('Add organization')}
                 </ButtonLink>
               ) : null}
-              <ButtonLink to={paths.addProject()}>{t('Add a standalone project')}</ButtonLink>
+              {phone ? null : <ButtonLink to={paths.addProject()}>{t('Add a standalone project')}</ButtonLink>}
             </>
           }
         >
@@ -307,6 +309,7 @@ function ProjectRow({ p }: { p: ProjectView }) {
 }
 
 function OrgCard({ org }: { org: OrgSummary }) {
+  const { phone } = useAuth();
   const listed = org.projects.filter((p) => p.registry_status !== 'planned' || p.cloned);
   const planned = org.projects.filter((p) => p.registry_status === 'planned' && !p.cloned);
   const projects = useStepped(listed);
@@ -346,9 +349,11 @@ function OrgCard({ org }: { org: OrgSummary }) {
       ) : (
         <p className="m-0 text-[13px] text-muted">
           {t('No projects yet.')}{' '}
-          <Link to={paths.addProject(org.id)} className="font-semibold no-underline">
-            {t('Add a project')}
-          </Link>
+          {phone ? null : (
+            <Link to={paths.addProject(org.id)} className="font-semibold no-underline">
+              {t('Add a project')}
+            </Link>
+          )}
         </p>
       )}
       {planned.length ? (

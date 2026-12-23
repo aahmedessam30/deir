@@ -6,6 +6,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { api, errorMessage } from '../lib/api';
 import { displayName, ownerLabel } from '../lib/format';
 import { currentLocale, setLocale, t, type Locale } from '../lib/i18n';
+import { toast } from '../lib/toast';
+import { PhoneNote } from './PhoneNote';
 import { cn } from '../lib/cn';
 import { AVATAR_COLORS, AVATAR_STYLE, avatarColor, UserAvatar, type AvatarColor } from './UserAvatar';
 import { Button } from './ui/button';
@@ -29,7 +31,7 @@ interface NameInfo {
 const COLOR_NAMES: Record<AvatarColor, string> = { gold: 'Gold', lapis: 'Lapis blue', faience: 'Faience green', malachite: 'Malachite', ochre: 'Ochre' };
 
 export function ProfileCard() {
-  const { refresh } = useAuth();
+  const { refresh, phone } = useAuth();
   const ids = { name: useId(), lang: useId() };
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [info, setInfo] = useState<NameInfo | null>(null);
@@ -38,7 +40,7 @@ export function ProfileCard() {
   const [lang, setLang] = useState<Locale>(currentLocale());
   const [persona, setPersona] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
     const [p, n] = await Promise.all([api<Prefs>('/api/preferences'), api<NameInfo>('/api/profile/name')]);
@@ -50,7 +52,7 @@ export function ProfileCard() {
     setPersona(p.persona);
   };
   useEffect(() => {
-    load().catch((e) => setMsg({ ok: false, text: errorMessage(e) }));
+    load().catch((e) => setError(errorMessage(e)));
   }, []);
 
   const fallback = info?.fallback ?? '';
@@ -59,16 +61,15 @@ export function ProfileCard() {
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    setMsg(null);
     try {
       await api('/api/preferences', { method: 'POST', body: { name, avatar_color: color, language: lang, persona } });
       await refresh();
       // A new language draws the page again, so it goes last: the page itself in the new language says it saved.
       if (lang !== currentLocale()) return setLocale(lang);
       await load();
-      setMsg({ ok: true, text: t('Saved.') });
+      toast({ kind: 'success', text: t('Saved.') });
     } catch (err) {
-      setMsg({ ok: false, text: errorMessage(err) });
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -78,9 +79,11 @@ export function ProfileCard() {
     <Card>
       <CardHeader title={t('Your profile')} note={t('On this computer, no sign-in.')} />
       {!prefs ? (
-        msg ? <p role="alert" className="m-0 text-[13px] text-ochre">{msg.text}</p> : <p className="m-0 text-muted">{t('Loading…')}</p>
+        error ? <p role="alert" className="m-0 text-[13px] text-ochre">{error}</p> : <p className="m-0 text-muted">{t('Loading…')}</p>
       ) : (
-        <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4">
+        <form onSubmit={(e) => void save(e)}>
+          <fieldset disabled={phone} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          <PhoneNote>{t('Change your profile from the computer. The language is in Settings here too.')}</PhoneNote>
           <div className="flex items-center gap-4">
             <UserAvatar name={preview} color={color} size={64} />
             <div className="flex min-w-0 flex-col gap-0.5">
@@ -144,10 +147,12 @@ export function ProfileCard() {
             </span>
           </label>
 
-          {msg ? <p role={msg.ok ? 'status' : 'alert'} className={cn('m-0 text-[13px]', msg.ok ? 'text-malachite' : 'text-ochre')}>{msg.text}</p> : null}
-          <div>
-            <Button type="submit" variant="primary" disabled={busy}>{t('Save')}</Button>
-          </div>
+          {phone ? null : (
+            <div>
+              <Button type="submit" variant="primary" disabled={busy}>{t('Save')}</Button>
+            </div>
+          )}
+          </fieldset>
         </form>
       )}
     </Card>

@@ -6,7 +6,7 @@ import { ScrollBox, ShowMore, STEP, useStepped } from '../components/ui/scroll';
 import { Maximize2, Minimize2, Pause, Play, Power, RotateCcw, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useUser } from '../auth/AuthProvider';
+import { useAuth, useUser } from '../auth/AuthProvider';
 import { PageHeader } from '../components/PageHeader';
 import { cardOfLock, LockCard, markOf, sessionLabel, SessionsBoard, SessionTabs, sessionWhat, SyncedLocks, useSessionBoard, type SessionCard } from '../components/sessions/sessions';
 import { Badge, CountBubble } from '../components/ui/badge';
@@ -20,6 +20,7 @@ import { cn } from '../lib/cn';
 import type { DeirStreamEvent } from '../lib/events';
 import { formatNumber, intlLocale, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
+import { toast } from '../lib/toast';
 import type { OfficeClosedRoom, OfficeEngine, OfficeFeedItem, OfficeNeed, OfficeSelection, OfficeState, OfficeTagRow, OfficeView } from '../office/index';
 import { agentSessions, eventToOffice, pendingAsks, sessionHolds, sessionTags, sessionWorkers, type OfficeEvent, type Roster, type SessionTag } from '../office/live';
 import { DEMO_PLAN, meLabel, planFromRoster, type OfficePlan, type OfficeStatus, type RosterDepartment } from '../office/plan';
@@ -107,6 +108,7 @@ function useFullscreen(ref: RefObject<HTMLElement | null>) {
 }
 
 export default function Office() {
+  const { phone } = useAuth();
   const user = useUser();
   const { theme } = useTheme();
   const reduced = useReducedMotion();
@@ -174,7 +176,6 @@ export default function Office() {
     window.setTimeout(() => setFlashNeed((f) => (f === id ? null : f)), 2400);
   }, []);
   const [enabling, setEnabling] = useState<string | null>(null);
-  const [staffError, setStaffError] = useState<string | null>(null);
   const feedSeq = useRef(0);
   const pushFeed = useCallback((items: OfficeFeedItem[]) => setFeed((f) => [...items, ...f].slice(0, FEED_MAX)), []);
   const now = useRef({ theme, reduced, view, paused, speed });
@@ -497,7 +498,7 @@ export default function Office() {
               {/* The floor is drawn left to right in both languages. */}
               <div ref={hostRef} dir="ltr" className="absolute inset-0" />
               {/* A closed room's button: switch its department on for this project (the floor then redraws). */}
-              {!demo && data?.can_staff
+              {!demo && data?.can_staff && !phone
                 ? closedRooms.map((r) => {
                     const dept = data.departments.find((d) => d.id === r.id);
                     if (!dept) return null;
@@ -513,10 +514,9 @@ export default function Office() {
                         aria-label={t('Enable {team}', { team: t(dept.name) })}
                         onClick={() => {
                           setEnabling(r.id);
-                          setStaffError(null);
                           workApi
                             .setDepartment(selOrg, selProject, r.id, true)
-                            .then(() => office.reload(), (e: unknown) => setStaffError(errorMessage(e)))
+                            .then(() => office.reload(), (e: unknown) => toast({ kind: 'error', text: errorMessage(e) }))
                             .finally(() => setEnabling(null));
                         }}
                       >
@@ -553,9 +553,6 @@ export default function Office() {
                   </div>
                 );
               })}
-              {staffError ? (
-                <p role="alert" className="absolute inset-x-3 bottom-3 m-0 rounded-lg border border-ochre bg-surface px-3 py-2 text-[13px] text-ochre">{staffError}</p>
-              ) : null}
               {!plan ? (
                 <div className="absolute inset-0 grid place-items-center p-6 text-center text-muted">
                   {projects.loading || office.loading ? (
@@ -565,7 +562,7 @@ export default function Office() {
                   ) : (
                     <div className="flex flex-col items-center gap-3">
                       <p className="m-0">{t('No project yet, so the floor is empty. Add a project, or press Demo to see a simulated day.')}</p>
-                      <ButtonLink to={paths.addProject()} variant="primary" size="sm">{t('Add a project')}</ButtonLink>
+                      {phone ? null : <ButtonLink to={paths.addProject()} variant="primary" size="sm">{t('Add a project')}</ButtonLink>}
                     </div>
                   )}
                 </div>

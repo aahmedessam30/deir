@@ -297,7 +297,9 @@ describe('share: the listener', () => {
   it('lets the paired phone see the dashboard, decide approvals, search, read members and the runtimes, and switch the language only', async () => {
     assert.equal((await call(port, 'GET', '/api/home', { headers: { cookie } })).status, 200);
     assert.equal((await call(port, 'GET', '/api/approvals', { headers: { cookie } })).status, 200);
-    assert.equal((await call(port, 'GET', '/api/auth/me', { headers: { cookie } })).status, 200);
+    // The dashboard hides what a phone may not press by this flag.
+    const me = await call(port, 'GET', '/api/auth/me', { headers: { cookie } });
+    assert.equal((me.json as { phone: boolean }).phone, true);
     const decide = await call(port, 'POST', '/api/approvals/ap-000000/decide', { headers: { cookie, origin: origin() }, body: { decision: 'approve' } });
     assert.notEqual(code(decide), 'phone_not_allowed');
     assert.equal(code(await call(port, 'POST', '/api/approvals/ap-000000/decide', { headers: { cookie }, body: { decision: 'approve' } })), 'cross_site_refused');

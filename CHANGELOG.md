@@ -84,6 +84,12 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- **What a button did is now shown on top of the page.** Results and errors of actions (the team, flows, skills,
+  approvals, budgets, sessions, sharing, notifications, members) come up as a message at the top of the screen,
+  wherever the page is scrolled and above an open dialog. Before, they were written at the end of a card and were
+  easy to miss. A problem with a form still shows beside the form.
+- **A paired phone no longer shows buttons it cannot use.** Adding agents, switching teams, flows, skills and
+  budgets, and adding projects stay on the computer; the phone says so in a short line instead of failing on a tap.
 - When the work waits for you, at a requested G1 or G2 or after a step you paused it at, the Stop hook says so
   in one line instead of listing the whole Definition of Done. A written spec whose G1 is not requested yet
   gets the command to request it.

@@ -20,6 +20,8 @@ export interface AuthState {
   mode: Mode | null;
   needsSetup: boolean;
   user: Principal | null;
+  /** On a phone paired with this computer's office: it looks and decides approvals, and changes little else. */
+  phone: boolean;
   error: string | null;
   /** Check again (after signing in, or to retry). */
   refresh: () => Promise<void>;
@@ -34,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [user, setUser] = useState<Principal | null>(null);
+  const [phone, setPhone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -46,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const me = await auth.me();
         setUser(me.user);
+        setPhone(me.phone === true);
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) setUser(null);
         else throw e;
@@ -92,7 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo<AuthState>(() => ({ phase, mode, needsSetup, user, error, refresh, signOut }), [phase, mode, needsSetup, user, error, refresh, signOut]);
+  const value = useMemo<AuthState>(() => ({ phase, mode, needsSetup, user, phone, error, refresh, signOut }), [phase, mode, needsSetup, user, phone, error, refresh, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

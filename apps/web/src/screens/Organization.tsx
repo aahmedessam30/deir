@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { workApi, type OrgAgent, type OrgOverviewData, type ProjectView } from '../components/work/api';
 import { BudgetDialog } from '../components/work/BudgetEditor';
+import { CustomAgentsCard } from '../components/agents/CustomAgents';
 import { AgentGrid, AgentTile, LeadCard, useDepartmentColour, type AgentStatus } from '../components/agents/AgentCard';
 import { budgetLabel, EmptyState, ErrorState, LoadingState, Meter, stageLabel, usd, usdShort, useLiveReload } from '../components/work/ui';
 import { PageHeader } from '../components/PageHeader';
@@ -63,6 +64,7 @@ export default function Organization() {
       {data ? (
         <>
           <Departments data={data} org={org} />
+          <CustomAgentsCard org={org} />
           <CardRow>
             <ProjectsCard data={data} />
             <BudgetCard data={data} onEdit={() => setEditing(true)} />

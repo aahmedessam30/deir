@@ -87,6 +87,12 @@ You approve in the conversation, in your own words, from a terminal or from your
    with source `chat`. If several approvals are pending and you named none, it records nothing and tells
    Horus to ask which one. Questions ("should I approve?") never count.
 
+To stop the work after a step, tell Horus ("stop after the spec", "وقف بعد الريسيرش"): he records it with
+`deir feature pause --after <step>`. No handoff goes past that step until you approve its gate or run
+`deir feature resume` yourself (agents cannot). While the work waits for you, at a requested gate or at your
+pause, the Stop hook says so in one line ("<slug> waits for the human's approval on G1 (spec)") instead of
+listing the whole Definition of Done; a written spec whose G1 is not requested yet gets the command to request it.
+
 The dashboard (`deir office`) has Approve and Reject buttons (source `dashboard`; in server mode only
 admins and owners of that organization see and can use them). `deir approval decide`
 exists for a human at a terminal (source `cli`); it refuses to run inside an agent session, and the guard
@@ -105,11 +111,12 @@ blocks agents from running it or from writing the state database `deir.db`, `cap
   into main or master, force push, `git reset --hard`, discarding changes (`git checkout --`, `git restore`,
   `git clean -f`) and deploys.
 - A handoff that would skip an unapproved G1 or G2 of the item's lane is refused (`deir handoff`), and so is a
-  handoff to a builder while a new project's stack waits for your approval.
+  handoff to a builder while a new project's stack waits for your approval, or one past a step you paused the
+  work after.
 - `deir gate` checks the Definition of Done (`packages/core/data/dod.yaml`, which a lane can narrow): the
   lane's gates approved, `review.md`, `qa.md` and `security.md` ending in `Verdict: PASS`, a PASS test
   evidence row per required layer (backend, frontend, e2e, a11y, mobile, desktop, game, from the stack; the fix lane only
-  for the affected layers), and `docs.md`. The Stop hooks print what is missing.
+  for the affected layers), and `docs.md`. The Stop hooks print what is missing, unless the item waits for you.
   A repo with no test framework yet (none found in package.json, composer.json, pytest, Cargo, Go or a
   tests folder; or `tests: none` in `.deir/project.yaml`) passes on `build`, `lint` and `typecheck` rows
   instead: each PASS, or `N/A` when the project has no such check, at least one PASS. `qa.md` then lists

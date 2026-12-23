@@ -3,7 +3,7 @@
 import path from 'node:path';
 import {
   activeFeature, asRecord, asString, checkBudget, checkDod, classifyRequest, decide, describeClassification, eventStore, findAgent,
-  GateNotApprovedError, guardInScope, decideToolCall, handoff, laneFor, listApprovals, listFeatures, loadContext, loadFeature,
+  FeaturePausedError, featureWait, featureWaitLine, GateNotApprovedError, guardInScope, decideToolCall, handoff, laneFor, listApprovals, listFeatures, loadContext, loadFeature,
   parseApprovalPrompt, parseKindOverride, pendingLines, projectPaths, readText, reclassifyFeature, recordTranscriptSpend,
   requestBudgetRaise, sessionContext, StackNotApprovedError, tryLoadContext, updateFeature, type ProjectContext,
   parseStaffIntent, setProjectDepartment, realPath, recordSession, loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention,
@@ -296,7 +296,7 @@ function stopEvent(input: HookInput, subagent: boolean): number {
         });
         notes.push(`handoff recorded: ${role} -> ${fields.to}`);
       } catch (e) {
-        notes.push(e instanceof GateNotApprovedError || e instanceof StackNotApprovedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`);
+        notes.push(e instanceof GateNotApprovedError || e instanceof StackNotApprovedError || e instanceof FeaturePausedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`);
       }
     } else {
       updateFeature(ctx.project.root, slug, (s) => {
@@ -305,6 +305,14 @@ function stopEvent(input: HookInput, subagent: boolean): number {
     }
   }
 
+  // Waiting on purpose (a gate, or a pause the human asked for): say that, not the whole Definition of Done.
+  const feature = loadFeature(ctx.project.root, slug);
+  const wait = featureWait(ctx.project.root, feature);
+  if (wait) {
+    notes.push(featureWaitLine(feature, wait));
+    emit({ systemMessage: `Deir: ${notes.join(' ')}` });
+    return 0;
+  }
   const dod = checkDod(ctx.project, slug);
   notes.push(dod.ok ? `Definition of Done passes for ${slug}: ready for the human to merge.` : `Definition of Done for ${slug} still misses: ${dod.missing.join('; ')}.`);
   emit({ systemMessage: `Deir: ${notes.join(' ')}` });

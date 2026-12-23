@@ -51,6 +51,8 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if (release) s.release = release;
   const preview = optString(r.preview_url);
   if (preview && /^https?:\/\//.test(preview)) s.preview_url = preview;
+  const pause = optString(r.pause_after);
+  if (pause) s.pause_after = pause;
   return s;
 }
 

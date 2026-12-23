@@ -6,6 +6,7 @@ import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { builderRoles, gateApplies, loadLane, stepIndexForRole } from './pipelines.js';
 import { stackPending } from './stack-approval.js';
+import { assertNotPastPause } from './feature-pause.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
 import { nowIso } from './util/fs.js';
 import type { AgentProgress, ApprovalKind, FeatureStatus } from './types.js';
@@ -86,6 +87,8 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
   }
   const lane = loadLane(feature.lane);
   const idx = stepIndexForRole(lane, ctx.project, to);
+  // The human asked the work to stop after a step: nobody past it starts until they resume it.
+  if (to !== 'chief-of-staff') assertNotPastPause(feature, to === 'human' ? lane.steps.length : idx);
   const at = nowIso();
   const updated = updateFeature(root, feature.slug, (s) => {
     s.agents[from] = { status: input.status ?? 'done', at, ...(input.note ? { note: input.note } : {}) };

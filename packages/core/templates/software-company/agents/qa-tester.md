@@ -17,6 +17,8 @@ First, before the build (tests first): write at least one test per criterion, na
 files, `deir run tests --feature <slug> --files tests/Feature/ContactTest.php`, and each failing run with its
 criteria, `deir evidence add --feature <slug> --stage red --suite backend --command "php artisan test --filter Contact" --result "FAIL (2 failed)" --ac AC-1,AC-2`.
 Then hand off to the builders. deir refuses the build until every criterion has a RED run.
+When the item was built before its tests were written, run the new tests against the code from before the change (a git
+worktree of the base branch) and record that failing run; never invent one.
 Second, after the build, as below.
 
 Do this: run the full test suite, then walk the main user flows in a real browser on a local build (mobile and desktop widths), then write tests for gaps you found.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
-import { decide, loadContext, requestApproval } from '@deir/core';
+import { decide, loadContext, requestApproval, updateFeature } from '@deir/core';
 import { deir, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 // The runner of one item, driven through the CLI as the agents drive it: tests first (RED), build until green,
@@ -30,6 +30,16 @@ describe('the runner: tests first, green before review, per-criterion verdicts, 
     });
   });
   after(() => sb.cleanup());
+
+  it('applies to an item already in progress: back to QA first, naming the criteria without a RED run', () => {
+    updateFeature(repo, slug, (f) => (f.stage = 'review'));
+    const r = handoff('code-reviewer', 'security-reviewer');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /was in progress before its tests were written.*AC-1, AC-2 need a failing \(RED\) run first/);
+    assert.match(run(['gate', '--feature', slug]).stdout, /FAIL {2}runner \(tests, round 1\): this item was in progress/);
+    updateFeature(repo, slug, (f) => (f.stage = 'plan'));
+    assert.doesNotMatch(run(['run', 'next', '--feature', slug]).stdout, /in progress/);
+  });
 
   it('refuses the build until QA recorded the test files and a RED run for every criterion', () => {
     let r = handoff('architect', 'backend-builder');

@@ -22,7 +22,8 @@ Every notable change to Deir is recorded here. The format follows
   reviewer and QA give PASS or FAIL per criterion (`- AC-2: FAIL: <reason>`); a FAIL goes straight back to the
   builders, and after 3 failed rounds the runner stops and waits for you (`deir run resume`, yours only).
   `deir run next` tells the chief of staff which agent goes next and why; `deir run status` shows each criterion.
-  The Definition of Done asks for the passed round. The agents are told their part.
+  The Definition of Done asks for the passed round. Features already in progress follow the runner too: `deir run next`
+  names the criteria that need a failing run first. The agents are told their part.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 

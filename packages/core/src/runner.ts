@@ -7,11 +7,12 @@
 //   4. A FAIL goes straight back to the builders with the reason. After 3 failed rounds the runner stops and
 //      waits for the human ("deir run resume" is theirs).
 // The runner applies to an item whose spec (plan in the fix lane) has numbered criteria, on a lane with a build
-// step, in a project with a test framework. Everything else is checked as before.
+// step, in a project with a test framework, also when the item was already in progress (past the build even): it
+// then needs its RED runs first. Everything else is checked as before.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { acceptanceMode, acceptanceStatus, evidenceStatus, featureAcceptance } from './acceptance.js';
+import { acceptanceMode, acceptanceStatus, evidenceStatus, featureAcceptance, missingCriteria } from './acceptance.js';
 import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
@@ -109,7 +110,7 @@ function inactiveReason(project: Project, feature: FeatureStatus): string | null
   if (acceptanceMode(lane) === 'none') return `the ${lane.name} lane does not check acceptance criteria`;
   if (hasNoTests(project)) return 'the project has no test framework yet, so there is no failing test to write first';
   const ac = featureAcceptance(project, feature.slug);
-  if (!ac.criteria.length) return `${ac.file ?? 'spec.md'} has no numbered acceptance criteria`;
+  if (!ac.criteria.length) return missingCriteria(project, feature.slug, lane) ?? `${ac.file ?? 'spec.md'} has no numbered acceptance criteria`;
   return null;
 }
 
@@ -127,6 +128,14 @@ function currentRound(run: RunState): number {
 }
 
 const failedRounds = (run: RunState) => run.rounds.filter((r) => r.result === 'FAIL').length;
+
+/** True when the builders worked on the item before the runner had its tests: an item in progress from before. */
+function builtBeforeTests(project: Project, feature: FeatureStatus): boolean {
+  if (feature.run?.build_started_at) return false;
+  const steps = loadLane(feature.lane).steps;
+  const past = steps.findIndex((s) => s.id === feature.stage) > steps.findIndex((s) => s.role === 'builders');
+  return past || builderRoles(project).some((r) => feature.agents[r]);
+}
 
 /** The runner's view of an item. Reads files and the item's status; changes nothing. */
 export function runStatus(project: Project, slug: string): RunView {
@@ -179,11 +188,14 @@ export function runStatus(project: Project, slug: string): RunView {
     view.next = { who: ['human'], why: `${run.stopped.reason} The runner stopped: ask the human whether to go on ("deir run resume", theirs) or change the spec.` };
   } else if (!view.testFiles.length || noRed.length) {
     view.stage = 'tests';
+    const late = noRed.length && builtBeforeTests(project, feature)
+      ? `this item was in progress before its tests were written, and follows the runner too: ${ids(noRed)} ${noRed.length === 1 ? 'needs' : 'need'} a failing (RED) run first, against the code from before the change (a worktree of the base branch, say); `
+      : '';
     view.next = {
       who: ['qa-tester'],
-      why: !view.testFiles.length
+      why: late + (!view.testFiles.length
         ? `write a failing test for each criterion (${ids(criteria)}) before the build, then record the files ("deir run tests --files <paths>") and each failing run ("deir evidence add --stage red ... --ac <ids>")`
-        : `no failing (RED) test run is recorded for ${ids(noRed)}: run the new tests before the build and record it ("deir evidence add --stage red --suite <suite> --command <command> --result \\"FAIL (...)\\" --ac ${noRed.map((c) => c.id).join(',')}")`,
+        : `no failing (RED) test run is recorded for ${ids(noRed)}: run the new tests before the build and record it ("deir evidence add --stage red --suite <suite> --command <command> --result \\"FAIL (...)\\" --ac ${noRed.map((c) => c.id).join(',')}")`),
     };
   } else if (run.fixing || notGreen.length || ac.problems.length || ac.unknown.length || unexplainedEdits.length) {
     view.stage = 'build';

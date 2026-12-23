@@ -116,8 +116,12 @@ of staff does not decide the order: `deir run next --feature <slug>` names the a
    a builder hands it on. The round passes when every reviewer passes every criterion. After 3 failed rounds the runner
    stops: no handoff goes on, the Stop hook says so in one line, and only you go on with `deir run resume` (3 more
    rounds), or change the spec.
-5. The Definition of Done asks for the passed round as well. An item without criteria, or a project without a test
-   framework, is checked as before.
+5. The Definition of Done asks for the passed round as well.
+
+Features already in progress follow the runner too, even past the build. Such an item goes back to QA first:
+`deir run next` names the criteria that still need a RED run. QA writes their tests and runs them against the code from
+before the change (a worktree of the base branch, say), records both, and the loop goes on from there. An item without
+criteria on a lane that does not require them, or a project without a test framework, is checked as before.
 
 ## New projects without code
 

@@ -24,7 +24,7 @@ describe('a synced project on the server', () => {
   let httpServer: http.Server;
   let url = '';
   let root = '';
-  const users: Record<'owner' | 'admin' | 'member' | 'viewer' | 'outsider', string> = { owner: '', admin: '', member: '', viewer: '', outsider: '' };
+  const users: Record<'owner' | 'admin' | 'approver' | 'member' | 'viewer' | 'outsider', string> = { owner: '', admin: '', approver: '', member: '', viewer: '', outsider: '' };
   const get = async (who: keyof typeof users, route: string, init: RequestInit = {}) => {
     const res = await fetch(`${url}${route}`, {
       ...init,

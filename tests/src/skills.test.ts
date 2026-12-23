@@ -1,10 +1,12 @@
 // Stack-aware staffing in "deir init", installing the skills the staff use, and discovering new ones.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import {
-  acceptProposal, addSource, checkCommand, discoverSkills, installPlan, installSkills, isAllowedSource, isProtectedPath, listApprovals,
+  acceptProposal, addSource, checkCommand, discoverSkills, gitFetch, installPlan, installSkills, isAllowedSource, isProtectedPath, listApprovals,
   listSources, loadContext, usedByProject, loadProject, readInstalled, readProposals, rejectProposal, verifyInstalled, writeProjectStack, type Fetcher, type HttpGet,
 } from '@deir/core';
 import { deir, gitRepo, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
@@ -139,6 +141,36 @@ describe('deir skills install', () => {
     const r = installSkills(ctx.project, ctx.company, ctx.home, { fetch: fakeFetch(FILES) }).find((x) => x.item.source === 'https://github.com/example/fake-skills');
     assert.deepEqual(r?.conflicts, ['tdd']);
     assert.match(fs.readFileSync(path.join(other, '.claude', 'skills', 'tdd', 'SKILL.md'), 'utf8'), /My own/);
+  });
+
+  it('writes only the skill folders of a source, so a repo with paths too long for Windows installs', () => {
+    const source = path.join(sb.dir, 'big-source');
+    writeFiles(source, { 'skills/tdd/SKILL.md': '---\nname: tdd\n---\nTest first.\n', 'skills/tdd/more/notes.md': 'Notes.\n', 'src/app.js': 'x\n', 'kits/[ui]/SKILL.blade.php': 'x\n' });
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Sam Carter', '-c', 'user.email=sam@example.com', ...args], { cwd: source, encoding: 'utf8' }).trim();
+    git('init', '--quiet');
+    git('add', '.');
+    // In git only, as this path could not be written on Windows.
+    git('update-index', '--add', '--cacheinfo', `100644,${git('hash-object', 'src/app.js')},${'a-long-folder-name/'.repeat(24)}file.js`);
+    git('commit', '--quiet', '-m', 'skills');
+    const dest = path.join(sb.dir, 'fetched');
+    assert.equal(gitFetch(pathToFileURL(source).href, 'HEAD', dest), git('rev-parse', 'HEAD'));
+    const written = fs.readdirSync(dest, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile()).map((e) => path.relative(dest, path.join(e.parentPath, e.name)).split(path.sep).join('/')).filter((f) => !f.startsWith('.git/')).sort();
+    assert.deepEqual(written, ['kits/[ui]/SKILL.blade.php', 'skills/tdd/SKILL.md', 'skills/tdd/more/notes.md']);
+  });
+
+  it('says why a fetch failed and leaves no partial download, not even an old one', () => {
+    const ctx = loadContext(repo);
+    const cache = path.join(ctx.home, 'cache', 'skills', 'example__fake-skills');
+    writeFiles(cache, { 'tmp-1-1700000000000/half.txt': 'x' });
+    const failing: Fetcher = (_url, _ref, dest) => {
+      fs.mkdirSync(dest, { recursive: true });
+      throw Object.assign(new Error('Command failed: git fetch'), { stderr: 'warning: slow\nfatal: repository not found\n' });
+    };
+    const r = installSkills(ctx.project, ctx.company, ctx.home, { fetch: failing }).find((x) => x.item.source === 'https://github.com/example/fake-skills');
+    assert.equal(r?.status, 'failed');
+    assert.match(r?.message ?? '', /fatal: repository not found$/);
+    assert.deepEqual(fs.readdirSync(cache).filter((n) => n.startsWith('tmp-')), []);
   });
 });
 

@@ -6,7 +6,7 @@ import {
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 
-function featureOrActive(ctx: ProjectContext, given: string | undefined): string {
+export function featureOrActive(ctx: ProjectContext, given: string | undefined): string {
   const slug = given ?? activeFeature(ctx.project.root);
   if (!slug) throw new UsageError('no feature given and no active feature (use --feature <slug>)');
   if (!listFeatures(ctx.project.root).includes(slug)) throw new UsageError(`no feature "${slug}"`);

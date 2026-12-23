@@ -43,6 +43,8 @@ export function loadLane(name: string): Lane {
     const tests = asString(d.tests);
     if (tests === 'stack' || tests === 'affected' || tests === 'none') dod.tests = tests;
     if (typeof d.docs === 'boolean') dod.docs = d.docs;
+    const acceptance = asString(d.acceptance);
+    if (acceptance === 'auto' || acceptance === 'required' || acceptance === 'none') dod.acceptance = acceptance;
     lane.dod = dod;
   }
   return lane;

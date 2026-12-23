@@ -397,6 +397,12 @@ export interface LaneDod {
   /** stack: a test row per layer of the stack; affected: only the item's affected layers; none. */
   tests?: 'stack' | 'affected' | 'none';
   docs?: boolean;
+  /**
+   * Acceptance criteria (AC-1, AC-2, ... in spec.md, or plan.md for a lane without a spec). auto: each one in the
+   * file needs a passing test row tagged with it; required: the same, and the file must have at least one;
+   * none: not checked. Default auto (none when the lane asks for no tests).
+   */
+  acceptance?: 'auto' | 'required' | 'none';
 }
 
 export interface Lane {

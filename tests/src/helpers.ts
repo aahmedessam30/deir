@@ -126,14 +126,15 @@ export function initProject(sb: Sandbox, name = 'repo', extra: string[] = [], op
 export function doneFiles(slug: string): Record<string, string> {
   const d = `.deir/features/${slug}`;
   return {
+    [`${d}/spec.md`]: '# Spec\n## Acceptance criteria\n- AC-1: The form sends the message\n',
     [`${d}/review.md`]: '# Review\nAll good.\nVerdict: PASS\n',
     [`${d}/security.md`]: '# Security\nNo findings.\nVerdict: PASS\n',
     [`${d}/qa.md`]: [
       '# QA',
       '## Test evidence',
-      '| suite | command | result |',
-      '| --- | --- | --- |',
-      '| backend | php artisan test | PASS (12 passed) |',
+      '| suite | command | result | ac |',
+      '| --- | --- | --- | --- |',
+      '| backend | php artisan test | PASS (12 passed) | AC-1 |',
       '| frontend | npx vitest run | PASS (8 passed) |',
       '| e2e | npx playwright test | PASS (3 passed) |',
       '| a11y | npx playwright test a11y | PASS (0 violations) |',

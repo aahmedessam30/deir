@@ -13,8 +13,9 @@ const NO_TESTS: Record<string, string> = {
 
 const slug = 'contact-form';
 const dir = `.deir/features/${slug}`;
-const qa = (rows: string[]) => ['# QA', '## Test evidence', '| suite | command | result |', '| --- | --- | --- |', ...rows, '', '## Suggested tests', 'Pest for the form request.', '', 'Verdict: PASS', ''].join('\n');
+const qa = (rows: string[]) => ['# QA', '## Test evidence', '| suite | command | result | ac |', '| --- | --- | --- | --- |', ...rows, '', '## Suggested tests', 'Pest for the form request.', '', 'Verdict: PASS', ''].join('\n');
 const done = (rows: string[]) => ({
+  [`${dir}/spec.md`]: '- AC-1: The form sends the message\n',
   [`${dir}/review.md`]: '# Review\nVerdict: PASS\n',
   [`${dir}/security.md`]: '# Security\nVerdict: PASS\n',
   [`${dir}/qa.md`]: qa(rows),
@@ -42,7 +43,7 @@ describe('Definition of Done in a repo with no test framework', () => {
   });
 
   it('passes on build, lint and typecheck; a check the project lacks may be N/A', () => {
-    writeFiles(repo, done(['| build | npm run build | PASS |', '| lint | npm run lint | PASS (0 problems) |', '| typecheck | npx tsc --noEmit | N/A (no TypeScript in this project) |']));
+    writeFiles(repo, done(['| build | npm run build | PASS | AC-1 |', '| lint | npm run lint | PASS (0 problems) |', '| typecheck | npx tsc --noEmit | N/A (no TypeScript in this project) |']));
     const r = deir(sb, ['gate', '--feature', slug], { cwd: repo });
     assert.equal(r.status, 0, r.stdout);
     assert.match(r.stdout, /no test framework in this repo/);

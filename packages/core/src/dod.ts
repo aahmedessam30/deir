@@ -10,7 +10,7 @@ import { isApproved } from './approvals.js';
 import { loadFeature, updateFeature } from './features.js';
 import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
-import { acceptanceMode, acceptanceStatus, testEvidenceRows } from './acceptance.js';
+import { acceptanceMode, acceptanceStatus, missingCriteria, testEvidenceRows } from './acceptance.js';
 import { runStatus } from './runner.js';
 import type { ApprovalKind, FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
 
@@ -140,13 +140,14 @@ export function checkDod(project: Project, slug: string): GateResult {
   }
 
   // Acceptance criteria: each AC-n of spec.md (plan.md in the fix lane) needs a PASS test row tagged with it.
-  // A spec with no criteria keeps the checks above only, unless the lane sets "acceptance: required".
+  // A spec with no criteria fails on a lane with "acceptance: required" (full); on another it keeps the checks above.
   const mode = acceptanceMode(lane);
   if (mode !== 'none') {
     const ac = acceptanceStatus(project, slug);
     const where = ac.file ?? 'spec.md';
     for (const p of ac.problems) fail(`acceptance criteria in ${where}: ${p}`, `acceptance criteria written as "- AC-<n>: <text>" in ${where}`);
-    if (!ac.criteria.length && mode === 'required') fail(`no acceptance criteria in ${where}`, `acceptance criteria (- AC-1: ...) in ${where}`);
+    const none = missingCriteria(project, slug, lane);
+    if (none) fail(none, none);
     for (const c of ac.coverage) {
       if (c.status === 'pass') pass(`${c.id}: ${c.rows.filter((r) => r.status === 'pass').map((r) => `${r.suite} ${r.result}`).join(', ')}`);
       else if (c.status === 'fail') {

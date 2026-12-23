@@ -51,6 +51,8 @@ export function projectPaths(root: string) {
     lock: path.join(dir, 'capabilities.lock.json'),
     githooks: path.join(dir, 'githooks'),
     local: path.join(dir, 'local'),
+    /** Settings of this machine only (paths on this laptop): never committed. */
+    localConfig: path.join(dir, 'local.yaml'),
     active: path.join(dir, 'local', 'active.json'),
   };
 }

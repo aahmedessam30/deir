@@ -8,12 +8,21 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **Nothing of your machine goes in git.** Agent files and skills call the CLI `deir` instead of the full node
+  and script paths of your laptop, so a team can commit `.claude/`. A new pre-commit hook, and
+  `deir privacy check [--all]`, refuse a commit that adds `.claude/settings.local.json`, `.deir/local.yaml` or the
+  hook scripts, or that names your home folder, the clone's own path, `DEIR_HOME` or the Deir install.
+- `.deir/local.yaml` holds the settings of one machine. `heavy_lock` moved there from `.deir/project.yaml`
+  (the old place is still read, and the next save moves it).
+- `deir sync` keeps `.claude/settings.local.json` out of git in every clone when no rule of the repo ignores it.
 - Numbered acceptance criteria: spec.md (plan.md in the fix lane) lists each one as `- AC-1: <text>`, numbered from
   AC-1. `deir ac check` checks the format (exit 1 on a gap, a duplicate or a malformed line), `deir ac list` and
   `deir ac status` show them. `deir evidence add ... --ac AC-1,AC-2` records a test evidence row in qa.md tagged with
   the criteria it proves. The Definition of Done fails while a criterion has no passing tagged row
-  ("AC-2 has no passing test") or a failing one. A spec with no criteria is checked as before; a lane can set
-  `dod: { acceptance: required }`. The product manager, architect, QA and builders are told to write and tag them.
+  ("AC-2 has no passing test") or a failing one. The full lane requires criteria (`dod: { acceptance: required }`),
+  and features already in progress follow the rule too: with none, the Definition of Done says to add `- AC-1: <text>`
+  lines to spec.md, and `deir ac check` and the G1/G2 request say it earlier. On the other lanes a spec with no
+  criteria is checked as before. The product manager, architect, QA and builders are told to write and tag them.
 - The runner: for an item whose spec has numbered criteria (in a project with a test framework), Deir drives the
   work from the plan to the merge as a loop and refuses handoffs that break it. QA writes a failing test per
   criterion before the build and records the files (`deir run tests`, hashed) and the failing runs

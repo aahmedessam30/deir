@@ -235,6 +235,18 @@ export function acceptanceMode(lane: Lane): 'auto' | 'required' | 'none' {
   return lane.dod?.acceptance ?? (lane.dod?.tests === 'none' ? 'none' : 'auto');
 }
 
+/**
+ * The message for an item on a lane that requires criteria and has none (an item already in progress included):
+ * what to add and where. Null when it has some, or the lane does not require them.
+ */
+export function missingCriteria(project: Project, slug: string, lane: Lane): string | null {
+  if (acceptanceMode(lane) !== 'required') return null;
+  const { criteria } = featureAcceptance(project, slug);
+  if (criteria.length) return null;
+  const file = lane.steps.some((s) => s.writes.includes('spec.md')) ? 'spec.md' : 'plan.md';
+  return `no acceptance criteria in ${file}: the ${lane.name} lane requires them; add "- AC-1: <text>" lines to ${file}, numbered from AC-1, and run "deir ac check --feature ${slug}"`;
+}
+
 /** One criterion and the test evidence for it. pass: a PASS row tagged with it and no failing one. */
 export interface AcceptanceCoverage {
   id: string;

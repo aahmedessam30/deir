@@ -28,8 +28,9 @@ tests:                        # rows the "## Test evidence" table in qa.md must 
   # each PASS or "N/A (no lint in this project)", at least one PASS; qa.md then suggests the first tests.
 
 # Acceptance criteria: when spec.md (plan.md in the fix lane) lists "- AC-1: <text>", "- AC-2: ...", numbered from
-# AC-1 with no gaps, each one needs a PASS row tagged with it above and no FAIL row. A spec without criteria is
-# checked as before. A lane sets "dod: { acceptance: required }" to ask for criteria, or "none" to skip the check.
+# AC-1 with no gaps, each one needs a PASS row tagged with it above and no FAIL row. The full
+# lane requires criteria ("dod: { acceptance: required }"), also for an item already in progress. On the other lanes a
+# spec without criteria is checked as before ("auto"); "none" skips the check.
 
 docs:                         # docs.md must exist and name what was updated
   file: docs.md

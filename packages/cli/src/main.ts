@@ -9,7 +9,7 @@ import { capCommand } from './commands/cap.js';
 import { featureCommand, gateCommand, graphCommand, handoffCommand } from './commands/feature.js';
 import { hookCommand } from './commands/hook.js';
 import { initCommand, stackCommand, syncCommand } from './commands/init.js';
-import { budgetCommand, githookCommand, githooksCommand, officeCommand } from './commands/misc.js';
+import { budgetCommand, githookCommand, githooksCommand, officeCommand, privacyCommand } from './commands/misc.js';
 import { releaseCommand } from './commands/release.js';
 import { memberCommand, userCommand } from './commands/auth.js';
 import { workspaceCommand } from './commands/workspace.js';
@@ -93,6 +93,8 @@ Work (called by agents and hooks)
   deir data status [--json] | import [--dry-run] [--json]   the state database, and the one-time import of the
                                     old state files (kept as <name>.migrated-<date>); import: humans only
   deir graph [--feature <slug>] [--json|--mermaid] | githooks install [--force]
+  deir privacy check [--all] [--json]   files and paths of this machine in the staged (or all tracked) files;
+                                    the pre-commit hook runs it
   deir hook <event>                 Claude Code hooks (stdin JSON; exit 2 blocks)
   deir office [--port 4417]         local dashboard on 127.0.0.1 (per-run token, no login)
   deir office --mode server [--host 0.0.0.0] [--trust-proxy] [--origin https://office.example.com]
@@ -136,6 +138,7 @@ const COMMANDS: Record<string, Handler> = {
   graph: graphCommand,
   githooks: githooksCommand,
   githook: githookCommand,
+  privacy: privacyCommand,
   hook: hookCommand,
   office: officeCommand,
   user: userCommand,

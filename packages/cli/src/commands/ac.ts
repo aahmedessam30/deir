@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  acceptanceStatus, addTestEvidence, evidenceStatus, recordRed, featureAcceptance, loadContext, parseAcceptanceCriteria, parseAcTags, projectPaths, readText,
+  acceptanceStatus, addTestEvidence, evidenceStatus, featureAcceptance, loadContext, loadFeature, loadLane, missingCriteria, parseAcceptanceCriteria, parseAcTags, projectPaths, readText, recordRed,
   testEvidenceRows, type AcceptanceParse,
 } from '@deir/core';
 import { out, outJson, parse, UsageError } from '../args.js';
@@ -20,6 +20,7 @@ export function acCommand(argv: string[]): number {
   if (file && sub !== 'check') throw new UsageError('--file goes with deir ac check only');
   let parsed: AcceptanceParse & { file: string | null };
   let slug: string | undefined;
+  let required: string | null = null;
   if (file) {
     const p = path.resolve(file);
     if (!fs.existsSync(p)) throw new UsageError(`no file ${file}`);
@@ -27,9 +28,11 @@ export function acCommand(argv: string[]): number {
   } else {
     const ctx = loadContext();
     slug = featureOrActive(ctx, a.str('feature') ?? a.positionals[0]);
+    required = missingCriteria(ctx.project, slug, loadLane(loadFeature(ctx.project.root, slug).lane));
     if (sub === 'status') {
       const s = acceptanceStatus(ctx.project, slug);
-      if (a.bool('json')) outJson({ feature: slug, ...s });
+      if (a.bool('json')) outJson({ feature: slug, ...s, ok: s.ok && !required, ...(required ? { problems: [...s.problems, required] } : {}) });
+      else if (required && !s.problems.length) out(`${slug}: ${required}`);
       else if (!s.criteria.length && !s.problems.length) out(`${slug}: no acceptance criteria in ${s.file ?? 'spec.md (not written yet)'}`);
       else
         out(
@@ -38,12 +41,12 @@ export function acCommand(argv: string[]): number {
           ...s.unknown.map((id) => `FAIL  qa.md tags ${id}, which ${s.file} does not have`),
           s.ok ? `${slug}: every acceptance criterion has a passing test.` : `${slug}: not every acceptance criterion has a passing test.`,
         );
-      return s.ok ? 0 : 1;
+      return s.ok && !required ? 0 : 1;
     }
     parsed = featureAcceptance(ctx.project, slug);
     if (!parsed.file) {
-      if (a.bool('json')) outJson({ feature: slug, file: null, criteria: [], problems: ['no spec.md or plan.md yet'], ok: false });
-      else out(`${slug}: no spec.md or plan.md yet`);
+      if (a.bool('json')) outJson({ feature: slug, file: null, criteria: [], problems: ['no spec.md or plan.md yet', ...(required ? [required] : [])], ok: false });
+      else out(`${slug}: no spec.md or plan.md yet`, ...(required ? [`${slug}: ${required}`] : []));
       return sub === 'check' ? 1 : 0;
     }
   }
@@ -51,7 +54,7 @@ export function acCommand(argv: string[]): number {
   const none = parsed.criteria.length === 0;
   const ok = !none && parsed.problems.length === 0;
   if (a.bool('json')) {
-    outJson({ ...(slug ? { feature: slug } : {}), file: parsed.file, criteria: parsed.criteria, problems: none && !parsed.problems.length ? [`no acceptance criteria: ${FORMAT}`] : parsed.problems, ok });
+    outJson({ ...(slug ? { feature: slug } : {}), file: parsed.file, criteria: parsed.criteria, problems: none && !parsed.problems.length ? [required ?? `no acceptance criteria: ${FORMAT}`] : parsed.problems, ok });
     return sub === 'check' && !ok ? 1 : 0;
   }
   if (sub === 'list') {
@@ -62,7 +65,7 @@ export function acCommand(argv: string[]): number {
     out(`${where}: ${parsed.criteria.length} acceptance criteria, AC-1 to AC-${parsed.criteria.length}, format OK`);
     return 0;
   }
-  out(...parsed.problems.map((p) => `${where}: ${p}`), ...(none ? [`${where}: no acceptance criteria; ${FORMAT}`] : []));
+  out(...parsed.problems.map((p) => `${where}: ${p}`), ...(none ? [required ? `${slug}: ${required}` : `${where}: no acceptance criteria; ${FORMAT}`] : []));
   return 1;
 }
 

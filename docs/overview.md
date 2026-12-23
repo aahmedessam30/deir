@@ -28,8 +28,15 @@ sessions board, settings and profile, plus sign-in, setup and password reset.
   `.claude/settings.local.json` in exec form. Your other settings are kept.
 - **Codex** gets an `AGENTS.md` section and `.agents/skills`. **Cursor, OpenCode, Gemini CLI** and other
   tools that read `AGENTS.md` and Agent Skills use the `generic` runtime. They have no Deir hooks.
-- **Gates are local.** The PreToolUse guard and git hooks (`core.hooksPath=.deir/githooks`, pre-push and
-  pre-merge-commit) work with any git host or none: no protected branches, no required CI, no `gh`.
+- **Gates are local.** The PreToolUse guard and git hooks (`core.hooksPath=.deir/githooks`: pre-commit, pre-push
+  and pre-merge-commit) work with any git host or none: no protected branches, no required CI, no `gh`.
+- **What is this machine's stays on it.** The agent files and skills call the CLI `deir` (no paths of your
+  laptop), so a team can commit `.claude/`. Paths of this machine live in files git never gets:
+  `.claude/settings.local.json` (the hooks; `deir sync` lists it in `.git/info/exclude` when no rule of the repo
+  ignores it) and `.deir/local.yaml` (for example `heavy_lock`). The pre-commit hook, and `deir privacy check`
+  (`--all` for every tracked file), refuse a commit that adds one of these files or names your home folder, the
+  clone's own path, `DEIR_HOME` or the Deir install. If `deir` is not on PATH, run `npm link` in the Deir folder;
+  until then the session start tells the agents the full command.
 - **Files are the source of truth.** YAML, Markdown and JSONL in `DEIR_HOME` (default `~/.deir`) and in each
   repo's `.deir/`. No database in v0 (events go through an `EventStore` interface so SQLite can come later).
 
@@ -81,10 +88,12 @@ gaps or duplicates (the fix lane has no spec: the architect writes them in `plan
   `Verdict:` line last, and replaces the row of a re-run (same suite and command). Unknown ids are refused.
 - The Definition of Done then asks for each criterion: at least one PASS row tagged with it and no FAIL row
   ("AC-2 has no passing test", "AC-3 has a failing test"), a right format, and no tag naming a criterion the spec
-  does not have. `deir ac status` shows the same per criterion (exit 1 until all pass). A spec with no criteria
-  (older items) is checked as before. A lane's `dod.acceptance` picks the rule: `auto` (the default: checked when
-  the spec has criteria), `required` (a spec without criteria fails) or `none`; a lane with `tests: none` defaults
-  to `none`. No shipped lane sets `required` yet.
+  does not have. `deir ac status` shows the same per criterion (exit 1 until all pass).
+- The full lane requires criteria, and features already in progress follow the rule too: with none, the Definition of
+  Done fails and says to add `- AC-1: <text>` lines to spec.md. `deir ac check`, `deir ac status` and
+  `deir approval request --kind G1` (or G2) say it earlier.
+- A lane's `dod.acceptance` picks the rule: `required` (the full lane: a spec without criteria fails), `auto` (the
+  default: checked when the spec has criteria) or `none`; a lane with `tests: none` defaults to `none`.
 - A suite may now have several rows (one per command). For the suite checks the first failing row wins, then the
   first passing one.
 
@@ -183,6 +192,7 @@ blocks agents from running it or from writing the state database `deir.db`, `cap
   tests folder; or `tests: none` in `.deir/project.yaml`) passes on `build`, `lint` and `typecheck` rows
   instead: each PASS, or `N/A` when the project has no such check, at least one PASS. `qa.md` then lists
   the first tests to add. `tests: present` always asks for the suites.
+- The pre-commit hook refuses a commit that would put a path or a settings file of this machine in git.
 - The pre-push and pre-merge-commit hooks refuse to put a feature on main/master while its DoD fails.
   A feature is found by its branch (`deir/<slug>`) or a `Deir-Feature: <slug>` commit trailer.
 - Budget: optional. Stop/SubagentStop hooks estimate spend from Claude Code transcripts into

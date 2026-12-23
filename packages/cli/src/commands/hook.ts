@@ -184,7 +184,10 @@ function sessionStart(input: HookInput): number {
     noteSessionName(ctx.project.root, sid, asString(input.transcript_path));
   }
   const who = ctx.company.departments.flatMap((d) => d.agents).find((a) => a.role === role);
-  const text = [sessionContext(ctx), ...sessionRoleLines(rec, { name: who?.name ?? role, role })].join('\n');
+  // Agent files say "deir" (they may be committed); where that is not on PATH, say how to run it here.
+  const cmd = deirCommand();
+  const here = cmd === 'deir' ? [] : [`On this machine "deir" is not on PATH: where the agent files say \`deir\`, run ${cmd}.`];
+  const text = [sessionContext(ctx), ...here, ...sessionRoleLines(rec, { name: who?.name ?? role, role })].join('\n');
   additionalContext('SessionStart', text);
   return 0;
 }

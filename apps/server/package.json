@@ -1,6 +1,6 @@
 {
   "name": "@deir/server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -16,7 +16,7 @@
     }
   },
   "dependencies": {
-    "@deir/core": "0.1.0",
+    "@deir/core": "0.1.1",
     "@nestjs/common": "12.7.3",
     "@nestjs/core": "12.7.3",
     "@nestjs/platform-express": "12.7.3",

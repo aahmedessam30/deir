@@ -6,17 +6,7 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-
-- On a phone, the Office page's sessions bar keeps the **All sessions** tab whole and puts the "No open
-  sessions" note on its own line under the tabs.
-- When skills do not install, the dashboard says why: how many the scan stopped and what it found, and which
-  come with Laravel Boost, instead of "Nothing was installed". **I read it: install** installs a skill the scan
-  stopped, at the computer.
-- A skill the scan stopped and a person then allowed in (**I read it: install**, or `--allow-flagged`) now loads
-  into its agents from the start like the others, instead of showing "Not installed" on the Skills card.
-- Agents load their installed skills from the start again after the catalog moves a capability to another
-  skill or version: the skill shows **Update**, and installing it records your review.
+## 0.1.1 - 2026-12-23
 
 ### Added
 
@@ -33,6 +23,20 @@ Every notable change to Deir is recorded here. The format follows
 ### Changed
 
 - The Skills card shows a skill's whole name on a phone, and the installed skills right after an install.
+
+### Fixed
+
+- On a phone, the Office page's sessions bar keeps the **All sessions** tab whole and puts the "No open
+  sessions" note on its own line under the tabs.
+- When skills do not install, the dashboard says why: how many the scan stopped and what it found, and which
+  come with Laravel Boost, instead of "Nothing was installed". **I read it: install** installs a skill the scan
+  stopped, at the computer.
+- A skill the scan stopped and a person then allowed in (**I read it: install**, or `--allow-flagged`) now loads
+  into its agents from the start like the others, instead of showing "Not installed" on the Skills card.
+- An install in a repository with no commit, no branch or no remote yet no longer hangs: the panel says why a
+  branch and pull request are not offered, and installs in place.
+- Agents load their installed skills from the start again after the catalog moves a capability to another
+  skill or version: the skill shows **Update**, and installing it records your review.
 
 ## 0.1.0 - 2026-12-22
 

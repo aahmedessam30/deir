@@ -5,8 +5,10 @@
 import { Plus, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 import { LEAD_DEPARTMENTS } from '../../office/floor-config';
+import { DepartmentMark, NoAgents } from '../agents/Department';
 import { AgentGrid, AgentTile, LeadCard, useDepartmentColour, type AgentStatus } from '../agents/AgentCard';
 import { errorMessage } from '../../lib/api';
+import { departmentName } from '../../lib/department-name';
 import { formatNumber, t } from '../../lib/i18n';
 import { paths } from '../../lib/paths';
 import { toast } from '../../lib/toast';
@@ -65,7 +67,7 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
   const groups = deps
     .filter((d) => !LEAD_DEPARTMENTS.includes(d.id))
     .map((d) => ({ d, members: agents.filter((a) => depOf(a) === d.id && a !== lead) }))
-    .filter((g) => g.members.length);
+    .filter((g) => g.members.length || g.d.custom);
 
   return (
     <Card>
@@ -74,24 +76,26 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
       {lead ? <LeadCard a={lead} colour={leadColour} status={statusOf(lead)} title={t('Project lead')} /> : null}
       <div className="flex flex-col gap-4">
         {groups.map(({ d, members }) => {
-          const c = colour(d.id, depIndex(d.id));
+          const c = colour(d.id, depIndex(d.id), d.colour);
           const staffed = members.filter((a) => a.enabled);
           const off = members.filter((a) => !a.enabled);
           // Every agent of it is off in the organization: nothing to add here, so say where to switch it on.
           const offAbove = members.every((a) => !a.enabled && !a.unstaffed);
           return (
-            <section key={d.id} id={departmentAnchor(d.id)} aria-label={t(d.name)} className="flex flex-col gap-2">
+            <section key={d.id} id={departmentAnchor(d.id)} aria-label={departmentName(d)} className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: c }} />
-                <h3 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{t(d.name)}</h3>
-                {offAbove ? null : (
+                <DepartmentMark id={d.id} icon={d.icon} colour={c} />
+                <h3 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{departmentName(d)}</h3>
+                {offAbove || !members.length ? null : (
                   <span className="text-xs text-muted">
                     {t('{on} of {total} on', { on: formatNumber(staffed.length), total: formatNumber(members.length) })}
                     {d.per_release ? ` · ${t('works per release, when you ask')}` : ''}
                   </span>
                 )}
               </div>
-              {offAbove ? (
+              {!members.length && org ? (
+                <NoAgents org={org} id={d.id} />
+              ) : offAbove ? (
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-btn border border-dashed border-line bg-subtle px-3 py-2.5">
                   <span className="text-[13px] text-ink-2">
                     {org

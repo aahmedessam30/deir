@@ -43,7 +43,7 @@ export function Avatar({ party, agents, state = 'idle', size = 26, gold }: { par
     const px = size === 44 ? 44 : size === 28 ? 28 : 26;
     return (
       <span aria-hidden="true" className={cn('box-border flex flex-none items-center justify-center border-2', px === 44 ? 'rounded-[13px]' : 'rounded-[9px]', gold ? 'border-gold' : STATE_EDGE[state])} style={{ width: px, height: px }}>
-        <AgentIcon role={a.key} colour={colour(a.department, a.order)} size={px - 4} />
+        <AgentIcon role={a.key} colour={colour(a.department, a.order, a.department_colour)} size={px - 4} />
       </span>
     );
   }

@@ -322,7 +322,6 @@ export const office: Dictionary = {
 
   // ---- Team ----
   'Team': 'الفريق',
-  'Team and members': 'الفريق والأعضاء',
   'People who can open {org} in Deir, and what each of them may decide.': 'الأشخاص الذين يمكنهم فتح {org} في Deir، وما يحق لكل منهم أن يقرره.',
   'People who can open each organization in Deir, and what each of them may decide.': 'الأشخاص الذين يمكنهم فتح كل مؤسسة في Deir، وما يحق لكل منهم أن يقرره.',
   'No organization yet': 'لا توجد مؤسسة بعد',

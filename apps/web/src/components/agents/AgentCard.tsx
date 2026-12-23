@@ -7,7 +7,7 @@ import {
   Palette, PenLine, Search, Server, Share2, ShieldCheck, Smartphone, Sparkles, UserPlus, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { DEPARTMENT_STYLES, OWNER_STYLE, ROTATION } from '../../office/floor-config';
+import { DEPARTMENT_PALETTE, DEPARTMENT_STYLES, OWNER_STYLE, ROTATION } from '../../office/floor-config';
 import { useTheme } from '../../hooks/useTheme';
 import { cn } from '../../lib/cn';
 import { t } from '../../lib/i18n';
@@ -23,6 +23,7 @@ export interface AgentLike {
   runtime: string;
   enabled: boolean;
   description?: string;
+  custom?: boolean;
 }
 
 const ROLE_ICONS: Record<string, LucideIcon> = {
@@ -65,11 +66,11 @@ export function modelOf(a: Pick<AgentLike, 'tier' | 'runtime'>): string {
   return a.runtime === 'codex' ? 'codex' : a.tier;
 }
 
-/** The colour of a department's office room, in this theme. */
-export function useDepartmentColour(): (id: string, index: number) => string {
+/** The colour of a department's office room, in this theme; `own` is the colour the organization gave its own department. */
+export function useDepartmentColour(): (id: string, index: number, own?: string) => string {
   const { theme } = useTheme();
   const k = theme === 'dark' ? 1 : 0;
-  return (id, index) => (DEPARTMENT_STYLES[id] ?? ROTATION[index % ROTATION.length] ?? OWNER_STYLE).c[k];
+  return (id, index, own) => ((own && DEPARTMENT_PALETTE[own]) || DEPARTMENT_STYLES[id] || ROTATION[index % ROTATION.length] || OWNER_STYLE).c[k];
 }
 
 export function AgentIcon({ role, colour, size = 36 }: { role: string; colour: string; size?: number }) {
@@ -104,6 +105,7 @@ export function AgentTile({ a, colour, status, action, note, children }: { a: Ag
             <span className="flex items-center gap-1.5">
               <span className="truncate text-[13px] font-semibold">{a.name}</span>
               {status ? <StatusDot status={status} /> : null}
+              {a.custom ? <span className="flex-none rounded-full border border-line-strong px-1.5 text-[11px] leading-4 text-ink-2">{t('custom')}</span> : null}
             </span>
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-xs text-muted">{note ?? roleLabel(a.role)}</span>

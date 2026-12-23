@@ -11,6 +11,7 @@ export const paths = {
   budget: () => '/budget',
   skills: () => '/skills',
   team: (org?: string) => (org ? `/team?org=${e(org)}` : '/team'),
+  members: (org?: string) => (org ? `/members?org=${e(org)}` : '/members'),
   settings: () => '/settings',
   profile: () => '/profile',
   addOrganization: () => '/orgs/new',

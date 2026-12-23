@@ -65,6 +65,7 @@ describe('custom agents from the CLI', () => {
       { text: bad({ tier: 'gpt' }), field: 'tier', message: /opus, sonnet, haiku/ },
       { text: bad({ permission_mode: 'bypassPermissions' }), field: 'permission_mode', message: /not allowed/ },
       { text: bad({ department: 'finance-team' }), field: 'department', message: /no department/ },
+      { text: bad({ department: '' }), field: 'department', message: /required \(departments: .*product/ },
       { text: bad({ capabilities: '[mind-reading]' }), field: 'capabilities', message: /no capability/ },
       { text: bad({ tools: '[Read]', disallowed_tools: '[Read]' }), field: 'disallowed_tools', message: /in tools and/ },
       { text: bad({}, ''), field: 'body', message: /required/ },
@@ -87,6 +88,7 @@ describe('custom agents from the CLI', () => {
       { input: { tool_name: 'Bash', tool_input: { command: `cp evil.md ${agentsDir.replace(/\\/g, '/')}/evil.md` } }, blocked: true },
       { input: { tool_name: 'Write', tool_input: { file_path: path.join(agentsDir, 'data-analyst.md') } }, blocked: true },
       { input: { tool_name: 'Edit', tool_input: { file_path: path.join(sb.deirHome, 'workspace', 'agents', 'helper.md') } }, blocked: true },
+      { input: { tool_name: 'Write', tool_input: { file_path: path.join(sb.deirHome, 'companies', 'northwind', 'departments.yaml') } }, blocked: true },
     ];
     for (const c of cases) assert.equal(decideToolCall({ cwd: root, ...c.input }) !== null, c.blocked, JSON.stringify(c.input));
   });
@@ -131,6 +133,51 @@ describe('custom agents on the organization page', () => {
     assert.equal((await app.request(`${local}/api/companies/northwind/agents/code-reviewer`, { method: 'DELETE', headers: json })).status, 400, 'built-in agents are not removed');
   });
 
+  it('adds a department, puts an agent in it on every page, changes it, and removes it once it is empty', async () => {
+    const org = `${local}/api/companies/northwind`;
+    const post = (url: string, body: unknown) => app.request(url, { method: 'POST', headers: json, body: JSON.stringify(body) });
+    const get = async (url: string) => (await (await app.request(url, { headers: json })).json()) as { departments: { id: string; name: string; name_ar?: string; colour?: string; agents: { name: string }[] }[] };
+    const care = { name: 'Customer Care', name_ar: 'خدمة العملاء', colour: 'teal', icon: 'headset' };
+
+    const refused: [Record<string, string>, RegExp][] = [
+      [{ ...care, name: ' ' }, /English name is required/],
+      [{ ...care, name_ar: '' }, /Arabic name is required/],
+      [{ ...care, name: 'Marketing' }, /already a department/],
+      [{ ...care, name: 'Leadership' }, /already a department/],
+      [{ ...care, colour: '#fff' }, /colour must be one of/],
+      [{ ...care, icon: 'cat' }, /icon must be one of/],
+      [{ ...care, id: 'design' }, /that this organization added/],
+    ];
+    for (const [body, why] of refused) {
+      const r = await post(`${org}/departments`, body);
+      assert.equal(r.status, 400, JSON.stringify(body));
+      assert.match(await r.text(), why);
+    }
+
+    assert.equal((await post(`${org}/departments`, care)).status, 200);
+    assert.equal((await post(`${org}/agents`, { text: agentFile({ role: 'care-lead', name: 'Ibis', department: 'customer-care' }) })).status, 200);
+    assert.equal((await post(`${org}/departments`, { ...care, id: 'customer-care', name: 'Care', colour: 'violet' })).status, 200);
+    for (const url of [`${org}/overview`, `${local}/api/office?org=northwind&project=willow-studio`]) {
+      const d = (await get(url)).departments.find((x) => x.id === 'customer-care');
+      assert.deepEqual([d?.name, d?.name_ar, d?.colour, d?.agents.map((a) => a.name)], ['Care', care.name_ar, 'violet', ['Ibis']], url);
+    }
+
+    const remove = () => app.request(`${local}/api/companies/northwind/departments/customer-care`, { method: 'DELETE', headers: json });
+    assert.match(await (await remove()).text(), /still has agents \(Ibis\)/);
+    await app.request(`${org}/agents/care-lead`, { method: 'DELETE', headers: json });
+    assert.equal((await remove()).status, 200);
+    assert.ok(!(await get(`${org}/overview`)).departments.some((d) => d.id === 'customer-care'));
+  });
+
+  it('keeps an agent saved with no department working, in a group of its own', async () => {
+    const file = path.join(sb.deirHome, 'companies', 'northwind', 'agents', 'old-timer.md');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, agentFile({ role: 'old-timer', name: 'Heron', department: '' }));
+    const r = (await (await app.request(`${local}/api/companies/northwind/overview`, { headers: json })).json()) as { departments: { id: string; agents: { role: string }[] }[] };
+    assert.deepEqual(r.departments.at(-1)?.agents.map((a) => a.role), ['old-timer']);
+    fs.rmSync(file);
+  });
+
   it('lets owners and admins change the agents in server mode; members only read them', async () => {
     const base = 'http://office.test';
     const server = officeApp({ home: sb.deirHome, mode: 'server', webDir: null, database: ':memory:' });
@@ -148,5 +195,9 @@ describe('custom agents on the organization page', () => {
     assert.equal((await server.request(url, { method: 'POST', headers: { ...headers, cookie: member }, body })).status, 403);
     assert.equal((await server.request(`${url}/support-lead`, { method: 'DELETE', headers: { ...headers, cookie: member } })).status, 403);
     assert.equal((await server.request(url, { method: 'POST', headers: { ...headers, cookie: admin }, body })).status, 200);
+    const department = JSON.stringify({ name: 'Data', name_ar: 'البيانات', colour: 'green', icon: 'chart' });
+    for (const [who, status] of [[member, 403], [admin, 200]] as const) {
+      assert.equal((await server.request(`${base}/api/companies/northwind/departments`, { method: 'POST', headers: { ...headers, cookie: who }, body: department })).status, status);
+    }
   });
 });

@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { workApi, type OrgAgent, type OrgOverviewData, type ProjectView } from '../components/work/api';
 import { BudgetDialog } from '../components/work/BudgetEditor';
-import { CustomAgentsCard } from '../components/agents/CustomAgents';
+import { DepartmentMark, NoAgents } from '../components/agents/Department';
 import { AgentGrid, AgentTile, LeadCard, useDepartmentColour, type AgentStatus } from '../components/agents/AgentCard';
 import { budgetLabel, EmptyState, ErrorState, LoadingState, Meter, usd, usdShort, useLiveReload } from '../components/work/ui';
 import { PageHeader } from '../components/PageHeader';
@@ -24,6 +24,7 @@ import { departmentAnchor, useDepartmentLink } from '../hooks/useDepartmentLink'
 import { errorMessage } from '../lib/api';
 import { toast } from '../lib/toast';
 import { LEAD_DEPARTMENTS } from '../office/floor-config';
+import { departmentName } from '../lib/department-name';
 import { formatNumber, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
 import { useAuth } from '../auth/AuthProvider';
@@ -54,7 +55,8 @@ export default function Organization() {
         }
         actions={
           <>
-            {mode === 'server' ? <ButtonLink to={paths.team(org)}>{t('Members')}</ButtonLink> : null}
+            <ButtonLink to={paths.team(org)}>{t('Team')}</ButtonLink>
+            {mode === 'server' ? <ButtonLink to={paths.members(org)}>{t('Members')}</ButtonLink> : null}
             {!phone && (!data || data.can_add_project) ? (
               <ButtonLink to={paths.addProject(org)} variant="primary">
                 {t('Add project')}
@@ -70,7 +72,6 @@ export default function Organization() {
       {data ? (
         <>
           <Departments data={data} org={org} reload={reload} />
-          {phone ? null : <CustomAgentsCard org={org} rosterKey={data.enabled_agents} onChanged={reload} />}
           <CardRow>
             <ProjectsCard data={data} />
             <BudgetCard data={data} onEdit={() => setEditing(true)} />
@@ -127,8 +128,8 @@ function Departments({ data, org, reload }: { data: OrgOverviewData; org: string
   const leadDep = data.departments.find((d) => lead && d.agents.includes(lead));
   const groups = data.departments
     .map((d, i) => ({ d, i, members: d.agents.filter((a) => a !== lead) }))
-    .filter((g) => g.members.length);
-  const offName = off ? ('agent' in off ? off.agent.name : t(off.department.name)) : '';
+    .filter((g) => g.members.length || g.d.custom);
+  const offName = off ? ('agent' in off ? off.agent.name : departmentName(off.department)) : '';
   return (
     <section aria-label={t('Departments')} className="flex flex-col gap-5">
       <p className="m-0 text-[13px] text-muted">{t('The agents the projects of this organization can use. Each project adds the ones it needs on its own page.')}</p>
@@ -139,28 +140,29 @@ function Departments({ data, org, reload }: { data: OrgOverviewData; org: string
         </LeadCard>
       ) : null}
       {groups.map(({ d, i, members }) => {
-        const c = colour(d.id, i);
+        const c = colour(d.id, i, d.colour);
         const on = members.filter((a) => a.enabled);
         return (
-          <section key={d.id} id={departmentAnchor(d.id)} aria-label={t(d.name)} className="flex flex-col gap-2.5">
+          <section key={d.id} id={departmentAnchor(d.id)} aria-label={departmentName(d)} className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: c }} />
-              <h2 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{t(d.name)}</h2>
+              <DepartmentMark id={d.id} icon={d.icon} colour={c} />
+              <h2 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{departmentName(d)}</h2>
               <span className="text-xs text-muted">
                 {t('{on} of {total} on', { on: formatNumber(on.length), total: formatNumber(members.length) })}
-                {members.every((a) => a.perRelease) ? ` · ${t('works per release, when you ask')}` : ''}
+                {members.length && members.every((a) => a.perRelease) ? ` · ${t('works per release, when you ask')}` : ''}
               </span>
-              {canManage ? (
+              {canManage && members.length ? (
                 <span className="ms-auto">
                   <Switch
                     on={on.length > 0}
                     disabled={busy}
-                    label={on.length ? t('Switch {name} off', { name: t(d.name) }) : t('Switch {name} on', { name: t(d.name) })}
-                    onChange={(v) => (v ? void set({ department: d.id }, true, t('{name} is on in the organization. Projects can add its agents now.', { name: t(d.name) })) : setOff({ department: d, agents: on }))}
+                    label={on.length ? t('Switch {name} off', { name: departmentName(d) }) : t('Switch {name} on', { name: departmentName(d) })}
+                    onChange={(v) => (v ? void set({ department: d.id }, true, t('{name} is on in the organization. Projects can add its agents now.', { name: departmentName(d) })) : setOff({ department: d, agents: on }))}
                   />
                 </span>
               ) : null}
             </div>
+            {members.length ? null : <NoAgents org={org} id={d.id} />}
             <AgentGrid count={members.length}>
               {[...on, ...members.filter((a) => !a.enabled)].map((a) => (
                 <AgentTile

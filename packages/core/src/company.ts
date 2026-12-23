@@ -7,6 +7,7 @@ import { deirHome, homePaths, templatesDir } from './paths.js';
 import { readText, readYaml, writeText, writeYaml } from './util/fs.js';
 import { asArray, asBool, asNumber, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
 import { agentSlug, CUSTOM_DEPARTMENT, loadCustomAgentFiles, type CustomAgentProblem } from './agent-file.js';
+import { readOrgDepartments } from './org-departments.js';
 import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
 import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, PriceTable, RuntimeId } from './types.js';
 import { RUNTIMES } from './types.js';
@@ -223,6 +224,7 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
     }
     departments.push({ id: depId, name: asString(dep.name, depId), agents });
   }
+  for (const d of readOrgDepartments(dir)) if (!departments.some((x) => x.id === d.id)) departments.push({ ...d, custom: true, agents: [] });
   const customProblems = addCustomAgents(dir, tdir, departments);
 
   const budget = opts.standalone ? { policy: { mode: 'unlimited' as const }, legacy: false } : parseBudgetPolicy(cfg.budget);
@@ -253,7 +255,7 @@ export function scopeCapabilityIds(scopeDir: string, template: string): string[]
 
 /**
  * Add the scope's custom agents (DEIR_HOME/.../agents/<role>.md) to its departments: each joins the
- * department its file names, or the Custom department at the end. Files that fail the checks are skipped
+ * department its file names; one saved before departments were asked for, in a last group "Custom". Files that fail the checks are skipped
  * and returned.
  */
 function addCustomAgents(dir: string, tdir: string, departments: Department[]): CustomAgentProblem[] {

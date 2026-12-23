@@ -1,5 +1,6 @@
 // Pure helpers of the Communications screen: how each kind of message looks, names, time windows and
 // the lane layout. No React here. Labels in the constants stay English; the screen shows them with t().
+import { departmentName } from '../../lib/department-name';
 import { intlLocale, t, tp } from '../../lib/i18n';
 import type { CommAgent, CommKind, CommMessage, WorkSpan } from './api';
 
@@ -123,7 +124,7 @@ export function lanesOf(messages: CommMessage[], spans: WorkSpan[], agents: Comm
   for (const k of keys) {
     const a = byKey.get(k);
     const dk = a ? `dept:${a.department}` : `dept:${k}`;
-    const label = a?.department_name ?? k;
+    const label = a ? (a.department_name_ar ? departmentName({ name: a.department_name, name_ar: a.department_name_ar }) : a.department_name) : k;
     const st = states.get(k) ?? 'idle';
     const cur = depts.find((d) => d.key === dk);
     if (!cur) depts.push({ key: dk, label, state: st });

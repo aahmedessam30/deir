@@ -146,7 +146,7 @@ function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCar
         <ul className="m-0 list-none p-0">
           {data.agents.map((a) => (
             <li key={a.role} className="flex gap-3 border-t border-line py-2.5 first:border-t-0">
-              <AgentIcon role={a.role} colour={colour(a.department, a.department_index)} size={32} />
+              <AgentIcon role={a.role} colour={colour(a.department, a.department_index, a.department_colour)} size={32} />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="font-semibold">
                   {a.name} <span className="font-normal text-muted">· {roleLabel(a.role)}</span>

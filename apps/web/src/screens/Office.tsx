@@ -15,6 +15,7 @@ import { Input, Label, Select } from '../components/ui/input';
 import { useApi } from '../hooks/useApi';
 import { useEvents } from '../hooks/useEvents';
 import { useTheme } from '../hooks/useTheme';
+import { departmentName } from '../lib/department-name';
 import { api, errorMessage, type ProjectRow } from '../lib/api';
 import { cn } from '../lib/cn';
 import type { DeirStreamEvent } from '../lib/events';
@@ -38,7 +39,7 @@ interface OfficeData {
   synced?: SyncedSource | null;
   /** You may switch the project's departments on or off (a project on this machine). */
   can_staff?: boolean;
-  departments: { id: string; name: string; agents: (RosterDepartment['agents'][number] & { enabled: boolean })[] }[];
+  departments: (Omit<RosterDepartment, 'agents'> & { agents: (RosterDepartment['agents'][number] & { enabled: boolean })[] })[];
   approvals: PendingApproval[];
   recent: OfficeEvent[];
 }
@@ -138,7 +139,7 @@ export default function Office() {
   const openCards = useMemo(() => (demo ? [] : board.data?.cards ?? []), [demo, board.data]);
   // The floor is rebuilt when the project or its roster (rooms, people) changes; the statuses it opens with
   // come from that load, and live events take over from there.
-  const rosterKey = data ? selKey + JSON.stringify(data.departments.map((d) => [d.id, d.name, d.agents.map((a) => [a.id, a.name, a.enabled])])) : '';
+  const rosterKey = data ? selKey + JSON.stringify(data.departments.map((d) => [d.id, d.name, d.name_ar, d.colour, d.agents.map((a) => [a.id, a.name, a.enabled])])) : '';
   const plan: OfficePlan | null = useMemo(() => {
     if (demo) return me === t('You') ? DEMO_PLAN : { ...DEMO_PLAN, meName: me };
     return data && rosterKey ? planFromRoster(data.departments, me) : null;
@@ -508,7 +509,7 @@ export default function Office() {
                         variant={theme === 'light' ? 'secondary' : undefined}
                         className={cn('absolute -translate-x-1/2 -translate-y-1/2 shadow-sm', theme === 'light' && 'h-7 px-2.5 text-xs opacity-90', small && (theme === 'light' ? 'size-7 px-0' : 'size-9 px-0'))}
                         style={{ left: r.x, top: r.y }}
-                        aria-label={t('Choose the agents of {team}', { team: t(dept.name) })}
+                        aria-label={t('Choose the agents of {team}', { team: departmentName(dept) })}
                         to={`${paths.project(selOrg, selProject)}#${r.id}`}
                       >
                         {small ? <Plus size={14} aria-hidden="true" /> : t('Choose agents')}

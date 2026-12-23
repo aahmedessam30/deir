@@ -195,7 +195,7 @@ export default function Settings() {
         {authMode === 'server' ? (
           <p className="m-0 text-[13px] text-muted">
             {t('The mode is chosen when the office starts; stop it and start it again with the other command to switch. Both read the same files in DEIR_HOME.')}{' '}
-            <WithLink text="Manage people on the {link} page." to={paths.team()} label="Team" />
+            <WithLink text="Manage people on the {link} page." to={paths.members()} label="Members" />
           </p>
         ) : null}
       </Section>

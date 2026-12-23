@@ -1,11 +1,12 @@
-// The organization page's Custom agents card: what an agent file is, the custom agents with their
+// The Team page's Custom agents card: what an agent file is, the custom agents with their
 // permissions, and four ways to add one (upload a file, paste its text, copy an existing agent, or a guided
-// form). Every way ends in an agent file the server checks and saves; owners and admins only.
+// form), into a department of the organization or a new one. Every way ends in an agent file the server checks and saves; owners and admins only.
 import { useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { formatNumber, t, tp } from '../../lib/i18n';
 import { toast } from '../../lib/toast';
-import { useApi } from '../../hooks/useApi';
+import type { useApi } from '../../hooks/useApi';
+import { departmentName } from '../../lib/department-name';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardHeader } from '../ui/card';
@@ -13,9 +14,14 @@ import { ConfirmDialog, Dialog } from '../ui/dialog';
 import { Field, FormMessage, Input, Select } from '../ui/input';
 import { Segmented } from '../ui/segmented';
 import { ErrorState, LoadingState } from '../work/ui';
+import { departmentOf, withDepartment } from './agent-file-text';
+import { DepartmentForm } from './Department';
 import { agentFileFromForm, agentsApi, renameAgentFile, roleFromName, type AgentFileProblem, type AgentForm, type CustomAgent, type CustomAgentsData } from './custom-agents-api';
 
 type Way = 'upload' | 'paste' | 'copy' | 'guided';
+
+/** The last choice of the department list: make one. (Not an id: those are lowercase letters, digits and dashes.) */
+const NEW = '+new';
 
 const area = 'w-full rounded-btn border border-line-strong bg-surface px-3 py-2 font-mono text-[13px] text-ink';
 
@@ -25,7 +31,7 @@ function fieldRows(): [string, string][] {
     ['role', t('Required. A lowercase id (letters, digits, dashes) that no other agent uses.')],
     ['name', t('Required. The name you and the agents call it by.')],
     ['description', t('Required. One line: what it does.')],
-    ['department', t('Optional. A department of this organization, or custom.')],
+    ['department', t('Required. The id of a department of this organization.')],
     ['tier', t('Optional. The model: opus, sonnet (default) or haiku.')],
     ['tools', t('Optional. The only tools it may use. Empty means every tool.')],
     ['disallowed_tools', t('Optional. Tools it may never use.')],
@@ -42,10 +48,19 @@ function permissionLine(a: CustomAgent): string {
   return parts.join(' · ');
 }
 
-/** `rosterKey` changes when the organization's agents do (the list loads again); `onChanged` tells the page of a change here. */
-export function CustomAgentsCard({ org, rosterKey, onChanged }: { org: string; rosterKey: number; onChanged: () => void }) {
-  const { data, error, loading, reload } = useApi(() => agentsApi.list(org), [org, rosterKey]);
-  const [adding, setAdding] = useState<{ text: string; replace: boolean } | null>(null);
+/** What "Add an agent" opens with: an empty file (for one department, or any), or a custom agent's file to change. */
+export interface AgentStart {
+  text: string;
+  replace: boolean;
+  department?: string;
+}
+
+export function CustomAgentsCard({ org, list, onAdd, onChanged }: { org: string; list: ReturnType<typeof useApi<CustomAgentsData>>; onAdd: (start: AgentStart) => void; onChanged: () => void }) {
+  const { data, error, loading, reload } = list;
+  const inDepartment = (id: string) => {
+    const d = data?.departments.find((x) => x.id === id);
+    return d ? departmentName(d) : t('none yet');
+  };
   const [removing, setRemoving] = useState<CustomAgent | null>(null);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState('');
@@ -57,7 +72,7 @@ export function CustomAgentsCard({ org, rosterKey, onChanged }: { org: string; r
         note={data ? tp(data.agents.length, '{n} custom agent', '{n} custom agents') : undefined}
         action={
           data?.can_manage ? (
-            <Button size="sm" variant="primary" onClick={() => setAdding({ text: '', replace: false })}>
+            <Button size="sm" variant="primary" onClick={() => onAdd({ text: '', replace: false })}>
               {t('Add an agent')}
             </Button>
           ) : undefined
@@ -80,6 +95,7 @@ export function CustomAgentsCard({ org, rosterKey, onChanged }: { org: string; r
                       <span className="font-semibold text-ink">{a.name}</span>
                       <span className="font-mono text-xs text-muted">{a.role}</span>
                       <Badge>{a.tier}</Badge>
+                      <span className="text-xs text-muted">{t('Department: {name}', { name: inDepartment(a.department) })}</span>
                       {!a.enabled ? <Badge tone="waiting">{t('off')}</Badge> : null}
                     </div>
                     <span className="text-[13px] text-ink-2">{a.description}</span>
@@ -87,7 +103,7 @@ export function CustomAgentsCard({ org, rosterKey, onChanged }: { org: string; r
                   </div>
                   {data.can_manage ? (
                     <div className="flex gap-2">
-                      <Button size="sm" onClick={() => setAdding({ text: a.text, replace: true })}>
+                      <Button size="sm" onClick={() => onAdd({ text: a.text, replace: true })}>
                         {t('Edit')}
                       </Button>
                       <Button size="sm" variant="danger" onClick={() => setRemoving(a)}>
@@ -107,20 +123,6 @@ export function CustomAgentsCard({ org, rosterKey, onChanged }: { org: string; r
             </FormMessage>
           ))}
           {!data.can_manage ? <p className="m-0 text-xs text-muted">{t('Owners and admins add and change custom agents.')}</p> : null}
-          {adding ? (
-            <AddAgentDialog
-              org={org}
-              data={data}
-              start={adding}
-              onClose={() => setAdding(null)}
-              onSaved={() => {
-                toast({ kind: 'success', text: adding.replace ? t('The agent is saved.') : t('The agent is in the organization. Add it to a project from that project’s page.') });
-                setAdding(null);
-                reload();
-                onChanged();
-              }}
-            />
-          ) : null}
           <ConfirmDialog
             open={removing !== null}
             title={t('Remove {name}?', { name: removing?.name ?? '' })}
@@ -137,7 +139,6 @@ export function CustomAgentsCard({ org, rosterKey, onChanged }: { org: string; r
                 await agentsApi.remove(org, removing.role);
                 toast({ kind: 'success', text: t('{name} was removed.', { name: removing.name }) });
                 setRemoving(null);
-                reload();
                 onChanged();
               } catch (e) {
                 setRemoveError(e instanceof Error ? e.message : String(e));
@@ -197,9 +198,25 @@ function Problems({ problems, message }: { problems: AgentFileProblem[]; message
   );
 }
 
-function AddAgentDialog({ org, data, start, onClose, onSaved }: { org: string; data: CustomAgentsData; start: { text: string; replace: boolean }; onClose: () => void; onSaved: () => void }) {
+export function AddAgentDialog({ org, data, start, onDepartment, onClose, onSaved }: { org: string; data: CustomAgentsData; start: AgentStart; onDepartment: () => void; onClose: () => void; onSaved: () => void }) {
   const [way, setWay] = useState<Way>(start.text ? 'paste' : 'upload');
   const [text, setText] = useState(start.text);
+  // The chosen department; until one is chosen, the one the file names (when the organization has it).
+  const [chosen, setChosen] = useState(start.department ?? '');
+  const [creating, setCreating] = useState(false);
+  const departments = data.departments.filter((d) => d.id !== 'leadership'); // Horus leads alone
+  const named = departmentOf(text);
+  const department = chosen || (departments.some((d) => d.id === named) ? named : '');
+  const put = (next: string) => setText(chosen ? withDepartment(next, chosen) : next);
+  // Typing or pasting: a department the file names wins; a file that names none keeps the chosen one (added when it is sent).
+  const edit = (next: string) => {
+    setText(next);
+    if (departments.some((d) => d.id === departmentOf(next))) setChosen('');
+  };
+  const choose = (id: string) => {
+    setChosen(id);
+    setText(withDepartment(text, id));
+  };
   const [problems, setProblems] = useState<AgentFileProblem[]>([]);
   const [message, setMessage] = useState('');
   const [checked, setChecked] = useState('');
@@ -211,9 +228,12 @@ function AddAgentDialog({ org, data, start, onClose, onSaved }: { org: string; d
     setMessage('');
     setChecked('');
     try {
-      const r = await agentsApi.save(org, text, { replace: start.replace, check });
+      const r = await agentsApi.save(org, chosen ? withDepartment(text, chosen) : text, { replace: start.replace, check });
       if (check) setChecked(t('The file is valid: {name} ({role}).', { name: r.agent.name, role: r.agent.role }));
-      else onSaved();
+      else {
+        toast({ kind: 'success', text: start.replace ? t('The agent is saved.') : t('The agent is in the organization. Add it to a project from that project’s page.') });
+        onSaved();
+      }
     } catch (e) {
       const list = e instanceof ApiError && Array.isArray(e.details.problems) ? (e.details.problems as AgentFileProblem[]) : [];
       setProblems(list);
@@ -226,7 +246,7 @@ function AddAgentDialog({ org, data, start, onClose, onSaved }: { org: string; d
   const editor = (
     <Field label={t('Agent file')} hint={t('Check it before you add it; you can change anything here.')}>
       {({ id, describedBy }) => (
-        <textarea id={id} dir="ltr" aria-describedby={describedBy} value={text} onChange={(e) => setText(e.target.value)} rows={12} spellCheck={false} className={area} />
+        <textarea id={id} dir="ltr" aria-describedby={describedBy} value={text} onChange={(e) => edit(e.target.value)} rows={12} spellCheck={false} className={area} />
       )}
     </Field>
   );
@@ -242,10 +262,10 @@ function AddAgentDialog({ org, data, start, onClose, onSaved }: { org: string; d
           <Button onClick={onClose} disabled={busy}>
             {t('Cancel')}
           </Button>
-          <Button onClick={() => send(true)} disabled={busy || !text.trim()}>
+          <Button onClick={() => send(true)} disabled={busy || creating || !department || !text.trim()}>
             {t('Check')}
           </Button>
-          <Button variant="primary" onClick={() => send(false)} disabled={busy || !text.trim()}>
+          <Button variant="primary" onClick={() => send(false)} disabled={busy || creating || !department || !text.trim()}>
             {start.replace ? t('Save') : t('Add agent')}
           </Button>
         </>
@@ -267,9 +287,39 @@ function AddAgentDialog({ org, data, start, onClose, onSaved }: { org: string; d
             className="grid grid-cols-2 sm:flex"
           />
         ) : null}
-        {way === 'upload' && !start.replace ? <UploadWay onText={setText} /> : null}
-        {way === 'copy' && !start.replace ? <CopyWay org={org} data={data} onText={setText} /> : null}
-        {way === 'guided' && !start.replace ? <GuidedWay data={data} onText={setText} /> : null}
+        <Field label={t('Department')} hint={t('Where the agent shows on the organization and project pages, and its room in the office.')}>
+          {({ id, describedBy }) => (
+            <Select id={id} aria-describedby={describedBy} value={creating ? NEW : department} onChange={(e) => (e.target.value === NEW ? setCreating(true) : (setCreating(false), choose(e.target.value)))}>
+              <option value="" disabled>
+                {t('Choose a department')}
+              </option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {departmentName(d)}
+                </option>
+              ))}
+              <option value={NEW}>{t('New department…')}</option>
+            </Select>
+          )}
+        </Field>
+        {creating ? (
+          <section aria-label={t('New department')} className="rounded-btn border border-line bg-subtle p-3">
+            <DepartmentForm
+              org={org}
+              colours={data.colours}
+              icons={data.icons}
+              onCancel={() => setCreating(false)}
+              onSaved={(d) => {
+                setCreating(false);
+                choose(d.id);
+                onDepartment();
+              }}
+            />
+          </section>
+        ) : null}
+        {way === 'upload' && !start.replace ? <UploadWay onText={put} /> : null}
+        {way === 'copy' && !start.replace ? <CopyWay org={org} data={data} onText={put} /> : null}
+        {way === 'guided' && !start.replace ? <GuidedWay data={data} onText={put} /> : null}
         {way === 'paste' || start.replace ? <p className="m-0 text-[13px]">{t('Paste an agent file you received, for example in a chat app.')}</p> : null}
         {editor}
         <Problems problems={problems} message={message} />
@@ -343,7 +393,7 @@ function CopyWay({ org, data, onText }: { org: string; data: CustomAgentsData; o
   );
 }
 
-const EMPTY: AgentForm = { name: '', role: '', description: '', department: 'custom', tier: 'sonnet', capabilities: [], writes: '', tools: ['Read', 'Grep', 'Glob'], disallowed: [], permission_mode: 'default', body: '' };
+const EMPTY: AgentForm = { name: '', role: '', description: '', tier: 'sonnet', capabilities: [], writes: '', tools: ['Read', 'Grep', 'Glob'], disallowed: [], permission_mode: 'default', body: '' };
 
 function Checks({ label, items, value, onChange }: { label: string; items: string[]; value: string[]; onChange: (v: string[]) => void }) {
   return (
@@ -377,18 +427,6 @@ function GuidedWay({ data, onText }: { data: CustomAgentsData; onText: (text: st
           </Field>
           <Field label={t('What it does (one line)')} className="sm:col-span-2">
             {({ id }) => <Input id={id} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
-          </Field>
-          <Field label={t('Department')}>
-            {({ id }) => (
-              <Select id={id} value={f.department} onChange={(e) => set({ department: e.target.value })}>
-                <option value="custom">{t('Custom')}</option>
-                {data.departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {t(d.name)}
-                  </option>
-                ))}
-              </Select>
-            )}
           </Field>
           <Field label={t('Model')}>
             {({ id }) => (

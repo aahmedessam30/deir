@@ -1,10 +1,10 @@
 // deir feature new|status|list, deir handoff, deir gate, deir graph.
 import {
-  activeFeature, assertLaneAllowed, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
+  activeFeature, assertLaneAllowed, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
   laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type Layer, type ProjectContext,
 } from '@deir/core';
-import { out, outJson, parse, UsageError } from '../args.js';
+import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 
 function featureOrActive(ctx: ProjectContext, given: string | undefined): string {
   const slug = given ?? activeFeature(ctx.project.root);
@@ -72,6 +72,11 @@ export function featureCommand(argv: string[]): number {
       `gates: ${Object.entries(s.gates).map(([g, v]) => `${g}=${v}`).join(', ') || 'none yet'}`,
       `agents: ${Object.entries(s.agents).map(([r, p]: [string, AgentProgress]) => `${r}=${p.status}`).join(', ') || 'none yet'}`,
       ...(previewFor(ctx.project, s) ? [`preview: ${previewFor(ctx.project, s)}`] : []),
+      ...(s.pause_after ? [`paused after: ${s.pause_after}`] : []),
+      ...(() => {
+        const w = featureWait(ctx.project.root, s);
+        return w ? [`waiting: ${featureWaitLine(s, w)}`] : [];
+      })(),
       ...approvals.map((x) => `approval ${describeApproval(x)}`),
     );
     return 0;
@@ -102,6 +107,28 @@ export function featureCommand(argv: string[]): number {
     else out(url ? `${slug}: preview ${url}` : `${slug}: preview link cleared${previewFor(ctx.project, s) ? ` (the project template still gives ${previewFor(ctx.project, s)})` : ''}`);
     return 0;
   }
+  if (sub === 'pause') {
+    // The human asked the work to stop after a step (for example after the spec, or after research): Horus
+    // records it, and no handoff goes past that step until the human resumes it or approves its gate.
+    const a = parse(rest, { after: { type: 'string' }, feature: { type: 'string' } });
+    const after = a.str('after');
+    if (!after) throw new UsageError('usage: deir feature pause --after <step> [--feature <slug>]');
+    const slug = featureOrActive(ctx, a.positionals[0] ?? a.str('feature'));
+    setFeaturePause(ctx.project.root, slug, after, isAgentSession() ? 'chief-of-staff' : 'human:cli');
+    out(`${slug}: the work stops after ${after} until you resume it (deir feature resume) or approve its gate.`);
+    return 0;
+  }
+  if (sub === 'resume') {
+    const a = parse(rest, { feature: { type: 'string' } });
+    if (isAgentSession()) {
+      err('deir feature resume is for the human, not for an agent session. Ask them in the conversation; they resume it in their terminal or approve the gate.');
+      return 3;
+    }
+    const slug = featureOrActive(ctx, a.positionals[0] ?? a.str('feature'));
+    setFeaturePause(ctx.project.root, slug, null, 'human:cli');
+    out(`${slug}: resumed; the work goes on from ${loadFeature(ctx.project.root, slug).stage}.`);
+    return 0;
+  }
   if (sub === 'list') {
     const active = activeFeature(ctx.project.root);
     for (const f of listFeatures(ctx.project.root)) {
@@ -110,7 +137,7 @@ export function featureCommand(argv: string[]): number {
     }
     return 0;
   }
-  throw new UsageError('usage: deir feature new|classify|status|preview|list');
+  throw new UsageError('usage: deir feature new|classify|status|preview|pause|resume|list');
 }
 
 const STATUSES: readonly AgentProgress['status'][] = ['done', 'blocked', 'failed'];

@@ -6,6 +6,17 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
+  `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
+
+### Fixed
+
+- When the work waits for you, at a requested G1 or G2 or after a step you paused it at, the Stop hook says so
+  in one line instead of listing the whole Definition of Done. A written spec whose G1 is not requested yet
+  gets the command to request it.
+
 ## 0.1.1 - 2026-12-23
 
 ### Added

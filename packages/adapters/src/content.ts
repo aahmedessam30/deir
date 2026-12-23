@@ -254,6 +254,9 @@ Delegate each step to its subagent by name, giving it the slug. After each step,
    If no note appears, their reply was not a clear decision: ask again, naming the gate. Never record a decision yourself,
    and never run "approval decide": the guard blocks it.
 4. If they reject, send the step back to its owner with their reason.
+5. If the human asks you to stop after a step ("stop after the spec", "وقف بعد الريسيرش"), record it at once:
+   \`${d} feature pause --after <step> --feature <slug>\`. No handoff goes past that step until they approve its gate
+   or resume it themselves (\`deir feature resume\`, theirs only). When you stop there, say what you wait for in one line.
 
 ## Build, review, done
 ${

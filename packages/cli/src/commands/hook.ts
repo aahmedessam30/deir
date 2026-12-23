@@ -159,7 +159,7 @@ function userPromptSubmit(input: HookInput): number {
   const staff = verdict.kind === 'decision' ? null : parseStaffIntent(prompt);
   if (staff && ctx.company.departments.some((d) => d.id === staff.department)) {
     const already = ctx.project.departments?.[staff.department];
-    if (already !== staff.on) {
+    if (already !== staff.on || ctx.project.agents_off?.[staff.department]) {
       setProjectDepartment(ctx.project.root, staff.department, staff.on, 'human:chat');
       syncProject(loadContext(ctx.project.root, ctx.home), { githooks: false });
     }

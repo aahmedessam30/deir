@@ -257,6 +257,8 @@ export function loadProject(root: string): Project {
   if (optionalOff.length) project.optional_capabilities_off = [...new Set(optionalOff)];
   const deps = Object.entries(asRecord(cfg.departments)).filter(([, v]) => typeof v === 'boolean');
   if (deps.length) project.departments = Object.fromEntries(deps) as Record<string, boolean>;
+  const left = Object.entries(asRecord(cfg.agents_off)).map(([d, v]) => [d, asStringList(v)] as const).filter(([, v]) => v.length);
+  if (left.length) project.agents_off = Object.fromEntries(left);
   if (cfg.git_exclude === true) project.git_exclude = true;
   const preview = optString(cfg.preview);
   if (preview && /^https?:\/\//.test(preview)) project.preview = preview;
@@ -311,6 +313,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
   };
   if (cfg.agents) data.agents = cfg.agents;
   if (cfg.departments && Object.keys(cfg.departments).length) data.departments = cfg.departments;
+  if (cfg.agents_off && Object.keys(cfg.agents_off).length) data.agents_off = cfg.agents_off;
   if (cfg.flows && Object.keys(cfg.flows).length) data.flows = cfg.flows;
   if (cfg.skill_sources && Object.keys(cfg.skill_sources).length) data.skill_sources = cfg.skill_sources;
   if (cfg.optional_capabilities?.length) data.optional_capabilities = cfg.optional_capabilities;
@@ -334,6 +337,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'lanes: the lanes this project allows and the default lane per kind of work item (feature, fix, docs, design).',
       'agents: the roles staffed here, chosen from the stack ("deir init", "deir staff"); other roster agents are off for this project.',
       'departments (optional): departments switched on or off for this project, e.g. { marketing: true } ("deir staff enable marketing").',
+      'agents_off (optional): roles left out of a department switched on here, e.g. { marketing: [marketer] } ("deir staff remove marketer").',
       'flows (optional): per flow (feature, fix) when the repo has its own: deir, repo or merge ("deir flow use"). Absent: merge.',
       'skill_sources (optional): per capability, catalog to use the catalog skill where the repo has its own (repo is the default).',
       'optional_capabilities (optional): optional capabilities switched on here, e.g. [terse-output] ("deir cap on").',
@@ -375,20 +379,29 @@ export function loadContext(cwd: string = process.cwd(), home: string = deirHome
   const root = findProjectRoot(cwd);
   if (!root) throw new Error('no .deir/project.yaml here or above. Run "deir init" in the project root first.');
   const project = loadProject(root);
-  return { home, project, company: staffedCompany(loadScope(project.company, home, project.name), project.agents, project.departments) };
+  return { home, project, company: staffedCompany(loadScope(project.company, home, project.name), project.agents, project.departments, project.agents_off) };
+}
+
+/**
+ * A project's own switch of a department; undefined when it has none. Quality & Operations was part of
+ * Engineering: a project that switched Engineering keeps its choice there.
+ */
+export function departmentSwitch(departments: Record<string, boolean> | undefined, id: string): boolean | undefined {
+  return departments?.[id] ?? (id === 'quality' ? departments?.engineering : undefined);
 }
 
 /**
  * The roster as one project sees it: agents not staffed on the project are switched off, and so are
  * per-release departments (marketing) unless the project switches them on. A department set to true or
- * false wins over both. No list and no departments = the whole roster.
+ * false wins over both, and a department that is on leaves out its roles in `off`. No list and no
+ * departments = the whole roster.
  */
-export function staffedCompany(company: Company, staff: string[] | undefined, departments?: Record<string, boolean>): Company {
+export function staffedCompany(company: Company, staff: string[] | undefined, departments?: Record<string, boolean>, off?: Record<string, string[]>): Company {
   if (!staff && !departments) return company;
   const on = staff ? new Set(staff) : null;
   const pick = (a: Company['departments'][number]['agents'][number]) => {
-    // Quality & Operations was part of Engineering: a project that switched Engineering keeps its choice there.
-    const dep = departments?.[a.department] ?? (a.department === 'quality' ? departments?.engineering : undefined);
+    const dep = departmentSwitch(departments, a.department);
+    if (dep === true && off?.[a.department]?.includes(a.role)) return { ...a, enabled: false, unstaffed: true };
     if (dep === true) return { ...a, enabled: true };
     if (dep === false) return a.enabled ? { ...a, enabled: false, unstaffed: true } : a;
     if (!on || !a.enabled) return a;

@@ -18,7 +18,7 @@ function ctxOf(repo: string | undefined): ProjectContext {
 
 function staffLines(ctx: ProjectContext): string[] {
   const roster = loadScope(ctx.project.company, ctx.home, ctx.project.name);
-  const seen = staffedCompany(roster, ctx.project.agents, ctx.project.departments);
+  const seen = staffedCompany(roster, ctx.project.agents, ctx.project.departments, ctx.project.agents_off);
   const lines: string[] = [];
   for (const d of seen.departments) {
     const flag = ctx.project.departments?.[d.id];

@@ -51,9 +51,9 @@ function roleOf(ctx: ProjectContext, key: string): string {
     }
     if (agent.unstaffed) {
       throw new Error(
-        agent.perRelease
+        agent.perRelease && !ctx.project.departments?.[agent.department]
           ? `agent ${agent.name} (${agent.role}) is not switched on for ${ctx.project.id}: the ${agent.department} department is off here. The human switches it on: "deir staff enable ${agent.department}", the project page's Staffing card, or by saying so in chat.`
-          : `agent ${agent.name} (${agent.role}) is not staffed on ${ctx.project.id}: its stack does not need one. The human adds it: "deir staff add ${agent.role}" or the project page's Staffing card.`,
+          : `agent ${agent.name} (${agent.role}) is not staffed on ${ctx.project.id}${agent.perRelease ? '' : ': its stack does not need one'}. The human adds it: "deir staff add ${agent.role}" or the project page's Staffing card.`,
       );
     }
     throw new Error(`agent ${agent.name} (${agent.role}) is switched off for this company`);

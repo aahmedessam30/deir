@@ -126,8 +126,8 @@ function Departments({ data, org }: { data: OrgOverviewData; org: string }) {
         const c = colour(d.id, i);
         const on = members.filter((a) => a.enabled);
         const offAll = on.length === 0;
-        // Marketing works per release, and a department with no agent on has nothing to show: both start folded.
-        const folded = offAll || members.every((a) => a.perRelease);
+        // A department with no agent on has nothing to show: it starts folded.
+        const folded = offAll;
         const expanded = !folded || open[d.id] === true;
         return (
           <section key={d.id} aria-label={t(d.name)} className="flex flex-col gap-2.5">

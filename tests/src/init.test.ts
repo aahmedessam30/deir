@@ -44,9 +44,9 @@ describe('deir init end to end (temp git repo)', () => {
     assert.ok(fs.existsSync(path.join(repo, '.deir', 'capabilities.lock.json')));
   });
 
-  it('renders the 21 enabled agents (the marketing team too) for Claude Code, not Bes or Khonsu', () => {
+  it('renders the 22 enabled agents (the marketing team too) for Claude Code, not Bes or Khonsu', () => {
     const agents = fs.readdirSync(path.join(repo, '.claude', 'agents')).sort();
-    assert.equal(agents.length, 21);
+    assert.equal(agents.length, 22);
     assert.ok(!agents.includes('bes.md') && !agents.includes('khonsu.md'));
     for (const a of ['horus.md', 'maat.md', 'hapi.md', 'ptah.md', 'neith.md']) assert.ok(agents.includes(a), a);
     const ptah = fs.readFileSync(path.join(repo, '.claude', 'agents', 'ptah.md'), 'utf8');
@@ -59,7 +59,7 @@ describe('deir init end to end (temp git repo)', () => {
   it('renders the orchestration skill, a handoff skill per agent, the /feature command and AGENTS.md', () => {
     const skills = fs.readdirSync(path.join(repo, '.claude', 'skills'));
     assert.ok(skills.includes('deir-feature-flow'));
-    assert.equal(skills.filter((s) => s.startsWith('deir-handoff-')).length, 21);
+    assert.equal(skills.filter((s) => s.startsWith('deir-handoff-')).length, 22);
     assert.match(fs.readFileSync(path.join(repo, '.claude', 'commands', 'feature.md'), 'utf8'), /\$ARGUMENTS/);
     const agentsMd = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
     assert.match(agentsMd, /<!-- deir:deir:start -->/);
@@ -105,7 +105,7 @@ describe('tests/fixtures/northwind', () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'northwind');
     const company = loadCompany('northwind', root);
     assert.equal(company.name, 'Northwind');
-    assert.equal(enabledAgents(company).length, 21);
+    assert.equal(enabledAgents(company).length, 22);
     assert.equal(company.departments.flatMap((d) => d.agents).find((a) => a.role === 'code-reviewer')?.runtime, 'codex');
     const project = loadProject(path.join(root, 'willow-studio'));
     assert.deepEqual(stackProblems(project.stack), []);

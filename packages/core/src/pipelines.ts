@@ -48,9 +48,32 @@ export function loadLane(name: string): Lane {
   return lane;
 }
 
+/** Layers whose changes people see: a change to one of them goes through the designer and the design critic. */
+export const UI_LAYERS: readonly string[] = ['frontend', 'mobile', 'desktop', 'game'];
+
+/**
+ * Whether a work item changes what people see. An item that names its layers (--affects) touches UI when one
+ * of them is a UI layer; an item that names none counts as the whole project, so it touches UI when the project has UI.
+ */
+export function touchesUi(project: Pick<Project, 'has_ui'>, feature: Pick<FeatureStatus, 'affects'>): boolean {
+  if (feature.affects.length) return feature.affects.some((l) => UI_LAYERS.includes(l));
+  return project.has_ui;
+}
+
+/** Gates the human approves for a work item: G1 (spec), G2 (plan) and GD (design). DoD and others are not. */
+export function isItemGate(gate: string | undefined): gate is string {
+  return !!gate && /^G(\d|D)$/.test(gate);
+}
+
+/** Whether a step runs: a "when: has_ui" step runs when the item (or, without one, the project) touches UI. */
+export function stepApplies(step: PipelineStep, project?: Pick<Project, 'has_ui'>, feature?: Partial<Pick<FeatureStatus, 'affects'>>): boolean {
+  if (step.when !== 'has_ui' || !project) return true;
+  return touchesUi(project, { affects: feature?.affects ?? [] });
+}
+
 /** Steps of a lane that apply to a project (UI-only steps skipped when the project has no UI). */
 export function applicableSteps(lane: Lane, project: Project): PipelineStep[] {
-  return lane.steps.filter((s) => s.when !== 'has_ui' || project.has_ui);
+  return lane.steps.filter((s) => stepApplies(s, project));
 }
 
 /** Builder roles the project's stack needs. */
@@ -78,17 +101,22 @@ export function stepAgents(step: PipelineStep, project: Project, company: Compan
   return chief ? [chief] : [];
 }
 
-/** True when a step's gate applies to this item (optional gates apply to large items only). */
-export function gateApplies(step: PipelineStep, feature?: Pick<FeatureStatus, 'size'>): boolean {
-  return !!step.gate && (!step.gate_optional || feature?.size === 'large');
+/**
+ * True when a step's gate applies to this item (optional gates apply to large items only). With the project,
+ * the gate of a UI-only step applies only when the item touches UI.
+ */
+export function gateApplies(step: PipelineStep, feature?: Pick<FeatureStatus, 'size'> & Partial<Pick<FeatureStatus, 'affects'>>, project?: Pick<Project, 'has_ui'>): boolean {
+  if (!step.gate || (step.gate_optional && feature?.size !== 'large')) return false;
+  return !project || stepApplies(step, project, feature);
 }
 
 /**
- * Gates (G1, G2, ...) a lane asks the human to approve before later steps start. Optional gates count
- * only for a large item; without an item they are left out.
+ * Gates (G1, G2, GD) a lane asks the human to approve before later steps start. Optional gates count
+ * only for a large item; without an item they are left out. With the project, UI-only gates count only
+ * for an item that touches UI.
  */
-export function laneApprovalGates(lane: Lane, feature?: Pick<FeatureStatus, 'size'>): string[] {
-  return lane.steps.filter((s) => gateApplies(s, feature)).map((s) => s.gate).filter((g): g is string => !!g && /^G\d$/.test(g));
+export function laneApprovalGates(lane: Lane, feature?: Pick<FeatureStatus, 'size'> & Partial<Pick<FeatureStatus, 'affects'>>, project?: Pick<Project, 'has_ui'>): string[] {
+  return lane.steps.filter((s) => gateApplies(s, feature, project)).map((s) => s.gate).filter(isItemGate);
 }
 
 /** Index of the step an agent role works on in a lane, or -1. */

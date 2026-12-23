@@ -13,7 +13,7 @@ export interface BudgetPolicy {
   per_agent?: { daily_usd?: number; monthly_usd?: number };
 }
 
-export type ApprovalKind = 'G1' | 'G2' | 'skill' | 'budget' | 'stack' | 'release' | 'marketing' | 'other';
+export type ApprovalKind = 'G1' | 'G2' | 'GD' | 'skill' | 'budget' | 'stack' | 'release' | 'marketing' | 'other';
 
 export interface Approval {
   id: string;

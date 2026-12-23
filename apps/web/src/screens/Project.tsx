@@ -346,7 +346,7 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
   const features = data.features;
   const inFlight = features.filter((f) => f.state !== 'done').length;
   const columns = COLUMNS.filter((c) => c.id !== 'design' || data.config?.has_ui !== false || features.some((f) => columnOf(f) === 'design'));
-  const pendingGate = (f: FeatureRow) => data.approvals.find((a) => a.feature === f.slug && a.status === 'pending' && (a.kind === 'G1' || a.kind === 'G2'));
+  const pendingGate = (f: FeatureRow) => data.approvals.find((a) => a.feature === f.slug && a.status === 'pending' && (a.kind === 'G1' || a.kind === 'G2' || a.kind === 'GD'));
   const name = (role: string) => data.agents.find((a) => a.role === role)?.name ?? role;
   return (
     <Card>

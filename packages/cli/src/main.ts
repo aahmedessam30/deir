@@ -50,7 +50,8 @@ Work (called by agents and hooks)
   deir feature resume [--feature <slug>]               go on after a pause (humans only)
   deir handoff --feature <slug> --from <agent> --to <agent> [--files a,b] [--note text] [--status done|blocked|failed]
   deir gate [--feature <slug>]      Definition of Done of the item's lane (exit 1 when it fails)
-  deir approval request --kind G1|G2|skill|budget|stack|release|marketing|other --title <text> [--feature <slug>]
+  deir gate --design [--feature <slug>]   only the design work (design.md, mockups, the critic's verdict); records nothing
+  deir approval request --kind G1|G2|GD|skill|budget|stack|release|marketing|other --title <text> [--feature <slug>]
   deir approval list [--pending]
   deir approval decide <id> approve|reject [--note]   humans at a terminal only
   deir release new <v> | add <v> <slug> | ship <v> [--marketing] | list

@@ -1,10 +1,12 @@
 // Handoffs: an agent finishes its step and hands the feature to the next agent. Deir refuses a handoff
-// that would skip a gate the human has not approved (for example building before G2).
+// that would skip a gate the human has not approved (for example building before G2), and a handoff to a
+// builder on an item that touches UI before the designer and the design critic are done.
 import { isApproved } from './approvals.js';
 import { findAgent } from './company.js';
 import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
-import { builderRoles, gateApplies, loadLane, stepIndexForRole } from './pipelines.js';
+import { assertDesignReady } from './design-gate.js';
+import { builderRoles, gateApplies, isItemGate, loadLane, stepIndexForRole } from './pipelines.js';
 import { stackPending } from './stack-approval.js';
 import { assertNotPastPause } from './feature-pause.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
@@ -65,9 +67,9 @@ export function gatesBefore(ctx: ProjectContext, feature: FeatureStatus, role: s
   if (idx < 0) return [];
   return lane.steps
     .slice(0, idx)
-    .filter((s) => gateApplies(s, feature))
+    .filter((s) => gateApplies(s, feature, ctx.project))
     .map((s) => s.gate)
-    .filter((g): g is string => !!g && /^G\d$/.test(g));
+    .filter(isItemGate);
 }
 
 const BUILDERS = ['backend-builder', 'frontend-builder', 'mobile-builder'];
@@ -82,9 +84,12 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
     if (!isApproved(root, gate as ApprovalKind, feature.slug)) throw new GateNotApprovedError(gate, feature.slug);
   }
   // A new project builds nothing until the human approved the architect's stack.
-  if ((BUILDERS.includes(to) || builderRoles(ctx.project).includes(to)) && stackPending(ctx.project)) {
+  const toBuilder = BUILDERS.includes(to) || builderRoles(ctx.project).includes(to);
+  if (toBuilder && stackPending(ctx.project)) {
     throw new StackNotApprovedError(ctx.project.id);
   }
+  // Visual and UI changes, however small, reach a builder only through the designer and the design critic.
+  if (toBuilder) assertDesignReady(ctx.project, feature);
   const lane = loadLane(feature.lane);
   const idx = stepIndexForRole(lane, ctx.project, to);
   // The human asked the work to stop after a step: nobody past it starts until they resume it.

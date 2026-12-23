@@ -270,6 +270,7 @@ export const work: Dictionary = {
   'Ships release {version} once every item passed its Definition of Done.': 'يُطلق الإصدار {version} بعد أن يجتاز كل عنصر تعريف الإنجاز (DoD).',
   'Approve the spec before design and planning go on.': 'وافق على المواصفات قبل أن يستمر التصميم والتخطيط.',
   'Approve the plan before the builders start.': 'وافق على الخطة قبل أن يبدأ البناة.',
+  'Approve the design and its mockups (in the feature folder, design/) before the builders start.': 'وافق على التصميم ونماذجه المرئية (في مجلد الميزة، design/) قبل أن يبدأ البناة.',
   Evidence: 'الأدلة',
   'Open the feature': 'فتح الميزة',
   'Compare in Skills': 'المقارنة في المهارات',

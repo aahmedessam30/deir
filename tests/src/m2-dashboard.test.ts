@@ -196,7 +196,7 @@ describe('M2 routes: local mode', () => {
     assert.ok(st.sources.some((x: Json) => x.source === 'deir/skills'));
     const t = await get('/api/templates');
     assert.equal(t.default, 'software-company');
-    assert.equal(t.templates[0].agents, 23);
+    assert.equal(t.templates[0].agents, 24);
   });
 
   it('creates an organization (Unlimited unless a limit is given), refuses duplicates and bad input', async () => {

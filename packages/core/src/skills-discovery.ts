@@ -201,6 +201,7 @@ const ROLE_QUERIES: Record<string, string> = {
   'qa-tester': 'testing',
   'ui-designer': 'design system',
   'design-critic': 'ui design',
+  'visual-identity': 'brand identity',
   'tech-writer': 'documentation',
   devops: 'ci devops',
   architect: 'architecture',

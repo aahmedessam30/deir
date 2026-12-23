@@ -1,6 +1,6 @@
 // Text shared by every runtime: agent instructions, the orchestration skill for the chief of staff,
 // and one handoff skill per agent.
-import { applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, laneFor, loadLane, preloadPlan, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
+import { applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, laneFor, loadLane, preloadPlan, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
 import type { AgentDef } from '@deir/core';
 import type { RenderContext } from './types.js';
 
@@ -119,7 +119,7 @@ Use this when your step on a feature is done, blocked or failed.
    If you cannot run commands, end your final reply with one line:
    \`HANDOFF: to=${nextSlug} files=${agent.writes.join(',') || '<files>'} status=done note=<one line>\`
    Deir records that line when you stop.
-4. If deir says a gate (G1 or G2) is not approved, stop. Only the human approves, in the conversation.
+4. If deir says a gate (G1, G2 or GD) is not approved, or that the design is not done, stop. Only the human approves, in the conversation.
 
 Never run "approval decide", never write the state database (deir.db) or capabilities.lock.json, never push to main or merge.
 `;
@@ -128,7 +128,7 @@ Never run "approval decide", never write the state database (deir.db) or capabil
 
 function stepLine(ctx: RenderContext, s: ReturnType<typeof applicableSteps>[number]): string {
   const who = s.check ? 'deir checks the Definition of Done' : s.role === 'human' ? 'the human merges' : stepAgents(s, ctx.project, ctx.company).map((a) => `${a.name} (${a.slug})`).join(' + ');
-  const gate = s.gate && /^G\d$/.test(s.gate) ? `, then gate ${s.gate}${s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
+  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
   return `   - ${s.id}: ${who}${s.writes.length ? `, writes ${s.writes.join(', ')}` : ''}${gate}${s.note ? `. ${s.note}` : ''}`;
 }
 
@@ -188,6 +188,19 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
   const p = ctx.project;
   const chief = ctx.agents.find((a) => a.role === 'chief-of-staff');
   const architect = ctx.agents.find((a) => a.role === 'architect');
+  const designer = ctx.agents.find((a) => a.role === 'ui-designer');
+  const designSection = p.has_ui
+    ? `## Design before any build that touches UI
+- Every item that changes what people see goes to ${designer ? `${designer.name} (${designer.slug})` : 'the UI designer'} and then the design critic before any builder, however small:
+  a colour, a spacing, a new button. Never send a visual or UI change straight to a builder, and never build it yourself.
+- The designer writes design.md (layouts per section for desktop and phone, type scale, spacing, colour use, components
+  and their states, motion, RTL and Arabic text rules) and mockups in .deir/features/<slug>/design/ (at least one desktop
+  and one phone image, named with the view). The critic ends design-review.md with "Verdict: PASS" or sends it back.
+- A new page or section also needs the human's GD approval. A small fix or fast item skips GD, not the design steps.
+- deir refuses a handoff to a builder until this is done. An item with no UI: create it with \`--affects\` naming its layers.
+
+`
+    : '';
   const workLanes = [...new Set(Object.values(p.lanes.default_for))].filter((l) => p.lanes.allowed.includes(l));
   const laneSections = workLanes.map((name) => {
     const lane = loadLane(name);
@@ -247,7 +260,8 @@ Delegate each step to its subagent by name, giving it the slug. After each step,
 (A subagent's final "HANDOFF:" line is recorded automatically when it stops.)
 
 ## Approvals happen in this conversation
-1. When a gate step is done, register it: \`${d} approval request --kind G1 --feature <slug> --title "Spec for <title>"\` (G2 for the plan).
+1. When a gate step is done, register it: \`${d} approval request --kind G1 --feature <slug> --title "Spec for <title>"\` (G2 for the plan,
+   GD for the design once the design critic passed it; send the human the mockups in design/ with it).
 2. Ask the human here, in their language, naming the gate and the item, for example:
    "G1 (spec) for <slug> is ready: approve, or reject with a reason?" / "الـ spec بتاع <slug> جاهز (G1): موافق ولا عندك تعديلات؟"
 3. Wait for their reply. A hook reads their own words and records the decision; you then see a "Deir recorded" note.
@@ -258,7 +272,7 @@ Delegate each step to its subagent by name, giving it the slug. After each step,
    \`${d} feature pause --after <step> --feature <slug>\`. No handoff goes past that step until they approve its gate
    or resume it themselves (\`deir feature resume\`, theirs only). When you stop there, say what you wait for in one line.
 
-## Build, review, done
+${designSection}## Build, review, done
 ${
     flows.repoRules
       ? "- Builders follow the repo's branch, commit and PR rules (above). They end each commit message with the trailer\n  `Deir-Feature: <slug>`. They never push to a protected branch or merge."
@@ -309,7 +323,8 @@ ${rows.join('\n')}
 
 Rules for every agent:
 - Feature work lives in .deir/features/<slug>/. Use the deir-feature-flow skill to run a feature and the deir-handoff-<name> skill to hand off.
-- Gates G1 (spec) and G2 (plan) are approved by the human in the conversation. Never record a decision yourself.
+- Gates G1 (spec), G2 (plan) and GD (design) are approved by the human in the conversation. Never record a decision yourself.
+- A change people can see goes through the UI designer and the design critic before any builder, however small.
 - Never push to main or master, force push, merge, deploy, install skills, read .env files, or write the state database (deir.db) or capabilities.lock.json.
 - Record handoffs with \`${ctx.deirCommand} handoff\`.
 - Heavy steps (the full test suite, a build, Docker, Playwright) run one session at a time: \`${ctx.deirCommand} heavy run -- <command>\`. Coding, lint, typecheck and single test files need no lock.`;

@@ -24,6 +24,7 @@ const COMMON: Dictionary = {
   You: 'أنت',
   connecting: 'جارٍ الاتصال',
   'Design critic': 'ناقد التصميم',
+  'Visual identity': 'الهوية البصرية',
   Architect: 'معماري البرمجيات',
   'Waiting on you': 'بانتظارك',
   'Waits on you': 'بانتظارك',

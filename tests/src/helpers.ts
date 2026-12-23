@@ -122,10 +122,28 @@ export function initProject(sb: Sandbox, name = 'repo', extra: string[] = [], op
   return dir;
 }
 
-/** Files that satisfy the Definition of Done for a Laravel + React project with UI. */
+/** A design.md with every section the design gate asks for. */
+export const DESIGN_MD = ['Layouts', 'Type scale', 'Spacing', 'Colour', 'Components and states', 'Motion', 'RTL and Arabic text']
+  .map((h) => `## ${h}\nSee the mockups.\n`)
+  .join('\n');
+
+/** The UI designer's and the design critic's files for an item, with any of them replaced or removed (null). */
+export function designFiles(slug: string, over: Record<string, string | null> = {}): Record<string, string> {
+  const all: Record<string, string | null> = {
+    'design.md': DESIGN_MD,
+    'design/checkout-desktop.png': 'png',
+    'design/checkout-phone.svg': '<svg/>',
+    'design-review.md': 'Holds on every principle.\nVerdict: PASS\n',
+    ...over,
+  };
+  return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== null).map(([f, c]) => [`.deir/features/${slug}/${f}`, c]));
+}
+
+/** Files that satisfy the Definition of Done for a Laravel + React project with UI (GD approved aside). */
 export function doneFiles(slug: string): Record<string, string> {
   const d = `.deir/features/${slug}`;
   return {
+    ...designFiles(slug),
     [`${d}/review.md`]: '# Review\nAll good.\nVerdict: PASS\n',
     [`${d}/security.md`]: '# Security\nNo findings.\nVerdict: PASS\n',
     [`${d}/qa.md`]: [

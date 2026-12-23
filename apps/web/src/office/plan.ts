@@ -46,7 +46,7 @@ export const DEMO_PLAN: OfficePlan = planFromRoster(
   ([
     ['leadership', 'Leadership', [['horus', 'Horus', 'Chief of staff', 'working', 'falcon']]],
     ['product', 'Product', [['thoth', 'Thoth', 'Researcher', 'working', 'scroll'], ['isis', 'Isis', 'Product', 'working']]],
-    ['design', 'Design', [['hathor', 'Hathor', 'UI designer', 'working'], ['bastet', 'Bastet', 'Design critic', 'idle']]],
+    ['design', 'Design', [['khepri', 'Khepri', 'UI designer', 'working'], ['bastet', 'Bastet', 'Design critic', 'idle']]],
     ['engineering', 'Engineering', [['imhotep', 'Imhotep', 'Architect', 'working', 'plans'], ['ptah', 'Ptah', 'Backend', 'working'],
       ['neith', 'Neith', 'Frontend', 'working'], ['khnum', 'Khnum', 'Mobile', 'idle'], ['shu', 'Shu', 'DevOps', 'working'], ['seshat', 'Seshat', 'Docs', 'idle']]],
     ['qa', 'Quality and security', [['maat', 'Maat', 'Reviewer', 'idle', 'feather'], ['anubis', 'Anubis', 'QA', 'idle', 'darkNemes'],

@@ -56,7 +56,7 @@ describe('privacy guard', () => {
     const doubled = scanText('a.json', JSON.stringify({ dir: path.join(repo, 'cache') }), paths);
     assert.equal(forward.length, 1);
     assert.equal(doubled.length, 1);
-    assert.match(forward[0]!.why, /this clone/);
+    assert.match(forward[0]!.why, /this clone|your home folder/, 'the clone may sit under the home folder');
   });
 
   it('refuses a commit that names a path of this machine or adds its local settings, and lets a clean one through', () => {

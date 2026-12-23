@@ -6,6 +6,11 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+## 0.2.0 - 2026-12-24
+
+After updating, open the dashboard's Updates page (or run `deir sync --all`) to bring the agent files of your projects
+up to date. Node.js 24 or newer is required.
+
 ### Added
 
 - **A Team page, and departments of your own.** The sidebar's Team page lists every department of an organization
@@ -62,7 +67,7 @@ Every notable change to Deir is recorded here. The format follows
 - **Custom agents.** Add your own agents to an organization from an agent file (Markdown with frontmatter: role,
   name, description, department, model tier, tools, disallowed tools, permission mode, capabilities). `deir agent
   add --file <f> | --stdin`, `deir agent copy <existing> <role> --name <Name>`, `deir agent list|show|remove`, and
-  the organization page's Custom agents card (upload, paste, copy an agent, or step by step; owners and admins).
+  the Team page's Custom agents card (owners and admins).
   They render, pick skills and are guarded like the built-in agents. Only people create or change them: the CLI
   and the guard refuse agents.
 - **Pages for synced projects on a server.** A project on a server shows what the linked laptops sent:
@@ -79,7 +84,7 @@ Every notable change to Deir is recorded here. The format follows
 - **Two more roles: approver and billing.** An approver decides the gates (G1, G2 and the design gate GD) and
   works on projects, but decides no budget raise, skill or release, and does not invite people or swap
   skills. Billing reads and sets budgets, nothing else. Both work for organizations and single projects, in
-  invites, `deir member add --role` and the Team page, whose Roles card now shows the office's own rule table. Stored roles keep working.
+  invites, `deir member add --role` and the Members page, whose Roles card now shows the office's own rule table. Stored roles keep working.
 
 ### Changed
 

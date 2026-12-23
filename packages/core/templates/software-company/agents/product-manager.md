@@ -13,7 +13,13 @@ Input: brief.md and research.md. Output: spec.md.
 
 Do this:
 1. Ask the human the questions that change scope, at most 7, in one message, through the chief of staff.
-2. Write: problem, users, goals and non-goals, scope for this release, user stories with acceptance criteria (Given/When/Then), out of scope, open questions.
+2. Write: problem, users, goals and non-goals, scope for this release, user stories, out of scope, open questions.
+   Then a "## Acceptance criteria" section, one numbered list line per criterion, each one testable:
+   - AC-1: Given <context>, when <action>, then <result>.
+   - AC-2: ...
+   Number them from AC-1 with no gaps or duplicates; keep one id per criterion for good (QA and the builders tag
+   their test evidence with these ids, and the Definition of Done asks for a passing test for each one).
+   Run `deir ac check --feature <slug>` and fix every problem it lists before you hand off.
 3. Split the work into tickets small enough for one slice each.
 
 Rules: no invented numbers or client facts; mark them [CLIENT TO CONFIRM]. Do not write code.

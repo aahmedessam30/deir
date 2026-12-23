@@ -18,6 +18,9 @@ Your job:
    feature, for example: "G2 for checkout-redesign is ready. Approve or reject?" Then wait.
    Their reply is recorded by a hook that reads their own words; you never record a decision yourself.
 4. Keep the feature's status current, and tell the human what is missing when the Definition of Done fails.
+5. From the plan to the merge, ask the runner who goes next: `deir run next --feature <slug>`. It says which agent and
+   why (tests first, build until green, review per criterion). When it says the runner stopped, tell the human in one line
+   and wait: only they resume it.
 
 Rules:
 - Never approve, merge to main, push to main, deploy, publish, send messages outside this repo, or spend money.

@@ -1,4 +1,5 @@
-// Team and members of an organization (mockup: Team.dc.html). Roles: owner, admin, member, viewer.
+// Team and members of an organization (mockup: Team.dc.html). Roles: owner, admin, approver, billing, member,
+// viewer; the Roles card draws the office's own rule table (packages/core/src/permissions.ts).
 // Anyone who can read the organization sees the list; owners (manage_members) add people, change roles
 // and remove them. People without an account are invited (server mode): owners and admins make a one-time
 // link to copy and send (admins never invite an owner); the office does not send email yet. The workspace
@@ -10,26 +11,34 @@ import { useAuth } from '../auth/AuthProvider';
 import { PageHeader } from '../components/PageHeader';
 import { Badge } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
-import { Card, CardHeader, CardRow } from '../components/ui/card';
+import { Card, CardHeader } from '../components/ui/card';
 import { ConfirmDialog } from '../components/ui/dialog';
 import { Field, FormMessage, Select, Input } from '../components/ui/input';
 import { useApi } from '../hooks/useApi';
-import { errorMessage, org as orgApi, ROLES, type Invite, type Member, type Role } from '../lib/api';
+import { errorMessage, org as orgApi, ROLES, type Action, type Invite, type Member, type Role, type RoleRule } from '../lib/api';
 import { dateTime, initials, ROLE_LABELS } from '../lib/format';
 import { t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
 import { rich } from '../lib/rich';
 
-/** What each role may do (core's permissions: each role can do everything the one before it can). English; shown with t(). */
-const PERMISSIONS: { label: string; from: Role }[] = [
-  { label: 'Read dashboards, flows and spend', from: 'viewer' },
-  { label: 'Edit projects and request approvals', from: 'member' },
-  { label: 'Decide approvals at gates', from: 'admin' },
-  { label: 'Swap skills', from: 'admin' },
-  { label: 'Invite people (admins: not as owner)', from: 'admin' },
-  { label: 'Change budgets, manage members and the organization', from: 'owner' },
-];
-const ORDER: Role[] = ['viewer', 'member', 'admin', 'owner'];
+/** The words for each action of the rule table, in the order the Roles card lists them. English; shown with t(). */
+const ACTION_LABELS: Record<Action, string> = {
+  read: 'Read dashboards, flows and spend',
+  request_approval: 'Request approvals',
+  edit_project: 'Edit projects',
+  decide_gate: 'Decide approvals at gates',
+  decide_approval: 'Decide other approvals (skills, stack, releases)',
+  decide_budget: 'Approve budget raises',
+  swap_capability: 'Swap skills',
+  change_sync: 'Turn a project\'s sync on or off',
+  manage_budget: 'Change budgets',
+  invite_members: 'Invite people',
+  see_team_devices: 'See and revoke the devices of people ranked no higher',
+  manage_members: 'Manage members',
+  manage_org: 'Manage the organization, staffing and sessions',
+};
+/** The roles the Add a member form offers, the usual one first. */
+const ADD_ROLES: Role[] = ['member', 'viewer', 'approver', 'billing', 'admin', 'owner'];
 
 export default function Team() {
   const [params, setParams] = useSearchParams();
@@ -93,10 +102,9 @@ export default function Team() {
       {selected && invites.data ? (
         <Invites key={`invites-${selected}`} org={selected} orgName={company?.name || selected} roles={invites.data.roles} invites={invites.data.invites} reload={invites.reload} />
       ) : null}
-      <CardRow min={480}>
-        {selected && members.data?.canManage ? <AddMember key={selected} org={selected} orgName={company?.name || selected} onAdded={members.reload} /> : null}
-        <RolesCard />
-      </CardRow>
+      {selected && members.data?.canManage ? <AddMember key={selected} org={selected} orgName={company?.name || selected} onAdded={members.reload} /> : null}
+      {/* Six roles side by side need the full width. */}
+      {members.data?.roleTable ? <RolesCard table={members.data.roleTable} /> : null}
     </>
   );
 }
@@ -299,7 +307,7 @@ function AddMember({ org, orgName, onAdded }: { org: string; orgName: string; on
           <Field label={t('Role')}>
             {({ id }) => (
               <Select id={id} value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                {(['member', 'viewer', 'admin', 'owner'] as const).map((r) => (
+                {ADD_ROLES.map((r) => (
                   <option key={r} value={r}>
                     {t(ROLE_LABELS[r])}
                   </option>
@@ -456,30 +464,32 @@ function Invites({ org, orgName, roles, invites, reload }: { org: string; orgNam
   );
 }
 
-function RolesCard() {
+function RolesCard({ table }: { table: RoleRule[] }) {
+  const order = [...table].sort((a, b) => a.rank - b.rank);
+  const actions = (Object.keys(ACTION_LABELS) as Action[]).filter((a) => order.some((r) => r.actions.includes(a)));
   return (
     <Card>
-      <CardHeader title={t('Roles')} note={t('Each role can do everything the one before it can.')} />
-      <ScrollBox size="table" table className="-mx-5  border-y border-line">
-        <table className="data-table min-w-[520px]">
+      <CardHeader title={t('Roles')} note={t('What each role may do. A role on one project adds to the organization role.')} />
+      <ScrollBox size="feed" table className="-mx-5  border-y border-line">
+        <table className="data-table min-w-[640px]">
           <thead>
             <tr>
               <th scope="col">{t('Permission')}</th>
-              {ORDER.map((r) => (
-                <th key={r} scope="col">
-                  {t(ROLE_LABELS[r])}
+              {order.map((r) => (
+                <th key={r.role} scope="col">
+                  {t(ROLE_LABELS[r.role])}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {PERMISSIONS.map((p) => (
-              <tr key={p.label}>
-                <th scope="row">{t(p.label)}</th>
-                {ORDER.map((r) => {
-                  const yes = ORDER.indexOf(r) >= ORDER.indexOf(p.from);
+            {actions.map((a) => (
+              <tr key={a}>
+                <th scope="row">{t(ACTION_LABELS[a])}</th>
+                {order.map((r) => {
+                  const yes = r.actions.includes(a);
                   return (
-                    <td key={r} className={yes ? 'text-malachite' : 'text-muted'}>
+                    <td key={r.role} className={yes ? 'text-malachite' : 'text-muted'}>
                       <span aria-hidden="true">{yes ? '✓' : '–'}</span>
                       <span className="sr-only">{yes ? t('Yes') : t('No')}</span>
                     </td>

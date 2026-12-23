@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { buildGraph, checkDesign, decide, isUiFile, listApprovals, loadContext, loadFeature, requestApproval } from '@deir/core';
-import { deir, DESIGN_MD, designFiles, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, DESIGN_MD, designFiles, hook, initProject, sandbox, testsFirst, writeFiles, type Sandbox } from './helpers.js';
 
 describe('design gate', () => {
   let sb: Sandbox;
@@ -56,6 +56,7 @@ describe('design gate', () => {
     const ctx = loadContext(repo);
     for (const kind of ['G1', 'G2'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
     writeFiles(repo, designFiles(slug));
+    testsFirst(repo, slug);
     const refused = run(['handoff', '--feature', slug, '--from', 'imhotep', '--to', 'neith']);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /gate GD for pricing-page is not approved/);
@@ -84,7 +85,10 @@ describe('design gate', () => {
     writeFiles(repo, { [`.deir/features/${slug}/plan.md`]: '# Plan\n' });
     assert.match(stop(), /plan is written and waits for G2.*The design goes on meanwhile/);
     approve('G2');
+    testsFirst(repo, slug);
     assert.equal(hand('imhotep', 'ptah').status, 0, 'the backend does not wait for the design');
+    const next = () => run(['run', 'next', '--feature', slug]).stdout;
+    assert.match(next(), /next backend-builder: .*the UI builders wait for the design: design\.md/);
     assert.notEqual(hand('imhotep', 'neith').status, 0);
     assert.match(run(['feature', 'status', slug]).stdout, /design: not ready, the UI builders wait \(missing: design\.md/);
 
@@ -102,6 +106,7 @@ describe('design gate', () => {
     assert.equal(write('ptah', files[0]![1]).status, 2, 'GD still holds it');
     approve('GD');
     assert.equal(write('ptah', files[0]![1]).status, 0);
+    assert.match(next(), /next backend-builder \+ frontend-builder: (?!.*wait)/);
     assert.match(run(['feature', 'status', slug]).stdout, /design: ready/);
   });
 

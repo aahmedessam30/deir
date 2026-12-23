@@ -52,14 +52,17 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('managing Deir accounts or members (a human runs "deir user" and "deir member" in their own terminal)', new RegExp(DEIR + String.raw`(?:user|member)s?\s+(?:add|list|ls|passwd|password|remove|rm|del|delete|reset-link|reset|profile|sessions?|revoke)\b`, 'i')),
   re('changing a budget or setting a stack (the human decides: "deir budget set" and "deir stack set" are theirs; agents use "deir stack propose")', new RegExp(DEIR + String.raw`(?:budget|stack)\s+set\b`, 'i')),
   re('resuming paused work (the human runs "deir feature resume" in their own terminal, or approves the gate)', new RegExp(DEIR + String.raw`feature\s+resume\b`, 'i')),
+  re('resuming a runner that stopped at its limit of failed rounds (the human runs "deir run resume" in their own terminal)', new RegExp(DEIR + String.raw`run\s+resume\b`, 'i')),
   re('changing the guard rules (the human runs "deir guard set" in their own terminal)', new RegExp(DEIR + String.raw`guard\s+set\b`, 'i')),
   re('changing who works on a project or which flow it follows (the human runs "deir staff" and "deir flow use", uses the dashboard, or says it in chat)', new RegExp(DEIR + String.raw`(?:staff\s+(?:enable|disable|reset|add|remove)|flow\s+use)\b`, 'i')),
+  re('creating or changing custom agents (a human runs "deir agent add|copy|remove" in their own terminal, or uses the organization page)', new RegExp(DEIR + String.raw`agents?\s+(?!(?:list|ls|show|format)(?=\s|$|[|;&]))\S`, 'i')),
   re('moving a project between organizations (the human runs "deir project move" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+(?:move|mv)\b`, 'i')),
   re('turning a project\'s sync with the server off or on (the human runs "deir project sync" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+sync\b[^|;&\n]*\s(?:on|off)(?=\s|$|[|;&])`, 'i')),
   re('linking this laptop to a server or unlinking it (the human runs "deir link" and "deir unlink" in their own terminal)', new RegExp(DEIR + String.raw`(?:link\s+(?!status\b)\S|unlink\b)`, 'i')),
   re('opening the office on a phone or managing paired phones (the human runs "deir share" in their own terminal)', new RegExp(DEIR + String.raw`share\b`, 'i')),
   re("touching the key of this laptop's server link (DEIR_HOME/link.key)", /(?:^|[\s"'=/\\])link\.key\b/i),
   re("touching the phone share's keys and state (DEIR_HOME/share)", /(?:\.deir|DEIR_HOME\}?)[/\\]share\b|(?:^|[\s"'=/\\])share[/\\]tls\b/i),
+  re('touching the custom agent files (DEIR_HOME/.../agents; a human runs "deir agent")', /(?:\.deir|DEIR_HOME\}?)[/\\](?:companies[/\\][^/\\\s"']+|workspace)[/\\]agents(?:[/\\]|\b)/i),
   re('touching Deir login data (DEIR_HOME/auth)', /(?:\.deir|DEIR_HOME\}?)[/\\]auth\b|(?:^|[\s"'=/\\])auth[/\\](?:users|sessions|members|resets)\.json\b/i),
   { why: 'reading .env secrets', test: (c) => /(?:^|[\s"'=<>/\\:(])\.env(?:\.(?!example\b)[\w-]+)?(?=$|[\s"';|&)>])/i.test(c) },
   re('skipping permission checks', /--dangerously-skip-permissions\b|\bbypassPermissions\b/),
@@ -107,6 +110,8 @@ export function isProtectedPath(p: string): boolean {
   if (/(?:^|\/)\.deir\/companies\/[^/]+\/(?:company|projects|roster|capabilities)\.yaml$/.test(norm)) return true;
   // The workspace scope of standalone projects: same files, DEIR_HOME/workspace/.
   if (/(?:^|\/)\.deir\/workspace\/(?:company|projects|roster|capabilities)\.yaml$/.test(norm)) return true;
+  // Custom agent files of an organization or of the workspace: only a human adds or changes an agent.
+  if (/(?:^|\/)\.deir\/(?:companies\/[^/]+|workspace)\/agents\/[^/]+$/.test(norm)) return true;
   if (/(?:^|\/)\.deir\/githooks\//.test(norm)) return true;
   return /(?:^|\/)\.claude\/settings(?:\.local)?\.json$/.test(norm);
 }
@@ -155,7 +160,7 @@ export function decideToolCall(
   if ((tool === 'Grep' || tool === 'Glob') && isAuthPath(asString(ti.path))) return 'reading Deir login data (DEIR_HOME/auth)';
   if (FILE_TOOLS.has(tool) && isSharePath(fp)) return "reading or writing the phone share's keys and state (DEIR_HOME/share)";
   if ((tool === 'Grep' || tool === 'Glob') && isSharePath(asString(ti.path))) return "reading the phone share's keys and state (DEIR_HOME/share)";
-  if (WRITE_TOOLS.has(tool) && isProtectedPath(fp)) return 'writing a file only deir writes (approvals, ledger, skills lock, project config, capability overrides, company budgets, hook settings)';
+  if (WRITE_TOOLS.has(tool) && isProtectedPath(fp)) return 'writing a file only deir writes (approvals, ledger, skills lock, project config, capability overrides, company budgets, custom agent files, hook settings)';
   if ((tool === 'Grep' || tool === 'Glob') && isSecretPath(asString(ti.path))) return 'reading .env secrets';
   if (tool.startsWith('mcp__')) {
     const action = (tool.split('__').pop() ?? '').replace(/([a-z0-9])([A-Z])/g, '$1_$2');

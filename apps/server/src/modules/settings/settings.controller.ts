@@ -124,7 +124,7 @@ export class SettingsController {
   settings(@User() user: Principal): unknown {
     const runtimes = this.runtimes(user);
     const sources = new Map<string, { source: string; skills: Set<string>; projects: Set<string>; pinned: number; unpinned: number }>();
-    for (const ctx of allContexts(this.home).filter((x) => canCtx(user, 'read', x))) {
+    for (const ctx of allContexts(this.home, this.options.mode === 'server').filter((x) => canCtx(user, 'read', x))) {
       for (const r of resolveAll(ctx.project, ctx.company, this.home)) {
         for (const m of r.binding.skills) {
           const key = m.source ?? '(no source)';

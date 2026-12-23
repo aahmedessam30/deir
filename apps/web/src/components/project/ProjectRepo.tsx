@@ -142,7 +142,7 @@ export function FlowsCard({ data, org, project, reload }: { data: ProjectOvervie
             </div>
           </div>
           <p className="m-0 text-[13px] text-muted">{f.reason}</p>
-          {data.can.manage_budget ? (
+          {data.can.manage ? (
             <div className="flex flex-wrap gap-2" role="group" aria-label={f.flow === 'feature' ? t('Choose the feature flow') : t('Choose the issue flow')}>
               {MODES.map((m) => (
                 <Button

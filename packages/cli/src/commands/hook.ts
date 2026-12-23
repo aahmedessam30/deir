@@ -8,7 +8,7 @@ import {
   requestBudgetRaise, sessionContext, StackNotApprovedError, tryLoadContext, updateFeature, type ProjectContext,
   parseStaffIntent, setProjectDepartment, realPath, recordSession, loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention,
   roleTitle, readPreferences, heavyCommandIn, heavyPatterns, type SessionKind, findProjectRoot, guardPolicy, loadProject,
-  noteSessionName, roleForAgentType, designPending, isUiFile,
+  noteSessionName, roleForAgentType, designPending, isUiFile, loadLane, recordReview, RunRefusedError, runNextLine, runStatus,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -328,12 +328,18 @@ function stopEvent(input: HookInput, subagent: boolean): number {
         });
         notes.push(`handoff recorded: ${role} -> ${fields.to}`);
       } catch (e) {
-        notes.push(e instanceof GateNotApprovedError || e instanceof StackNotApprovedError || e instanceof FeaturePausedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`);
+        notes.push(e instanceof GateNotApprovedError || e instanceof StackNotApprovedError || e instanceof FeaturePausedError || e instanceof RunRefusedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`);
       }
     } else {
       updateFeature(ctx.project.root, slug, (s) => {
         if (s.agents[role]?.status !== 'done') s.agents[role] = { status: 'stopped', at: new Date().toISOString() };
       });
+      // A reviewer that stopped without a handoff line: its per-criterion verdicts still count for the round.
+      try {
+        recordReview(ctx.project, slug, role);
+      } catch (e) {
+        if (e instanceof RunRefusedError) notes.push(e.message);
+      }
     }
   }
 
@@ -342,6 +348,15 @@ function stopEvent(input: HookInput, subagent: boolean): number {
   const wait = featureWait(ctx.project.root, feature);
   if (wait) {
     notes.push(featureWaitLine(feature, wait));
+    emit({ systemMessage: `Deir: ${notes.join(' ')}` });
+    return 0;
+  }
+  // The runner's loop is not through yet: say who goes next and why, in one line, instead of the whole DoD.
+  const run = runStatus(ctx.project, slug);
+  const steps = loadLane(feature.lane).steps;
+  const atBuild = steps.findIndex((s) => s.id === feature.stage) >= steps.findIndex((s) => s.role === 'builders');
+  if (run.active && run.stage !== 'passed' && atBuild) {
+    notes.push(runNextLine(run));
     emit({ systemMessage: `Deir: ${notes.join(' ')}` });
     return 0;
   }

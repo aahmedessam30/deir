@@ -11,9 +11,15 @@ export class TransportError extends Error {
   }
 }
 
+/**
+ * The projects the server shares with this device. `accepts`: the extra payload fields it takes (SYNC_EXTRAS);
+ * left out by an older server, which then gets the first payloads only.
+ */
+export type SharedProjects = (SyncProject & { name?: string; role?: string | null })[] & { accepts?: string[] };
+
 /** The calls the runner makes. Each throws TransportError. */
 export interface SyncTransport {
-  projects(): Promise<(SyncProject & { name?: string; role?: string | null })[]>;
+  projects(): Promise<SharedProjects>;
   push(items: PushItem[]): Promise<PushResult[]>;
   pull(cursor: number, limit?: number): Promise<{ items: DownItem[]; next_cursor: string | null }>;
   /** Holds the stream open and calls `onItem` per item, until `signal` aborts or the stream ends (resolves). */
@@ -76,8 +82,10 @@ export class HttpSyncTransport implements SyncTransport, HeartbeatTransport {
     }
   }
 
-  async projects(): Promise<(SyncProject & { name?: string; role?: string | null })[]> {
-    return (await this.json<{ projects: (SyncProject & { name?: string; role?: string | null })[] }>('GET', '/api/sync/projects')).projects ?? [];
+  async projects(): Promise<SharedProjects> {
+    const answer = await this.json<{ projects?: SharedProjects; accepts?: unknown }>('GET', '/api/sync/projects');
+    const accepts = Array.isArray(answer.accepts) ? answer.accepts.filter((x): x is string => typeof x === 'string') : [];
+    return Object.assign([...(answer.projects ?? [])], { accepts });
   }
 
   async push(items: PushItem[]): Promise<PushResult[]> {

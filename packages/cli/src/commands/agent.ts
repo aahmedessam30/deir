@@ -1,0 +1,114 @@
+// deir agent list|show|format | add --file <f> | add --stdin | copy <existing> <role> --name <n> | remove <role>
+// Custom agents of an organization (--org <id>) or of the workspace of standalone projects (--none); with
+// neither, the scope of the project in this folder. Only a human adds, copies or removes one:
+// agents are refused here and by the guard.
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import {
+  AGENT_FILE_FORMAT, AgentFileError, addCustomAgent, agentFileOf, copyAgent, listCustomAgents, loadContext, removeCustomAgent, scopeProjectRoots, tryLoadContext, deirHome,
+} from '@deir/core';
+import { isAgentSession, out, outJson, parse, readStdin, UsageError } from '../args.js';
+import { syncProject } from '../render.js';
+
+const USAGE = 'usage: deir agent list [--json] | show <role> | format | add --file <agent.md> | add --stdin | copy <existing> <new-role> --name <Name> | remove <role>   [--org <id> | --none] [--replace]';
+
+function humanOnly(): void {
+  if (isAgentSession()) throw new UsageError('only a human adds, copies or removes custom agents: run it in your own terminal or use the organization page');
+}
+
+function scopeOf(a: ReturnType<typeof parse>, home: string): string | null {
+  if (a.str('org') && a.bool('none')) throw new UsageError('use --org <id> or --none, not both');
+  if (a.str('org')) return a.str('org') ?? null;
+  if (a.bool('none')) return null;
+  const ctx = tryLoadContext(process.cwd(), home);
+  if (!ctx) throw new UsageError('no project here: say --org <id>, or --none for the standalone projects');
+  return ctx.project.company;
+}
+
+function label(org: string | null): string {
+  return org ? `organization ${org}` : 'the standalone projects';
+}
+
+/** Render every project of the scope on this machine again; printable lines. */
+function renderScope(org: string | null, home: string): string[] {
+  const lines: string[] = [];
+  for (const root of scopeProjectRoots(org, home)) {
+    try {
+      const { lines: l } = syncProject(loadContext(root, home), { githooks: false });
+      lines.push(`${path.basename(root)}: ${l[0] ?? 'rendered'}`);
+    } catch (e) {
+      lines.push(`${path.basename(root)}: not rendered (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+  return lines;
+}
+
+function problemLines(e: unknown): never {
+  if (e instanceof AgentFileError) throw new UsageError(['the agent file has problems:', ...e.problems.map((p) => `  - ${p.field === 'file' ? '' : `${p.field}: `}${p.message}`)].join('\n'));
+  throw e;
+}
+
+export async function agentCommand(argv: string[]): Promise<number> {
+  const [sub, ...rest] = argv;
+  const a = parse(rest, { org: { type: 'string' }, none: { type: 'boolean' }, file: { type: 'string' }, stdin: { type: 'boolean' }, name: { type: 'string' }, replace: { type: 'boolean' }, json: { type: 'boolean' } });
+  const home = deirHome();
+  if (sub === 'format') {
+    out(AGENT_FILE_FORMAT);
+    return 0;
+  }
+  if (!sub || sub === 'list' || sub === 'ls') {
+    const org = scopeOf(a, home);
+    const { agents, problems } = listCustomAgents(org, home);
+    if (a.bool('json')) {
+      outJson({ agents: agents.map(({ text: _t, ...rest }) => rest), problems });
+      return 0;
+    }
+    if (!agents.length && !problems.length) out(`No custom agents in ${label(org)}. Add one: deir agent add --file <agent.md> (see "deir agent format").`);
+    for (const x of agents) out(`${x.enabled ? '✓' : '·'} ${x.name.padEnd(10)} ${x.role.padEnd(20)} ${x.department} · ${x.tier}${x.tools.length ? ` · tools ${x.tools.join(', ')}` : ''}`);
+    for (const p of problems) out(`! ${p.file}: not used (${p.problems.map((x) => `${x.field}: ${x.message}`).join('; ')})`);
+    return 0;
+  }
+  if (sub === 'show') {
+    const key = a.positionals[0];
+    if (!key) throw new UsageError(USAGE);
+    process.stdout.write(agentFileOf(scopeOf(a, home), key, home));
+    return 0;
+  }
+  if (sub === 'add' || sub === 'copy' || sub === 'remove' || sub === 'rm') {
+    humanOnly();
+    const org = scopeOf(a, home);
+    let done: string;
+    if (sub === 'add') {
+      const file = a.str('file');
+      if (!file && !a.bool('stdin')) throw new UsageError(USAGE);
+      const text = file && file !== '-' ? readFileSync(file, 'utf8') : await readStdin();
+      if (!text.trim()) throw new UsageError('the agent file is empty');
+      let agent;
+      try {
+        agent = addCustomAgent(org, text, home, { replace: a.bool('replace') });
+      } catch (e) {
+        problemLines(e);
+      }
+      done = `Added ${agent.name} (${agent.role}) to ${label(org)}.`;
+    } else if (sub === 'copy') {
+      const [from, role] = a.positionals;
+      const name = a.str('name');
+      if (!from || !role || !name) throw new UsageError(USAGE);
+      let agent;
+      try {
+        agent = copyAgent(org, from, role, name, home);
+      } catch (e) {
+        problemLines(e);
+      }
+      done = `Copied ${from} into ${agent.name} (${agent.role}) in ${label(org)}. Change it: deir agent show ${agent.role} > ${agent.role}.md, edit, then deir agent add --file ${agent.role}.md --replace`;
+    } else {
+      const key = a.positionals[0];
+      if (!key) throw new UsageError(USAGE);
+      done = `Removed the custom agent ${removeCustomAgent(org, key, home)} from ${label(org)}.`;
+    }
+    out(done, ...renderScope(org, home));
+    if (sub !== 'remove' && sub !== 'rm') out('A project with its own staff list gets the new agent once you add it there: deir staff add <role>.');
+    return 0;
+  }
+  throw new UsageError(USAGE);
+}

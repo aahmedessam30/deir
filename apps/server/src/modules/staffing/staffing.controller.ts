@@ -26,7 +26,7 @@ export class StaffingController {
   private staff(user: Principal, org: string | null, project: string, raw: unknown): { ok: true } {
     const home = this.options.home;
     needProject(user, 'manage_org', org, project);
-    const ctx = projectContext(home, org, project);
+    const ctx = projectContext(home, org, project, this.options.mode === 'server');
     const body = asRecord(raw);
     const department = asString(body.department);
     const role = asString(body.role);

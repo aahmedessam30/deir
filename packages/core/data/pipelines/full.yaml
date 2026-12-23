@@ -4,6 +4,8 @@
 # The plan starts after the spec, beside the design. GD, the mockups and the critic's PASS hold only the UI builders.
 name: full
 description: New feature from brief to human merge, with spec (G1) and plan (G2) approvals.
+dod:
+  acceptance: required   # spec.md must have numbered criteria (- AC-1: ...), also for an item already in progress
 steps:
   - { id: brief,         role: chief-of-staff,    reads: [],                                       writes: [brief.md] }
   - { id: research,      role: researcher,        reads: [brief.md],                               writes: [research.md] }

@@ -41,11 +41,17 @@ tests:                        # rows the "## Test evidence" table in qa.md must 
   game:     { when: "stack has game" }          # engine tests (Unity Test Framework, GUT for Godot, Unreal automation)
   # Format, one row per suite, in qa.md:
   # ## Test evidence
-  # | suite | command | result |
-  # | --- | --- | --- |
-  # | backend | php artisan test | PASS (118 passed) |
+  # | suite | command | result | ac |
+  # | --- | --- | --- | --- |
+  # | backend | php artisan test | PASS (118 passed) | AC-1,AC-2 |
+  # The "ac" column is optional: the acceptance criteria the row proves ("deir evidence add ... --ac AC-1,AC-2").
   # A repo with no test framework (or project.yaml "tests: none") shows build, lint and typecheck rows instead,
   # each PASS or "N/A (no lint in this project)", at least one PASS; qa.md then suggests the first tests.
+
+# Acceptance criteria: when spec.md (plan.md in the fix lane) lists "- AC-1: <text>", "- AC-2: ...", numbered from
+# AC-1 with no gaps, each one needs a PASS row tagged with it above and no FAIL row. The full
+# lane requires criteria ("dod: { acceptance: required }"), also for an item already in progress. On the other lanes a
+# spec without criteria is checked as before ("auto"); "none" skips the check.
 
 docs:                         # docs.md must exist and name what was updated
   file: docs.md

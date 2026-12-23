@@ -8,7 +8,7 @@ import { getUser, listMembers, workspaceOwnerId } from './auth.js';
 import { homeDb, type Database } from './db/database.js';
 import { readSetting, writeSetting } from './db/settings.js';
 import { deirHome } from './paths.js';
-import { roleIn, type Principal } from './permissions.js';
+import { roleAllows, roleIn, roleRank, type Principal } from './permissions.js';
 import { sha256 } from './util/hash.js';
 
 export const LINK_CODE_TTL_MS = 10 * 60 * 1000;
@@ -234,12 +234,9 @@ function info(row: DeviceRow, home: string): DeviceInfo {
   };
 }
 
-/** Role order: nobody sees or revokes the devices of someone ranked above them. */
-const RANK: Record<string, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
-
 /**
  * The users whose devices this person sees and may revoke: themselves; the workspace owner, everybody;
- * an owner or admin of an organization, its members ranked no higher than they are there (an admin never
+ * an owner or admin of an organization (see_team_devices), its members ranked no higher than they are there (an admin never
  * reaches an owner's devices, and nobody but the workspace owner reaches the workspace owner's). null
  * means everybody.
  */
@@ -249,9 +246,10 @@ function deviceScope(viewer: Principal, home: string): Set<string> | null {
   const users = new Set([viewer.id]);
   for (const org of Object.keys(viewer.roles)) {
     const role = roleIn(viewer, org);
-    if (role !== 'owner' && role !== 'admin') continue;
+    if (!role || !roleAllows(role, 'see_team_devices')) continue;
+    // Role order (permissions.ts): nobody sees or revokes the devices of someone ranked above them.
     for (const m of listMembers(org, home)) {
-      if (m.userId === top || (RANK[m.role] ?? 0) > RANK[role]) continue;
+      if (m.userId === top || roleRank(m.role) > roleRank(role)) continue;
       users.add(m.userId);
     }
   }

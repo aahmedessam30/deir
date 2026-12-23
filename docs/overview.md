@@ -69,7 +69,71 @@ lanes:
   Definition of Done (review.md and docs.md only) → your merge.
 - **full** (features) and **design** work as before, with GD after the design review. `fast` still exists for a
   project that allows it, with the same design steps as the fix lane.
-- A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs }`).
+- A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs, acceptance: auto|required|none }`).
+
+## Numbered acceptance criteria
+
+The product manager writes each acceptance criterion in `spec.md` as one list line, numbered from AC-1 with no
+gaps or duplicates (the fix lane has no spec: the architect writes them in `plan.md`):
+
+```
+## Acceptance criteria
+- AC-1: Given a guest, when they send the contact form, then the message reaches the inbox.
+- AC-2: Given an empty email field, when they send, then the form shows the error inline.
+```
+
+- `deir ac check [--feature <slug>]` checks the format and exits 1 on a gap, a duplicate, a line that looks like a
+  criterion but is written another way (`AC1`, `1. AC-1:`, `AC-01`), a criterion with no text, or no criteria at
+  all. `--file <path>` checks a draft anywhere. `deir ac list` prints them.
+- QA and the builders tag each test evidence row with the criteria it proves, in an `ac` column of the qa.md table:
+  `deir evidence add --suite backend --command "php artisan test" --result "PASS (118 passed)" --ac AC-1,AC-2`.
+  It creates qa.md or the table when missing, adds the column to an older three-column table, keeps a closing
+  `Verdict:` line last, and replaces the row of a re-run (same suite and command). Unknown ids are refused.
+- The Definition of Done then asks for each criterion: at least one PASS row tagged with it and no FAIL row
+  ("AC-2 has no passing test", "AC-3 has a failing test"), a right format, and no tag naming a criterion the spec
+  does not have. `deir ac status` shows the same per criterion (exit 1 until all pass).
+- The full lane requires criteria, and features already in progress follow the rule too: with none, the Definition of
+  Done fails and says to add `- AC-1: <text>` lines to spec.md. Deir also refuses to hand such a feature to a builder,
+  and `deir ac check`, `deir ac status` and `deir approval request --kind G1` (or G2) say it earlier.
+- A lane's `dod.acceptance` picks the rule: `required` (the full lane: a spec without criteria fails), `auto` (the
+  default: checked when the spec has criteria) or `none`; a lane with `tests: none` defaults to `none`.
+- A suite may now have several rows (one per command). For the suite checks the first failing row wins, then the
+  first passing one.
+
+## The runner: tests first, build until green, review per criterion
+
+When the spec (plan in the fix lane) has numbered criteria, the lane has a build step and the project has a test
+framework, Deir runs the work from the plan to the merge as a loop, and checks every handoff against it. The chief
+of staff does not decide the order: `deir run next --feature <slug>` names the agent that goes next and why, and
+`deir run status` shows each criterion (RED run, test result, each reviewer's verdict, the round).
+
+1. **Tests first.** After G2 (after the brief in the fast lane) QA writes at least one failing test per criterion,
+   and no app code. It records the test files, which Deir hashes (`deir run tests --files tests/Feature/ContactTest.php`),
+   and the failing run of each criterion (`deir evidence add --stage red --suite backend --command "php artisan test --filter Contact" --result "FAIL (2 failed)" --ac AC-1,AC-2`).
+   The RED runs are kept with the item's status, not in the qa.md table. A handoff to the builders is refused until
+   every criterion has one.
+2. **Build until green.** The handoff from the builders to review (or to any later step) is refused while a criterion
+   has no passing tagged test row, or while a test file QA recorded changed with no recorded reason. A builder records
+   one with `deir run edit --file <path> --reason "<why>"`; the reviewers see it in `deir run status`.
+3. **Review by criterion.** The code reviewer (review.md) and QA (qa.md), on a different model from the builders,
+   give each criterion a verdict, one list line each:
+   ```
+   ## Acceptance criteria
+   - AC-1: PASS
+   - AC-2: FAIL: the thank-you note does not show on a phone
+   ```
+   Deir reads them when the reviewer hands off (or stops). A missing line, a FAIL with no reason, or a file unchanged
+   since the reviewer's previous round is refused.
+4. **FAIL loop.** A FAIL closes the round at once and sends the work back to the builders with its reason: nobody but
+   a builder hands it on. The round passes when every reviewer passes every criterion. After 3 failed rounds the runner
+   stops: no handoff goes on, the Stop hook says so in one line, and only you go on with `deir run resume` (3 more
+   rounds), or change the spec.
+5. The Definition of Done asks for the passed round as well.
+
+Features already in progress follow the runner too, even past the build. Such an item goes back to QA first:
+`deir run next` names the criteria that still need a RED run. QA writes their tests and runs them against the code from
+before the change (a worktree of the base branch, say), records both, and the loop goes on from there. An item without
+criteria on a lane that does not require them, or a project without a test framework, is checked as before.
 
 ## Design before code
 
@@ -137,7 +201,8 @@ pause, the Stop hook says so in one line ("<slug> waits for the human's approval
 listing the whole Definition of Done; a written spec whose G1 is not requested yet gets the command to request it.
 
 The dashboard (`deir office`) has Approve and Reject buttons (source `dashboard`; in server mode only
-admins and owners of that organization see and can use them). `deir approval decide`
+people whose role decides that kind of approval see and can use them: owners all kinds, admins all but
+budget raises, approvers G1, G2 and GD). `deir approval decide`
 exists for a human at a terminal (source `cli`); it refuses to run inside an agent session, and the guard
 blocks agents from running it or from writing the state database `deir.db`, `capabilities.lock.json`,
 `.deir/capabilities.yaml` or the hook settings.

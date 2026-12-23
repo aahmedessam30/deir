@@ -26,7 +26,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=24"
   },
   "workspaces": [
     "packages/core",

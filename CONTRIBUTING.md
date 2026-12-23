@@ -9,7 +9,7 @@ descriptions say what changed for users and how it was tested.
 
 ## Set up
 
-Requirements: Node.js 22.13 or later, git, and [Claude Code](https://docs.claude.com/en/docs/claude-code)
+Requirements: Node.js 24 or later (CI tests 24 and 26), git, and [Claude Code](https://docs.claude.com/en/docs/claude-code)
 for working with agents.
 
 ```

@@ -8,6 +8,13 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **Nothing of your machine goes in git.** Agent files and skills call the CLI `deir` instead of the full node
+  and script paths of your laptop, so a team can commit `.claude/`. A new pre-commit hook, and
+  `deir privacy check [--all]`, refuse a commit that adds `.claude/settings.local.json`, `.deir/local.yaml` or the
+  hook scripts, or that names your home folder, the clone's own path, `DEIR_HOME` or the Deir install.
+- `.deir/local.yaml` holds the settings of one machine. `heavy_lock` moved there from `.deir/project.yaml`
+  (the old place is still read, and the next save moves it).
+- `deir sync` keeps `.claude/settings.local.json` out of git in every clone when no rule of the repo ignores it.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 - **Design before code.** Every change people can see, however small, goes through a design step and its

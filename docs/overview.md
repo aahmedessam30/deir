@@ -29,8 +29,15 @@ sessions board, settings and profile, plus sign-in, setup and password reset.
   `.claude/settings.local.json` in exec form. Your other settings are kept.
 - **Codex** gets an `AGENTS.md` section and `.agents/skills`. **Cursor, OpenCode, Gemini CLI** and other
   tools that read `AGENTS.md` and Agent Skills use the `generic` runtime. They have no Deir hooks.
-- **Gates are local.** The PreToolUse guard and git hooks (`core.hooksPath=.deir/githooks`, pre-push and
-  pre-merge-commit) work with any git host or none: no protected branches, no required CI, no `gh`.
+- **Gates are local.** The PreToolUse guard and git hooks (`core.hooksPath=.deir/githooks`: pre-commit, pre-push
+  and pre-merge-commit) work with any git host or none: no protected branches, no required CI, no `gh`.
+- **What is this machine's stays on it.** The agent files and skills call the CLI `deir` (no paths of your
+  laptop), so a team can commit `.claude/`. Paths of this machine live in files git never gets:
+  `.claude/settings.local.json` (the hooks; `deir sync` lists it in `.git/info/exclude` when no rule of the repo
+  ignores it) and `.deir/local.yaml` (for example `heavy_lock`). The pre-commit hook, and `deir privacy check`
+  (`--all` for every tracked file), refuse a commit that adds one of these files or names your home folder, the
+  clone's own path, `DEIR_HOME` or the Deir install. If `deir` is not on PATH, run `npm link` in the Deir folder;
+  until then the session start tells the agents the full command.
 - **Files are the source of truth.** YAML, Markdown and JSONL in `DEIR_HOME` (default `~/.deir`) and in each
   repo's `.deir/`. No database in v0 (events go through an `EventStore` interface so SQLite can come later).
 
@@ -149,6 +156,7 @@ blocks agents from running it or from writing the state database `deir.db`, `cap
   tests folder; or `tests: none` in `.deir/project.yaml`) passes on `build`, `lint` and `typecheck` rows
   instead: each PASS, or `N/A` when the project has no such check, at least one PASS. `qa.md` then lists
   the first tests to add. `tests: present` always asks for the suites.
+- The pre-commit hook refuses a commit that would put a path or a settings file of this machine in git.
 - The pre-push and pre-merge-commit hooks refuse to put a feature on main/master while its DoD fails.
   A feature is found by its branch (`deir/<slug>`) or a `Deir-Feature: <slug>` commit trailer.
 - Budget: optional. Stop/SubagentStop hooks estimate spend from Claude Code transcripts into

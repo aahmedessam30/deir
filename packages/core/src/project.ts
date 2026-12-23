@@ -261,7 +261,8 @@ export function loadProject(root: string): Project {
   const preview = optString(cfg.preview);
   if (preview && /^https?:\/\//.test(preview)) project.preview = preview;
   if (Array.isArray(cfg.heavy)) project.heavy = asStringList(cfg.heavy).map((h) => h.trim()).filter(Boolean);
-  const heavyLock = optString(cfg.heavy_lock);
+  // A path on this machine: .deir/local.yaml (never committed) wins over the old place in project.yaml.
+  const heavyLock = optString(asRecord(readYaml(projectPaths(root).localConfig, {})).heavy_lock) ?? optString(cfg.heavy_lock);
   if (heavyLock && path.isAbsolute(heavyLock)) project.heavy_lock = heavyLock;
   if (cfg.tests === 'none' || cfg.tests === 'present') project.tests = cfg.tests;
   if (isRecord(cfg.guard)) project.guard = parseGuard(cfg.guard);
@@ -272,6 +273,27 @@ export function loadProject(root: string): Project {
     else project.budget = b.policy;
   }
   return project;
+}
+
+/** Settings of this machine only, in .deir/local.yaml (never committed). */
+export interface LocalConfig {
+  /** The repo's own heavy lock file on this machine (an absolute path); Deir takes it too, so both flows share one lock. */
+  heavy_lock?: string;
+}
+
+/** Write .deir/local.yaml (removed when it holds nothing). */
+export function saveLocalConfig(root: string, local: LocalConfig): void {
+  const file = projectPaths(root).localConfig;
+  const data: Record<string, unknown> = {};
+  if (local.heavy_lock) data.heavy_lock = local.heavy_lock;
+  if (!Object.keys(data).length) {
+    fs.rmSync(file, { force: true });
+    return;
+  }
+  writeYaml(file, data, [
+    'Deir settings of this machine only (paths on this laptop). Never committed: .deir/.gitignore keeps it out of git.',
+    "heavy_lock (optional): the repo's own heavy lock file (absolute path); Deir takes it too, so both flows share one lock.",
+  ].join('\n'));
 }
 
 /** Write .deir/project.yaml. */
@@ -296,7 +318,8 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
   if (cfg.git_exclude) data.git_exclude = true;
   if (cfg.preview) data.preview = cfg.preview;
   if (cfg.heavy) data.heavy = cfg.heavy;
-  if (cfg.heavy_lock) data.heavy_lock = cfg.heavy_lock;
+  // Machine paths never go in project.yaml (it may be committed): they live in .deir/local.yaml.
+  saveLocalConfig(root, { heavy_lock: cfg.heavy_lock });
   if (cfg.tests) data.tests = cfg.tests;
   if (cfg.guard) data.guard = cfg.guard;
   if (cfg.budget) data.budget = budgetToYaml(cfg.budget);
@@ -318,7 +341,6 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'git_exclude (optional): true in a team repo: Deir lists its own files in .git/info/exclude (local, never committed).',
       'preview (optional): a preview link template per feature, {slug} {branch} {branch_slug}, e.g. https://{branch_slug}.preview.example.com.',
       'heavy (optional): the commands that run one session at a time under the heavy lock (deir heavy run). Absent: the defaults; [] switches it off.',
-      "heavy_lock (optional): the repo's own heavy lock file (absolute path); Deir takes it too, so both flows share one lock.",
       'budget (optional): { mode: unlimited } or { mode: limited, monthly_usd: 50, daily_usd: 5 }.',
       'guard (optional, "deir guard set"): protected_branches (absent: main, master; [] for none), block and allow',
       '  (rule ids: force-push, reset-hard, discard, deploy on by default; stash, pr-merge off), and extra:',
@@ -425,7 +447,7 @@ export function setActiveFeature(root: string, slug: string): void {
 export function writeDeirGitignore(root: string): void {
   writeText(
     path.join(projectPaths(root).dir, '.gitignore'),
-    '# machine-local: hook scripts with absolute paths, session state\nlocal/\ngithooks/\n' +
+    '# machine-local: settings and paths of this laptop, hook scripts with absolute paths, session state, the heavy lock\nlocal.yaml\nlocal/\ngithooks/\nheavy.lock\n' +
       '# the state database lives in DEIR_HOME, never here; old state files kept after the one-time import\n*.db\n*.db-wal\n*.db-shm\n*.db-journal\n*.migrated-*\n',
   );
 }

@@ -35,6 +35,7 @@ const SharePair = lazy(() => import('./screens/SharePair'));
 const Setup = lazy(() => import('./screens/Setup'));
 const Skills = lazy(() => import('./screens/Skills'));
 const Team = lazy(() => import('./screens/Team'));
+const Updates = lazy(() => import('./screens/Updates'));
 
 /** A lazy screen with a loading line while its code arrives. */
 function page(Screen: LazyExoticComponent<ComponentType>) {
@@ -116,6 +117,7 @@ export function createRouter() {
             { path: '/budget', element: page(Budget) },
             { path: '/skills', element: page(Skills) },
             { path: '/team', element: page(Team) },
+            { path: '/updates', element: <ComputerOnly>{page(Updates)}</ComputerOnly> },
             { path: '/members', element: <ServerOnly>{page(Members)}</ServerOnly> },
             { path: '/settings', element: page(Settings) },
             { path: '/share', element: page(Share) },

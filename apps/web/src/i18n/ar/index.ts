@@ -10,6 +10,7 @@ import { link } from './link.js';
 import { share } from './share.js';
 import { phone } from './phone.js';
 import { agents } from './agents.js';
+import { updates } from './updates.js';
 
 const COMMON: Dictionary = {
   Standalone: 'مستقل',
@@ -61,4 +62,4 @@ const COMMON: Dictionary = {
   'Open project': 'فتح المشروع',
 };
 
-export const AR: Dictionary = { ...shell, ...work, ...setup, ...office, ...sessions, ...link, ...phone, ...share, ...agents, ...COMMON };
+export const AR: Dictionary = { ...shell, ...work, ...setup, ...office, ...sessions, ...link, ...phone, ...share, ...agents, ...updates, ...COMMON };

@@ -11,6 +11,7 @@ import {
   AgentAvatar, approvalKindLabel, budgetLabel, ColLabel, EmptyState, ErrorState, LiveBadge, LoadingState, OrgCartouche, requesterLabel, StatGrid, StatTile,
   stageLabel, usd, usdShort, useLiveReload, whereLabel,
 } from '../components/work/ui';
+import { UpdatesCard } from '../components/updates/UpdatesCard';
 import { PageHeader } from '../components/PageHeader';
 import { Badge } from '../components/ui/badge';
 import { ButtonLink } from '../components/ui/button';
@@ -122,6 +123,8 @@ function HomeBody({ data, reload, live }: { data: HomeData; reload: () => void; 
         <StatTile label={t('Agents working')} value={formatNumber(s.agents_working)} note={tp(s.working_projects, 'In {n} project', 'In {n} projects')} tone="live" to={paths.communications()} />
         <StatTile label={t('Spend this month')} value={usd(s.spend_month_usd)} note={t('{amount} today', { amount: usd(s.spend_today_usd) })} to={paths.budget()} />
       </StatGrid>
+
+      <UpdatesCard />
 
       <CardRow min={480}>
         <NeedsYou data={data} reload={reload} />

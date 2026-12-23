@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { deirHome, homePaths, templatesDir } from './paths.js';
-import { readText, readYaml, writeText, writeYaml } from './util/fs.js';
+import { parseYaml, readText, readYaml, writeText, writeYaml } from './util/fs.js';
 import { asArray, asBool, asNumber, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
 import { agentSlug, CUSTOM_DEPARTMENT, loadCustomAgentFiles, type CustomAgentProblem } from './agent-file.js';
 import { readOrgDepartments } from './org-departments.js';
@@ -43,7 +43,7 @@ function asRuntime(v: unknown, fallback: RuntimeId = 'claude-code'): RuntimeId {
 export function parseCard(text: string, file = 'card'): AgentCard {
   const m = text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (!m) throw new Error(`agent card has no frontmatter: ${file}`);
-  const meta = asRecord(YAML.parse(m[1] ?? ''));
+  const meta = asRecord(parseYaml(m[1] ?? ''));
   const role = asString(meta.role);
   if (!role) throw new Error(`agent card has no role: ${file}`);
   return {

@@ -38,6 +38,7 @@ export * from './git-target.js';
 export * from './guard-config.js';
 export * from './context.js';
 export * from './git.js';
+export * from './update-backup.js';
 export * from './permissions.js';
 export * from './auth.js';
 export * from './devices.js';

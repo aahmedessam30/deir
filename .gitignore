@@ -16,6 +16,8 @@ apps/server/web-dist/
 *.db-journal
 *.migrated-*
 # agent and local working folders, screenshots taken while working (never part of the repo)
-.claude/
+.claude/*
+# except the shared agent skills kept with the repo
+!.claude/skills/
 .shots/
 *.local.json

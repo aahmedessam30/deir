@@ -4,7 +4,7 @@ import { appendDecision, requestApproval, type ApprovalRequest } from './approva
 import { applySkillDecision } from './capabilities.js';
 import { eventStore } from './events.js';
 import { listFeatures, updateFeature } from './features.js';
-import { loadLane } from './pipelines.js';
+import { isItemGate, loadLane } from './pipelines.js';
 import { markMarketingDone, shipRelease } from './releases.js';
 import { applyStackDecision } from './stack-approval.js';
 import { LOCAL_USER_ID } from './permissions.js';
@@ -20,7 +20,7 @@ export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
     ...(a.feature ? { feature: a.feature } : {}),
     data: { id: a.id, kind: a.kind, title: a.title, ref: a.ref ?? null },
   });
-  if (a.feature && (a.kind === 'G1' || a.kind === 'G2') && listFeatures(ctx.project.root).includes(a.feature)) {
+  if (a.feature && isItemGate(a.kind) && listFeatures(ctx.project.root).includes(a.feature)) {
     updateFeature(ctx.project.root, a.feature, (s) => {
       s.gates[a.kind] = 'pending';
     });
@@ -42,7 +42,7 @@ export function decide(ctx: ProjectContext, id: string, decision: Decision, sour
     ...(a.feature ? { feature: a.feature } : {}),
     data: { id: a.id, kind: a.kind, decision, source, by, note },
   });
-  if (a.feature && (a.kind === 'G1' || a.kind === 'G2') && listFeatures(root).includes(a.feature)) {
+  if (a.feature && isItemGate(a.kind) && listFeatures(root).includes(a.feature)) {
     updateFeature(root, a.feature, (s) => {
       s.gates[a.kind] = decision;
       // Approving the gate of the step the work was paused after is the human's go-ahead: the pause ends.

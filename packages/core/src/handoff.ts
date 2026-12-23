@@ -1,11 +1,13 @@
 // Handoffs: an agent finishes its step and hands the feature to the next agent. Deir refuses a handoff
-// that would skip a gate the human has not approved (for example building before G2), or that the runner refuses
-// (runner.ts: the tests-first loop of an item with numbered acceptance criteria).
+// that would skip a gate the human has not approved (for example building before G2), a handoff to a UI builder
+// before the designer and the design critic are done, and one that the runner refuses (runner.ts: the tests-first
+// loop of an item with numbered acceptance criteria).
 import { isApproved } from './approvals.js';
 import { findAgent } from './company.js';
 import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
-import { builderRoles, gateApplies, loadLane, stepIndexForRole } from './pipelines.js';
+import { assertDesignReady } from './design-gate.js';
+import { gateApplies, gateHolds, isBuilder, isItemGate, isUiBuilder, loadLane, stepApplies, stepIndexForRole } from './pipelines.js';
 import { stackPending } from './stack-approval.js';
 import { assertNotPastPause } from './feature-pause.js';
 import { checkRunHandoff } from './runner.js';
@@ -44,7 +46,7 @@ function roleOf(ctx: ProjectContext, key: string): string {
   if (!agent) throw new Error(`unknown agent "${key}"`);
   if (!agent.enabled) {
     // A builder of a new project waits for the stack first: that is the reason worth telling.
-    if (agent.unstaffed && (BUILDERS.includes(agent.role) || builderRoles(ctx.project).includes(agent.role)) && stackPending(ctx.project)) {
+    if (agent.unstaffed && isBuilder(ctx.project, agent.role) && stackPending(ctx.project)) {
       throw new StackNotApprovedError(ctx.project.id);
     }
     if (agent.unstaffed) {
@@ -59,7 +61,7 @@ function roleOf(ctx: ProjectContext, key: string): string {
   return agent.role;
 }
 
-/** Gates that must be approved before `role` may start on the feature. */
+/** Gates that must be approved before `role` may start on the feature. The design (GD) holds only the UI builders. */
 export function gatesBefore(ctx: ProjectContext, feature: FeatureStatus, role: string): string[] {
   if (role === 'chief-of-staff' || role === 'human') return [];
   const lane = loadLane(feature.lane);
@@ -67,12 +69,11 @@ export function gatesBefore(ctx: ProjectContext, feature: FeatureStatus, role: s
   if (idx < 0) return [];
   return lane.steps
     .slice(0, idx)
-    .filter((s) => gateApplies(s, feature))
+    .filter((s) => gateApplies(s, feature, ctx.project))
     .map((s) => s.gate)
-    .filter((g): g is string => !!g && /^G\d$/.test(g));
+    .filter(isItemGate)
+    .filter((gate) => gateHolds(gate, ctx.project, role));
 }
-
-const BUILDERS = ['backend-builder', 'frontend-builder', 'mobile-builder'];
 
 /** Record a handoff: event, sender status, receiver ready, stage moved. Throws on a skipped gate. */
 export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus {
@@ -84,9 +85,12 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
     if (!isApproved(root, gate as ApprovalKind, feature.slug)) throw new GateNotApprovedError(gate, feature.slug);
   }
   // A new project builds nothing until the human approved the architect's stack.
-  if ((BUILDERS.includes(to) || builderRoles(ctx.project).includes(to)) && stackPending(ctx.project)) {
+  if (isBuilder(ctx.project, to) && stackPending(ctx.project)) {
     throw new StackNotApprovedError(ctx.project.id);
   }
+  // Visual and UI changes, however small, reach a UI builder only through the designer and the design critic.
+  // The architect and the backend builder do not wait for them.
+  if (isUiBuilder(ctx.project, to)) assertDesignReady(ctx.project, feature);
   const lane = loadLane(feature.lane);
   const idx = stepIndexForRole(lane, ctx.project, to);
   // The human asked the work to stop after a step: nobody past it starts until they resume it.
@@ -98,8 +102,11 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
     s.agents[from] = { status: input.status ?? 'done', at, ...(input.note ? { note: input.note } : {}) };
     if (to !== 'human') s.agents[to] = { status: 'ready', at };
     const step = runStep ? lane.steps.find((x) => x.id === runStep) : idx >= 0 && to !== 'chief-of-staff' ? lane.steps[idx] : undefined;
-    if (step) s.stage = step.id;
-    else if (to === 'human') s.stage = 'merge';
+    // Design work runs beside the plan and the backend build: it does not take the item back to an earlier stage.
+    const now = lane.steps.findIndex((x) => x.id === s.stage);
+    const beside = step?.when === 'has_ui' && now > idx && lane.steps[now]?.when !== 'has_ui' && stepApplies(step, ctx.project, s);
+    if (step && !beside) s.stage = step.id;
+    if (to === 'human') s.stage = 'merge';
   });
   eventStore(root).append({
     type: 'handoff',

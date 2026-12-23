@@ -7,7 +7,7 @@ import { deir, doneFiles, finishFeature, git, hook, initProject, sandbox, writeF
 
 function approveGates(repo: string, slug: string): void {
   const ctx = loadContext(repo);
-  for (const kind of ['G1', 'G2'] as const) {
+  for (const kind of ['G1', 'G2', 'GD'] as const) {
     const a = requestApproval(repo, { kind, feature: slug, title: `${kind} for ${slug}`, requested_by: 'chief-of-staff' });
     decide(ctx, a.id, 'approved', 'chat');
   }

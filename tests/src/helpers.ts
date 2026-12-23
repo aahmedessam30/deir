@@ -122,10 +122,28 @@ export function initProject(sb: Sandbox, name = 'repo', extra: string[] = [], op
   return dir;
 }
 
-/** Files that satisfy the Definition of Done for a Laravel + React project with UI. */
+/** A design.md with every section the design gate asks for. */
+export const DESIGN_MD = ['Layouts', 'Type scale', 'Spacing', 'Colour', 'Components and states', 'Motion', 'RTL and Arabic text']
+  .map((h) => `## ${h}\nSee the mockups.\n`)
+  .join('\n');
+
+/** The UI designer's and the design critic's files for an item, with any of them replaced or removed (null). */
+export function designFiles(slug: string, over: Record<string, string | null> = {}): Record<string, string> {
+  const all: Record<string, string | null> = {
+    'design.md': DESIGN_MD,
+    'design/checkout-desktop.png': 'png',
+    'design/checkout-phone.svg': '<svg/>',
+    'design-review.md': 'Holds on every principle.\nVerdict: PASS\n',
+    ...over,
+  };
+  return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== null).map(([f, c]) => [`.deir/features/${slug}/${f}`, c]));
+}
+
+/** Files that satisfy the Definition of Done for a Laravel + React project with UI (GD approved aside). */
 export function doneFiles(slug: string): Record<string, string> {
   const d = `.deir/features/${slug}`;
   return {
+    ...designFiles(slug),
     [`${d}/spec.md`]: '# Spec\n## Acceptance criteria\n- AC-1: The form sends the message\n',
     [`${d}/review.md`]: '# Review\nAll good.\n- AC-1: PASS\nVerdict: PASS\n',
     [`${d}/security.md`]: '# Security\nNo findings.\nVerdict: PASS\n',
@@ -148,12 +166,18 @@ export function doneFiles(slug: string): Record<string, string> {
   };
 }
 
-/** Write doneFiles and take the runner through its loop: the tests first with their RED run, then a passed review round. */
-export function finishFeature(root: string, slug: string): void {
+/** What the runner asks before a build: a spec with one criterion, its test file and the failing (RED) run. */
+export function testsFirst(root: string, slug: string): void {
   const test = 'tests/Feature/ContactTest.php';
-  writeFiles(root, { ...doneFiles(slug), [test]: "<?php\nit('AC-1: sends the message');\n" });
+  writeFiles(root, { [`.deir/features/${slug}/spec.md`]: '# Spec\n- AC-1: The form sends the message\n', [test]: "<?php\nit('AC-1: sends the message');\n" });
   const project = loadProject(root);
   recordTests(project, slug, [test]);
   recordRed(project, slug, { suite: 'backend', command: 'php artisan test', result: 'FAIL (1 failed)', acs: ['AC-1'] });
-  for (const role of ['code-reviewer', 'qa-tester']) recordReview(project, slug, role);
+}
+
+/** Write doneFiles and take the runner through its loop: the tests first with their RED run, then a passed review round. */
+export function finishFeature(root: string, slug: string): void {
+  testsFirst(root, slug);
+  writeFiles(root, doneFiles(slug));
+  for (const role of ['code-reviewer', 'qa-tester']) recordReview(loadProject(root), slug, role);
 }

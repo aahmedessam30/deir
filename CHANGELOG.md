@@ -59,6 +59,27 @@ Every notable change to Deir is recorded here. The format follows
 
 - Only owners approve budget raises. Admins could before; they still decide every other approval.
 - A project role adds to the organization role: whatever either allows counts on that project.
+- **Design before code.** Every change people can see, however small, goes through a design step and its
+  critique before a UI builder starts. Khepri, a new UI and UX designer (role `ui-designer`), writes `design.md`
+  with filled Layouts (desktop and phone per section), Type scale, Spacing, Colour, Components and states, Motion
+  and RTL and Arabic text sections, plus at least one desktop and one phone mockup in the feature's `design/`
+  folder (Figma frames exported, or static PNG, SVG or HTML mockups). Bastet reviews it against stated principles
+  and ends `design-review.md` with a verdict. `deir handoff` refuses a handoff to a UI builder (frontend,
+  mobile, desktop, game) until all of that exists, and the Definition of Done checks it too. `deir gate --design`
+  shows what is missing.
+- The design holds only the build of the UI: the architect plans beside the designer, and the backend builder
+  works on the API once the plan allows it. Until the design is ready, the guard refuses the backend builder's
+  file edits to pages, components, templates and styles (`design.ui_files` in `packages/core/data/dod.yaml`).
+- A new gate, **GD**, for your approval of the design of a new page or section (full and design lanes, and a
+  large fix or fast item). Horus requests it like G1 (`deir approval request --kind GD`) and you approve it in
+  chat ("approve the design", "موافق على التصميم"). A small fix skips GD, not the design steps. It holds the UI builders,
+  not the plan or the backend.
+- The fix and fast lanes have design and design review steps for an item that touches UI (`--affects` names
+  frontend, mobile, desktop or game, or no `--affects` on a project with UI).
+- Hathor is now the brand and visual identity designer (role `visual-identity`, on request, writes `brand.md`)
+  and no longer designs pages; Khepri holds `ui-designer`. The design critic's card lists the principles it
+  reviews against and ends with a PASS or FAIL verdict. A roster override in `roster.yaml` keyed by
+  `ui-designer` now applies to Khepri.
 - Deir needs Node.js 24 or newer, and is tested on Node 24 and 26. Node 22 is no longer supported.
 
 ### Fixed

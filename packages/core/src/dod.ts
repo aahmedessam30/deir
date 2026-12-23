@@ -1,5 +1,5 @@
-// Definition of Done (data/dod.yaml): lane approvals, review verdicts, a test evidence row for each
-// layer the stack needs, and docs. No git host or CI is consulted: everything is read from files.
+// Definition of Done (data/dod.yaml): lane approvals, the design work of an item that touches UI, review
+// verdicts, a test evidence row for each layer the stack needs, and docs. No git host or CI is consulted: everything is read from files.
 import { hasNoTests, NO_TEST_CHECKS } from './test-framework.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +7,7 @@ import { dataDir, projectPaths } from './paths.js';
 import { readText, readYaml } from './util/fs.js';
 import { asBool, asRecord, asString, asStringList } from './util/coerce.js';
 import { isApproved } from './approvals.js';
+import { checkDesign, designRequired } from './design-gate.js';
 import { loadFeature, updateFeature } from './features.js';
 import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
@@ -97,10 +98,16 @@ export function checkDod(project: Project, slug: string): GateResult {
   };
 
   if (dod.approvalsFromLane) {
-    for (const gate of laneApprovalGates(lane, feature)) {
+    for (const gate of laneApprovalGates(lane, feature, project)) {
       if (isApproved(project.root, gate as ApprovalKind, slug)) pass(`approval ${gate}`);
       else fail(`approval ${gate} not given`, `${gate} approval from the human (ask in chat)`);
     }
+  }
+
+  if (designRequired(project, feature)) {
+    const design = checkDesign(project.root, slug);
+    lines.push(...design.lines);
+    missing.push(...design.missing);
   }
 
   for (const f of lane.dod?.reviews ?? dod.reviews) {

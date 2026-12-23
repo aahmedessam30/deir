@@ -53,6 +53,7 @@ Work (called by agents and hooks)
   deir feature resume [--feature <slug>]               go on after a pause (humans only)
   deir handoff --feature <slug> --from <agent> --to <agent> [--files a,b] [--note text] [--status done|blocked|failed]
   deir gate [--feature <slug>]      Definition of Done of the item's lane (exit 1 when it fails)
+  deir gate --design [--feature <slug>]   only the design work (design.md, mockups, the critic's verdict); records nothing
   deir ac list|check|status [--feature <slug>] [--json] | ac check --file <path>
                                     the item's acceptance criteria ("- AC-1: <text>" in spec.md, plan.md in the fix lane);
                                     check: exit 1 on a bad format or none; status: exit 1 until each has a passing test
@@ -64,7 +65,7 @@ Work (called by agents and hooks)
   deir run tests --files <a,b> | edit --file <path> --reason "<why>"   the test files written before the build; a
                                     recorded reason for changing one of them
   deir run resume [--feature <slug>]   go on after the runner stopped at its limit of failed rounds (humans only)
-  deir approval request --kind G1|G2|skill|budget|stack|release|marketing|other --title <text> [--feature <slug>]
+  deir approval request --kind G1|G2|GD|skill|budget|stack|release|marketing|other --title <text> [--feature <slug>]
   deir approval list [--pending]
   deir approval decide <id> approve|reject [--note]   humans at a terminal only
   deir release new <v> | add <v> <slug> | ship <v> [--marketing] | list

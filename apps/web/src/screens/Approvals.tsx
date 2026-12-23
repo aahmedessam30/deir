@@ -25,10 +25,10 @@ import { asText } from '../lib/labels';
 type Filter = 'all' | 'gates' | 'skills' | 'budget' | 'other';
 const FILTERS: { value: Filter; label: string; match: (a: ApprovalRow) => boolean }[] = [
   { value: 'all', label: 'All', match: () => true },
-  { value: 'gates', label: 'Gates', match: (a) => a.kind === 'G1' || a.kind === 'G2' },
+  { value: 'gates', label: 'Gates', match: (a) => a.kind === 'G1' || a.kind === 'G2' || a.kind === 'GD' },
   { value: 'skills', label: 'Skills', match: (a) => a.kind === 'skill' },
   { value: 'budget', label: 'Budget', match: (a) => a.kind === 'budget' },
-  { value: 'other', label: 'Stack and releases', match: (a) => !['G1', 'G2', 'skill', 'budget'].includes(a.kind) },
+  { value: 'other', label: 'Stack and releases', match: (a) => !['G1', 'G2', 'GD', 'skill', 'budget'].includes(a.kind) },
 ];
 
 function sourceLabel(source: string | null | undefined): string {
@@ -234,6 +234,8 @@ function evidence(a: ApprovalRow): string[] {
     out.push(t('Ships release {version} once every item passed its Definition of Done.', { version: a.ref ?? '' }));
   } else if (a.kind === 'G1' || a.kind === 'G2') {
     out.push(a.kind === 'G1' ? t('Approve the spec before design and planning go on.') : t('Approve the plan before the builders start.'));
+  } else if (a.kind === 'GD') {
+    out.push(t('Approve the design and its mockups (in the feature folder, design/) before the UI is built.'));
   }
   return out;
 }

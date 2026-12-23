@@ -3,7 +3,28 @@
 # pre-merge-commit) refuse to put a feature on main while it fails. No git host feature is needed.
 
 approvals:                    # gates of the feature's lane that must be approved (from the approvals in deir.db)
-  from_lane: true             # every gate named G1/G2 in the lane's steps
+  from_lane: true             # every gate named G1/G2/GD in the lane's steps (GD: the design, for an item with UI)
+
+design:                       # an item that touches UI: what must exist before a UI builder starts on it
+  file: design.md             # by the UI designer; each heading below present and filled ("a|b" = either word)
+  sections:
+    - Layouts                 # per section of each page: desktop and phone layout
+    - Type scale
+    - Spacing
+    - Colour|Color            # colour use: tokens, where each colour goes, contrast
+    - Components|States       # components and their states (default, hover, focus, disabled, loading, empty, error)
+    - Motion                  # what moves, when, duration, easing
+    - RTL|Arabic              # RTL and Arabic text rules ("none: no RTL language" when the project has none)
+  mockups:                    # viewable images in .deir/features/<slug>/design/ (Figma frames exported, or static mockups)
+    folder: design
+    types: [png, jpg, jpeg, webp, svg, html, pdf]
+    views:                    # at least one file per view; the view is in the file name, e.g. hero-desktop.png
+      desktop: [desktop]
+      phone: [phone, mobile]
+  review: design-review.md    # by the design critic, ending with "Verdict: PASS"
+  ui_files:                   # what the backend builder may not write until the design is ready and approved
+    types: [tsx, jsx, vue, svelte, astro, css, scss, sass, less, styl, html, htm, blade.php, twig, erb, haml, slim, ejs, hbs, pug, njk, jinja, jinja2, liquid, heex, cshtml, razor, xaml, qml, storyboard, xib]
+    except: [email, emails, mail, mails, docs, test, tests, __tests__, fixtures, evidence]   # folders where such files are not UI
 
 reviews:                      # files in the feature folder that must end with "Verdict: PASS"
   - review.md                 # code review, on a different model from the builders

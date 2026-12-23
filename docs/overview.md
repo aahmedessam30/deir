@@ -6,9 +6,10 @@ departments with named agents (Horus, Thoth, Ptah, Maat, ...) and projects (git 
 stack, or, for a project with no code yet, a stack the architect proposes and you approve. A project can
 also stand alone, outside any organization, and move into one later. Horus decides
 what each request is (a feature, a fix, docs or design), tells you the lane in one line, and you can
-override it. A feature goes brief → spec (G1) → plan (G2) → build → code review on a different model →
-QA with test evidence per layer → security review → Definition of Done → the human merges; a fix skips
-the spec gate and needs G2 only when it is large. Work ships in releases; marketing runs per release
+override it. A feature goes brief → spec (G1) → design and its critique (GD, when it has UI) beside the plan (G2) →
+build → code review on a different model → QA with test evidence per layer → security review → Definition of
+Done → the human merges; a fix skips the spec gate and needs G2 only when it is large. Every change people can
+see, however small, goes through the UI designer (Khepri) and the design critic (Bastet) before its UI is built. Work ships in releases; marketing runs per release
 when you ask for it. Budgets are optional: unlimited unless you cap them, with spend always recorded.
 
 **Status: v0.** The core, the CLI, the Claude Code hooks, the git hooks, the office API, accounts and
@@ -60,12 +61,14 @@ lanes:
   `deir feature new "<title>" --kind fix` for a new one. A lane the project does not allow is refused.
 - Each item records `kind` (feature, fix, docs, design), `lane`, `size` (small or large) and `affects` (the
   layers it touches).
-- **fix lane**: brief → reproduce and plan (Imhotep) → build with a regression test → code review → QA for the
-  affected layers only (`--affects backend`) → security review of what the fix touches → Definition of Done →
-  your merge. No G1; G2 only for a large fix (`--size large`). No docs.md needed.
+- **fix lane**: brief → reproduce and plan (Imhotep) → design and its critique when the fix touches UI → build
+  with a regression test → code review → QA for the affected layers only (`--affects backend`) → security review
+  of what the fix touches → Definition of Done → your merge. No G1; G2 and GD only for a large fix (`--size large`).
+  No docs.md needed.
 - **docs lane**: brief → the tech writer writes the docs → the code reviewer checks them against the code →
   Definition of Done (review.md and docs.md only) → your merge.
-- **full** (features) and **design** work as before. `fast` still exists for a project that allows it.
+- **full** (features) and **design** work as before, with GD after the design review. `fast` still exists for a
+  project that allows it, with the same design steps as the fix lane.
 - A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs, acceptance: auto|required|none }`).
 
 ## Numbered acceptance criteria
@@ -132,6 +135,39 @@ Features already in progress follow the runner too, even past the build. Such an
 before the change (a worktree of the base branch, say), records both, and the loop goes on from there. An item without
 criteria on a lane that does not require them, or a project without a test framework, is checked as before.
 
+## Design before code
+
+An item touches UI when its `--affects` names a UI layer (frontend, mobile, desktop, game), or, with no
+`--affects`, when the project has UI. For such an item, in every lane that builds code:
+
+1. **Khepri, the UI designer**, writes `design.md` after the research and the spec (a fix: after the plan) with
+   these headings, each filled: Layouts (per section, desktop and phone), Type scale, Spacing, Colour, Components
+   and states, Motion (what moves, when, duration, easing), and RTL and Arabic text. Mockups go in
+   `.deir/features/<slug>/design/` as images you can open: Figma frames exported as PNG, or static mockups
+   (PNG, JPG, WebP, SVG, HTML or PDF), at least one per view, named with it (`hero-desktop.png`, `hero-phone.png`).
+2. **Bastet, the design critic**, reviews the design against stated principles (complete, purpose, hierarchy,
+   not a template, states, motion, accessibility and RTL) and ends `design-review.md` with `Verdict: PASS` or
+   `Verdict: FAIL`.
+3. **You approve the design (GD)** for a new page or section (full and design lanes, and a large fix or fast
+   item): Horus runs `deir approval request --kind GD --feature <slug>`, sends you the mockups, and you answer
+   in chat ("approve the design", "موافق على التصميم"). A small fix or fast item skips GD, not steps 1 and 2.
+
+The design holds only the build of the UI:
+
+- **Planning goes on.** After G1 the architect writes the plan beside the designer; it waits for neither the design
+  nor GD. G2 works as before.
+- **The backend goes on.** The backend builder starts on the API and the data once the plan allows it. Until the
+  design is ready (and GD approved where it applies), the guard refuses its Write and Edit calls on UI files: pages,
+  components, templates and styles, listed in `design.ui_files` of `packages/core/data/dod.yaml`. The guard reads file
+  names, so it does not see a file written by a shell command, or UI in plain code files such as Dart or Swift.
+- **The UI waits.** `deir handoff` refuses a handoff to the frontend or mobile builder (desktop and game work is the
+  frontend builder's) until all three steps hold, so Horus cannot send a visual change straight to one.
+
+`deir feature status` says whether the design is ready, and the Stop hook says what waits for you and what goes on. `deir gate --design --feature <slug>` shows what is missing without recording anything,
+and `deir gate` checks the same in the Definition of Done. The rules are in `packages/core/data/dod.yaml`
+(`design`). Hathor is the brand and visual identity designer: on request she writes `brand.md` (palette,
+typefaces, logo direction, imagery) for Khepri to build on; she does not design pages.
+
 ## New projects without code
 
 `deir init --company northwind --project northwind-web --new` (or `status: new` in a workspace file) sets up a
@@ -179,14 +215,18 @@ blocks agents from running it or from writing the state database `deir.db`, `cap
   session), `deir budget set`, `deir stack set`, `deir guard set` and `deir project move`, reading or writing `DEIR_HOME/auth/`,
   writing `.deir/project.yaml` or the company files in `DEIR_HOME/companies/` and `DEIR_HOME/workspace/`, and
   connector (MCP) tools that send, post, pay or delete.
+- The backend builder's Write and Edit calls on UI files while the design of its item is not ready (see "Design
+  before code").
 - Each project's own guard rules (see "Guard rules per project" below). By default: a merge, commit or push
   into main or master, force push, `git reset --hard`, discarding changes (`git checkout --`, `git restore`,
   `git clean -f`) and deploys.
-- A handoff that would skip an unapproved G1 or G2 of the item's lane is refused (`deir handoff`), and so is a
-  handoff to a builder while a new project's stack waits for your approval, or one past a step you paused the
-  work after.
+- A handoff that would skip an unapproved G1, G2 or GD of the item's lane is refused (`deir handoff`; GD
+  holds only the UI builders), and so is a handoff to a builder while a new project's stack waits for your
+  approval, a handoff to a UI builder on an item that touches UI before its design, mockups and the critic's
+  PASS exist, or one past a step you paused the work after.
 - `deir gate` checks the Definition of Done (`packages/core/data/dod.yaml`, which a lane can narrow): the
-  lane's gates approved, `review.md`, `qa.md` and `security.md` ending in `Verdict: PASS`, a PASS test
+  lane's gates approved, the design work of an item that touches UI (as above), `review.md`, `qa.md` and
+  `security.md` ending in `Verdict: PASS`, a PASS test
   evidence row per required layer (backend, frontend, e2e, a11y, mobile, desktop, game, from the stack; the fix lane only
   for the affected layers), and `docs.md`. The Stop hooks print what is missing, unless the item waits for you.
   A repo with no test framework yet (none found in package.json, composer.json, pytest, Cargo, Go or a

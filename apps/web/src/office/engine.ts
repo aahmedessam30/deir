@@ -107,14 +107,14 @@ export function createOfficeEngine(opts) {
   const SCRIPT = [
     { t: 'msg', from: 'imhotep', to: 'ptah', text: 'Plan v2 for G2' },
     { t: 'ask', from: 'isis', text: 'Approve scope: contact form plus map embed?' },
-    { t: 'msg', from: 'isis', to: 'hathor', text: 'Spec ready: contact form', after: 'working' },
-    { t: 'msg', from: 'hathor', to: 'bastet', text: 'Mock-up v1: contact form' },
-    { t: 'msg', from: 'bastet', to: 'hathor', text: 'Critique: tighten spacing, raise contrast', kind: 'chat' },
+    { t: 'msg', from: 'isis', to: 'khepri', text: 'Spec ready: contact form', after: 'working' },
+    { t: 'msg', from: 'khepri', to: 'bastet', text: 'Mock-up v1: contact form' },
+    { t: 'msg', from: 'bastet', to: 'khepri', text: 'Critique: tighten spacing, raise contrast', kind: 'chat' },
     { t: 'msg', from: 'ptah', to: 'maat', text: 'PR #41 ready: leads API', after: 'working' },
     { t: 'msg', from: 'thoth', to: 'isis', text: 'Research: 3 competitor contact flows', kind: 'chat' },
     { t: 'msg', from: 'maat', to: 'ptah', text: 'Review: missing validation on phone field', kind: 'chat' },
     { t: 'block', who: 'shu', text: 'Blocked: staging DNS needs access' },
-    { t: 'msg', from: 'hathor', to: 'neith', text: 'Design final: contact form' },
+    { t: 'msg', from: 'khepri', to: 'neith', text: 'Design final: contact form' },
     { t: 'ask', from: 'shu', text: 'Grant DNS access for the staging domain?', after: 'working' },
     { t: 'msg', from: 'ptah', to: 'anubis', text: 'Fix ready for QA' },
     { t: 'msg', from: 'khnum', to: 'neith', text: 'Mobile breakpoints checked', kind: 'chat' },
@@ -128,7 +128,7 @@ export function createOfficeEngine(opts) {
   ];
 
   // Demo: what each busy agent of the sample floor does at the start (its speech bubble).
-  const DEMO_ACTS = { horus: 'Planning release 1.3', thoth: 'Reading competitor sites', isis: 'Writing the spec', hathor: 'Drawing the contact form',
+  const DEMO_ACTS = { horus: 'Planning release 1.3', thoth: 'Reading competitor sites', isis: 'Writing the spec', khepri: 'Drawing the contact form',
     imhotep: 'Planning the leads API', ptah: 'Writing tests', neith: 'Building the form', shu: 'Running the build', sekhmet: 'Checking the rate limits' };
   const ORANGE = { light: '#D9661F', dark: '#F08A3C' };
   const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '\u2026' : s);

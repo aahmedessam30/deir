@@ -79,7 +79,7 @@ export class ProjectsController {
         in_progress: open.length,
         in_progress_by_org: byOrg,
         waiting_on_you: approvals.length,
-        gates_waiting: approvals.filter((a) => a.kind === 'G1' || a.kind === 'G2').length,
+        gates_waiting: approvals.filter((a) => a.kind === 'G1' || a.kind === 'G2' || a.kind === 'GD').length,
         blocked: blocked.length,
         blocked_projects: [...new Set(blocked.map((b) => b.project))],
         agents_working: new Set(working.map((w) => `${w.company ?? ''}/${w.project}/${w.role}`)).size,

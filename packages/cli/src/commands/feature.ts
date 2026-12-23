@@ -1,6 +1,6 @@
 // deir feature new|status|list, deir handoff, deir gate, deir graph.
 import {
-  activeFeature, assertLaneAllowed, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
+  activeFeature, assertLaneAllowed, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
   laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type Layer, type ProjectContext,
 } from '@deir/core';
@@ -72,6 +72,11 @@ export function featureCommand(argv: string[]): number {
       `gates: ${Object.entries(s.gates).map(([g, v]) => `${g}=${v}`).join(', ') || 'none yet'}`,
       `agents: ${Object.entries(s.agents).map(([r, p]: [string, AgentProgress]) => `${r}=${p.status}`).join(', ') || 'none yet'}`,
       ...(previewFor(ctx.project, s) ? [`preview: ${previewFor(ctx.project, s)}`] : []),
+      ...(() => {
+        if (!designRequired(ctx.project, s)) return [];
+        const pending = designPending(ctx.project, s);
+        return [pending.length ? `design: not ready, the UI builders wait (missing: ${pending.join('; ')}); planning and backend work do not wait for it` : 'design: ready, the UI builders may start'];
+      })(),
       ...(s.pause_after ? [`paused after: ${s.pause_after}`] : []),
       ...(() => {
         const w = featureWait(ctx.project.root, s);
@@ -165,9 +170,18 @@ export function handoffCommand(argv: string[]): number {
 
 /** deir gate [--feature <slug>] [--json]: run the Definition of Done. Exit 1 when it fails. */
 export function gateCommand(argv: string[]): number {
-  const a = parse(argv, { feature: { type: 'string' }, json: { type: 'boolean' } });
+  const a = parse(argv, { feature: { type: 'string' }, json: { type: 'boolean' }, design: { type: 'boolean' } });
   const ctx = loadContext();
-  const r = runGate(ctx.project, featureOrActive(ctx, a.str('feature') ?? a.positionals[0]), 'cli');
+  const slug = featureOrActive(ctx, a.str('feature') ?? a.positionals[0]);
+  if (a.bool('design')) {
+    // The designer's own check before the handoff: design.md, the mockups and the critic's verdict. Records nothing.
+    const d = checkDesign(ctx.project.root, slug);
+    const r = { ok: d.missing.length === 0, feature: slug, ...d };
+    if (a.bool('json')) outJson(r);
+    else out(...d.lines.map((l) => `${l.ok ? 'PASS' : 'FAIL'}  ${l.text}`), r.ok ? `Design ready for ${slug}.` : `Design not ready for ${slug}. Missing: ${d.missing.join('; ')}`);
+    return r.ok ? 0 : 1;
+  }
+  const r = runGate(ctx.project, slug, 'cli');
   if (a.bool('json')) outJson(r);
   else out(...formatGate(r));
   return r.ok ? 0 : 1;

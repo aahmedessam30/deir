@@ -7,7 +7,7 @@ import { projectPaths } from './paths.js';
 import { listApprovals } from './approvals.js';
 import { eventStore } from './events.js';
 import { loadFeature } from './features.js';
-import { applicableSteps, loadLane, stepAgents } from './pipelines.js';
+import { applicableSteps, gateHolds, loadLane, stepAgents } from './pipelines.js';
 import { asString } from './util/coerce.js';
 import type { ProjectContext } from './project.js';
 import { orgOf } from './company.js';
@@ -73,7 +73,9 @@ export function buildGraph(ctx: ProjectContext, slug: string): FeatureGraph {
     return id;
   };
 
-  let previousGate: string | null = null;
+  // Which gate holds which step: the gate of the step it starts after, and the design's gate for the UI builders.
+  const gates = new Map<string, string>();
+  let previous: string | undefined;
   for (const step of applicableSteps(lane, ctx.project)) {
     let targets: string[] = [];
     if (step.check || step.role === 'human') {
@@ -103,13 +105,18 @@ export function buildGraph(ctx: ProjectContext, slug: string): FeatureGraph {
         for (const w of step.writes) addEdge(id, fileNode(w), 'writes', false);
       }
     }
-    if (previousGate) for (const t of targets) addEdge(previousGate, t, 'gate', false);
-    previousGate = null;
+    // The plan and the design run beside each other, so the build waits for the gates of both.
+    const holding = step.role === 'builders' ? [...gates.values()].filter((g) => g !== 'G1') : [gates.get(step.after ?? previous ?? '')];
+    for (const gate of holding) {
+      if (!gate) continue;
+      for (const t of targets) if (gateHolds(gate, ctx.project, t.replace(/^agent:/, ''))) addEdge(`gate:${gate}`, t, 'gate', false);
+    }
+    previous = step.id;
     if (step.gate && !step.check) {
       const id = `gate:${step.gate}`;
       nodes.set(id, { id, type: 'gate', label: step.gate, status: gateStatus(ctx, slug, step.gate), step: step.id });
       for (const t of targets) addEdge(t, id, 'gate', false);
-      previousGate = id;
+      gates.set(step.id, step.gate);
     }
   }
 

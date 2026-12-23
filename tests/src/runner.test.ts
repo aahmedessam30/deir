@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { decide, loadContext, requestApproval, updateFeature } from '@deir/core';
-import { deir, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, designFiles, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 // The runner of one item, driven through the CLI as the agents drive it: tests first (RED), build until green,
 // per-criterion review, at most 3 failed rounds.
@@ -23,8 +23,9 @@ describe('the runner: tests first, green before review, per-criterion verdicts, 
     repo = initProject(sb, 'runner'); // Laravel + Pest: the project has a test framework
     assert.equal(run(['feature', 'new', 'Contact form']).status, 0);
     const ctx = loadContext(repo);
-    for (const kind of ['G1', 'G2'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
+    for (const kind of ['G1', 'GD', 'G2'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
     writeFiles(repo, {
+      ...designFiles(slug),
       [`${dir}/spec.md`]: '# Spec\n- AC-1: Sends the message\n- AC-2: Shows a thank-you note\n',
       [testFile]: "<?php\nit('sends the message', fn () => expect(true)->toBeFalse());\n",
     });

@@ -72,3 +72,4 @@ export * from './sync/allowlist.js';
 export * from './sync/outbox.js';
 export * from './sync/down.js';
 export { readSetting, writeSetting } from './db/settings.js';
+export * from './design-gate.js';

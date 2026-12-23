@@ -13,10 +13,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { acceptanceMode, acceptanceStatus, evidenceStatus, featureAcceptance, missingCriteria } from './acceptance.js';
+import { designPending } from './design-gate.js';
 import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
-import { builderRoles, loadLane, stepIndexForRole } from './pipelines.js';
+import { builderRoles, isUiBuilder, loadLane, stepIndexForRole } from './pipelines.js';
 import { hasNoTests } from './test-framework.js';
 import { nowIso, readText } from './util/fs.js';
 import type { AcVerdict, FeatureStatus, Project, RunState } from './types.js';
@@ -204,7 +205,11 @@ export function runStatus(project: Project, slug: string): RunView {
     if (notGreen.length) why.push(`not green yet: ${notGreen.map((c) => `${c.id} ${c.test === 'fail' ? 'has a failing test' : 'has no passing test'}`).join(', ')}`);
     if (ac.problems.length || ac.unknown.length) why.push(`acceptance criteria problems: ${[...ac.problems, ...ac.unknown.map((id) => `qa.md tags ${id}`)].join('; ')}`);
     if (unexplainedEdits.length) why.push(`${unexplainedEdits.join(', ')} changed since QA wrote the tests: restore ${unexplainedEdits.length === 1 ? 'it' : 'them'} or record why ("deir run edit --file <path> --reason \\"...\\"")`);
-    view.next = { who: builderWho, why: why.join('; ') };
+    // The UI builders wait for the design (design-gate.ts); the other builders go on meanwhile.
+    const design = designPending(project, feature);
+    const free = design.length ? builders.filter((r) => !isUiBuilder(project, r)) : builderWho;
+    if (design.length) why.push(`${free.length ? 'the UI builders wait' : 'the build waits'} for the design: ${design.join('; ')}`);
+    view.next = { who: free.length ? free : ['ui-designer'], why: why.join('; ') };
   } else if (run.rounds[run.rounds.length - 1]?.result === 'PASS') {
     view.stage = 'passed';
     view.next = { who: [], why: `every criterion passed review in round ${round}: the lane goes on to its next steps and the Definition of Done` };

@@ -317,7 +317,7 @@ export interface Release {
   shipped_at?: string;
 }
 
-export const APPROVAL_KINDS = ['G1', 'G2', 'skill', 'budget', 'stack', 'release', 'marketing', 'other'] as const;
+export const APPROVAL_KINDS = ['G1', 'G2', 'GD', 'skill', 'budget', 'stack', 'release', 'marketing', 'other'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 /** Where a human decision came from. Agents have no source of their own. */
@@ -429,6 +429,8 @@ export interface PipelineStep {
   /** True when the gate applies to large items only (G2 in the fix lane). */
   gate_optional?: boolean;
   when?: string;
+  /** The step this one starts after, when that is not the step above it: it runs beside the steps between them. */
+  after?: string;
   /** Guidance for the agent of this step, shown in the orchestration skill. */
   note?: string;
 }

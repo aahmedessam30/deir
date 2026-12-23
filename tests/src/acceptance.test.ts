@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { decide, loadContext, parseAcceptanceCriteria, requestApproval, updateFeature } from '@deir/core';
-import { deir, gitRepo, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, designFiles, gitRepo, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 describe('numbered acceptance criteria', () => {
   it('parses "- AC-<n>: <text>" lines and reports each format problem', () => {
@@ -38,8 +38,9 @@ describe('acceptance criteria in the CLI and the Definition of Done', () => {
     writeFiles(repo, { '.deir/project.yaml': `${fs.readFileSync(`${repo}/.deir/project.yaml`, 'utf8')}tests: none\n` });
     run('feature', 'new', 'Contact form');
     const ctx = loadContext(repo);
-    for (const kind of ['G1', 'G2'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
+    for (const kind of ['G1', 'GD', 'G2'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
     writeFiles(repo, {
+      ...designFiles(slug),
       [`${dir}/review.md`]: '# Review\nVerdict: PASS\n',
       [`${dir}/security.md`]: '# Security\nVerdict: PASS\n',
       [`${dir}/docs.md`]: 'Docs updated: README.md\n',

@@ -47,7 +47,7 @@ describe('classifier', () => {
   it('the fix lane has no G1, and G2 only for a large item', () => {
     const fix = loadLane('fix');
     assert.deepEqual(laneApprovalGates(fix, { size: 'small' }), []);
-    assert.deepEqual(laneApprovalGates(fix, { size: 'large' }), ['G2']);
+    assert.deepEqual(laneApprovalGates(fix, { size: 'large' }), ['G2', 'GD']);
     assert.deepEqual(laneApprovalGates(loadLane('docs')), []);
   });
 });
@@ -121,7 +121,7 @@ describe('work items on a project', () => {
   });
 
   it('fix lane: a large fix needs G2 before the build', () => {
-    deir(sb, ['feature', 'new', 'Payments double charge bug', '--size', 'large', '--slug', 'double-charge'], { cwd: repo });
+    deir(sb, ['feature', 'new', 'Payments double charge bug', '--size', 'large', '--affects', 'backend', '--slug', 'double-charge'], { cwd: repo });
     const h = deir(sb, ['handoff', '--feature', 'double-charge', '--from', 'imhotep', '--to', 'ptah'], { cwd: repo });
     assert.equal(h.status, 1);
     assert.match(h.stderr, /gate G2 for double-charge is not approved/);

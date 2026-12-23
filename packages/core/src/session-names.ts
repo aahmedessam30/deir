@@ -164,7 +164,7 @@ const ALIASES: Record<string, string> = {
   'test-writer': 'qa-tester', tester: 'qa-tester', qa: 'qa-tester', 'qa-engineer': 'qa-tester', 'e2e-tester': 'qa-tester',
   reviewer: 'code-reviewer', 'code-review': 'code-reviewer', 'pr-reviewer': 'code-reviewer',
   security: 'security-reviewer', 'security-review': 'security-reviewer', 'security-auditor': 'security-reviewer',
-  designer: 'ui-designer', 'ux-designer': 'ui-designer', 'design-reviewer': 'design-critic',
+  designer: 'ui-designer', 'ux-designer': 'ui-designer', 'ui-ux-designer': 'ui-designer', 'design-reviewer': 'design-critic', 'brand-designer': 'visual-identity',
   builder: 'backend-builder', 'backend-developer': 'backend-builder', 'frontend-developer': 'frontend-builder', 'mobile-developer': 'mobile-builder',
   docs: 'tech-writer', 'docs-writer': 'tech-writer', 'technical-writer': 'tech-writer', writer: 'tech-writer',
   research: 'researcher', pm: 'product-manager', 'devops-engineer': 'devops', 'release-engineer': 'devops',

@@ -107,6 +107,17 @@ export const sessions: Dictionary = {
     other: 'القفل الثقيل مشغول، و{n} جلسة تنتظر',
   },
 
+  // a linked laptop's lock, on a server
+  'last known': 'آخر حالة معروفة',
+  'has held it for {time}.': 'يشغل القفل منذ {time}.',
+  'No heavy step is running on the linked laptops.': 'لا توجد خطوة ثقيلة تعمل على الحواسيب المرتبطة.',
+  'The laptop last sent this {time}; it may be off.': 'أرسل الحاسوب هذه الحالة آخر مرة {time}، وقد يكون مغلقًا.',
+  "On {person}'s laptop. Read only here: a lock is released on the laptop.": 'على حاسوب {person}. للقراءة فقط هنا: يُحرَّر القفل على الحاسوب.',
+  'Read only here: a lock is released on the laptop.': 'للقراءة فقط هنا: يُحرَّر القفل على الحاسوب.',
+  "the repo's own lock": 'قفل المستودع نفسه',
+  'a session': 'جلسة',
+  'a terminal': 'طرفية',
+
   // the lock card
   'in use': 'مشغول',
   'frees itself': 'يتحرر وحده',

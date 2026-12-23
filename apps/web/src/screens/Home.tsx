@@ -267,8 +267,8 @@ function WorkingNow({ data, live }: { data: HomeData; live: string }) {
 }
 
 function projectLine(p: ProjectView): string {
-  if (!p.cloned) return p.registry_status === 'planned' ? t('Planned · not cloned yet') : t('Not cloned on this machine yet');
-  if (!p.initialized) return t('Cloned · run "deir init" in it');
+  if (!p.cloned && !p.synced?.devices) return p.registry_status === 'planned' ? t('Planned · not cloned yet') : t('Not cloned on this machine yet');
+  if (!p.initialized && !p.synced?.devices) return t('Cloned · run "deir init" in it');
   if (p.features.blocked) return tp(p.features.blocked, 'Blocked · {n} item', 'Blocked · {n} items');
   if (p.features.in_flight) return `${t('{n} in flight', { n: formatNumber(p.features.in_flight) })}${p.release ? ` · ${p.release}` : ''}`;
   if (p.status === 'new') return t('Empty repo · waiting for a first brief');

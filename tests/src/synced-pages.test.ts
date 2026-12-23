@@ -1,17 +1,17 @@
 // A synced project's pages on a server: the server has the Northwind project registered but not cloned, a
 // linked laptop sends its work, and the project, activity, feature, Office and sessions routes show it, read
-// only, with the organization's roles. Also: a feature's agent progress goes up only to a server that says it
-// accepts it.
+// only, with the organization's roles. Also: a feature's agent progress and the heavy lock go up only to a
+// server that says it accepts them, and a clone the server has too is not what the pages show.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import {
-  createFeature, createLinkCode, createSession, createUser, eventStore, linkLaptop, linkToken, loadContext, nextBatch, ProjectMatcher, recordSession, recordSpend,
-  request, setMember, updateFeature, type SyncProject,
+  createFeature, createLinkCode, createSession, createUser, eventStore, heavyItems, joinHeavyLine, leaveHeavyLine, linkLaptop, linkToken, loadContext, nextBatch, ProjectMatcher,
+  readHeavyLock, recordSession, recordSpend, releaseHeavyLock, request, setMember, tryTakeHeavyLock, updateFeature, type SyncProject,
 } from '@deir/core';
-import { createServerApp, HttpSyncTransport, SyncRunner, type ServerApp } from '@deir/server';
+import { createServerApp, HttpSyncTransport, SyncRunner, syncedLocks, type ServerApp } from '@deir/server';
 import { initProject, sandbox, type Sandbox } from './helpers.js';
 
 const NW: SyncProject = { org: 'northwind', id: 'willow-studio' };
@@ -136,6 +136,33 @@ describe('a synced project on the server', () => {
     }
   });
 
+  it("shows the laptop's heavy lock, sent only to a server that accepts it, with no command and no release", async () => {
+    const command = 'npm test -- COMMAND-stays-on-the-laptop';
+    assert.ok(tryTakeHeavyLock(root, { label: 'contact-form', feature: 'contact-form', session: 'sess-1', command }).ok);
+    joinHeavyLine(root, { label: 'terminal', command });
+    assert.deepEqual(heavyItems(laptop.deirHome, 'dev-1', new ProjectMatcher([NW], laptop.deirHome, ['feature.progress'])), []);
+    const sync = () => new SyncRunner({ home: laptop.deirHome, transport: new HttpSyncTransport(url, () => linkToken(laptop.deirHome)), stream: false }).runOnce();
+    assert.equal((await sync()).outcome, 'ok');
+
+    const board = (await get('viewer', `${BASE}/sessions`)).body;
+    const { since } = readHeavyLock(root)!;
+    assert.equal(board.locks.length, 1);
+    const { reported_at: _at, ...lock } = board.locks[0];
+    assert.deepEqual(lock, { person: 'Sam Carter', holder: { label: 'contact-form', session: 'sess-1', since }, waiting: 1, last_known: false });
+    assert.equal(board.cards[0].heavy, 'holds');
+    assert.ok(!JSON.stringify(board).includes('COMMAND-stays-on-the-laptop'));
+    assert.equal((await get('owner', `${BASE}/heavy/release`, { method: 'POST', body: '{}' })).status, 409);
+    // A laptop that stops reporting: what it last said, marked as such, then nothing.
+    const later = (ms: number) => syncedLocks(server.deirHome, 'northwind/willow-studio', Date.now() + ms).map((l) => l.last_known);
+    assert.deepEqual([later(4 * 60_000), later(25 * 3_600_000)], [[true], []]);
+
+    releaseHeavyLock(root);
+    leaveHeavyLine(root);
+    await sync();
+    const freed = (await get('viewer', `${BASE}/sessions`)).body.locks[0];
+    assert.deepEqual([freed.holder, freed.waiting], [null, 0]);
+  });
+
   it('streams new synced events to the people who can read the project', async () => {
     const seen = async (who: keyof typeof users): Promise<boolean> => {
       const ctrl = new AbortController();
@@ -161,5 +188,29 @@ describe('a synced project on the server', () => {
     };
     assert.equal(await seen('viewer'), true);
     assert.equal(await seen('outsider'), false);
+  });
+
+  it("keeps showing the laptops' data when the server has its own clone, says so, and changes nothing in it", async () => {
+    // The server's clone, with its own feature, approval and spend.
+    const clone = initProject(server);
+    createFeature(clone, { title: 'Only on the server', slug: 'server-only', lane: 'full' });
+    request(loadContext(clone, server.deirHome), { kind: 'G1', title: 'Server approval', feature: 'server-only', requested_by: 'architect' });
+    recordSpend(server.deirHome, { company: 'northwind', project: 'willow-studio', agent: 'architect', usd: 9, input_tokens: 1, output_tokens: 1, source: 'claude-code-transcript' });
+    assert.ok(tryTakeHeavyLock(clone, { label: 'server-only', command: 'npm test' }).ok);
+
+    const overview = (await get('owner', `${BASE}/overview`)).body;
+    assert.equal(overview.project.synced.server_copy, true);
+    assert.deepEqual(overview.features.map((f: { slug: string }) => f.slug), ['contact-form']);
+    assert.equal(overview.project.spent_today_usd, 0.4);
+    const board = (await get('owner', `${BASE}/sessions`)).body;
+    assert.deepEqual([board.synced, board.server_copy, board.locks[0].holder], [true, true, null]);
+    assert.equal((await get('owner', `${BASE}/features/server-only/graph`)).status, 404);
+    for (const route of ['/api/approvals', '/api/office?org=northwind&project=willow-studio', '/api/home', '/api/activity']) {
+      assert.ok(!JSON.stringify((await get('owner', route)).body).includes('server-only'), route);
+    }
+    for (const route of [`${BASE}/heavy/release`, `${BASE}/features/server-only/preview`, `${BASE}/staff`]) {
+      assert.equal((await get('owner', route, { method: 'POST', body: '{}' })).status, 409, route);
+    }
+    assert.ok(readHeavyLock(clone), 'the lock of the clone is still held');
   });
 });

@@ -5,9 +5,9 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Put, Query } from '@nestjs/common';
 import {
   allAgents, asRecord, budgetProblems, budgetReport, can, canProject, cents, checkBudget, companyExists, daysInMonth, describeBudget, findProjectEntry,
-  listCompanies, loadCompany, orgOf, parseBudgetPolicy, projectBudget, setCompanyBudget, setProjectBudget, spendIndex, type BudgetPolicy, type Principal,
+  listCompanies, loadCompany, orgOf, parseBudgetPolicy, projectBudget, setCompanyBudget, setProjectBudget, type BudgetPolicy, type Principal,
 } from '@deir/core';
-import { orgSummaryOf, readableProjectsOf, type ProjectSummary } from '../../common/views.js';
+import { orgSummaryOf, readableProjectsOf, spendOf, type ProjectSummary } from '../../common/views.js';
 import { allContexts, canCtx, need, needProject, projectLabel } from '../../common/access.js';
 import { HttpError } from '../../common/errors/http-error.js';
 import { User } from '../../common/http/request.js';
@@ -40,7 +40,7 @@ export class BudgetController {
           const co = loadCompany(id, home);
           return { company: id, budget: co.budget, summary: describeBudget(co.budget) };
         }),
-      projects: allContexts(home)
+      projects: allContexts(home, this.options.mode === 'server')
         .filter((ctx) => canCtx(user, 'read', ctx))
         .map((ctx) => {
           const policy = projectBudget(home, ctx.company, ctx.project);
@@ -55,7 +55,7 @@ export class BudgetController {
   @Get('budget/overview')
   overview(@User() user: Principal): unknown {
     const home = this.home;
-    const spend = spendIndex(home);
+    const spend = spendOf(home, this.options.mode === 'server');
     const rows = readableProjectsOf(home, user, spend, undefined, this.options.mode === 'server');
     const orgIds = listCompanies(home).filter((id) => can(user, 'read', id));
     const withAgents = (r: ProjectSummary) => ({

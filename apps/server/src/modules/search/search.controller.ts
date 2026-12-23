@@ -9,7 +9,7 @@ import {
   OPEN_WINDOW_MS, rankSearch, SEARCH_MAX_QUERY, sessionNames, type Principal, type SearchCandidate, type SearchKind,
 } from '@deir/core';
 import { AppError, RateLimitedError } from '../../common/errors/app-error.js';
-import { contextOf } from '../../common/views.js';
+import { contextOf, isSynced } from '../../common/views.js';
 import { User } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 
@@ -75,7 +75,7 @@ export class SearchController {
       }
       for (const p of projects) {
         yield { kind: 'project', texts: [p.name, p.id], item: { kind: 'project', id: p.id, name: p.name, org, org_name: orgName, project: p.id, project_name: p.name } };
-        const root = contextOf(home, p)?.project.root;
+        const root = isSynced(home, org, p, this.options.mode === 'server') ? undefined : contextOf(home, p)?.project.root;
         if (!root) continue;
         for (const slug of listFeatures(root)) {
           let title = slug;

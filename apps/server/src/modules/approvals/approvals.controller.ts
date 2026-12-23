@@ -18,7 +18,7 @@ export class ApprovalsController {
 
   @Get('approvals')
   list(@User() user: Principal, @Query('status') status?: string): unknown {
-    return allContexts(this.options.home)
+    return allContexts(this.options.home, this.options.mode === 'server')
       .filter((ctx) => canCtx(user, 'read', ctx))
       .flatMap((ctx) =>
         listApprovals(ctx.project.root)
@@ -58,7 +58,7 @@ export class ApprovalsController {
   @Get('notices')
   notices(@User() user: Principal): unknown {
     const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    return allContexts(this.options.home)
+    return allContexts(this.options.home, this.options.mode === 'server')
       .filter((ctx) => canCtx(user, 'read', ctx))
       .flatMap((ctx) => {
         const names = sessionNames(ctx.project.root);
@@ -108,7 +108,7 @@ export class ApprovalsController {
         }
       }
     }
-    const { ctx, approval } = findApproval(this.options.home, id);
+    const { ctx, approval } = findApproval(this.options.home, id, this.options.mode === 'server');
     if (!canCtx(user, 'read', ctx)) throw new HttpError(404, `no approval ${approval.id}`);
     needProject(user, 'decide_approval', orgOf(ctx.company), ctx.project.id);
     if (approval.status !== 'pending') throw new AppError(409, 'approval_already_decided', `approval ${approval.id} is already ${approval.status}`);

@@ -15,7 +15,7 @@ import {
 } from '@deir/core';
 import { needProject, projectContext } from '../../common/access.js';
 import { syncedApprovals, syncedBoard, syncedEvents, syncedSource, syncKey } from '../../common/synced.js';
-import { contextOf } from '../../common/views.js';
+import { hasCopy, isSynced } from '../../common/views.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
 import { User } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
@@ -39,6 +39,10 @@ export class OfficeController {
     return this.options.home;
   }
 
+  private get server(): boolean {
+    return this.options.mode === 'server';
+  }
+
   @Get('office')
   office(@User() user: Principal, @Query('org') rawOrg?: string, @Query('project') rawProject?: string): unknown {
     const home = this.home;
@@ -55,9 +59,9 @@ export class OfficeController {
     let events: DeirEvent[] = [];
     let approvals: ReturnType<typeof listApprovals> = [];
     let busy = new Set<string>();
-    const cloned = !!(entry.cloned && entry.local_path);
-    // On a server, a project with no clone here shows what the linked laptops synced.
-    const synced = this.options.mode === 'server' && !contextOf(home, entry);
+    const cloned = hasCopy(entry);
+    // On a server, a synced project shows what the linked laptops sent, whether or not there is a clone here.
+    const synced = isSynced(home, org, entry, this.server);
     if (synced) {
       const key = syncKey(org, project);
       company = org ? loadCompany(org, home) : loadScope(null, home, entry.name);
@@ -84,7 +88,7 @@ export class OfficeController {
       project: { id: entry.id, name: entry.name ?? entry.id },
       company: company.standalone ? null : { id: company.id, name: company.name },
       cloned,
-      synced: synced ? syncedSource(home, syncKey(org, project)) : null,
+      synced: synced ? syncedSource(home, syncKey(org, project), hasCopy(entry)) : null,
       can_staff: cloned && !synced && canProject(user, 'manage_org', org, project),
       departments: company.departments
         .filter((d) => d.agents.length)
@@ -150,10 +154,10 @@ export class OfficeController {
 
   private sessions(user: Principal, org: string | null, project: string): unknown {
     needProject(user, 'read', org, project);
-    const entry = this.options.mode === 'server' ? findProjectEntry(org, project, this.home) : undefined;
-    // A synced project: its board from the laptops' sessions, read only (cleanup and the lock stay there).
-    if (entry && !contextOf(this.home, entry)) return syncedBoard(this.home, org, project);
-    const ctx = projectContext(this.home, org, project);
+    const entry = findProjectEntry(org, project, this.home);
+    // A synced project: its board from the laptops' sessions and locks, read only (cleanup and releasing stay there).
+    if (entry && isSynced(this.home, org, entry, this.server)) return syncedBoard(this.home, org, project, hasCopy(entry));
+    const ctx = projectContext(this.home, org, project, this.server);
     const built = buildSessionBoard(ctx.project, { home: this.home });
     const viewer = roleInProject(user, org, project) === 'viewer';
     // A session whose hooks never recorded a name gets the title Claude Code keeps for it, when it has one.
@@ -167,7 +171,7 @@ export class OfficeController {
   // Clean up a finished session: its worktree goes (git keeps one with changes), the branch stays.
   private cleanup(user: Principal, org: string | null, project: string, feature: string): unknown {
     needProject(user, 'manage_org', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.server);
     try {
       return cleanupFeatureSession(ctx.project.root, feature);
     } catch (e) {
@@ -178,7 +182,7 @@ export class OfficeController {
   // Release the heavy lock by hand (a dead holder frees itself after two minutes; this is for a stuck one).
   private release(user: Principal, org: string | null, project: string): unknown {
     needProject(user, 'manage_org', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.server);
     const was = releaseHeavyLock(ctx.project.root, { force: true, by: `human:dashboard:${user.id}` });
     return { ok: true, released: was ? { label: was.label, command: was.command, since: was.since } : null };
   }

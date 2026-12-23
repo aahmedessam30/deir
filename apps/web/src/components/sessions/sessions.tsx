@@ -5,9 +5,10 @@
 // this machine's session rules. Coding sessions run in parallel without a limit; only the heavy step (full
 // tests, a build, Docker) runs one session at a time, under the heavy lock.
 import { ChevronDown, ExternalLink, Hourglass, LayoutList, Lock, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { api, errorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import { relativeTime } from '../../lib/format';
 import { currentLocale, formatNumber, intlLocale, t, tp } from '../../lib/i18n';
 import { Badge, CountBubble } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -15,6 +16,7 @@ import { ConfirmDialog } from '../ui/dialog';
 import { heavyWhat } from '../../lib/event-words';
 import { useNow } from '../../hooks/useNow';
 import { projectBase } from '../work/api';
+import { ServerCopyNote } from '../work/ServerCopyNote';
 import { sessionName, withFallbackSuffixes } from '../../lib/session-name';
 import { filterTabs, fitCount, orderTabs, splitTabs } from './tab-fit';
 
@@ -65,6 +67,16 @@ export interface HeavyRecord {
   kind?: HeavyKind;
 }
 
+/** One linked laptop's heavy lock, as it last sent it (no command): each laptop has its own. */
+export interface SyncedLock {
+  person: string;
+  holder: { label: string; session: string | null; since: string } | null;
+  waiting: number;
+  reported_at: string;
+  /** The laptop has not said so again since: it may be off. */
+  last_known: boolean;
+}
+
 export interface SessionSettings {
   cleanup: 'button' | 'auto';
   connector: boolean;
@@ -83,6 +95,10 @@ export interface SessionBoardData {
   canChangeSettings: boolean;
   /** A synced project on a server: the board shows what the laptops sent, read only. */
   synced?: boolean;
+  /** Synced: the linked laptops' heavy locks, those in use first. */
+  locks?: SyncedLock[];
+  /** Synced: the server has its own clone too, which is not what is shown. */
+  server_copy?: boolean;
 }
 
 /** The project's sessions board, reloaded every 30 seconds and when `reload` is called (on events). */
@@ -539,6 +555,60 @@ export function LockCard({
   );
 }
 
+/** The label a laptop sends when a lock belongs to no feature. */
+function lockLabel(label: string): string {
+  return label === 'repo lock' ? t("the repo's own lock") : label === 'session' ? t('a session') : label === 'terminal' ? t('a terminal') : label;
+}
+
+/** The linked laptops' heavy locks, read only: a lock is released on its laptop. One "free" card when none is in use. */
+export function SyncedLocks({ locks, cards }: { locks: SyncedLock[]; cards: SessionCard[] }) {
+  const busy = locks.filter((l) => l.holder || l.waiting);
+  return (busy.length ? busy : locks.slice(0, 1)).map((l, i) => <SyncedLockCard key={`${l.person}-${i}`} lock={l} cards={cards} />);
+}
+
+function SyncedLockCard({ lock, cards }: { lock: SyncedLock; cards: SessionCard[] }) {
+  const now = useNow();
+  const id = useId();
+  const h = lock.holder;
+  const busy = !!h || lock.waiting > 0;
+  const live = !!h && !lock.last_known;
+  const at = h?.session ? cards.findIndex((c) => c.id === h.session) : -1;
+  return (
+    <section
+      aria-labelledby={id}
+      className={cn('flex flex-col gap-2 rounded-card border bg-surface p-3', live ? 'border-gold' : 'border-line')}
+      style={live && at >= 0 ? { borderInlineStartWidth: 4, borderInlineStartColor: markOf(at).color } : undefined}
+    >
+      <h3 id={id} className="m-0 flex items-center gap-2 font-sans text-sm font-semibold">
+        <Lock className="size-4" aria-hidden="true" />
+        {t('Heavy lock')}
+        <span className={cn('ms-auto rounded-full px-2 py-0.5 text-xs font-semibold', live ? 'bg-gold/15 text-gold-ink' : 'bg-band text-muted')}>
+          {lock.last_known ? t('last known') : h ? t('in use') : t('free')}
+        </span>
+      </h3>
+      {h ? (
+        <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-[13px]">
+          {at >= 0 ? <Marker index={at} /> : null}
+          <span className="font-mono text-xs font-semibold text-ink"><bdi>{at >= 0 ? sessionLabel(cards[at]!) : lockLabel(h.label)}</bdi></span>
+          <span>{t('has held it for {time}.', { time: formatMinutes(Math.max(0, Math.round((now - Date.parse(h.since)) / 60_000))) })}</span>
+        </p>
+      ) : (
+        <p className="m-0 text-[13px] text-muted">{t('No heavy step is running on the linked laptops.')}</p>
+      )}
+      {lock.waiting ? (
+        <p className="m-0 flex items-center gap-1.5 text-[13px]">
+          <Hourglass className="size-3.5 text-muted" aria-hidden="true" />
+          {tp(lock.waiting, '{n} session waits its turn', '{n} sessions wait their turn')}
+        </p>
+      ) : null}
+      {lock.last_known ? <p className="m-0 text-[13px] text-ochre">{t('The laptop last sent this {time}; it may be off.', { time: relativeTime(lock.reported_at) })}</p> : null}
+      <p className="m-0 text-xs text-muted">
+        {busy ? t("On {person}'s laptop. Read only here: a lock is released on the laptop.", { person: lock.person }) : t('Read only here: a lock is released on the laptop.')}
+      </p>
+    </section>
+  );
+}
+
 function CardView({ c, index, canManage, onCleanup, onFollow, busy, nameOf, synced }: { c: SessionCard; index: number | null; canManage: boolean; onCleanup?: () => void; onFollow?: () => void; busy?: boolean; nameOf?: (role: string) => string; /** From a laptop: its PR and preview are not known here. */ synced?: boolean }) {
   // The agents it brought in: its sub-agents and handoffs, not the role the session itself runs as.
   const agents = c.members.filter((r) => r !== c.role && r !== 'deir' && !r.startsWith('human'));
@@ -719,7 +789,8 @@ export function SessionsBoard({
           {!data && !error ? <p className="m-0 text-muted">{t('Loading the sessions…')}</p> : null}
           {data ? (
             <>
-              {data.synced ? null : <LockCard heavy={data.heavy} cards={data.cards} canManage={data.canManage} org={org} project={project} onChanged={onChanged} />}
+              {data.server_copy ? <ServerCopyNote /> : null}
+              {data.synced ? <SyncedLocks locks={data.locks ?? []} cards={data.cards} /> : <LockCard heavy={data.heavy} cards={data.cards} canManage={data.canManage} org={org} project={project} onChanged={onChanged} />}
               {data.machine ? <RamMeter m={data.machine} /> : null}
               {data.synced ? (
                 <p className="m-0 rounded-btn bg-band px-3 py-2 text-[13px]">{t('Synced from the linked laptops: read only here. Sessions start and are cleaned up on the laptop.')}</p>

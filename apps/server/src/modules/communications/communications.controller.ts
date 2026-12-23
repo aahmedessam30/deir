@@ -13,6 +13,7 @@ import {
   loadFeature, messagesOf, orgOf, parseThreadId, workSpansOf, COMM_KINDS, type Approval, type CommAgent, type CommMessage, type Principal,
   type ProjectContext, type WorkSpan,
 } from '@deir/core';
+import { hasSyncedData, syncKey } from '../../common/synced.js';
 import { HttpError } from '../../common/errors/http-error.js';
 import { User } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
@@ -22,11 +23,11 @@ type Q = Record<string, string | undefined>;
 const MAX_LIMIT = 5000;
 const DEFAULT_LIMIT = 1500;
 
-/** Every initialized project the user can read, with its context. Broken ones are skipped. */
-function readableContexts(home: string, user: Principal): ProjectContext[] {
+/** Every initialized project the user can read, with its context (on a server, not the synced ones). Broken ones are skipped. */
+function readableContexts(home: string, user: Principal, server: boolean): ProjectContext[] {
   const out: ProjectContext[] = [];
   for (const { org, entry } of allProjectRoots(home, allScopes(home, listCompanies(home)))) {
-    if (!canProject(user, 'read', org, entry.id)) continue;
+    if (!canProject(user, 'read', org, entry.id) || (server && hasSyncedData(home, syncKey(org, entry.id)))) continue;
     try {
       out.push(loadContext(entry.local_path ?? entry.path, home));
     } catch {
@@ -94,7 +95,7 @@ export class CommunicationsController {
     if (since === null || until === null) throw new HttpError(400, 'since and until must be dates (ISO 8601)');
     const limitRaw = Number(q.limit ?? DEFAULT_LIMIT);
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(Math.floor(limitRaw), MAX_LIMIT) : DEFAULT_LIMIT;
-    const all = readableContexts(home, user);
+    const all = readableContexts(home, user, this.options.mode === 'server');
     if (orgQ && orgQ !== 'none' && !can(user, 'read', orgQ) && !all.some((ctx) => orgOf(ctx.company) === orgQ)) {
       throw new HttpError(403, `not allowed: read in ${orgQ}`);
     }
@@ -170,7 +171,7 @@ export class CommunicationsController {
     if (!ref) throw new HttpError(400, 'not a thread id');
     const label = ref.org ? `${ref.org}/${ref.project}` : `${ref.project} (standalone)`;
     if (!canProject(user, 'read', ref.org, ref.project)) throw new HttpError(403, `not allowed: read on ${label}`);
-    const ctx = readableContexts(home, user).find((x) => orgOf(x.company) === ref.org && x.project.id === ref.project);
+    const ctx = readableContexts(home, user, this.options.mode === 'server').find((x) => orgOf(x.company) === ref.org && x.project.id === ref.project);
     if (!ctx) throw new HttpError(404, `no project ${label} with events on this machine`);
     const events = eventStore(ctx.project.root).list();
     const projectApprovals = listApprovals(ctx.project.root);

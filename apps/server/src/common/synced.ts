@@ -1,9 +1,11 @@
-// A synced project on a server: one that is registered here but has no clone on this machine, whose pages are
-// built from what linked laptops sent (sessions, features, events, approvals, spend), stored under the key
-// "org/id" ("-/id" standalone). Read only: nothing here writes, and the routes that change a project's files
-// answer 409 for it as for any project not cloned here. Every caller checks read permission first.
+// A synced project on a server: one that linked laptops sent something for, or that has no clone on this
+// machine. Its pages are built from what the laptops sent (sessions, features, events, approvals, spend, the
+// heavy lock), stored under the key "org/id" ("-/id" standalone). When the server has its own clone too, the
+// laptops' data is what counts: the clone is not read and not mixed in, and `server_copy` makes the pages say
+// so. The pages are read only: the routes that change a project's files answer 409 for it, as for any project
+// not cloned here. Every caller checks read permission first.
 import {
-  applicableSteps, asRecord, asString, enabledAgents, getUser, homeDb, LIVE_MS, loadLane, OPEN_WINDOW_MS, readLedger, runningSubagents,
+  applicableSteps, asRecord, asString, enabledAgents, getUser, homeDb, LIVE_MS, loadLane, OPEN_WINDOW_MS, readLedger, readSetting, runningSubagents, writeSetting,
   type Approval, type ApprovalKind, type Company, type DecisionSource, type DeirEvent, type FeatureGraph, type FeatureStatus, type GraphEdge,
   type GraphNode, type Project, type Release,
 } from '@deir/core';
@@ -14,6 +16,58 @@ const DONE_WINDOW_MS = 7 * 86_400_000;
 /** The server's key of a synced project. */
 export function syncKey(org: string | null, id: string): string {
   return `${org ?? '-'}/${id}`;
+}
+
+/** True when a linked laptop sent anything for this project. */
+export function hasSyncedData(home: string, key: string): boolean {
+  const slash = key.indexOf('/');
+  const org = key.slice(0, slash);
+  const from = (table: string) => `SELECT 1 AS x FROM ${table} WHERE project = ? AND device_id IS NOT NULL`;
+  return !!homeDb(home).get(
+    `SELECT 1 AS x WHERE EXISTS (${from('events')}) OR EXISTS (${from('work_sessions')}) OR EXISTS (${from('features')}) OR EXISTS (${from('approvals')})
+       OR EXISTS (SELECT 1 FROM ledger_entries WHERE company = ? AND project = ? AND device_id IS NOT NULL)`,
+    key, key, key, key, org === '-' ? '' : org, key.slice(slash + 1),
+  );
+}
+
+/** A laptop's heavy lock of one project, as it last sent it. `received_at` is this server's clock. */
+export interface StoredLock {
+  user_id: string;
+  at: string;
+  received_at: string;
+  holder: { label: string; session: string | null; since: string } | null;
+  waiting: number;
+}
+
+const lockSetting = (key: string) => `sync:lock:${key}`;
+
+/** The heavy locks of a project by laptop (device id). */
+export function readLocks(home: string, key: string): Record<string, StoredLock> {
+  return asRecord(readSetting(home, lockSetting(key))) as Record<string, StoredLock>;
+}
+
+export function writeLock(home: string, key: string, device: string, lock: StoredLock): void {
+  writeSetting(home, lockSetting(key), { ...readLocks(home, key), [device]: lock });
+}
+
+/** A lock in use is sent again every minute; after this long without it, the state is only the last one known. */
+const LOCK_FRESH_MS = 3 * 60_000;
+/** A last known state older than this is not shown. */
+const LOCK_KEEP_MS = 86_400_000;
+
+/** The heavy lock of each linked laptop (each has its own), those in use first. */
+export function syncedLocks(home: string, key: string, now = Date.now()) {
+  const revoked = new Set(homeDb(home).all<{ id: string }>('SELECT id FROM devices WHERE revoked_at IS NOT NULL').map((d) => d.id));
+  return Object.entries(readLocks(home, key))
+    .filter(([device]) => !revoked.has(device))
+    .map(([, l]) => {
+      const age = now - Date.parse(l.received_at);
+      const busy = !!l.holder || l.waiting > 0;
+      return { person: getUser(l.user_id, home)?.name ?? l.user_id, holder: l.holder, waiting: l.waiting, reported_at: l.received_at, last_known: busy && age > LOCK_FRESH_MS, gone: busy && age > LOCK_KEEP_MS };
+    })
+    .filter((l) => !l.gone)
+    .map(({ gone: _gone, ...l }) => l)
+    .sort((a, b) => Number(!!b.holder) - Number(!!a.holder) || b.waiting - a.waiting || a.person.localeCompare(b.person));
 }
 
 type Row = Record<string, string | number | null>;
@@ -32,9 +86,11 @@ export interface SyncedSource {
   devices: number;
   people: string[];
   last_at: string | null;
+  /** The server has its own clone of the project too, which the pages do not show. */
+  server_copy: boolean;
 }
 
-export function syncedSource(home: string, key: string): SyncedSource {
+export function syncedSource(home: string, key: string, serverCopy: boolean): SyncedSource {
   const db = homeDb(home);
   const rows = db.all<{ user_id: string; device_id: string; at: string | null }>(
     `SELECT user_id, device_id, MAX(at) AS at FROM (
@@ -46,7 +102,7 @@ export function syncedSource(home: string, key: string): SyncedSource {
   );
   const people = [...new Set(rows.map((r) => r.user_id))].map((id) => getUser(id, home)?.name ?? id).sort();
   const last = rows.reduce<string | null>((m, r) => (r.at && (!m || r.at > m) ? r.at : m), null);
-  return { devices: new Set(rows.map((r) => r.device_id)).size, people, last_at: last };
+  return { devices: new Set(rows.map((r) => r.device_id)).size, people, last_at: last, server_copy: serverCopy };
 }
 
 /** The synced features, as FeatureStatus (no branch: it stays on the laptop). */
@@ -148,16 +204,21 @@ export function syncedReleases(events: DeirEvent[]): Release[] {
 
 /**
  * The sessions board of a synced project, in the shape the laptop's board has: the cards from the synced
- * sessions with their cost from the synced spend. What only the laptop knows is left out: folders, branches,
- * pull requests, the heavy lock (its commands stay there) and the machine's memory.
+ * sessions with their cost from the synced spend, and each laptop's heavy lock (`locks`; no command, and no
+ * releasing it from here). What only the laptop knows is left out: folders, branches, pull requests and the
+ * machine's memory.
  */
-export function syncedBoard(home: string, org: string | null, project: string, now = Date.now()) {
+export function syncedBoard(home: string, org: string | null, project: string, serverCopy: boolean, now = Date.now()) {
   const key = syncKey(org, project);
   const features = new Map(syncedFeatures(home, key).map((f) => [f.slug, f]));
   const pending = syncedApprovals(home, key, 'pending');
   const events = syncedEvents(home, key);
   const running = runningSubagents(events, now);
   const spend = readLedger(home).filter((l) => l.company === (org ?? '') && l.project === project && l.session);
+  const locks = syncedLocks(home, key, now);
+  // The floor lights one lock: the first one held now.
+  const held = locks.find((l) => l.holder && !l.last_known)?.holder ?? null;
+  const holding = new Set(locks.filter((l) => !l.last_known).map((l) => l.holder?.session));
   const cards = [];
   for (const s of syncedSessions(home, key)) {
     const age = now - (Date.parse(s.last_at) || 0);
@@ -195,6 +256,7 @@ export function syncedBoard(home: string, org: string | null, project: string, n
       running: ended ? [] : [...new Set(running.filter((r) => r.session === s.id).map((r) => r.role))],
       needs,
       cleanup: 'none' as const,
+      ...(!ended && holding.has(s.id) ? { heavy: 'holds' as const } : {}),
     });
   }
   const order: Record<string, number> = { waiting: 0, review: 1, working: 2, idle: 3, ended: 4 };
@@ -202,13 +264,15 @@ export function syncedBoard(home: string, org: string | null, project: string, n
   return {
     cards: cards.filter((c) => c.status !== 'ended'),
     finished: cards.filter((c) => c.status === 'ended'),
-    heavy: { holder: null, waiting: [] },
+    heavy: { holder: held && { label: held.label, ...(held.session ? { session: held.session } : {}), since: held.since }, waiting: [] },
+    locks,
     machine: null,
     settings: null,
     cleaned: [],
     canManage: false,
     canChangeSettings: false,
     synced: true,
+    server_copy: serverCopy,
   };
 }
 

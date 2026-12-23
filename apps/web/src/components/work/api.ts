@@ -74,7 +74,7 @@ export interface ProjectView {
   registry_status: string | null;
   cloned: boolean;
   initialized: boolean;
-  /** On a server: a project with no clone there, shown from what linked laptops synced (null otherwise). */
+  /** On a server: a project shown from what linked laptops synced (null otherwise). */
   synced?: SyncedSource | null;
   url: string | null;
   notes: string | null;
@@ -254,6 +254,8 @@ export interface SyncedSource {
   devices: number;
   people: string[];
   last_at: string | null;
+  /** The server has its own clone too, which is not what is shown. */
+  server_copy?: boolean;
 }
 
 /** Whether a project goes up to the linked server. */

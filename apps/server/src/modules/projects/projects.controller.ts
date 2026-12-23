@@ -5,9 +5,9 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@ne
 import {
   asRecord, asString, buildGraph, CORE_ROLES, can, canProject, cents, companyExists, compareFlows, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
   linkStatus, listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, loadScope, readRepoSkills, repoInfo, roleInProject, saveProject,
-  setProjectSync, spendIndex, syncSkipped, updateFeature, type Principal,
+  setProjectSync, syncSkipped, updateFeature, type Principal,
 } from '@deir/core';
-import { contextOf, eventView, latestEvents, orgSummaryOf, projectSummary, readableProjectsOf, SAFE_ID, SAFE_PROJECT_ID, weekStart } from '../../common/views.js';
+import { eventView, isSynced, latestEvents, orgSummaryOf, projectSummary, readableProjectsOf, SAFE_ID, SAFE_PROJECT_ID, spendOf, weekStart } from '../../common/views.js';
 import { syncedApprovals, syncedFeatures, syncedGraph, syncKey } from '../../common/synced.js';
 import { need, needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError } from '../../common/errors/http-error.js';
@@ -37,7 +37,7 @@ export class ProjectsController {
     return this.options.home;
   }
 
-  /** Server mode: projects with no clone here show what linked laptops synced. */
+  /** Server mode: projects that linked laptops sent data for, or with no clone here, show what linked laptops synced. */
   private get server(): boolean {
     return this.options.mode === 'server';
   }
@@ -46,7 +46,7 @@ export class ProjectsController {
   @Get('home')
   homeView(@User() user: Principal): unknown {
     const home = this.home;
-    const spend = spendIndex(home);
+    const spend = spendOf(home, this.server);
     const rows = readableProjectsOf(home, user, spend, undefined, this.server);
     const orgIds = listCompanies(home).filter((id) => can(user, 'read', id));
     const since = weekStart();
@@ -106,7 +106,7 @@ export class ProjectsController {
     const home = this.home;
     const feature = rawFeature || undefined;
     const limit = Math.min(200, Math.max(1, Number(rawLimit) || 30));
-    const spend = spendIndex(home);
+    const spend = spendOf(home, this.server);
     const rows = readableProjectsOf(home, user, spend, (o) => org === undefined || (org === 'none' ? o === null : o === org), this.server).filter((r) => !project || r.view.id === project);
     const events = rows
       .flatMap((r) => latestEvents(home, r, limit, feature).map((e) => eventView(e, r)))
@@ -122,7 +122,7 @@ export class ProjectsController {
     if (!SAFE_ID.test(org)) throw new HttpError(404, `no company ${org}`);
     need(user, 'read', org);
     if (!companyExists(org, home)) throw new HttpError(404, `no company ${org}`);
-    const spend = spendIndex(home);
+    const spend = spendOf(home, this.server);
     const rows = readableProjectsOf(home, user, spend, (o) => o === org, this.server);
     const co = loadCompany(org, home);
     const busy = new Map<string, { project: string; feature: string; title: string; stage: string }[]>();
@@ -214,7 +214,7 @@ export class ProjectsController {
   /** The project's own files: its config, features, releases and approvals. */
   private project(user: Principal, org: string | null, project: string): unknown {
     needProject(user, 'read', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.server);
     const root = ctx.project.root;
     return {
       org,
@@ -233,7 +233,7 @@ export class ProjectsController {
     needProject(user, 'read', org, project);
     const entry = findProjectEntry(org, project, home);
     if (!entry) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
-    const spend = spendIndex(home);
+    const spend = spendOf(home, this.server);
     const s = projectSummary(home, user, org, entry, spend, this.server);
     const company = s.company ?? (org ? loadCompany(org, home) : null);
     return {
@@ -294,14 +294,14 @@ export class ProjectsController {
 
   private graph(user: Principal, org: string | null, project: string, feature: string): unknown {
     needProject(user, 'read', org, project);
-    const entry = this.server ? findProjectEntry(org, project, this.home) : undefined;
-    if (entry && !contextOf(this.home, entry)) {
+    const entry = findProjectEntry(org, project, this.home);
+    if (entry && isSynced(this.home, org, entry, this.server)) {
       // A synced project: the graph from what the laptops sent.
       const f = syncedFeatures(this.home, syncKey(org, project)).find((x) => x.slug === feature);
       if (!f) throw new HttpError(404, `no feature ${feature}`);
       return syncedGraph(this.home, org ? loadCompany(org, this.home) : loadScope(null, this.home, entry.name), org, project, f);
     }
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.server);
     if (!listFeatures(ctx.project.root).includes(feature)) throw new HttpError(404, `no feature ${feature}`);
     return buildGraph(ctx, feature);
   }
@@ -309,7 +309,7 @@ export class ProjectsController {
   // The flow the agents follow where the repo has its own: deir, repo or merge (the human's choice).
   private flows(user: Principal, org: string | null, project: string, raw: unknown): unknown {
     needProject(user, 'manage_org', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.server);
     const body = asRecord(raw);
     const flow = asString(body.flow);
     const mode = asString(body.mode);
@@ -336,7 +336,7 @@ export class ProjectsController {
   // A feature's preview link (a deploy preview, a local URL); empty clears it.
   private preview(user: Principal, org: string | null, project: string, feature: string, raw: unknown): unknown {
     needProject(user, 'manage_org', org, project);
-    const ctx = projectContext(this.home, org, project);
+    const ctx = projectContext(this.home, org, project, this.server);
     if (!listFeatures(ctx.project.root).includes(feature)) throw new HttpError(404, `no feature ${feature}`);
     const url = asString(asRecord(raw).url).trim();
     if (url && !/^https?:\/\/[^\s]+$/.test(url)) throw new HttpError(400, 'url must start with http:// or https://');

@@ -8,8 +8,8 @@
 // A token the server refuses (revoked, expired) stops the runner and the link shows "Unlinked by the server".
 // The clock, the timers and the transport are injected, so the tests run it without waiting.
 import {
-  applyDownItems, downCursor, enqueueHistory, isTokenRefusal, linkStatus, linkToken, markLinkStopped, nextBatch, ProjectMatcher, pruneOutbox,
-  readSetting, recordFailure, recordResults, releaseHeld, resetDownCursor, writeSetting, type DownItem, type Fetch, type SyncProject,
+  applyDownItems, downCursor, enqueueHistory, heavyItems, isTokenRefusal, linkStatus, linkToken, markLinkStopped, nextBatch, ProjectMatcher, pruneOutbox,
+  readSetting, recordFailure, recordHeavySent, recordResults, releaseHeld, resetDownCursor, writeSetting, type DownItem, type Fetch, type SyncProject,
 } from '@deir/core';
 import { HttpSyncTransport, TransportError, type SyncTransport } from './transport.js';
 
@@ -147,6 +147,12 @@ export class SyncRunner {
         this.#projectsAt = now;
       }
       const matcher = new ProjectMatcher(this.#projects, this.#home, this.#accepts);
+      // The heavy lock first: the events behind it make open pages read it again.
+      const locks = heavyItems(this.#home, link.device_id!, matcher, now);
+      if (locks.length) {
+        await transport.push(locks);
+        recordHeavySent(this.#home, link.device_id!, locks);
+      }
       for (;;) {
         const batch = nextBatch(this.#home, link.device_id!, matcher);
         if (!batch.items.length) break;

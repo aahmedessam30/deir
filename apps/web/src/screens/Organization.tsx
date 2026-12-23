@@ -191,7 +191,7 @@ function ProjectsCard({ data }: { data: OrgOverviewData }) {
                     {p.id}
                   </Link>
                   <span className="text-[13px] text-muted">
-                    {!p.cloned
+                    {!p.cloned && !p.synced?.devices
                       ? p.registry_status === 'planned'
                         ? t('Planned')
                         : t('Not cloned yet')

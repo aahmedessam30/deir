@@ -51,4 +51,5 @@ any lock another tool keeps elsewhere, unless you point Deir at the repo's own l
 The **sessions board** (Office → Sessions, and `deir session board`) shows every session with its status, PR,
 preview link, cost and time; the heavy lock with its holder and the line; finished sessions with their
 cleanup (a button, or automatic, as you choose there); and the free disk space. A notice tells you when a
-session took the lock by itself when its turn came, or stopped while holding it.
+session took the lock by itself when its turn came, or stopped while holding it. On a [server](office.md), the
+board of a synced project shows each linked laptop's lock, read only.

@@ -7,10 +7,10 @@ import {
   stackCard,
   allAgents, allScopes, can, canProject, cents, checkBudget, describeBudget, doneTimes, featureState, findAgent, forecastStopDay, gitOwnerOf, listApprovals,
   listCompanies, listFeatures, listProjects, listReleases, loadCompany, loadContext, listSessions, loadFeature, loadRelease, projectPaths, recentEvents, remoteWebUrl, roleIn,
-  roleInProject, shippedFeatures, workSpansOf, UNLIMITED, loadScope, type Company, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry,
+  roleInProject, shippedFeatures, spendIndex, workSpansOf, UNLIMITED, loadScope, type Company, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry,
 } from '@deir/core';
 
-import { recentSyncedEvents, syncedApprovals, syncedFeatures, syncedReleases, syncedEvents, syncedSessions, syncedSource, syncKey, type SyncedSource } from './synced.js';
+import { hasSyncedData, recentSyncedEvents, syncedApprovals, syncedFeatures, syncedReleases, syncedEvents, syncedSessions, syncedSource, syncKey, type SyncedSource } from './synced.js';
 
 export type SpendMap = Map<string, { today_usd: number; month_usd: number }>;
 
@@ -29,6 +29,28 @@ export function contextOf(home: string, entry: ProjectEntry): ProjectContext | n
   }
 }
 
+/** On a server, a project shown from what linked laptops sent: they sent something, or there is no clone here. */
+export function isSynced(home: string, org: string | null, entry: ProjectEntry, server: boolean): boolean {
+  return server && (hasSyncedData(home, syncKey(org, entry.id)) || !contextOf(home, entry));
+}
+
+/** The registered project's folder is on this machine. */
+export function hasCopy(entry: ProjectEntry): boolean {
+  return !!(entry.cloned && entry.local_path);
+}
+
+/** Spend totals (spendIndex). On a server, a synced project's are what its laptops sent; the organization's count all spend. */
+export function spendOf(home: string, server: boolean): SpendMap {
+  if (!server) return spendIndex(home);
+  const synced = new Map<string, boolean>();
+  return spendIndex(home, undefined, (e) => {
+    if (e.device_id) return false;
+    const key = syncKey(e.company || null, e.project);
+    if (!synced.has(key)) synced.set(key, hasSyncedData(home, key));
+    return synced.get(key)!;
+  });
+}
+
 function agentName(company: Company | null, role: string): string {
   return (company && findAgent(company, role)?.name) || role;
 }
@@ -45,14 +67,14 @@ export function weekStart(now = new Date()): string {
 
 /**
  * One project as the M2 screens show it, plus its loaded context (not sent). On a server (`server` true), a
- * project with no clone here is a synced project: its features, sessions, events, releases and approvals are
- * those the linked laptops sent (see synced.ts), and `synced` says who sent them and when.
+ * synced project (see isSynced) shows the features, sessions, events, releases and approvals the linked laptops
+ * sent, never those of a clone the server has too; `synced` says who sent them, when, and whether there is one.
  */
 export function projectSummary(home: string, user: Principal, org: string | null, entry: ProjectEntry, spend: SpendMap, server = false) {
-  const ctx = contextOf(home, entry);
-  const root = ctx?.project.root;
   const key = syncKey(org, entry.id);
-  const synced: SyncedSource | null = server && !ctx ? syncedSource(home, key) : null;
+  const synced: SyncedSource | null = isSynced(home, org, entry, server) ? syncedSource(home, key, hasCopy(entry)) : null;
+  const ctx = synced ? null : contextOf(home, entry);
+  const root = ctx?.project.root;
   const events = synced ? syncedEvents(home, key) : null;
   // Agent names: the clone's roster, or for a synced project that of its organization (or the workspace).
   const company: Company | null = ctx?.company ?? (synced ? (org ? loadCompany(org, home) : loadScope(null, home, entry.name)) : null);

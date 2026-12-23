@@ -4,13 +4,16 @@
 //
 // Item keys: "<device id>:<kind>:<local row number>" for append-only kinds (events, spend), and
 // "<device id>:<kind>:<org>/<project>/<local id>" for changing ones (sessions, features, approvals).
+//
+// The heavy lock is files, not rows, so it has no outbox entry: heavyItems reads it and returns what changed.
 import { homeDb, projectKey, type Database, type Row } from '../db/database.js';
 import { readSetting, writeSetting } from '../db/settings.js';
 import { listCompanies } from '../company.js';
 import { allProjectRoots, allScopes } from '../project.js';
 import { deirHome } from '../paths.js';
 import { asRecord, asString } from '../util/coerce.js';
-import { CHANGING_KINDS, payloadOf, SYNC_EXTRAS, type SyncExtra, type SyncKind } from './allowlist.js';
+import { heavyStatus } from '../heavy-lock.js';
+import { CHANGING_KINDS, heavyPayload, payloadOf, SYNC_EXTRAS, type SyncExtra, type SyncKind } from './allowlist.js';
 
 /** A project as the server knows it: organization (null for a standalone project) and id. Never a path. */
 export interface SyncProject {
@@ -29,7 +32,7 @@ export interface PushItem {
 /** An outbox row. */
 export interface OutboxRow {
   id: number;
-  kind: SyncKind;
+  kind: Exclude<SyncKind, 'heavy'>;
   project: string;
   row_key: string;
   status: 'pending' | 'held' | 'sent' | 'rejected';
@@ -94,8 +97,13 @@ export class ProjectMatcher {
     return this.#shared.has(label(p)) && !this.#skip.has(label(p));
   }
 
+  /** The laptop's shared projects, by their local key (the repo root). */
+  shared(): [string, SyncProject][] {
+    return [...this.#local].filter(([, p]) => this.#ok(p));
+  }
+
   /** The server project of an outbox row's project column. */
-  match(kind: SyncKind, project: string): SyncProject | undefined {
+  match(kind: OutboxRow['kind'], project: string): SyncProject | undefined {
     if (kind === 'spend') {
       // The ledger names the company and the project id; a standalone project's company is the workspace.
       const slash = project.lastIndexOf('/');
@@ -111,7 +119,7 @@ export class ProjectMatcher {
   }
 }
 
-function readRow(d: Database, kind: SyncKind, project: string, key: string): Row | undefined {
+function readRow(d: Database, kind: OutboxRow['kind'], project: string, key: string): Row | undefined {
   switch (kind) {
     case 'session':
       return d.get('SELECT * FROM work_sessions WHERE project = ? AND id = ?', project, key);
@@ -167,6 +175,45 @@ export function nextBatch(home: string, deviceId: string, matcher: ProjectMatche
     }
   }
   return { items, ids };
+}
+
+const HEAVY = 'sync:heavy';
+/** A lock that is held or waited for is sent again this often, so the server can tell it is still so. */
+export const HEAVY_RESEND_MS = 60_000;
+
+interface HeavySent {
+  device_id: string;
+  /** Per project ("org/id"): the state last sent, and when. */
+  sent: Record<string, { state: string; at: string }>;
+}
+
+function heavySent(home: string, deviceId: string): HeavySent {
+  const v = asRecord(readSetting(home, HEAVY));
+  return v.device_id === deviceId ? (v as unknown as HeavySent) : { device_id: deviceId, sent: {} };
+}
+
+const heavyState = (payload: Record<string, unknown>) => JSON.stringify([payload.holder, payload.waiting]);
+
+/** The heavy locks to send: those of the shared projects that changed, or are in use and were last sent a minute ago. */
+export function heavyItems(home: string, deviceId: string, matcher: ProjectMatcher, now = Date.now()): PushItem[] {
+  if (!matcher.extras.has('heavy.lock')) return [];
+  const { sent } = heavySent(home, deviceId);
+  const items: PushItem[] = [];
+  for (const [root, project] of matcher.shared()) {
+    const payload = heavyPayload(heavyStatus(root, now), new Date(now).toISOString());
+    const last = sent[label(project)];
+    const busy = payload.holder !== null || payload.waiting !== 0;
+    if (last?.state === heavyState(payload) && !(busy && now - Date.parse(last.at) >= HEAVY_RESEND_MS)) continue;
+    items.push({ key: itemKey(deviceId, 'heavy', project, 'lock'), kind: 'heavy', project, payload });
+  }
+  return items;
+}
+
+/** Remembers what was sent, once the server answered (a refused state is not sent again until it changes). */
+export function recordHeavySent(home: string, deviceId: string, items: readonly PushItem[]): void {
+  const { sent } = heavySent(home, deviceId);
+  for (const i of items) sent[label(i.project)] = { state: heavyState(i.payload), at: asString(i.payload.at) };
+  writeSetting(home, HEAVY, { device_id: deviceId, sent } satisfies HeavySent);
 }
 
 /** Puts held rows back in line (the server's project list changed). */
@@ -286,7 +333,7 @@ export interface OutboxStatus {
   pending: number;
   held: number;
   sent: number;
-  rejected: { kind: SyncKind; project: SyncProject | null; reason: string }[];
+  rejected: { kind: OutboxRow['kind']; project: SyncProject | null; reason: string }[];
 }
 
 export function outboxStatus(home: string = deirHome()): OutboxStatus {

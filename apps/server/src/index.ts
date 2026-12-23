@@ -22,5 +22,6 @@ export { BACKOFF_FIRST_MS, BACKOFF_MAX_MS, CYCLE_MS, startSyncRunner, SyncRunner
 export { CALL_TIMEOUT_MS, HttpSyncTransport, TransportError, type HeartbeatTransport, type SharedProjects, type SyncTransport } from './modules/sync/transport.js';
 export { HEARTBEAT_MS, Heartbeat, startHeartbeat, type BeatOutcome, type HeartbeatOptions } from './modules/sync/heartbeat.js';
 export { MAX_PUSH_ITEMS, syncProjectKey } from './modules/sync/ingest.js';
+export { syncedLocks } from './common/synced.js';
 export { cleanDown } from './modules/sync/down-queue.js';
 export { SYNC_LIMIT } from './modules/sync/sync.controller.js';

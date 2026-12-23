@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApprovalActions } from '../components/work/ApprovalActions';
 import { workApi, type FeatureRow, type ProjectOverview } from '../components/work/api';
+import { ServerCopyNote } from '../components/work/ServerCopyNote';
 import { BudgetDialog } from '../components/work/BudgetEditor';
 import { FlowsCard, RepoCard } from '../components/project/ProjectRepo';
 import { StaffingCard } from '../components/project/Staffing';
@@ -178,6 +179,7 @@ export default function Project() {
 function SyncedCard({ synced }: { synced: NonNullable<ProjectOverview['project']['synced']> }) {
   return (
     <Card>
+      {synced.server_copy ? <ServerCopyNote /> : null}
       <CardHeader title={t('Synced from linked laptops')} note={synced.last_at ? t('Last change {time}', { time: relativeTime(synced.last_at) }) : undefined} />
       <p className="m-0 text-[13px] text-muted">
         {synced.devices

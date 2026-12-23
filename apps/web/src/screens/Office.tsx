@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link, useSearchParams } from 'react-router';
 import { useUser } from '../auth/AuthProvider';
 import { PageHeader } from '../components/PageHeader';
-import { cardOfLock, LockCard, markOf, sessionLabel, SessionsBoard, SessionTabs, sessionWhat, useSessionBoard, type SessionCard } from '../components/sessions/sessions';
+import { cardOfLock, LockCard, markOf, sessionLabel, SessionsBoard, SessionTabs, sessionWhat, SyncedLocks, useSessionBoard, type SessionCard } from '../components/sessions/sessions';
 import { Badge, CountBubble } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Input, Label, Select } from '../components/ui/input';
@@ -26,7 +26,7 @@ import { DEMO_PLAN, meLabel, planFromRoster, type OfficePlan, type OfficeStatus,
 import { approvalKindLabel } from '../components/work/ui';
 import { Segmented } from '../components/ui/segmented';
 import { ApprovalActions } from '../components/work/ApprovalActions';
-import { workApi, type Approval } from '../components/work/api';
+import { workApi, type Approval, type SyncedSource } from '../components/work/api';
 
 /** GET /api/office (apps/server/src/modules/office). */
 interface OfficeData {
@@ -34,8 +34,8 @@ interface OfficeData {
   project: { id: string; name: string };
   company: { id: string; name: string } | null;
   cloned: boolean;
-  /** On a server: a project with no clone there, shown from what linked laptops synced. */
-  synced?: { devices: number; people: string[]; last_at: string | null } | null;
+  /** On a server: a project shown from what linked laptops synced. */
+  synced?: SyncedSource | null;
   /** You may switch the project's departments on or off (a project on this machine). */
   can_staff?: boolean;
   departments: { id: string; name: string; agents: (RosterDepartment['agents'][number] & { enabled: boolean })[] }[];
@@ -470,7 +470,9 @@ export default function Office() {
           ) : null}
         </div>
 
-        {heavy && (heavy.holder || heavy.waiting.length) && selected ? (
+        {!demo && selected && board.data?.synced ? (
+          <SyncedLocks locks={(board.data.locks ?? []).filter((l) => l.holder || l.waiting)} cards={openCards} />
+        ) : heavy && (heavy.holder || heavy.waiting.length) && selected ? (
           <LockCard heavy={heavy} cards={openCards} canManage={!!board.data?.canManage} org={selOrg} project={selProject} onChanged={() => void board.reload()} />
         ) : null}
 

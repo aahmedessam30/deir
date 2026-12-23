@@ -53,6 +53,8 @@ export const work: Dictionary = {
   'Planned · not cloned yet': 'مخطط · لم يُستنسخ بعد',
   'Not cloned on this machine yet': 'لم يُستنسخ على هذا الجهاز بعد',
   'Synced from linked laptops': 'مُزامَن من الحواسيب المرتبطة',
+  'This server also has its own copy of the project. It is not what you see here: these pages show what the linked laptops sent.':
+    'لدى هذا الخادم أيضًا نسخة خاصة به من المشروع، لكنها ليست ما تراه هنا: تعرض هذه الصفحات ما أرسلته الحواسيب المرتبطة.',
   'Last change {time}': 'آخر تغيير {time}',
   'Read only here: sessions, features, events and spend from {laptops} ({people}). Code, prompts and messages stay on the laptops.':
     'للقراءة فقط هنا: الجلسات والميزات والأحداث والإنفاق من {laptops} ({people}). تبقى الشيفرة والتعليمات والرسائل على الحواسيب.',

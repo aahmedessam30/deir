@@ -28,8 +28,8 @@ describe('roles', () => {
     viewer: ['read'],
     member: ['read', 'request_approval', 'edit_project'],
     billing: ['read', 'manage_budget'],
-    approver: ['read', 'request_approval', 'edit_project', 'decide_approval'],
-    admin: ['read', 'request_approval', 'edit_project', 'decide_approval', 'swap_capability', 'change_sync', 'invite_members', 'see_team_devices'],
+    approver: ['read', 'request_approval', 'edit_project', 'decide_gate'],
+    admin: ['read', 'request_approval', 'edit_project', 'decide_gate', 'decide_approval', 'swap_capability', 'change_sync', 'invite_members', 'see_team_devices'],
     owner: [...ACTIONS],
   };
   it('each role allows exactly its actions', () => {

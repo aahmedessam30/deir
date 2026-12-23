@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { createSession, createUser, homeDb, listApprovals, setMember, setProjectMember, type Role } from '@deir/core';
+import { APPROVAL_KINDS, appendDecision, canDecide, createSession, createUser, homeDb, listApprovals, requestApproval, setMember, setProjectMember, type Approval, type Role } from '@deir/core';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { deir, initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -31,7 +31,9 @@ const ORG_BUDGET: Person[] = ['ws', 'owner', 'billing'];
 const PROJECT_MANAGE: Person[] = ['ws', 'owner', 'pOwner'];
 const PROJECT_BUDGET: Person[] = [...PROJECT_MANAGE, 'billing', 'pBilling'];
 const PROJECT_SWAP: Person[] = ['ws', 'owner', 'admin', 'pOwner', 'pAdmin'];
-const PROJECT_DECIDE: Person[] = [...PROJECT_SWAP, 'approver', 'pApprover'];
+const DECIDE_GATE: Person[] = [...PROJECT_SWAP, 'approver', 'pApprover'];
+const DECIDE_OTHER: Person[] = PROJECT_SWAP;
+const deciders = (kind: string): Person[] => (['G1', 'G2', 'GD'].includes(kind) ? DECIDE_GATE : kind === 'budget' ? PROJECT_MANAGE : DECIDE_OTHER);
 const ORG_ADMIN: Person[] = ['ws', 'owner', 'admin'];
 const ORG_READ: Person[] = ['ws', 'owner', 'admin', 'approver', 'billing', 'member', 'viewer', 'pBilling'];
 const PROJECT_READ: Person[] = [...ORG_READ, 'pOwner', 'pAdmin', 'pApprover', 'pViewer'];
@@ -51,9 +53,9 @@ const P = '/api/companies/northwind/projects/willow-studio';
 const S = '/api/projects/willow-studio';
 const Q = '?org=northwind';
 
-// Writes. `decided` is filled in before the matrix runs: an approval that is already decided, so an allowed
-// person gets 409 and nothing is decided twice.
-let decided = '';
+// Writes. `decided` is filled in before the matrix runs: one approval of every kind, already decided, so an
+// allowed person gets 409 and nothing is decided twice.
+let decided: Approval[] = [];
 const writes = (): Case[] => [
   // The workspace owner only.
   { method: 'POST', url: '/api/companies', body: {}, allowed: WS },
@@ -73,9 +75,8 @@ const writes = (): Case[] => [
   // Invites: owners and admins (admins never as owner); reset links: the workspace owner.
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'viewer' }, allowed: ORG_ADMIN, allowedStatus: 400 },
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'owner' }, allowed: ORG_MANAGE, allowedStatus: 400 },
-  // Admins give only roles that can do nothing they cannot: approver yes, billing (budgets) no.
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'approver' }, allowed: ORG_ADMIN, allowedStatus: 400 },
-  { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'billing' }, allowed: ORG_MANAGE, allowedStatus: 400 },
+  { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'billing' }, allowed: ORG_ADMIN, allowedStatus: 400 },
   { method: 'DELETE', url: '/api/companies/northwind/invites/inv-nope', allowed: ORG_ADMIN, allowedStatus: 404 },
   { method: 'POST', url: '/api/users/u-nobody/reset-link', allowed: WS, allowedStatus: 404 },
   // Owners of the project (organization owners and project owners), in both URL forms.
@@ -97,8 +98,8 @@ const writes = (): Case[] => [
       { method: 'POST', url: `${p}/capabilities/docs/skills${q}`, body: {}, allowed: PROJECT_SWAP, allowedStatus: 400 },
     ];
   }),
-  // Deciding approvals: approvers, admins and up; choosing skills: admins and up; on the organization or the project.
-  { method: 'POST', url: `/api/approvals/${decided}/decide`, body: { decision: 'approve' }, allowed: PROJECT_DECIDE, allowedStatus: 409, refused: [403, 404] },
+  // Deciding approvals: gates, approvers and up; budget raises, owners; every other kind, and choosing skills: admins and up.
+  ...decided.map((a): Case => ({ method: 'POST', url: `/api/approvals/${a.id}/decide`, body: { decision: 'approve' }, allowed: deciders(a.kind), allowedStatus: 409, refused: [403, 404] })),
   { method: 'POST', url: '/api/skills/proposals/nope/accept', body: { org: 'northwind', project: 'willow-studio' }, allowed: PROJECT_SWAP, allowedStatus: 400 },
   // A project nobody holds a project role on: only organization roles reach it.
   { method: 'POST', url: '/api/skills/discover', body: { org: 'northwind', project: 'no-such-project' }, allowed: ORG_ADMIN, allowedStatus: 404 },
@@ -124,7 +125,7 @@ describe('permission matrix through the API', () => {
     sb = sandbox();
     repo = initProject(sb);
     deir(sb, ['feature', 'new', 'Contact form'], { cwd: repo });
-    deir(sb, ['approval', 'request', '--kind', 'G1', '--feature', 'contact-form', '--title', 'Spec'], { cwd: repo });
+    for (const kind of APPROVAL_KINDS) requestApproval(repo, { kind, feature: 'contact-form', title: `A ${kind} request`, requested_by: 'horus' });
     for (const who of PEOPLE) {
       const u = createUser({ name: `Sam Carter ${who}`, email: `${who.toLowerCase()}@example.com`, password: 'a-long-password-1', workspaceOwner: who === 'ws' }, sb.deirHome);
       const orgRole = ORG_ROLE[who];
@@ -134,11 +135,9 @@ describe('permission matrix through the API', () => {
       cookies[who] = `deir_session=${createSession(u.id, sb.deirHome).token}`;
     }
     app = officeApp({ home: sb.deirHome, mode: 'server', pollMs: 20 });
-    const [a] = listApprovals(repo, { status: 'pending' });
-    assert.ok(a);
-    const res = await send(cookies.ws, { method: 'POST', url: `/api/approvals/${a.id}/decide`, body: { decision: 'approve' }, allowed: WS });
-    assert.equal(res.status, 200);
-    decided = a.id;
+    decided = listApprovals(repo, { status: 'pending' });
+    assert.equal(decided.length, APPROVAL_KINDS.length);
+    for (const a of decided) appendDecision(repo, a.id, 'rejected', 'dashboard');
   });
   after(() => sb.cleanup());
 
@@ -168,6 +167,19 @@ describe('permission matrix through the API', () => {
 
   it('every read route lets members in and keeps outsiders out', async () => {
     for (const c of reads) await check(c);
+  });
+
+  it('every page offers Approve and Reject to exactly the people the decide route lets through', async () => {
+    type Row = { kind: string; canDecide: boolean };
+    for (const who of PROJECT_READ) {
+      const get = async (url: string) => (await send(cookies[who], { method: 'GET', url, allowed: [] })).json();
+      const lists = [(await get('/api/approvals')) as Row[], ((await get(`${P}/overview`)) as { approvals: Row[] }).approvals];
+      for (const rows of lists) {
+        assert.equal(rows.length, APPROVAL_KINDS.length, who);
+        for (const r of rows) assert.equal(r.canDecide, deciders(r.kind).includes(who), `${who} ${r.kind}`);
+      }
+    }
+    assert.deepEqual((['owner', 'admin', 'approver', 'billing', 'member'] as const).map((r) => [canDecide(r, 'GD'), canDecide(r, 'budget')]), [[true, true], [true, false], [true, false], [false, false], [false, false]]);
   });
 
   it('the sessions board offers its buttons to exactly the people the routes let through', async () => {

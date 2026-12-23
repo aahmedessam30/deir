@@ -9,7 +9,7 @@
 //     One thread's messages in order (a feature, a named thread, or the project's own thread).
 import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import {
-  allProjectRoots, allScopes, can, canProject, commAgentsOf, eventStore, listApprovals, listCompanies, listFeatures, loadCompany, loadContext,
+  allProjectRoots, allScopes, can, canDecideOn, canProject, commAgentsOf, eventStore, listApprovals, listCompanies, listFeatures, loadCompany, loadContext,
   loadFeature, messagesOf, orgOf, parseThreadId, workSpansOf, COMM_KINDS, type Approval, type CommAgent, type CommMessage, type Principal,
   type ProjectContext, type WorkSpan,
 } from '@deir/core';
@@ -65,7 +65,7 @@ function approvalRow(user: Principal, ctx: ProjectContext, a: Approval) {
     requested_at: a.requested_at,
     org,
     project: ctx.project.id,
-    canDecide: canProject(user, 'decide_approval', org, ctx.project.id),
+    canDecide: canDecideOn(user, a.kind, org, ctx.project.id),
   };
 }
 

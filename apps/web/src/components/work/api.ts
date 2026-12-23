@@ -235,11 +235,11 @@ export interface ProjectOverview {
   config: { lanes: { allowed: string[]; default_for: Record<string, string> }; has_ui: boolean; runtimes: string[]; stack_pending: boolean } | null;
   features: FeatureRow[];
   releases: Release[];
-  approvals: Approval[];
+  approvals: (Approval & { canDecide: boolean })[];
   org_budget: { budget: BudgetPolicy; summary: string } | null;
   lanes: LaneInfo[];
   agents: ProjectAgent[];
-  can: { decide: boolean; swap: boolean; edit: boolean; manage: boolean; manage_budget: boolean; sync?: boolean };
+  can: { swap: boolean; edit: boolean; manage: boolean; manage_budget: boolean; sync?: boolean };
   /** Local mode: whether this laptop is linked to a server and sends this project to it (null on a server). */
   sync?: ProjectSync | null;
   repo?: RepoInfo | null;

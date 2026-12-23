@@ -156,7 +156,7 @@ office keeps it in step with the server, both ways:
   that you are a member of. Only metadata is sent: never code, diffs, file names, prompts, transcripts, the
   text of agent messages or notes, commands, or where the repo is on your disk. An approval's title is sent
   (cut to 200 characters) so it can be decided on the server; its note is not.
-- **Down.** When an owner, admin or approver decides one of your approvals on the server, the decision reaches your
+- **Down.** When someone whose role allows it (see Roles) decides one of your approvals on the server, the decision reaches your
   laptop within seconds while its office runs, and counts like any other (source `server`).
 - **Offline.** Changes are queued in `deir.db` even when the office is stopped (a hook or the CLI writing is
   enough) and go up, in order, when the server can be reached again; nothing is dropped. Decisions made on the
@@ -182,14 +182,17 @@ here; turning it back on sends what waited, each change once. API: `POST .../pro
 
 Per organization, or per project. The workspace owner is owner of every organization. Six roles, strongest
 first: owner, admin, approver, billing, member, viewer. approver and billing are narrow: an approver decides
-approvals without managing people or skills; billing reads and sets budgets, nothing else.
+the gates without managing people, skills or money; billing reads and sets budgets, nothing else.
+Only owners approve budget raises.
 
 | Action | viewer | member | billing | approver | admin | owner |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | read (projects, features, approvals, budget, events) | yes | yes | yes | yes | yes | yes |
 | request_approval (also: sync a laptop's work up to the server) | | yes | | yes | yes | yes |
 | edit_project | | yes | | yes | yes | yes |
-| decide_approval (approve or reject a gate, a skill, a budget raise, a release) | | | | yes | yes | yes |
+| decide_gate (approve or reject G1, G2 or the design gate GD) | | | | yes | yes | yes |
+| decide_approval (a skill, the stack, a release, marketing, other) | | | | | yes | yes |
+| decide_budget (approve or reject a budget raise) | | | | | | yes |
 | swap_capability (swap a skill; the swap still waits for an approval) | | | | | yes | yes |
 | change_sync (turn a project's sync on or off) | | | | | yes | yes |
 | manage_budget (set or clear budgets) | | | yes | | | yes |
@@ -198,13 +201,12 @@ approvals without managing people or skills; billing reads and sets budgets, not
 | manage_members | | | | | | yes |
 | manage_org (staffing, flows, sessions, new projects, rename, delete) | | | | | | yes |
 
-The rules are one table in `packages/core/src/permissions.ts` (`can`, `canProject`, `roleAllows`); the Team
+The rules are one table in `packages/core/src/permissions.ts` (`can`, `canProject`, `canDecide`, `roleAllows`); the Team
 page draws the same table, sent with `GET /api/companies/<org>/members` as `roleTable`. Setting budgets is
 `PUT /api/companies/<org>/budget` and `PUT|DELETE /api/companies/<org>/projects/<id>/budget`.
 
 - **Rank.** The order above is the rank. Nobody sees or revokes the devices of someone ranked above them.
-- **Invites.** Owners invite with any role. Admins give only roles that can do nothing an admin cannot: viewer,
-  member, approver and admin (never owner, and never billing, since admins do not set budgets).
+- **Invites.** Owners invite with any role. Admins invite with any role but owner.
 - **Project roles** add to the organization role: on a project, whatever either role allows counts. A member of
   Northwind with billing on one project sets that project's budget and still edits it.
 

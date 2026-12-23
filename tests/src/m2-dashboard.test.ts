@@ -111,7 +111,7 @@ describe('M2 routes: local mode', () => {
     assert.equal(p.project.id, 'willow-studio');
     assert.ok(p.config.lanes.allowed.includes('fix'));
     assert.equal(p.features.length, 2);
-    assert.deepEqual(p.can, { decide: true, swap: true, edit: true, manage: true, manage_budget: true, sync: true });
+    assert.deepEqual(p.can, { swap: true, edit: true, manage: true, manage_budget: true, sync: true });
     assert.ok(p.agents.find((a: Json) => a.role === 'backend-builder').spent_today_usd === 4.1);
     const planned = await get('/api/companies/northwind/projects/northwind-web/overview');
     assert.equal(planned.project.initialized, false);
@@ -289,7 +289,7 @@ describe('M2 routes: server mode roles', () => {
     assert.deepEqual(guest.shared.map((p: Json) => p.id), ['willow-studio']);
     assert.equal(guest.needs_you.approvals[0].canDecide, false);
     const p = (await (await as('guest', 'GET', '/api/companies/northwind/projects/willow-studio/overview')).json()) as Json;
-    assert.deepEqual(p.can, { decide: false, swap: false, edit: false, manage: false, manage_budget: false, sync: false });
+    assert.deepEqual(p.can, { swap: false, edit: false, manage: false, manage_budget: false, sync: false });
   });
 
   it('role checks on budgets, swaps and decisions', async () => {

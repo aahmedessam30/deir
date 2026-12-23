@@ -114,7 +114,7 @@ describe('invite-only registration through the API', () => {
     const asMember = await send('/api/companies/northwind/invites', 'POST', { email: 'mo@example.com', role: 'member' }, admin);
     assert.equal(asMember.status, 201);
     const roles = (await (await send('/api/companies/northwind/invites', 'GET', undefined, admin)).json()) as { roles: string[] };
-    assert.deepEqual(roles.roles, ['admin', 'approver', 'member', 'viewer']);
+    assert.deepEqual(roles.roles, ['admin', 'approver', 'billing', 'member', 'viewer']);
     const joined = await send('/api/auth/join', 'POST', { token: tokenOf(((await asMember.json()) as { link: string }).link), name: 'Mo', password: 'mo-password-123' });
     member = cookieOf(joined);
     assert.equal((await send('/api/companies/northwind/invites', 'POST', { email: 'x@example.com', role: 'viewer' }, member)).status, 403);

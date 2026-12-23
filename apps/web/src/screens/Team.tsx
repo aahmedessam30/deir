@@ -2,7 +2,7 @@
 // viewer; the Roles card draws the office's own rule table (packages/core/src/permissions.ts).
 // Anyone who can read the organization sees the list; owners (manage_members) add people, change roles
 // and remove them. People without an account are invited (server mode): owners and admins make a one-time
-// link to copy and send (admins never invite an owner or billing); the office does not send email yet. The workspace
+// link to copy and send (admins never invite an owner); the office does not send email yet. The workspace
 // owner makes reset links for people. /team?org=<id> opens one organization.
 import { ScrollBox, Stepped } from '../components/ui/scroll';
 import { useState, type FormEvent } from 'react';
@@ -26,7 +26,9 @@ const ACTION_LABELS: Record<Action, string> = {
   read: 'Read dashboards, flows and spend',
   request_approval: 'Request approvals',
   edit_project: 'Edit projects',
-  decide_approval: 'Decide approvals at gates',
+  decide_gate: 'Decide approvals at gates',
+  decide_approval: 'Decide other approvals (skills, stack, releases)',
+  decide_budget: 'Approve budget raises',
   swap_capability: 'Swap skills',
   change_sync: 'Turn a project\'s sync on or off',
   manage_budget: 'Change budgets',

@@ -3,7 +3,7 @@
 // lock was freed). On a server, the approvals synced from linked laptops are listed and decided here too: a
 // decision goes down to the laptop that raised the approval.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
-import { asRecord, asString, canProject, decide, eventStore, heavyKind, homeDb, listApprovals, listFeatures, loadFeature, orgOf, sessionNames, type Principal } from '@deir/core';
+import { asRecord, asString, canDecideOn, decide, decideAction, eventStore, heavyKind, homeDb, listApprovals, listFeatures, loadFeature, orgOf, sessionNames, type Principal } from '@deir/core';
 import { AppError } from '../../common/errors/app-error.js';
 import { allContexts, canCtx, findApproval, needProject } from '../../common/access.js';
 import { HttpError } from '../../common/errors/http-error.js';
@@ -28,7 +28,7 @@ export class ApprovalsController {
             org_name: ctx.company.standalone ? null : ctx.company.name,
             project: ctx.project.id,
             feature_title: a.feature && listFeatures(ctx.project.root).includes(a.feature) ? loadFeature(ctx.project.root, a.feature).title : null,
-            canDecide: canCtx(user, 'decide_approval', ctx),
+            canDecide: canDecideOn(user, a.kind, orgOf(ctx.company), ctx.project.id),
           })),
       )
       .concat(this.synced(user).filter((a) => !status || a.status === status));
@@ -41,7 +41,7 @@ export class ApprovalsController {
       ...a,
       org_name: null,
       feature_title: null,
-      canDecide: canProject(user, 'decide_approval', a.company, a.project),
+      canDecide: canDecideOn(user, a.kind, a.company, a.project),
     }));
   }
 
@@ -91,7 +91,7 @@ export class ApprovalsController {
     if (this.options.mode === 'server') {
       const synced = findSyncedApproval(homeDb(this.options.home), this.options.home, user, id);
       if (synced) {
-        needProject(user, 'decide_approval', synced.company, synced.project);
+        needProject(user, decideAction(synced.kind), synced.company, synced.project);
         try {
           return decideSynced(homeDb(this.options.home), user, synced, decision);
         } catch (e) {
@@ -102,7 +102,7 @@ export class ApprovalsController {
     }
     const { ctx, approval } = findApproval(this.options.home, id);
     if (!canCtx(user, 'read', ctx)) throw new HttpError(404, `no approval ${approval.id}`);
-    needProject(user, 'decide_approval', orgOf(ctx.company), ctx.project.id);
+    needProject(user, decideAction(approval.kind), orgOf(ctx.company), ctx.project.id);
     if (approval.status !== 'pending') throw new AppError(409, 'approval_already_decided', `approval ${approval.id} is already ${approval.status}`);
     return decide(ctx, approval.id, decision, 'dashboard', asString(body.note), user.id);
   }

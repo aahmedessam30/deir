@@ -10,7 +10,7 @@
 // heavy lock.
 import { Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  buildSessionBoard, canProject, nameUnnamedSessions, cleanupFeatureSession, eventStore, findProjectEntry, listApprovals, loadCompany, loadContext, loadScope,
+  buildSessionBoard, canDecideOn, canProject, nameUnnamedSessions, cleanupFeatureSession, eventStore, findProjectEntry, listApprovals, loadCompany, loadContext, loadScope,
   releaseHeavyLock, settleSessionBoard, type AgentDef, type Company, type DeirEvent, type Principal,
 } from '@deir/core';
 import { needProject, projectContext } from '../../common/access.js';
@@ -68,7 +68,6 @@ export class OfficeController {
     const waiting = new Set(approvals.map((a) => a.requested_by));
     const all = company.departments.flatMap((d) => d.agents);
     const statuses = officeStatuses(all, events, waiting, Date.now(), busy);
-    const canDecide = canProject(user, 'decide_approval', org, project);
     return {
       org,
       project: { id: entry.id, name: entry.name ?? entry.id },
@@ -97,7 +96,7 @@ export class OfficeController {
         feature: a.feature ?? null,
         requested_by: a.requested_by,
         requested_at: a.requested_at,
-        canDecide,
+        canDecide: canDecideOn(user, a.kind, org, project),
       })),
       recent: events.slice(-OFFICE_RECENT).reverse(),
     };

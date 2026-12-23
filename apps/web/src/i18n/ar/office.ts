@@ -361,6 +361,8 @@ export const office: Dictionary = {
   'Request approvals': 'طلب الموافقات',
   'Edit projects': 'تعديل المشاريع',
   'Decide approvals at gates': 'البت في الموافقات عند البوابات',
+  'Decide other approvals (skills, stack, releases)': 'البت في الموافقات الأخرى (الـ skills والتقنيات والإصدارات)',
+  'Approve budget raises': 'الموافقة على رفع الميزانية',
   'Swap skills': 'تبديل الـ skills',
   'Invite people': 'دعوة الأشخاص',
   "Turn a project's sync on or off": 'تشغيل مزامنة المشروع أو إيقافها',

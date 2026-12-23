@@ -4,7 +4,7 @@
 // owner). An agent never changes its own budget.
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Put, Query } from '@nestjs/common';
 import {
-  allAgents, asRecord, budgetProblems, budgetReport, can, canProject, cents, checkBudget, companyExists, daysInMonth, describeBudget, findProjectEntry,
+  allAgents, asRecord, budgetProblems, budgetReport, can, canDecideOn, canProject, cents, checkBudget, companyExists, daysInMonth, describeBudget, findProjectEntry,
   listCompanies, loadCompany, orgOf, parseBudgetPolicy, projectBudget, setCompanyBudget, setProjectBudget, spendIndex, type BudgetPolicy, type Principal,
 } from '@deir/core';
 import { orgSummaryOf, readableProjectsOf, type ProjectSummary } from '../../common/views.js';
@@ -60,7 +60,7 @@ export class BudgetController {
     const orgIds = listCompanies(home).filter((id) => can(user, 'read', id));
     const withAgents = (r: ProjectSummary) => ({
       ...r.view,
-      pending_raises: r.pending.filter((a) => a.kind === 'budget').map((a) => ({ ...a, canDecide: canProject(user, 'decide_approval', r.view.org, r.view.id) })),
+      pending_raises: r.pending.filter((a) => a.kind === 'budget').map((a) => ({ ...a, canDecide: canDecideOn(user, a.kind, r.view.org, r.view.id) })),
       agents: (r.ctx ? allAgents(r.ctx.company) : [])
         .map((a) => {
           const sp = spend.get(`${r.view.org ?? ''}/${r.view.id}/${a.role}`) ?? { today_usd: 0, month_usd: 0 };

@@ -5,8 +5,8 @@
 /**
  * Roles a person can have in an organization or on a project, strongest first. The order is the rank: nobody
  * sees or revokes the devices of someone ranked above them, and of two roles the earlier one is "stronger".
- * approver and billing are narrow roles: an approver decides approvals but manages no people; billing sets
- * budgets and reads, nothing else.
+ * approver and billing are narrow roles: an approver decides the gates (GATE_KINDS) but nothing about money,
+ * skills or releases, and manages no people; billing sets budgets and reads, nothing else.
  */
 export const ROLES = ['owner', 'admin', 'approver', 'billing', 'member', 'viewer'] as const;
 export type Role = (typeof ROLES)[number];
@@ -16,7 +16,9 @@ export const ACTIONS = [
   'read',
   'request_approval',
   'edit_project',
+  'decide_gate',
   'decide_approval',
+  'decide_budget',
   'swap_capability',
   'change_sync',
   'manage_budget',
@@ -28,17 +30,25 @@ export const ACTIONS = [
 export type Action = (typeof ACTIONS)[number];
 
 /**
+ * The approval kinds that are gates: the spec (G1), the plan (G2) and the design (GD). decide_gate covers
+ * these, decide_budget covers budget raises (owner only: billing sets budgets but approves no raise), and
+ * decide_approval covers every other kind (skills, stack, releases, marketing, ...).
+ */
+export const GATE_KINDS: readonly string[] = ['G1', 'G2', 'GD'];
+
+/**
  * The rule table, the only one. viewer reads; member also requests approvals and edits projects; billing reads
- * and sets budgets; approver is a member who also decides approvals; admin also swaps skills, turns a project's
- * sync on or off, invites people (inviteRoles) and sees the devices of the people it outranks; owner also sets
- * budgets, manages members and the organization itself (staffing, flows, sessions, rename, delete).
+ * and sets budgets; approver is a member who also decides the gates; admin also decides every other approval
+ * except budget raises, swaps skills, turns a project's sync on or off, invites people (inviteRoles) and sees the devices of the
+ * people it outranks; owner also decides budget raises, sets budgets, manages members and the organization itself
+ * (staffing, flows, sessions, rename, delete).
  */
 const ALLOWED: Record<Role, readonly Action[]> = {
   viewer: ['read'],
   member: ['read', 'request_approval', 'edit_project'],
   billing: ['read', 'manage_budget'],
-  approver: ['read', 'request_approval', 'edit_project', 'decide_approval'],
-  admin: ['read', 'request_approval', 'edit_project', 'decide_approval', 'swap_capability', 'change_sync', 'invite_members', 'see_team_devices'],
+  approver: ['read', 'request_approval', 'edit_project', 'decide_gate'],
+  admin: ['read', 'request_approval', 'edit_project', 'decide_gate', 'decide_approval', 'swap_capability', 'change_sync', 'invite_members', 'see_team_devices'],
   owner: [...ACTIONS],
 };
 
@@ -60,16 +70,14 @@ export function roleRank(role: Role): number {
 }
 
 /**
- * The roles a person may give with an invite to an organization. Someone who can invite gives only roles that
- * can do nothing they cannot, and owner only if they manage members: an owner (or the workspace owner) any
- * role, an admin any role but owner and billing (billing sets budgets, which admins do not), anyone else none.
+ * The roles a person may give with an invite to an organization: an owner (or the workspace owner) any role,
+ * an admin any role but owner, anyone else none.
  */
 export function inviteRoles(user: Principal | null | undefined, org: string): Role[] {
   if (!user) return [];
   const role = roleIn(user, org);
   if (!role || !roleAllows(role, 'invite_members')) return [];
-  if (roleAllows(role, 'manage_members')) return [...ROLES];
-  return ROLES.filter((r) => r !== 'owner' && ALLOWED[r].every((a) => roleAllows(role, a)));
+  return roleAllows(role, 'manage_members') ? [...ROLES] : ROLES.filter((r) => r !== 'owner');
 }
 
 /** True for a known role. */
@@ -85,6 +93,17 @@ export function isAction(v: string): v is Action {
 /** True when the role allows the action. */
 export function roleAllows(role: Role, action: Action): boolean {
   return ALLOWED[role].includes(action);
+}
+
+/** The action that deciding an approval of this kind needs. */
+export function decideAction(kind: string): Action {
+  if (GATE_KINDS.includes(kind)) return 'decide_gate';
+  return kind === 'budget' ? 'decide_budget' : 'decide_approval';
+}
+
+/** True when the role may decide an approval of this kind. */
+export function canDecide(role: Role, kind: string): boolean {
+  return roleAllows(role, decideAction(kind));
 }
 
 /** Actions a role allows, in table order. */
@@ -160,6 +179,11 @@ export function canProject(user: Principal | null | undefined, action: Action, o
   const orgRole = org ? user.roles[org] ?? null : null;
   const projectRole = user.projectRoles?.[projectRoleKey(org, project)] ?? null;
   return [orgRole, projectRole].some((r) => r !== null && roleAllows(r, action));
+}
+
+/** Can this person decide an approval of this kind on this project? */
+export function canDecideOn(user: Principal | null | undefined, kind: string, org: string | null, project: string): boolean {
+  return canProject(user, decideAction(kind), org, project);
 }
 
 /** The id recorded for the local workspace owner (local mode, chat and terminal decisions). */

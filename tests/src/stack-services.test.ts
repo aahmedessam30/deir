@@ -1,6 +1,6 @@
 // The Stack card also shows the services a project uses (realtime, queues, search, storage, mail, push,
 // payments, monitoring) and the versions behind it: the runtime first, then each layer, read from the
-// lockfiles, composer.json, .nvmrc, the Dockerfile and compose.
+// lockfiles, composer.json, .nvmrc, the Dockerfile and compose. Push from Firebase Cloud Messaging is in stack-card.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -33,16 +33,6 @@ describe('stack card: services and versions', () => {
     assert.ok(!s.services.includes('smtp'));
   });
 
-  it('reads Firebase Cloud Messaging from code, and keeps Firebase off the databases', () => {
-    const dir = repo('next-push', {
-      'package.json': JSON.stringify({ dependencies: { next: '^16', react: '^19', firebase: '^12' } }),
-      'src/lib/push.ts': "import { getMessaging } from 'firebase/messaging';\nexport const m = () => getMessaging();\n",
-    });
-    const s = detectStack(dir);
-    assert.ok(s.services.includes('fcm'));
-    assert.ok(!s.database.includes('firebase'));
-  });
-
   it('reads versions from the lockfiles first, then composer.json and compose', () => {
     const dir = repo('laravel-versions', LARAVEL);
     const v = stackVersions(dir, coreStack(detectStack(dir)));
@@ -53,7 +43,7 @@ describe('stack card: services and versions', () => {
     assert.equal(v.meilisearch, '1.12');
   });
 
-  it('puts Node.js first, with its version from .nvmrc, and gives each entry its label', () => {
+  it('puts Node.js first, with its version from .nvmrc, gives each entry its label, and shows neither without code', () => {
     const dir = repo('next-node', {
       'package.json': JSON.stringify({ dependencies: { next: '^16.0.3', react: '^19.2.0' } }),
       'package-lock.json': JSON.stringify({ packages: { '': {}, 'node_modules/next': { version: '16.1.0' }, 'node_modules/next/node_modules/x': { version: '9.0.0' } } }),
@@ -63,10 +53,6 @@ describe('stack card: services and versions', () => {
     assert.deepEqual(card[0], { layer: 'runtime', label: 'Runtime', items: [{ id: 'node', label: 'Node.js', version: '24' }] });
     const next = card.find((r) => r.layer === 'frontend')?.items.find((i) => i.id === 'nextjs');
     assert.deepEqual(next, { id: 'nextjs', label: 'Next.js', version: '16' });
-  });
-
-  it('shows no runtime and no versions when there is no code to read', () => {
-    const card = stackCard({ backend: ['laravel'] }, null);
-    assert.deepEqual(card, [{ layer: 'backend', label: 'Backend', items: [{ id: 'laravel', label: 'Laravel' }] }]);
+    assert.deepEqual(stackCard({ backend: ['laravel'] }, null), [{ layer: 'backend', label: 'Backend', items: [{ id: 'laravel', label: 'Laravel' }] }], 'no code: no runtime, no versions');
   });
 });

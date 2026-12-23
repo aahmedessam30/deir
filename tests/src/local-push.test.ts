@@ -141,7 +141,7 @@ describe('local push: a paired phone', () => {
     assert.equal(code(await call(port, 'POST', '/api/share/phones/ph-000000/test', { headers: { cookie: phone.cookie, origin: `https://127.0.0.1:${port}` }, body: {} })), 'phone_not_allowed', 'the owner route stays on the computer');
   });
 
-  it('lets the owner on this computer see which phones have notifications and test one; not subscribe this browser', async () => {
+  it('lets the owner on this computer see which phones have notifications and test one, not subscribe this browser; a revoked phone loses push at once', async () => {
     const app = officeApp({ home: sb.deirHome, token: TOKEN, pushFetch: service.send });
     const h = { 'x-deir-token': TOKEN, 'content-type': 'application/json', origin: 'http://127.0.0.1:4417' };
     const r = await app.request('http://127.0.0.1:4417/api/share', { headers: h });
@@ -160,16 +160,12 @@ describe('local push: a paired phone', () => {
     const own = await app.request('http://127.0.0.1:4417/api/push/subscriptions', { method: 'POST', headers: h, body: JSON.stringify(subBody(browser(4))) });
     assert.equal(((await own.json()) as { error: { code: string } }).error.code, 'push_phone_only');
     assert.deepEqual(await (await app.request('http://127.0.0.1:4417/api/push', { headers: h })).json(), { available: false, mode: 'local' });
-  });
-
-  it('a revoked phone loses push at once', async () => {
-    const app = officeApp({ home: sb.deirHome, token: TOKEN, pushFetch: service.send });
-    const h = { 'x-deir-token': TOKEN };
-    const sam = listPhones(sb.deirHome).find((p) => p.name === 'Sam Carter phone')!;
-    assert.equal((await app.request(`http://127.0.0.1:4417/api/share/phones/${sam.id}`, { method: 'DELETE', headers: h })).status, 204);
+    // A phone the owner revokes loses push at once.
+    assert.equal(listPhones(sb.deirHome).find((p) => p.id === sam.id)?.name, 'Sam Carter phone');
+    assert.equal((await app.request(`http://127.0.0.1:4417/api/share/phones/${sam.id}`, { method: 'DELETE', headers: { 'x-deir-token': TOKEN } })).status, 204);
     assert.equal(subscriptionsOf(phoneHolder(sam.id), sb.deirHome).length, 0);
-    const r = await app.request(`http://127.0.0.1:4417/api/share/phones/${sam.id}/test`, { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: '{}' });
-    assert.equal(r.status, 404);
+    const gone = await app.request(`http://127.0.0.1:4417/api/share/phones/${sam.id}/test`, { method: 'POST', headers: h, body: '{}' });
+    assert.equal(gone.status, 404);
   });
 
   it('never answers the VAPID private key', () => {

@@ -58,15 +58,11 @@ describe('home stats: done, in progress, blocked, agents working', () => {
   });
   after(() => sb.cleanup());
 
-  it('counts features done this week from merged PRs and shipped releases, not from the stage alone', async () => {
+  it('counts features done this week from merged PRs and shipped releases (not from the stage alone), in progress, blocked, and who holds work', async () => {
     const s = await home();
     assert.equal(s.done_this_week, 2, 'booking-calendar (merged) and footer-links (shipped today); old-banner shipped in 2020');
     assert.equal(s.in_progress, 2, 'contact-form and project-gallery; merged and shipped features are not in progress');
     assert.deepEqual(s.in_progress_by_org, { Northwind: 2 });
-  });
-
-  it('counts blocked work and who holds it', async () => {
-    const s = await home();
     assert.equal(s.blocked, 1);
     assert.deepEqual(s.blocked_projects, ['willow-studio']);
     assert.equal(s.agents_working, 1, 'Thoth holds the contact form');

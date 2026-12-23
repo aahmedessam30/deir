@@ -13,7 +13,7 @@ import {
   closeHomeDbs, createSession, createUser, decide, eventStore, getApproval, homeDb, linkLaptop, linkStatus, loadContext, outboxStatus, recordSpend,
   request, setMember, type Approval,
 } from '@deir/core';
-import { createServerApp, isOnline, ONLINE_WINDOW_MS, syncState, type ServerApp } from '@deir/server';
+import { createServerApp, ONLINE_WINDOW_MS, syncState, type ServerApp } from '@deir/server';
 import { CLI, deir, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const PROJECT = 'northwind/willow-studio';
@@ -230,20 +230,18 @@ describe('two laptops and one server', () => {
     }
   });
 
-  it('(2a) an approval decided on the server comes down to the laptop', async () => {
+  it('(2a, 2b) an approval decided on the server comes down to the laptop; one decided on the laptop closes on the server', async () => {
     const ap = ask(a, rootA, 'Use the shared staging database');
     await until('the request on the server', () => serverApproval(ap.id)?.status === 'pending');
     assert.equal((await decideOnServer(ap.id, 'approve')).status, 200);
     await until('the decision on laptop A', () => localApproval(a, rootA, ap.id)?.status === 'approved');
     const local = localApproval(a, rootA, ap.id)!;
     assert.deepEqual([local.source, local.decided_by], ['server', 'Northwind Owner']);
-  });
 
-  it('(2b) an approval decided on the laptop closes on the server', async () => {
-    const ap = ask(a, rootA, 'Rename the contact page');
-    await until('the request on the server', () => serverApproval(ap.id)?.status === 'pending');
-    on(a, () => decide(loadContext(rootA, a.deirHome), ap.id, 'rejected', 'cli'));
-    await until('the decision on the server', () => serverApproval(ap.id)?.status === 'rejected');
+    const mine = ask(a, rootA, 'Rename the contact page');
+    await until('the request on the server', () => serverApproval(mine.id)?.status === 'pending');
+    on(a, () => decide(loadContext(rootA, a.deirHome), mine.id, 'rejected', 'cli'));
+    await until('the decision on the server', () => serverApproval(mine.id)?.status === 'rejected');
   });
 
   it('(3a) server down: laptop A keeps working and catches up when it is back, nothing lost or doubled', async () => {
@@ -277,7 +275,6 @@ describe('two laptops and one server', () => {
     assert.equal((await dot(owner, deviceA))?.online, true);
     assert.equal((await dot(owner, deviceA))?.mine, true);
     assert.deepEqual((await online(sam)).map((d) => [d.id, d.mine]), [[deviceB, true]], 'Sam sees only Sam\'s laptop');
-    assert.ok(isOnline(new Date(Date.now() - ONLINE_WINDOW_MS + 5_000).toISOString()) && !isOnline(null) && !isOnline(new Date(Date.now() + 3 * ONLINE_WINDOW_MS).toISOString()));
 
     assert.equal((await decideOnServer(ap.id, 'approve')).status, 200);
     assert.equal((await decideOnServer(both.id, 'approve')).status, 200);

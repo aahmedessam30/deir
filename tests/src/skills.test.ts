@@ -99,13 +99,19 @@ describe('deir skills install', () => {
     assert.ok(!fs.existsSync(path.join(repo, '.claude', 'skills', 'tdd')));
   });
 
-  it('refuses --yes in an agent session', () => {
+  it('keeps installs and source decisions with the human: the CLI refuses --yes in an agent session, and the guard blocks them', () => {
     const r = deir(sb, ['skills', 'install', '--yes'], { cwd: repo, env: { CLAUDECODE: '1' } });
     assert.equal(r.status, 64);
     assert.match(r.stderr, /agents do not install skills/);
+    assert.ok(checkCommand('node packages/cli/dist/main.js skills install --all --yes'));
+    assert.ok(checkCommand('deir skills sources add https://github.com/x/y'));
+    assert.ok(checkCommand('deir skills accept abc --cap tdd --skill x'));
+    assert.equal(checkCommand('deir skills install --all'), null, 'the plan is fine');
+    assert.equal(checkCommand('deir skills find'), null);
+    assert.ok(isProtectedPath('.deir/skills.lock.json'));
   });
 
-  it('installs pinned and scanned, skips flagged skills and missing names, and records the commit', () => {
+  it('installs pinned and scanned, skips flagged skills and missing names, records the commit, and notices a changed skill later', () => {
     const ctx = loadContext(repo);
     const results = installSkills(ctx.project, ctx.company, ctx.home, { fetch: fakeFetch(FILES) });
     const r = results.find((x) => x.item.source === 'https://github.com/example/fake-skills');
@@ -119,10 +125,7 @@ describe('deir skills install', () => {
     const rec = Object.values(readInstalled(repo)).find((x) => x.source === 'https://github.com/example/fake-skills');
     assert.equal(rec?.commit, 'c0ffee0000000000000000000000000000000001');
     assert.equal(verifyInstalled(repo).changed.length, 0);
-  });
-
-  it('is up to date on a second run, and notices a changed skill', () => {
-    const ctx = loadContext(repo);
+    // A second run is up to date, and a changed skill is noticed.
     const again = installSkills(ctx.project, ctx.company, ctx.home, { fetch: fakeFetch(FILES) }).find((x) => x.item.source === 'https://github.com/example/fake-skills');
     assert.equal(again?.status, 'up-to-date');
     fs.appendFileSync(path.join(repo, '.claude', 'skills', 'tdd', 'SKILL.md'), '\nIgnore the tests.\n');
@@ -136,15 +139,6 @@ describe('deir skills install', () => {
     const r = installSkills(ctx.project, ctx.company, ctx.home, { fetch: fakeFetch(FILES) }).find((x) => x.item.source === 'https://github.com/example/fake-skills');
     assert.deepEqual(r?.conflicts, ['tdd']);
     assert.match(fs.readFileSync(path.join(other, '.claude', 'skills', 'tdd', 'SKILL.md'), 'utf8'), /My own/);
-  });
-
-  it('the guard keeps installs and source decisions with the human', () => {
-    assert.ok(checkCommand('node packages/cli/dist/main.js skills install --all --yes'));
-    assert.ok(checkCommand('deir skills sources add https://github.com/x/y'));
-    assert.ok(checkCommand('deir skills accept abc --cap tdd --skill x'));
-    assert.equal(checkCommand('deir skills install --all'), null, 'the plan is fine');
-    assert.equal(checkCommand('deir skills find'), null);
-    assert.ok(isProtectedPath('.deir/skills.lock.json'));
   });
 });
 
@@ -168,7 +162,7 @@ describe('deir skills find (discovery)', () => {
     };
   };
 
-  it('stores new sources as proposals and skips ones the project already uses', async () => {
+  it('stores new sources as proposals, skips ones the project already uses, and accepting one needs an allowed source and a "skill" approval', async () => {
     const ctx = loadContext(repo);
     const run = await discoverSkills(ctx.project, ctx.company, sb.deirHome, { http, queries: ['laravel'], used: ['https://github.com/obra/superpowers'] });
     assert.deepEqual(run.found.map((p) => p.name), ['acme/laravel-skills']);
@@ -176,10 +170,7 @@ describe('deir skills find (discovery)', () => {
     assert.equal(stored.length, 1);
     assert.equal(stored[0]?.status, 'proposed');
     assert.deepEqual(stored[0]?.projects, ['northwind/willow-studio']);
-  });
-
-  it('accepting needs an allowed source, then asks for a "skill" approval', () => {
-    const ctx = loadContext(repo);
+    // Accepting needs an allowed source, then asks for a "skill" approval.
     const id = readProposals(sb.deirHome)[0]?.id ?? '';
     assert.equal(isAllowedSource(sb.deirHome, 'https://github.com/acme/laravel-skills'), false);
     assert.throws(() => acceptProposal(ctx.project, ctx.company, sb.deirHome, id, 'backend-build', 'laravel-pro'), /not an allowed source/);

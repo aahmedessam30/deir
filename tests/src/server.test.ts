@@ -11,25 +11,23 @@ import { readPreferences } from '@deir/core';
 import { sandbox, type Sandbox } from './helpers.js';
 
 describe('server database (node:sqlite)', () => {
-  it('applies the migrations once, in order, and records them', () => {
+  it('applies the migrations once, in order, and records them; a failing one writes nothing of itself and keeps the ones before it', () => {
     const db = new Database(':memory:');
     const tables = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((r) => r.name);
     for (const t of ['schema_migrations', 'settings', 'imports', 'events']) assert.ok(tables.includes(t), t);
     assert.deepEqual(migrate(db, MIGRATIONS), [], 'a second run applies nothing');
     assert.equal(db.all('SELECT * FROM schema_migrations').length, MIGRATIONS.length);
     db.close();
-  });
 
-  it('a failing migration writes nothing of itself and keeps the ones before it', () => {
-    const db = new Database(':memory:', []);
+    const empty = new Database(':memory:', []);
     const good = { version: 1, name: 'good', sql: 'CREATE TABLE a (x INTEGER)' };
     const bad = { version: 2, name: 'bad', sql: 'CREATE TABLE b (x INTEGER); CREATE TABLE nope (' };
-    assert.throws(() => migrate(db, [good, bad]));
-    const tables = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((r) => r.name);
-    assert.deepEqual(tables, ['a', 'schema_migrations']);
-    assert.deepEqual(db.all<{ version: number }>('SELECT version FROM schema_migrations').map((r) => r.version), [1]);
-    assert.throws(() => migrate(db, [bad, good]), /out of order/);
-    db.close();
+    assert.throws(() => migrate(empty, [good, bad]));
+    const kept = empty.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((r) => r.name);
+    assert.deepEqual(kept, ['a', 'schema_migrations'], 'a failing migration writes nothing of itself');
+    assert.deepEqual(empty.all<{ version: number }>('SELECT version FROM schema_migrations').map((r) => r.version), [1]);
+    assert.throws(() => migrate(empty, [bad, good]), /out of order/);
+    empty.close();
   });
 
   it('a transaction commits on return and rolls back on throw; a nested one joins the outer', () => {
@@ -86,15 +84,13 @@ describe('server over HTTP: Nest routes and the routes not moved yet', () => {
     sb.cleanup();
   });
 
-  it('GET /api/health answers without a token, with no data and the security headers', async () => {
+  it('GET /api/health answers without a token, with no data and the security headers; every other API route passes the token, the Host check and the JSON body', async () => {
     const res = await fetch(`${base}/api/health`);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { status: 'ok', mode: 'local', schema: MIGRATIONS.length });
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
-  });
 
-  it('every API route passes the shell: the token, the Host check and the JSON body', async () => {
     assert.equal((await fetch(`${base}/api/companies`)).status, 403);
     assert.equal((await fetch(`${base}/api/companies`, { headers: { 'x-deir-token': token } })).status, 200);
     const evil = await new Promise<number>((resolve) => {

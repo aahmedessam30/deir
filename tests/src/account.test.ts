@@ -107,18 +107,13 @@ describe('office: account routes (server mode)', () => {
     return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
   };
 
-  it('serves the placeholder pages; forgot and reset without a login, profile behind it', async () => {
+  it('serves forgot and reset without a login, the profile behind it, and reads and updates the profile', async () => {
     const a = app();
     assert.equal((await a.request(`${base}/forgot`)).status, 200);
     assert.equal((await a.request(`${base}/reset?token=x`)).status, 200);
     assert.equal((await a.request(`${base}/profile`)).status, 302);
     const cookie = await login(a);
     assert.match(await (await a.request(`${base}/profile`, { headers: { cookie } })).text(), /Change password/);
-  });
-
-  it('reads and updates the profile', async () => {
-    const a = app();
-    const cookie = await login(a);
     const me = (await (await a.request(`${base}/api/me/profile`, { headers: { cookie } })).json()) as { user: { email: string; passwordHash?: string }; workspaceOwner: boolean };
     assert.deepEqual([me.user.email, me.workspaceOwner, me.user.passwordHash], ['owner@example.com', true, undefined]);
     const up = await a.request(`${base}/api/me/profile`, req('PATCH', { name: 'Sam', avatar: 'avatars/a.png' }, cookie));
@@ -191,7 +186,7 @@ describe('CLI and guard: reset links', () => {
   });
   after(() => sb.cleanup());
 
-  it('deir user reset-link prints a single-use link for a human at a terminal', () => {
+  it('deir user reset-link prints a single-use link for a human at a terminal; agents are refused by the CLI and the guard', () => {
     const r = deir(sb, ['user', 'reset-link', 'sara@example.com', '--base-url', 'https://office.example.com/'], { cwd: sb.dir });
     assert.equal(r.status, 0, r.stderr);
     const link = r.stdout.match(/https:\/\/office\.example\.com\/reset\?token=([\w-]+)/);
@@ -200,9 +195,7 @@ describe('CLI and guard: reset links', () => {
     assert.equal(deir(sb, ['user', 'reset-link', 'nobody@example.com'], { cwd: sb.dir }).status, 64);
     const agent = deir(sb, ['user', 'reset-link', 'sara@example.com'], { cwd: sb.dir, env: { CLAUDECODE: '1' } });
     assert.equal(agent.status, 3);
-  });
-
-  it('the guard blocks agents from reset links, profile and session commands, and the resets file', () => {
+    // The guard blocks agents from reset links, profile and session commands, and the resets file.
     const bash = (command: string) => decideToolCall({ tool_name: 'Bash', tool_input: { command } });
     for (const cmd of ['deir user reset-link sara@example.com', 'node main.js user sessions --email a@b.co', 'cat ~/.deir/auth/resets.json']) assert.ok(bash(cmd), cmd);
     assert.ok(decideToolCall({ tool_name: 'Read', tool_input: { file_path: '/home/a/.deir/auth/resets.json' } }));

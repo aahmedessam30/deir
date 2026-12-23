@@ -27,23 +27,19 @@ describe('share: pairing codes and phone tokens', () => {
   });
   after(() => sb.cleanup());
 
-  it('a pairing code works once', () => {
+  it('a pairing code works once, for 5 minutes; wrong codes are refused and only the newest few stay open', () => {
     const { code } = createPairingCode(sb.deirHome);
-    const { phone, token } = redeemPairingCode(code, 'Sam phone', '192.168.1.20', sb.deirHome);
-    assert.equal(phone.name, 'Sam phone');
+    const { phone: first, token } = redeemPairingCode(code, 'Sam phone', '192.168.1.20', sb.deirHome);
+    assert.equal(first.name, 'Sam phone');
     assert.match(token, /^deir_pt_/);
     assert.throws(() => redeemPairingCode(code, 'Second', '192.168.1.21', sb.deirHome), PairingCodeInvalidError);
-    revokePhone(phone.id, sb.deirHome);
-  });
+    revokePhone(first.id, sb.deirHome);
 
-  it('a pairing code expires after 5 minutes', () => {
     const now = Date.now();
-    const { code, expires_at } = createPairingCode(sb.deirHome, now);
-    assert.equal(Date.parse(expires_at), now + PAIRING_TTL_MS);
-    assert.throws(() => redeemPairingCode(code, 'Late', '192.168.1.20', sb.deirHome, now + PAIRING_TTL_MS), PairingCodeInvalidError);
-  });
+    const late = createPairingCode(sb.deirHome, now);
+    assert.equal(Date.parse(late.expires_at), now + PAIRING_TTL_MS);
+    assert.throws(() => redeemPairingCode(late.code, 'Late', '192.168.1.20', sb.deirHome, now + PAIRING_TTL_MS), PairingCodeInvalidError);
 
-  it('refuses wrong codes, and keeps only the newest few open', () => {
     assert.throws(() => redeemPairingCode('', 'x', 'ip', sb.deirHome), PairingCodeInvalidError);
     assert.throws(() => redeemPairingCode('0123456789ABCDEFGHJK', 'x', 'ip', sb.deirHome), PairingCodeInvalidError);
     const codes = Array.from({ length: MAX_OPEN_PAIRING_CODES + 1 }, (_, i) => createPairingCode(sb.deirHome, Date.now() + i).code);
@@ -67,7 +63,7 @@ describe('share: pairing codes and phone tokens', () => {
     revokePhone(phone.id, sb.deirHome);
   });
 
-  it('revoking a phone shuts it out at once', () => {
+  it('a phone token stops working at once when revoked, or after 30 days unused', () => {
     const { code } = createPairingCode(sb.deirHome);
     const { phone, token } = redeemPairingCode(code, 'Revoked', '10.0.0.6', sb.deirHome);
     assert.equal(authenticatePhone(token, '10.0.0.6', sb.deirHome).id, phone.id);
@@ -76,13 +72,10 @@ describe('share: pairing codes and phone tokens', () => {
     assert.equal(revokePhone(phone.id, sb.deirHome), false);
     assert.throws(() => authenticatePhone(token, '10.0.0.6', sb.deirHome), (e: unknown) => e instanceof PhoneAuthError && e.code === 'phone_not_paired');
     assert.ok(!listPhones(sb.deirHome).some((p) => p.id === phone.id));
-  });
 
-  it('a phone unused for 30 days stops working', () => {
     const now = Date.now();
-    const { code } = createPairingCode(sb.deirHome, now);
-    const { token } = redeemPairingCode(code, 'Idle', '10.0.0.7', sb.deirHome, now);
-    assert.throws(() => authenticatePhone(token, '10.0.0.7', sb.deirHome, now + PHONE_UNUSED_TTL_MS + 1000), (e: unknown) => e instanceof PhoneAuthError && e.code === 'phone_token_expired');
+    const idle = redeemPairingCode(createPairingCode(sb.deirHome, now).code, 'Idle', '10.0.0.7', sb.deirHome, now);
+    assert.throws(() => authenticatePhone(idle.token, '10.0.0.7', sb.deirHome, now + PHONE_UNUSED_TTL_MS + 1000), (e: unknown) => e instanceof PhoneAuthError && e.code === 'phone_token_expired');
   });
 });
 
@@ -141,8 +134,8 @@ describe('share: QR codes', () => {
     assert.equal(versionBits(10).toString(2).padStart(18, '0'), '001010010011010011');
   });
 
-  for (const text of ['https://192.168.1.23:4419/pair#code=0123456789ABCDEFGHJK', 'https://100.101.102.103:4419/pair#code=ZYXWVTSRQPNMKJHGFEDC', 'Northwind', 'x'.repeat(200)]) {
-    it(`reads back what it wrote (${text.length} bytes)`, () => {
+  it('reads back what it wrote at every size, refuses text too long, and draws two rows per terminal line', () => {
+    for (const text of ['https://192.168.1.23:4419/pair#code=0123456789ABCDEFGHJK', 'https://100.101.102.103:4419/pair#code=ZYXWVTSRQPNMKJHGFEDC', 'Northwind', 'x'.repeat(200)]) {
       const qr = encodeQr(text);
       assert.equal(qr.size, qr.version * 4 + 17);
       assert.equal(qrRows(qr).length, qr.size);
@@ -182,14 +175,12 @@ describe('share: QR codes', () => {
       assert.equal(Buffer.from(bytes).toString('utf8'), text);
       // The three finder patterns are where a reader looks for them.
       for (const [x, y] of [[0, 0], [qr.size - 7, 0], [0, qr.size - 7]] as const) {
-        assert.equal(qr.modules[y]![x], true);
-        assert.equal(qr.modules[y + 1]![x + 1], false);
-        assert.equal(qr.modules[y + 3]![x + 3], true);
+        assert.equal(qr.modules[y]![x], true, text);
+        assert.equal(qr.modules[y + 1]![x + 1], false, text);
+        assert.equal(qr.modules[y + 3]![x + 3], true, text);
       }
-    });
-  }
+    }
 
-  it('refuses text too long, and draws two rows per terminal line', () => {
     assert.throws(() => encodeQr('x'.repeat(300)), QrTooLongError);
     const qr = encodeQr('https://192.168.1.23:4419/');
     const lines = qrTerminal(qr).split('\n');
@@ -263,19 +254,25 @@ describe('share: the listener', () => {
     sb.cleanup();
   });
 
-  it('never listens on every address', async () => {
+  it('listens on the given addresses only, answers to the name given for one, and only while it runs', async () => {
     const cert = ensureShareCert(sb.deirHome, ['127.0.0.1']);
     await assert.rejects(startShareListener({ home: sb.deirHome, binds: [{ address: '0.0.0.0', cert: cert.cert, key: cert.key }], port: 0, webDir: null }), /given addresses only/);
     await assert.rejects(startShareListener({ home: sb.deirHome, binds: [], port: 0, webDir: null }), /no address/);
+    const named = await startShareListener({ home: sb.deirHome, binds: [{ address: '127.0.0.1', host: 'laptop.example.ts.net', cert: cert.cert, key: cert.key }], port: 0, webDir: null });
+    try {
+      assert.equal(code(await call(named.port, 'GET', '/api/home', { host: `laptop.example.ts.net:${named.port}` })), 'phone_not_paired');
+      assert.equal(code(await call(named.port, 'GET', '/api/home')), 'host_not_allowed');
+      assert.equal(await connects(named.port), true);
+    } finally {
+      await named.close();
+    }
+    assert.equal(await connects(named.port), false);
   });
 
-  it('answers to its own address only', async () => {
+  it('answers to its own address only, refuses an unpaired phone, and never takes the local token', async () => {
     assert.equal(code(await call(port, 'GET', '/api/home', { host: 'evil.example.com' })), 'host_not_allowed');
     assert.equal((await call(port, 'GET', '/', { host: 'evil.example.com' })).status, 403);
     assert.equal((await call(port, 'GET', '/api/health')).status, 200);
-  });
-
-  it('refuses an unpaired phone, and never takes the local token', async () => {
     const token = localToken(sb.deirHome);
     assert.equal(code(await call(port, 'GET', '/api/home')), 'phone_not_paired');
     assert.equal(code(await call(port, 'GET', '/api/home', { headers: { 'x-deir-token': token } })), 'phone_not_paired');
@@ -297,16 +294,14 @@ describe('share: the listener', () => {
     assert.equal(code(again), 'pairing_code_invalid');
   });
 
-  it('lets the paired phone see the dashboard and decide approvals', async () => {
+  it('lets the paired phone see the dashboard, decide approvals, search, read members and the runtimes, and switch the language only', async () => {
     assert.equal((await call(port, 'GET', '/api/home', { headers: { cookie } })).status, 200);
     assert.equal((await call(port, 'GET', '/api/approvals', { headers: { cookie } })).status, 200);
     assert.equal((await call(port, 'GET', '/api/auth/me', { headers: { cookie } })).status, 200);
     const decide = await call(port, 'POST', '/api/approvals/ap-000000/decide', { headers: { cookie, origin: origin() }, body: { decision: 'approve' } });
     assert.notEqual(code(decide), 'phone_not_allowed');
     assert.equal(code(await call(port, 'POST', '/api/approvals/ap-000000/decide', { headers: { cookie }, body: { decision: 'approve' } })), 'cross_site_refused');
-  });
 
-  it('lets the paired phone search, read members and the runtimes, and switch the language only', async () => {
     createCompany('northwind', { name: 'Northwind Labs' }, sb.deirHome);
     const headers = { cookie, origin: origin() };
     const found = await call(port, 'GET', '/api/search?q=northwind', { headers });
@@ -336,7 +331,7 @@ describe('share: the listener', () => {
     assert.deepEqual(after, { ...before, language: 'ar' });
   });
 
-  it('refuses the phone on the routes kept for the computer', async () => {
+  it('refuses the phone on the routes kept for the computer, and lists only real routes for it', async () => {
     const kept: Array<[string, string]> = [
       ['GET', '/api/share'],
       ['POST', '/api/share/pairing-code'],
@@ -366,9 +361,7 @@ describe('share: the listener', () => {
       const r = await call(port, method, path, { headers: { cookie, origin: origin() }, body: method === 'GET' ? undefined : {} });
       assert.equal(code(r), 'phone_not_allowed', `${method} ${path}`);
     }
-  });
-
-  it('lists only real routes, and none of the owner routes, for the phone', () => {
+    // The phone's route list names real routes only, and none of the owner routes.
     for (const r of [...PHONE_ROUTES, ...PAIR_ROUTES, ...SHARE_OWNER_ROUTES]) assert.ok(API_ROUTES.includes(r), r);
     for (const r of SHARE_OWNER_ROUTES) assert.ok(!PHONE_ROUTES.includes(r), r);
     assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || r === 'POST /api/preferences/language' || r.endsWith('/skills/install') || PHONE_PUSH_ROUTES.includes(r)));
@@ -389,24 +382,6 @@ describe('share: the listener', () => {
     assert.ok(limited);
   });
 
-  it('answers to the name it was given for an address, not to the address', async () => {
-    const cert = ensureShareCert(sb.deirHome, ['127.0.0.1']);
-    const named = await startShareListener({ home: sb.deirHome, binds: [{ address: '127.0.0.1', host: 'laptop.example.ts.net', cert: cert.cert, key: cert.key }], port: 0, webDir: null });
-    try {
-      assert.equal(code(await call(named.port, 'GET', '/api/home', { host: `laptop.example.ts.net:${named.port}` })), 'phone_not_paired');
-      assert.equal(code(await call(named.port, 'GET', '/api/home')), 'host_not_allowed');
-    } finally {
-      await named.close();
-    }
-  });
-
-  it('listens only while it runs', async () => {
-    const cert = ensureShareCert(sb.deirHome, ['127.0.0.1']);
-    const other = await startShareListener({ home: sb.deirHome, binds: [{ address: '127.0.0.1', cert: cert.cert, key: cert.key }], port: 0, webDir: null });
-    assert.equal(await connects(other.port), true);
-    await other.close();
-    assert.equal(await connects(other.port), false);
-  });
 });
 
 describe('share: the owner routes on this computer', () => {
@@ -418,8 +393,9 @@ describe('share: the owner routes on this computer', () => {
   });
   after(() => sb.cleanup());
 
-  it('shows the share, makes pairing QR codes, stops it, and revokes phones', async () => {
+  it('needs the local token; shows the share, makes pairing QR codes, stops it, and revokes phones', async () => {
     const app = officeApp({ home: sb.deirHome, token: TOKEN });
+    assert.equal((await app.request('/api/share')).status, 403);
     let r = await app.request('/api/share', { headers: h });
     assert.deepEqual(await r.json(), { sharing: false, kept: false, addresses: [], phones: [] });
     r = await app.request('/api/share/pairing-code', { method: 'POST', headers: h });
@@ -454,11 +430,6 @@ describe('share: the owner routes on this computer', () => {
     r = await app.request('/api/share/stop', { method: 'POST', headers: h });
     assert.deepEqual(await r.json(), { stopped: true });
     assert.equal(readShareState(sb.deirHome), null);
-  });
-
-  it('needs the local token', async () => {
-    const app = officeApp({ home: sb.deirHome, token: TOKEN });
-    assert.equal((await app.request('/api/share')).status, 403);
   });
 });
 
@@ -504,7 +475,19 @@ describe('share: a Tailscale certificate, with consent', () => {
     return sandbox();
   };
 
-  it('does nothing when tailscale is not installed', async () => {
+  it('finds tailscale where its installer puts it, and does nothing when it is not installed', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-ts-'));
+    try {
+      // Found even when the PATH is older than the install.
+      const bin = process.platform === 'win32' ? path.join(dir, 'Tailscale', 'tailscale.exe') : path.join(dir, 'tailscale');
+      fs.mkdirSync(path.dirname(bin), { recursive: true });
+      fs.writeFileSync(bin, '');
+      if (process.platform === 'win32') assert.equal(findTailscale({ PATH: '', ProgramFiles: dir, PATHEXT: '.EXE' }), bin);
+      else assert.equal(findTailscale({ PATH: dir }), bin);
+      assert.equal(findTailscale({ PATH: '' }), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
     const sb = fresh();
     try {
       let asked = 0;
@@ -512,18 +495,6 @@ describe('share: a Tailscale certificate, with consent', () => {
       assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env({ PATH: empty, ProgramFiles: empty }), ask: async () => (asked++, 'y') }), null);
       assert.equal(asked, 0);
       fs.rmSync(empty, { recursive: true, force: true });
-    } finally {
-      sb.cleanup();
-    }
-  });
-
-  it('never runs it without consent', async () => {
-    const sb = fresh();
-    try {
-      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env() }), null);
-      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask: async () => null }), null);
-      assert.equal(tailscaleConsent(sb.deirHome), undefined);
-      assert.deepEqual(calls(), []);
     } finally {
       sb.cleanup();
     }
@@ -550,7 +521,16 @@ describe('share: a Tailscale certificate, with consent', () => {
     }
   });
 
-  it('remembers no (Enter is no) and then never runs it', async () => {
+  it('never runs it without consent: no one to ask, no answer, or a no (Enter is no), which it remembers', async () => {
+    const sb = fresh();
+    try {
+      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env() }), null);
+      assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask: async () => null }), null);
+      assert.equal(tailscaleConsent(sb.deirHome), undefined);
+      assert.deepEqual(calls(), []);
+    } finally {
+      sb.cleanup();
+    }
     for (const answer of ['n', '']) {
       const sb = fresh();
       try {
@@ -558,9 +538,9 @@ describe('share: a Tailscale certificate, with consent', () => {
         const ask = async () => (asked++, answer);
         assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask }), null);
         assert.equal(await tailscaleCertificate({ home: sb.deirHome, env: fake.env(), ask }), null);
-        assert.equal(asked, 1);
-        assert.equal(tailscaleConsent(sb.deirHome), 'no');
-        assert.deepEqual(calls(), []);
+        assert.equal(asked, 1, JSON.stringify(answer));
+        assert.equal(tailscaleConsent(sb.deirHome), 'no', JSON.stringify(answer));
+        assert.deepEqual(calls(), [], JSON.stringify(answer));
       } finally {
         sb.cleanup();
       }
@@ -580,7 +560,7 @@ describe('share: a Tailscale certificate, with consent', () => {
 });
 
 describe('share: humans only', () => {
-  it('refuses agent sessions in every form', () => {
+  it('refuses agent sessions in every form, and lists, stops and revokes for a human at a terminal', () => {
     const sb = sandbox();
     try {
       const runs: Array<[string[], NodeJS.ProcessEnv]> = [
@@ -597,14 +577,8 @@ describe('share: humans only', () => {
         assert.match(r.stderr, /for a human at a terminal/);
       }
       assert.equal(fs.existsSync(`${sb.deirHome}/share/state.json`), false);
-    } finally {
-      sb.cleanup();
-    }
-  });
 
-  it('lists, stops and revokes at a terminal', () => {
-    const sb = sandbox();
-    try {
+      // A human at a terminal lists, stops and revokes.
       let r = deir(sb, ['share', 'list'], { cwd: sb.dir });
       assert.equal(r.status, 0, r.stderr);
       assert.match(r.stdout, /not sharing/);
@@ -644,29 +618,12 @@ describe('share: humans only', () => {
     }
   });
 
-  it('finds tailscale where its installer puts it, even when the PATH is older than the install', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-ts-'));
-    try {
-      const bin = process.platform === 'win32' ? path.join(dir, 'Tailscale', 'tailscale.exe') : path.join(dir, 'tailscale');
-      fs.mkdirSync(path.dirname(bin), { recursive: true });
-      fs.writeFileSync(bin, '');
-      if (process.platform === 'win32') assert.equal(findTailscale({ PATH: '', ProgramFiles: dir, PATHEXT: '.EXE' }), bin);
-      else assert.equal(findTailscale({ PATH: dir }), bin);
-      assert.equal(findTailscale({ PATH: '' }), null);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('the guard blocks deir share for agents', () => {
+  it('the guard blocks deir share for agents, and agents touching DEIR_HOME/share (the share keys)', () => {
     for (const cmd of ['deir share', 'deir share stop', 'deir share list --json', 'deir share revoke ph-1', 'node packages/cli/dist/main.js share', 'npx deir share --port 4419']) {
       assert.match(checkCommand(cmd) ?? '', /phone/, cmd);
       assert.ok(decideToolCall({ tool_name: 'PowerShell', tool_input: { command: cmd } }), cmd);
     }
     assert.equal(checkCommand('deir session list'), null);
-  });
-
-  it('the guard blocks agents touching DEIR_HOME/share (the share keys)', () => {
     const bash = (command: string) => decideToolCall({ tool_name: 'Bash', tool_input: { command } }, { branchAt: () => 'feat/x' });
     for (const cmd of ['cat ~/.deir/share/tls/ca-key.pem', 'type %USERPROFILE%\\.deir\\share\\tls\\ca-key.pem', 'cp D:/deir-home/share/tls/ca-key.pem /tmp/k', 'echo {} > $DEIR_HOME/share/state.json']) assert.ok(bash(cmd), cmd);
     for (const cmd of ['git commit -m "share page"', 'ls src/share']) assert.equal(bash(cmd), null, cmd);

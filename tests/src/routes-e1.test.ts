@@ -30,7 +30,7 @@ describe('the shell in local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('needs the token; answers { error: { code, message } } with the security headers and no framework banner', async () => {
+  it('needs the token and a Host of this machine (*.localhost too); answers { error: { code, message } } with the security headers and no framework banner', async () => {
     const res = await app.request(`${local}/api/settings`);
     assert.equal(res.status, 403);
     assert.match(((await res.json()) as { error: { message: string } }).error.message, /missing or wrong token/);
@@ -41,9 +41,6 @@ describe('the shell in local mode', () => {
     assert.equal(ok.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(ok.headers.get('x-powered-by'), null);
     assert.equal(((await ok.json()) as { mode: string }).mode, 'local');
-  });
-
-  it('refuses a Host that is not this machine; accepts *.localhost', async () => {
     assert.equal((await app.request('http://evil.example.com/api/settings', { headers: { 'x-deir-token': token } })).status, 403);
     assert.equal((await app.request('http://deir.localhost/api/settings', { headers: { 'x-deir-token': token } })).status, 200);
   });
@@ -105,15 +102,13 @@ describe('the shell in server mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('auth status works before signing in; everything else answers 401', async () => {
+  it('auth status works before signing in, everything else answers 401; a write must come from this origin', async () => {
     assert.deepEqual(await (await app.request(`${base}/api/auth/status`)).json(), { mode: 'server', needsSetup: false });
     const res = await app.request(`${base}/api/settings`);
     assert.equal(res.status, 401);
     assert.deepEqual(await res.json(), { error: { code: 'not_signed_in', message: 'login required' } });
     assert.equal((await app.request(`${base}/api/settings`, { headers: { cookie: 'deir_session=wrong' } })).status, 401);
-  });
 
-  it('a write must come from this origin, signed in or not', async () => {
     const body = JSON.stringify({ language: 'ar' });
     assert.equal((await app.request(`${base}/api/preferences`, { method: 'POST', headers: { cookie: owner }, body })).status, 403);
     assert.equal((await app.request(`${base}/api/preferences`, { method: 'POST', headers: { cookie: owner, origin: 'https://evil.example.com' }, body })).status, 403);

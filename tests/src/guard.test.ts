@@ -29,14 +29,15 @@ describe('guard: shell commands', () => {
     ['rm ~/.deir/ledger.jsonl', /approvals log/],
     ['cp x .deir/capabilities.lock.json', /approvals log/],
     ['echo {} > .claude/settings.local.json', /hook settings/],
+    ['deir project sync off', /sync with the server off or on/],
+    ['deir project sync --org northwind off willow-studio', /sync with the server off or on/],
   ];
-  for (const [cmd, why] of blocked) {
-    it(`blocks: ${cmd}`, () => {
-      const reason = bash(cmd);
-      assert.ok(reason, `expected a block for ${cmd}`);
-      assert.match(reason, why);
-    });
-  }
+  it('blocks protected pushes, skipped hooks, deploys, installs, human decisions, secrets and log writes, in Bash and PowerShell', () => {
+    for (const [cmd, why] of blocked) {
+      assert.match(bash(cmd) ?? '', why, cmd);
+      assert.match(decideToolCall({ tool_name: 'PowerShell', tool_input: { command: cmd } }) ?? '', why, `PowerShell: ${cmd}`);
+    }
+  });
 
   const allowed = [
     'git status',
@@ -53,19 +54,17 @@ describe('guard: shell commands', () => {
     'deir approval request --kind G1 --feature x --title spec',
     'deir approval list --pending',
     'deir cap verify',
+    'deir project sync --json',
+    'deir project sync willow-studio',
   ];
-  for (const cmd of allowed) {
-    it(`allows: ${cmd}`, () => assert.equal(checkCommand(cmd), null));
-  }
+  it('allows everyday git, tests, feature branches and the agent side of approvals', () => {
+    for (const cmd of allowed) assert.equal(checkCommand(cmd), null, cmd);
+  });
 });
 
 describe('guard: file and connector tools', () => {
-  it('blocks reading .env with the Read tool but allows .env.example', () => {
+  it('blocks reading .env and writing approvals, ledger, lock, overrides and hook settings; allows the rest', () => {
     assert.ok(decideToolCall({ tool_name: 'Read', tool_input: { file_path: '/repo/.env' } }));
-    assert.equal(decideToolCall({ tool_name: 'Read', tool_input: { file_path: '/repo/.env.example' } }), null);
-  });
-
-  it('blocks agents writing approvals, ledger, lock, overrides and hook settings', () => {
     for (const fp of [
       '/repo/.deir/approvals.jsonl', 'C:\\Users\\a\\.deir\\ledger.jsonl', '/repo/.deir/capabilities.lock.json',
       '/repo/.deir/capabilities.yaml', '/repo/.claude/settings.local.json', '/repo/.deir/githooks/pre-push',
@@ -73,11 +72,9 @@ describe('guard: file and connector tools', () => {
       assert.ok(decideToolCall({ tool_name: 'Write', tool_input: { file_path: fp } }), fp);
       assert.ok(decideToolCall({ tool_name: 'Edit', tool_input: { file_path: fp } }), fp);
     }
-  });
-
-  it('lets agents read the approvals log and write feature files', () => {
-    assert.equal(decideToolCall({ tool_name: 'Read', tool_input: { file_path: '/repo/.deir/approvals.jsonl' } }), null);
-    assert.equal(decideToolCall({ tool_name: 'Write', tool_input: { file_path: '/repo/.deir/features/x/spec.md' } }), null);
+    for (const [tool, fp] of [['Read', '/repo/.env.example'], ['Read', '/repo/.deir/approvals.jsonl'], ['Write', '/repo/.deir/features/x/spec.md']]) {
+      assert.equal(decideToolCall({ tool_name: tool!, tool_input: { file_path: fp } }), null, `${tool} ${fp}`);
+    }
   });
 
   it('blocks connector tools that send, post or pay, and allows reads', () => {
@@ -86,9 +83,5 @@ describe('guard: file and connector tools', () => {
     assert.match(decideToolCall({ tool_name: 'mcp__stripe__create_payment', tool_input: {} }) ?? '', /agents only draft/);
     assert.equal(decideToolCall({ tool_name: 'mcp__slack__slack_read_channel', tool_input: {} }), null);
     assert.equal(decideToolCall({ tool_name: 'mcp__github__get_issue', tool_input: {} }), null);
-  });
-
-  it('checks the PowerShell tool like Bash', () => {
-    assert.ok(decideToolCall({ tool_name: 'PowerShell', tool_input: { command: 'git push origin main' } }));
   });
 });

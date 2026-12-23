@@ -40,9 +40,9 @@ describe("guard: Deir's default rules", () => {
     [`git -C ${sh(ON_MAIN)} merge feat/nav`, ON_FEATURE, /merging into main/],
     [`$W = "${ON_MAIN}"; git -C $W commit -m x`, ON_FEATURE, /committing on main/],
   ];
-  for (const [cmd, cwd, why] of refused) {
-    it(`refuses: ${cmd}`, () => assert.match(check(cmd, cwd, undefined, cmd.startsWith('$W') ? 'PowerShell' : 'Bash') ?? '', why));
-  }
+  it('refuses destructive commands and changes to main or master, naming the default rule', () => {
+    for (const [cmd, cwd, why] of refused) assert.match(check(cmd, cwd, undefined, cmd.startsWith('$W') ? 'PowerShell' : 'Bash') ?? '', why, cmd);
+  });
   const allowed: [string, string][] = [
     ['git commit -m x', ON_DEVELOP],
     ['git merge feat/nav', ON_DEVELOP],
@@ -53,9 +53,9 @@ describe("guard: Deir's default rules", () => {
     ['git add -- a.php; git commit -F m.txt -- a.php', ON_FEATURE],
     [`cd ${sh(ON_FEATURE)} && files=$(git diff --name-only) && git add -- $files && git commit -q -F m.txt -- $files`, ON_MAIN],
   ];
-  for (const [cmd, cwd] of allowed) {
-    it(`allows: ${cmd} (on ${BRANCHES.get(cwd)})`, () => assert.equal(check(cmd, cwd), null));
-  }
+  it('allows work on develop and feature branches, stash and pull request merges', () => {
+    for (const [cmd, cwd] of allowed) assert.equal(check(cmd, cwd), null, `${cmd} (on ${BRANCHES.get(cwd)})`);
+  });
 });
 
 describe('guard: a project with its own rules', () => {
@@ -73,25 +73,24 @@ describe('guard: a project with its own rules', () => {
     ['npm publish --access public', ON_FEATURE, /publishing a package .*the project's own guard rule/],
     ['git push --force origin feat/nav', ON_FEATURE, /force-push/],
   ];
-  for (const [cmd, cwd, why] of refused) {
-    it(`refuses: ${cmd}`, () => assert.match(check(cmd, cwd, team) ?? '', why));
-  }
+  it("refuses what the project's rules block, naming .deir/project.yaml as the source", () => {
+    for (const [cmd, cwd, why] of refused) assert.match(check(cmd, cwd, team) ?? '', why, cmd);
+  });
   const allowed: [string, string][] = [
     ['npx wrangler deploy', ON_FEATURE],
     ['git commit -m x', ON_FEATURE],
     [`cd ${sh(ON_FEATURE)} && git merge origin/develop`, ON_DEVELOP],
     ['git stash list', ON_FEATURE],
   ];
-  for (const [cmd, cwd] of allowed) {
-    it(`allows: ${cmd} (on ${BRANCHES.get(cwd)})`, () => assert.equal(check(cmd, cwd, team), null));
-  }
-  it('protects no branch with protected_branches: [] and keeps the other rules', () => {
+  it('allows what the project switched off or does not protect', () => {
+    for (const [cmd, cwd] of allowed) assert.equal(check(cmd, cwd, team), null, `${cmd} (on ${BRANCHES.get(cwd)})`);
+  });
+  it("protects no branch with protected_branches: [] and keeps the other rules and Deir's own rules whatever the project allows", () => {
     const none = guardPolicy({ protected_branches: [] });
     assert.equal(check('git commit -m x', ON_MAIN, none), null);
     assert.equal(check('git push origin main', ON_FEATURE, none), null);
     assert.match(check('git push --force origin main', ON_FEATURE, none) ?? '', /force-push/);
-  });
-  it("keeps Deir's own rules whatever the project allows", () => {
+    // Deir's own rules stay whatever the project allows.
     const loose = guardPolicy({ protected_branches: [], allow: ['force-push', 'reset-hard', 'discard', 'deploy'] });
     assert.match(check('cat .env', ON_FEATURE, loose) ?? '', /\.env/);
     assert.match(check('git commit --no-verify -m x', ON_FEATURE, loose) ?? '', /no-verify/);
@@ -121,13 +120,11 @@ describe('guard: deir guard, the hook and a worktree session', () => {
   });
   after(() => sb.cleanup());
 
-  it("applies Deir's defaults before the project sets anything", () => {
+  it("applies Deir's defaults before the project sets anything, also to a session in a sibling worktree", () => {
     assert.equal(deir(sb, ['guard', 'show', '--json'], { cwd: repo }).stdout.includes('"source": "default"'), true);
     assert.equal(run('git commit -m x', repo).status, 2, 'main is protected by default');
     assert.equal(run('git stash', repo).status, 0, 'stash is allowed by default');
-  });
-
-  it('guards a session whose working directory is a sibling worktree', () => {
+    // A session whose working directory is a sibling worktree is guarded by the main checkout's project.
     assert.ok(!fs.existsSync(path.join(worktree, '.deir', 'project.yaml')), 'the worktree has no project file of its own');
     assert.equal(run('git commit -m x', worktree).status, 0);
     const r = run('git push --force origin feat/nav', worktree);
@@ -144,7 +141,7 @@ describe('guard: deir guard, the hook and a worktree session', () => {
     assert.equal(run('deir guard set --protect none', repo).status, 2, 'the hook refuses it too');
   });
 
-  it('sets the rules from a terminal, and the hook follows them', () => {
+  it('sets the rules and an extra rule from a terminal, the hook follows them, and a mistake is not written', () => {
     const r = deir(sb, ['guard', 'set', '--protect', 'develop,main', '--block', 'stash,pr-merge'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /protected branches: develop, main/);
@@ -156,9 +153,7 @@ describe('guard: deir guard, the hook and a worktree session', () => {
     const toDevelop = run('git push origin develop', worktree);
     assert.equal(toDevelop.status, 2);
     assert.match(toDevelop.stderr, /develop and main change only through a pull request; set in \.deir\/project\.yaml/);
-  });
-
-  it('adds an extra rule, and refuses one with a mistake without writing it', () => {
+    // An extra rule is added; a rule with a mistake is refused without writing it.
     assert.equal(deir(sb, ['guard', 'set', '--extra', String.raw`\bnpm\s+publish\b`, '--why', 'publishing a package'], { cwd: repo }).status, 0);
     assert.match(run('npm publish', worktree).stderr, /publishing a package/);
     const bad = deir(sb, ['guard', 'set', '--block', 'rm-rf'], { cwd: repo });
@@ -167,7 +162,7 @@ describe('guard: deir guard, the hook and a worktree session', () => {
     assert.deepEqual(loadProject(repo).guard?.block, ['stash', 'pr-merge']);
   });
 
-  it('fails closed on a guard: block edited by hand with a mistake, and deir sync says so', () => {
+  it("fails closed on a guard: block edited by hand with a mistake, deir sync says so, and --reset goes back to Deir's defaults", () => {
     const file = path.join(repo, '.deir', 'project.yaml');
     const good = fs.readFileSync(file, 'utf8');
     fs.writeFileSync(file, good.replace(/block:\n(\s+)- stash/, 'block:\n$1- rm-rf'));
@@ -179,9 +174,6 @@ describe('guard: deir guard, the hook and a worktree session', () => {
     } finally {
       fs.writeFileSync(file, good);
     }
-  });
-
-  it("goes back to Deir's defaults with --reset", () => {
     assert.equal(deir(sb, ['guard', 'set', '--reset'], { cwd: repo }).status, 0);
     assert.equal(loadProject(repo).guard, undefined);
     assert.equal(run('git stash', worktree).status, 0);

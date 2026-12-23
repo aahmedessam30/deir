@@ -17,7 +17,7 @@ describe('deir init --new', () => {
   });
   after(() => sb.cleanup());
 
-  it('skips stack detection and leaves the stack to the architect', () => {
+  it('skips stack detection, leaves the stack to the architect, and refuses work for a builder until it is approved', () => {
     const r = deir(sb, ['init', '--company', 'northwind', '--project', 'northwind-web', '--new'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /new project, no code yet/);
@@ -32,27 +32,20 @@ describe('deir init --new', () => {
     const skill = fs.readFileSync(path.join(repo, '.claude', 'skills', 'deir-feature-flow', 'SKILL.md'), 'utf8');
     assert.match(skill, /This is a new project: the stack comes first/);
     assert.match(skill, /stack propose/);
-  });
-
-  it('refuses to hand work to a builder before the stack is approved', () => {
     deir(sb, ['feature', 'new', 'Landing page', '--slug', 'landing'], { cwd: repo });
-    const r = deir(sb, ['handoff', '--feature', 'landing', '--from', 'imhotep', '--to', 'neith'], { cwd: repo });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /stack of northwind-web is not approved yet/);
+    const handoff = deir(sb, ['handoff', '--feature', 'landing', '--from', 'imhotep', '--to', 'neith'], { cwd: repo });
+    assert.equal(handoff.status, 1);
+    assert.match(handoff.stderr, /stack of northwind-web is not approved yet/);
   });
 
-  it('the architect proposes a stack: a "stack" approval; unknown ids are refused', () => {
+  it('the architect proposes a stack as a "stack" approval (unknown ids refused); only a human sets one directly', () => {
     assert.equal(deir(sb, ['stack', 'propose', '--stack', 'frontend=not-a-stack'], { cwd: repo }).status, 1);
     const r = deir(sb, ['stack', 'propose', '--stack', 'frontend=react,tailwind,typescript;backend=laravel;database=mysql', '--note', 'team knows Laravel'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     const ap = listApprovals(repo, { status: 'pending' }).find((a) => a.kind === 'stack');
     assert.ok(ap);
     assert.match(ap.title, /frontend=react,tailwind,typescript; backend=laravel; database=mysql/);
-  });
-
-  it('only a human sets a stack directly', () => {
-    const r = deir(sb, ['stack', 'set', '--stack', 'backend=go'], { cwd: repo, env: { CLAUDECODE: '1' } });
-    assert.equal(r.status, 3);
+    assert.equal(deir(sb, ['stack', 'set', '--stack', 'backend=go'], { cwd: repo, env: { CLAUDECODE: '1' } }).status, 3, 'an agent cannot set it');
     assert.ok(decideToolCall({ tool_name: 'Bash', tool_input: { command: 'deir stack set --stack "backend=go"' } }));
     assert.equal(decideToolCall({ tool_name: 'Bash', tool_input: { command: 'deir stack propose --stack "backend=go"' } }), null);
     assert.ok(decideToolCall({ tool_name: 'Write', tool_input: { file_path: path.join(repo, '.deir', 'project.yaml') } }), 'agents cannot edit project.yaml');

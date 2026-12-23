@@ -9,7 +9,7 @@ import { officeApp } from './office-app.js';
 import {
   checkProjectPath, createCompany, createSession, createUser, detectStackWithEvidence, findProjectEntry, loadCompany, loadStacks, setMember, suggestStaff,
 } from '@deir/core';
-import { deir, gitRepo, LARAVEL_REACT, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, gitRepo, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 describe('add project: core helpers', () => {
   let sb: Sandbox;
@@ -18,7 +18,7 @@ describe('add project: core helpers', () => {
   });
   after(() => sb.cleanup());
 
-  it('checks paths in Windows, WSL, macOS and Linux form', () => {
+  it('checks paths in Windows, WSL, macOS and Linux form, and looks into the folder: exists, git, empty, already set up', () => {
     const win = checkProjectPath('C:\\Users\\Sam\\code\\northwind-web\\', { host: 'wsl' });
     assert.equal(win.style, 'windows');
     assert.equal(win.normalized, 'C:/Users/Sam/code/northwind-web');
@@ -44,9 +44,8 @@ describe('add project: core helpers', () => {
     assert.equal(checkProjectPath('/Users/sam/code/site/../site2', { host: 'posix' }).normalized, '/Users/sam/code/site2');
     assert.match(checkProjectPath('code/site', { host: 'posix' }).problems.join(' '), /full path/);
     assert.match(checkProjectPath('   ', { host: 'posix' }).problems.join(' '), /Enter/);
-  });
 
-  it('looks into the folder: exists, git, empty, already set up', () => {
+    // It looks into the folder: exists, git, empty, already set up.
     const repo = gitRepo(sb, 'with-code');
     const c = checkProjectPath(repo);
     assert.equal(c.exists && c.is_directory && c.is_git_repo, true);
@@ -62,7 +61,7 @@ describe('add project: core helpers', () => {
     assert.equal(checkProjectPath(path.join(sb.dir, 'missing')).exists, false);
   });
 
-  it('detects the stack with the files that show it', () => {
+  it('detects the stack with the files that show it, and suggests staff from the stack', () => {
     const repo = gitRepo(sb, 'laravel-react');
     writeFiles(repo, { 'tests/Pest.php': '<?php\n', 'docker-compose.yml': 'services:\n  db:\n    image: mysql:8\n  cache:\n    image: redis:7\n' });
     const { stack, detected } = detectStackWithEvidence(repo);
@@ -72,10 +71,8 @@ describe('add project: core helpers', () => {
     const react = detected.find((d) => d.id === 'react');
     assert.ok(react?.evidence.some((e) => e.includes('package.json')), JSON.stringify(react));
     assert.ok(detected.every((d) => d.label && d.layer));
-    assert.equal(LARAVEL_REACT['composer.json'] !== undefined, true);
-  });
 
-  it('suggests staff from the stack', () => {
+    // Staff is suggested from the stack.
     deir(sb, ['init', '--company', 'northwind', '--project', 'laravel-react'], { cwd: path.join(sb.dir, 'laravel-react') });
     const co = loadCompany('northwind', sb.deirHome);
     const web = suggestStaff(co, { backend: ['laravel'], frontend: ['react'], qa: ['pest'] });
@@ -110,7 +107,7 @@ describe('add project: office routes and creating projects', () => {
   const get = (url: string) => app().request(`http://127.0.0.1${url}`, { headers });
   const post = (url: string, body: unknown) => app().request(`http://127.0.0.1${url}`, { method: 'POST', headers, body: JSON.stringify(body) });
 
-  it('offers every organization the person owns (12 here), standalone, and the catalog size', async () => {
+  it('offers every organization the person owns (12 here), standalone, the catalog, and staff suggestions for a stack', async () => {
     const res = await get('/api/project-setup/options');
     assert.equal(res.status, 200);
     const body = (await res.json()) as { orgs: { id: string; name: string; projects: number }[]; can_standalone: boolean; catalog_total: number; host: string };
@@ -121,16 +118,25 @@ describe('add project: office routes and creating projects', () => {
     assert.ok(body.catalog_total >= 150, 'the whole catalog');
     const catalog = (await (await get('/api/stacks')).json()) as { total: number; layers: { stacks: unknown[] }[] };
     assert.equal(catalog.layers.reduce((n, l) => n + l.stacks.length, 0), catalog.total, 'the picker gets every stack');
+
+    // Staff suggestions for an organization and a stack.
+    const staff = await get(`/api/project-setup/staff?org=sinai-soft&stack=${encodeURIComponent(JSON.stringify({ backend: ['laravel'] }))}`);
+    assert.equal(staff.status, 200);
+    const suggested = (await staff.json()) as { staff: { role: string; suggested: boolean }[]; suggested: number };
+    assert.ok(suggested.staff.find((s) => s.role === 'backend-builder')?.suggested);
+    assert.equal((await get('/api/project-setup/staff?org=sinai-soft&stack=nope')).status, 400);
+    assert.equal((await get(`/api/project-setup/staff?org=sinai-soft&stack=${encodeURIComponent(JSON.stringify({ backend: ['not-a-stack'] }))}`)).status, 400);
+    assert.equal((await get('/api/project-setup/staff?org=missing')).status, 404);
   });
 
-  it('validates a path and detects the stack of existing code', async () => {
+  it('validates a path, detects the stack of existing code, and creates an existing-code project in an organization with it', async () => {
     const v = (await (await post('/api/projects/validate-path', { path: codeRepo })).json()) as { exists: boolean; is_git_repo: boolean; registered: unknown[]; register_as: string };
     assert.equal(v.exists, true);
     assert.equal(v.is_git_repo, true);
     assert.deepEqual(v.registered, []);
     const d = await get(`/api/stacks/detect?path=${encodeURIComponent(codeRepo)}`);
     assert.equal(d.status, 200);
-    const det = (await d.json()) as { detected: { id: string; evidence: string[] }[]; empty: boolean };
+    const det = (await d.json()) as { detected: { id: string; evidence: string[] }[]; empty: boolean; stack: Record<string, string[]> };
     assert.ok(det.detected.some((x) => x.id === 'laravel'));
     assert.equal(det.empty, false);
     assert.equal((await get(`/api/stacks/detect?path=${encodeURIComponent(path.join(sb.dir, 'nope'))}`)).status, 404);
@@ -138,20 +144,7 @@ describe('add project: office routes and creating projects', () => {
     const empty = (await (await get(`/api/stacks/detect?path=${encodeURIComponent(emptyRepo)}`)).json()) as { empty: boolean; detected: unknown[] };
     assert.equal(empty.empty, true);
     assert.deepEqual(empty.detected, []);
-  });
 
-  it('suggests staff for an organization and a stack', async () => {
-    const res = await get(`/api/project-setup/staff?org=sinai-soft&stack=${encodeURIComponent(JSON.stringify({ backend: ['laravel'] }))}`);
-    assert.equal(res.status, 200);
-    const body = (await res.json()) as { staff: { role: string; suggested: boolean }[]; suggested: number };
-    assert.ok(body.staff.find((s) => s.role === 'backend-builder')?.suggested);
-    assert.equal((await get('/api/project-setup/staff?org=sinai-soft&stack=nope')).status, 400);
-    assert.equal((await get(`/api/project-setup/staff?org=sinai-soft&stack=${encodeURIComponent(JSON.stringify({ backend: ['not-a-stack'] }))}`)).status, 400);
-    assert.equal((await get('/api/project-setup/staff?org=missing')).status, 404);
-  });
-
-  it('creates an existing-code project in an organization with its detected stack', async () => {
-    const det = (await (await get(`/api/stacks/detect?path=${encodeURIComponent(codeRepo)}`)).json()) as { stack: Record<string, string[]> };
     const stack = { ...det.stack, qa: [...(det.stack.qa ?? []), 'k6'] };
     const res = await post('/api/projects', { id: 'sinai-api', name: 'Sinai API', org: 'sinai-soft', status: 'active', repo: { path: codeRepo }, stack, notes: 'Sinai backend API' });
     assert.equal(res.status, 201, await res.clone().text());

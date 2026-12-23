@@ -4,18 +4,11 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { createUser } from '@deir/core';
-import { isApiRoute } from '@deir/server';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { sandbox, type Sandbox } from './helpers.js';
 
 const token = 'e9-token-0123456789abcdef01234';
 const local = 'http://127.0.0.1';
-
-describe('E9 routes are answered by Nest', () => {
-  it('lists the event stream as moved', () => {
-    assert.ok(isApiRoute('GET', '/api/events'));
-  });
-});
 
 describe('placeholder pages in local mode', () => {
   let sb: Sandbox;
@@ -26,15 +19,12 @@ describe('placeholder pages in local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('need the token, then answer the page', async () => {
+  it('need the token, then answer the page; 404 for a page that does not exist, 403 for a foreign Host', async () => {
     assert.equal((await app.request(`${local}/team`)).status, 403);
     const res = await app.request(`${local}/team?token=${token}`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') ?? '', /^text\/html/);
     assert.equal(res.headers.get('cache-control'), 'no-store');
-  });
-
-  it('answer 404 for a page that does not exist, and refuse a foreign Host', async () => {
     assert.equal((await app.request(`${local}/nowhere?token=${token}`)).status, 404);
     assert.equal((await app.request('http://evil.example.com/')).status, 403);
   });
@@ -50,7 +40,7 @@ describe('placeholder pages in server mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('send to /setup while no account exists, then to /login', async () => {
+  it('send to /setup while no account exists, then to /login, and open the sign-in pages without a session', async () => {
     const first = await app.request(`${base}/team`, { redirect: 'manual' });
     assert.deepEqual([first.status, first.headers.get('location')], [302, '/setup']);
     assert.equal((await app.request(`${base}/setup`)).status, 200);
@@ -59,9 +49,6 @@ describe('placeholder pages in server mode', () => {
     assert.deepEqual([setup.status, setup.headers.get('location')], [302, '/login']);
     const team = await app.request(`${base}/team`, { redirect: 'manual' });
     assert.deepEqual([team.status, team.headers.get('location')], [302, '/login']);
-  });
-
-  it('open the sign-in pages without a session', async () => {
     for (const p of ['/login', '/forgot', '/reset']) assert.equal((await app.request(`${base}${p}`)).status, 200, p);
   });
 

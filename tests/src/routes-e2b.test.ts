@@ -46,7 +46,7 @@ describe('the views and a project in local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('home: stats, organizations with their projects, and the latest activity', async () => {
+  it("the views: home (stats, organizations, latest activity), activity filtered newest first, and an organization's overview (404 for an unknown or unsafe id)", async () => {
     const h = (await (await app.request(`${local}/api/home`, { headers: read })).json()) as {
       mode: string; stats: { in_progress: number }; organizations: { id: string; projects: { id: string }[] }[]; activity: { project: string }[]; can_add_org: boolean;
     };
@@ -55,9 +55,7 @@ describe('the views and a project in local mode', () => {
     assert.deepEqual(h.organizations.map((o) => [o.id, o.projects.map((p) => p.id)]), [['northwind', ['willow-studio']]]);
     assert.ok(h.activity.some((e) => e.project === 'willow-studio'));
     assert.equal(h.can_add_org, true);
-  });
 
-  it('activity filters by organization, project and feature, newest first', async () => {
     const all = (await (await app.request(`${local}/api/activity?org=northwind&project=willow-studio&limit=50`, { headers: read })).json()) as { events: { at: string; feature?: string; feature_title: string | null }[] };
     assert.ok(all.events.length > 0);
     assert.deepEqual([...all.events].sort((a, b) => b.at.localeCompare(a.at)), all.events);
@@ -65,9 +63,7 @@ describe('the views and a project in local mode', () => {
     assert.ok(f.events.length > 0 && f.events.every((e) => e.feature === 'contact-form'));
     const none = (await (await app.request(`${local}/api/activity?org=none`, { headers: read })).json()) as { events: unknown[] };
     assert.deepEqual(none.events, []);
-  });
 
-  it("an organization's overview; 404 for an unknown or unsafe id", async () => {
     const o = (await (await app.request(`${local}/api/companies/northwind/overview`, { headers: read })).json()) as { id: string; can_add_project: boolean; departments: { agents: { working: unknown[] }[] }[] };
     assert.equal(o.id, 'northwind');
     assert.equal(o.can_add_project, true);
@@ -76,7 +72,7 @@ describe('the views and a project in local mode', () => {
     assert.equal((await app.request(`${local}/api/companies/..%2Fx/overview`, { headers: read })).status, 404);
   });
 
-  it("the project's files and overview, the same through both scopes", async () => {
+  it("the project's files, overview and a feature's graph, the same through both scopes; 404 for an unknown one", async () => {
     const a = (await (await app.request(org, { headers: read })).json()) as { org: string; features: { slug: string }[] };
     const b = (await (await app.request(`${one}?org=northwind`, { headers: read })).json()) as { org: string; features: { slug: string }[] };
     assert.equal(a.org, 'northwind');
@@ -89,9 +85,7 @@ describe('the views and a project in local mode', () => {
     assert.ok(ov.lanes.length > 0);
     assert.equal((await app.request(`${one}/overview?org=northwind`, { headers: read })).status, 200);
     assert.equal((await app.request(`${local}/api/companies/northwind/projects/nope/overview`, { headers: read })).status, 404);
-  });
 
-  it("a feature's graph; 404 for an unknown feature", async () => {
     const g = await app.request(`${org}/features/contact-form/graph`, { headers: read });
     assert.equal(g.status, 200);
     assert.equal(typeof (await g.json()), 'object');
@@ -101,7 +95,7 @@ describe('the views and a project in local mode', () => {
     assert.deepEqual(await none.json(), { error: { code: 'not_found', message: 'no feature nope' } });
   });
 
-  it('saves the flow choice; a bad one is 400', async () => {
+  it("saves the flow choice and sets and clears a feature's preview link (only http(s)); a bad body is 400", async () => {
     const ok = await app.request(`${org}/flows`, { method: 'POST', headers: write, body: JSON.stringify({ flow: 'fix', mode: 'repo' }) });
     assert.equal(ok.status, 200);
     assert.deepEqual(await ok.json(), { ok: true, flow: 'fix', mode: 'repo' });
@@ -110,15 +104,13 @@ describe('the views and a project in local mode', () => {
     const bad = await app.request(`${org}/flows`, { method: 'POST', headers: write, body: JSON.stringify({ flow: 'docs', mode: 'repo' }) });
     assert.equal(bad.status, 400);
     assert.deepEqual(await bad.json(), { error: { code: 'bad_request', message: 'flow (feature|fix) and mode (deir|repo|merge) are required' } });
-  });
 
-  it("sets and clears a feature's preview link; only http(s)", async () => {
     const set = await app.request(`${org}/features/contact-form/preview`, { method: 'POST', headers: write, body: JSON.stringify({ url: 'https://preview.example.com/contact' }) });
     assert.equal(set.status, 200);
     assert.deepEqual(await set.json(), { ok: true, preview_url: 'https://preview.example.com/contact' });
     assert.equal(loadFeature(root, 'contact-form').preview_url, 'https://preview.example.com/contact');
-    const bad = await app.request(`${one}/features/contact-form/preview?org=northwind`, { method: 'POST', headers: write, body: JSON.stringify({ url: 'javascript:alert(1)' }) });
-    assert.equal(bad.status, 400);
+    const badUrl = await app.request(`${one}/features/contact-form/preview?org=northwind`, { method: 'POST', headers: write, body: JSON.stringify({ url: 'javascript:alert(1)' }) });
+    assert.equal(badUrl.status, 400, 'only http(s)');
     const clear = await app.request(`${org}/features/contact-form/preview`, { method: 'POST', headers: write, body: JSON.stringify({ url: '' }) });
     assert.deepEqual(await clear.json(), { ok: true, preview_url: null });
   });

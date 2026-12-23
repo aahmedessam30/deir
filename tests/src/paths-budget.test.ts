@@ -13,7 +13,7 @@ import {
 import { deir, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 describe('paths on every OS', () => {
-  it('parses Windows paths with backslashes or forward slashes', () => {
+  it('parses Windows (either slash), UNC, WSL, macOS, Linux and relative paths', () => {
     for (const given of ['C:\\Users\\Sam\\code\\site', 'C:/Users/Sam/code/site', 'c:\\Users\\Sam\\code\\site\\', '"C:\\Users\\Sam\\code\\x\\..\\site"']) {
       const p = parseProjectPath(given);
       assert.equal(p.style, 'windows', given);
@@ -21,9 +21,6 @@ describe('paths on every OS', () => {
       assert.equal(p.normalized, 'C:/Users/Sam/code/site', given);
     }
     assert.equal(parseProjectPath('D:\\').normalized, 'D:/');
-  });
-
-  it('parses UNC, WSL, macOS and Linux paths', () => {
     assert.deepEqual([parseProjectPath('\\\\server\\share\\site').style, parseProjectPath('\\\\server\\share\\site').normalized], ['unc', '//server/share/site']);
     const wsl = parseProjectPath('/mnt/c/Users/Sam/code/site/');
     assert.deepEqual([wsl.style, wsl.drive, wsl.normalized], ['wsl', 'C', '/mnt/c/Users/Sam/code/site']);
@@ -32,7 +29,7 @@ describe('paths on every OS', () => {
     assert.ok(isAbsoluteAnyOs('C:\\x') && isAbsoluteAnyOs('/mnt/d/x') && isAbsoluteAnyOs('/home/x') && !isAbsoluteAnyOs('x/y'));
   });
 
-  it('translates between Windows and WSL, and resolves for the machine it runs on', () => {
+  it('translates between Windows and WSL, resolves for the machine it runs on, and compares paths across forms', () => {
     assert.equal(windowsToWsl('C:\\Users\\Sam\\site'), '/mnt/c/Users/Sam/site');
     assert.equal(wslToWindows('/mnt/d/work/site'), 'D:\\work\\site');
     assert.equal(resolveProjectPath('C:\\Users\\Sam\\site', { host: 'wsl' }), '/mnt/c/Users/Sam/site');
@@ -42,9 +39,6 @@ describe('paths on every OS', () => {
     assert.equal(resolveProjectPath('~/code/site', { host: 'posix', homeDir: '/home/sam' }), '/home/sam/code/site');
     assert.equal(resolveProjectPath('../site', { host: 'posix', baseDir: '/home/sam/ws' }), '/home/sam/site');
     assert.equal(resolveProjectPath('..\\site', { host: 'windows', baseDir: 'C:\\ws\\files' }), 'C:\\ws\\site');
-  });
-
-  it('compares paths across forms', () => {
     assert.ok(samePath('C:\\Users\\A\\site', 'c:/users/a/site/'));
     assert.ok(samePath('C:\\Users\\A\\site', '/mnt/c/Users/A/site'));
     assert.ok(!samePath('/home/a/site', '/home/a/Site'));
@@ -113,12 +107,9 @@ describe('workspace files: Windows paths and budgets', () => {
     assert.deepEqual([...second.organizations.map((o) => o.change), ...second.projects.map((p) => p.change)], ['unchanged', 'unchanged', 'unchanged']);
   });
 
-  it('refuses a bad budget and changes nothing', () => {
+  it('refuses a bad budget; a policy is unlimited by default and old daily keys are reported, not enforced', () => {
     assert.throws(() => parseWorkspace({ organizations: [{ id: 'x', budget: { mode: 'limited' } }] }), /needs monthly_usd/);
     assert.throws(() => parseWorkspace({ organizations: [{ id: 'x', projects: [{ id: 'p', budget: { mode: 'sometimes' } }] }] }), /unlimited or limited/);
-  });
-
-  it('budget policies: unlimited by default; old daily keys are reported, not enforced', () => {
     assert.deepEqual(parseBudgetPolicy(undefined), { policy: { mode: 'unlimited' }, legacy: false });
     assert.deepEqual(parseBudgetPolicy({ per_project_daily_usd: 15 }), { policy: { mode: 'unlimited' }, legacy: true });
     assert.equal(describeBudget(parseBudgetPolicy({ mode: 'limited', monthly_usd: 50, daily_usd: 5, per_agent: { daily_usd: 2 } }).policy), 'limited: $50/month, $5/day; per agent $2/day');

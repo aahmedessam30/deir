@@ -41,27 +41,19 @@ describe('Definition of Done in a repo with no test framework', () => {
     assert.match(findTestFramework(withTests) ?? '', /vitest|pest/);
   });
 
-  it('passes on build, lint and typecheck; a check the project lacks may be N/A', () => {
-    writeFiles(repo, done(['| build | npm run build | PASS |', '| lint | npm run lint | PASS (0 problems) |', '| typecheck | npx tsc --noEmit | N/A (no TypeScript in this project) |']));
-    const r = deir(sb, ['gate', '--feature', slug], { cwd: repo });
-    assert.equal(r.status, 0, r.stdout);
-    assert.match(r.stdout, /no test framework in this repo/);
-    assert.match(r.stdout, /DoD passed/);
-  });
-
-  it('fails when one of them fails, or when a row is missing, or when all are N/A', () => {
-    writeFiles(repo, done(['| build | npm run build | PASS |', '| lint | npm run lint | FAIL (3 errors) |', '| typecheck | npx tsc --noEmit | PASS |']));
-    let r = deir(sb, ['gate', '--feature', slug], { cwd: repo });
-    assert.equal(r.status, 1);
-    assert.match(r.stdout, /lint = FAIL/);
-    writeFiles(repo, done(['| build | npm run build | PASS |']));
-    r = deir(sb, ['gate', '--feature', slug], { cwd: repo });
-    assert.equal(r.status, 1);
-    assert.match(r.stdout, /no "lint" row/);
-    writeFiles(repo, done(['| build | - | N/A |', '| lint | - | N/A |', '| typecheck | - | N/A |']));
-    r = deir(sb, ['gate', '--feature', slug], { cwd: repo });
-    assert.equal(r.status, 1);
-    assert.match(r.stdout, /all N\/A/);
+  it('passes on build, lint and typecheck (a check the project lacks may be N/A); fails on a FAIL, a missing row, or all N/A', () => {
+    const cases: [string[], number, RegExp[]][] = [
+      [['| build | npm run build | PASS |', '| lint | npm run lint | PASS (0 problems) |', '| typecheck | npx tsc --noEmit | N/A (no TypeScript in this project) |'], 0, [/no test framework in this repo/, /DoD passed/]],
+      [['| build | npm run build | PASS |', '| lint | npm run lint | FAIL (3 errors) |', '| typecheck | npx tsc --noEmit | PASS |'], 1, [/lint = FAIL/]],
+      [['| build | npm run build | PASS |'], 1, [/no "lint" row/]],
+      [['| build | - | N/A |', '| lint | - | N/A |', '| typecheck | - | N/A |'], 1, [/all N\/A/]],
+    ];
+    for (const [rows, status, says] of cases) {
+      writeFiles(repo, done(rows));
+      const r = deir(sb, ['gate', '--feature', slug], { cwd: repo });
+      assert.equal(r.status, status, `${rows.join(' ')}\n${r.stdout}`);
+      for (const re of says) assert.match(r.stdout, re, rows.join(' '));
+    }
   });
 
   it('project.yaml "tests: present" asks for the test suites even here', () => {

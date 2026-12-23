@@ -31,7 +31,7 @@ describe('office workers: sessions by name, sub-agents by role', () => {
     return file;
   };
 
-  it("reads the session's title from Claude Code: the last title line of the transcript, else its side file", () => {
+  it("reads the session's title from Claude Code: the last given title in the transcript, else its side file, else the made-up title", () => {
     const t1 = transcript(S1, [
       { type: 'user', message: { content: SECRET } },
       { type: 'custom-title', customTitle: 'First name', sessionId: S1 },
@@ -47,9 +47,8 @@ describe('office workers: sessions by name, sub-agents by role', () => {
     assert.equal(readSessionTitle(t2, S2), 'Willow Studio web');
     assert.equal(readSessionTitle(path.join(tdir, 'missing.jsonl'), 'x'), null);
     assert.equal(readSessionTitle('', 'x'), null);
-  });
 
-  it("a session nobody named: Claude Code's made-up title, but a given name always wins", () => {
+    // a session nobody named takes Claude Code's made-up title, but a given name always wins
     const id = 'c0ffee00-1111-4222-8333-444455556666';
     const file = transcript(id, [{ type: 'ai-title', aiTitle: 'Northwind invoices', sessionId: id }, { type: 'user', message: { content: SECRET } }]);
     assert.equal(readSessionTitle(file, id), 'Northwind invoices');

@@ -1,11 +1,11 @@
 // The Stack card shows the core stack only, and detection finds it: PHP from composer.json, Tailwind v4 with
 // no config file, Vite from its config, nginx from the Dockerfile; html-css-js goes once a framework is
-// found; Firebase used only for push messages is not a database; a merge drops what the code rules out.
+// found; Firebase used only for push messages is a service, not a database; a merge drops what the code rules out.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { coreStack, detectStack, detectStackReport, emptyStack, loadProject, mergeDetectedStack, writeProjectStack } from '@deir/core';
+import { coreStack, detectStackReport, emptyStack, loadProject, mergeDetectedStack, writeProjectStack } from '@deir/core';
 import { officeApp } from './office-app.js';
 import { initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
@@ -25,41 +25,31 @@ describe('stack detection: the core stack', () => {
     return dir;
   };
 
-  it('finds PHP, the language, in every Composer project', () => {
-    assert.deepEqual(detectStack(repo('plain-php', { 'composer.json': JSON.stringify({ require: { php: '^8.4' } }) })).backend, ['php']);
-  });
-
-  it('finds Tailwind v4 set up in CSS only, with no tailwind.config file', () => {
-    const s = detectStack(repo('tw4', { 'package.json': pkg({ react: '^19' }), 'src/app/globals.css': '@import "tailwindcss";\n@theme { --color-ink: #222; }\n' }));
-    assert.ok(s.frontend.includes('tailwind'));
-    const cli = detectStack(repo('tw4-cli', { 'package.json': pkg({}, { '@tailwindcss/cli': '^4' }) }));
-    assert.ok(cli.frontend.includes('tailwind'));
-  });
-
-  it('finds Vite from its config, not from the package Vitest brings', () => {
-    assert.ok(!detectStack(repo('next-vitest', { 'package.json': NEXT })).frontend.includes('vite'));
-    assert.ok(detectStack(repo('vite-app', { 'package.json': pkg({ react: '^19' }, { vite: '^7' }), 'vite.config.ts': 'export default {}\n' })).frontend.includes('vite'));
-  });
-
-  it('finds nginx when the Dockerfile runs it', () => {
-    const s = detectStack(repo('nginx', { Dockerfile: 'FROM php:8.4-fpm\nRUN apt-get install -y nginx\n' }));
-    assert.ok(s.devops.includes('nginx'));
-    assert.ok(s.devops.includes('docker'));
-  });
-
-  it('drops html-css-js once a framework is found, and keeps it for plain pages', () => {
-    const next = detectStackReport(repo('next-html', { 'package.json': NEXT, 'public/index.html': '<!doctype html>' }));
-    assert.ok(!next.stack.frontend.includes('html-css-js'));
-    assert.ok(next.ruledOut.includes('html-css-js'));
-    assert.ok(detectStack(repo('plain', { 'index.html': '<!doctype html>', 'styles.css': 'body{}' })).frontend.includes('html-css-js'));
-  });
-
-  it('counts Firebase as a database only when the code reads Firestore or the Realtime Database', () => {
-    const push = detectStackReport(repo('fcm', { 'package.json': NEXT, 'src/lib/firebase.ts': "import { initializeApp } from 'firebase/app';\nimport { getMessaging } from 'firebase/messaging';\n", 'public/sw.js': "importScripts('firebase/firestore');\n" }));
-    assert.deepEqual(push.stack.database, []);
-    assert.ok(push.ruledOut.includes('firebase'));
-    const db = detectStack(repo('firestore', { 'package.json': NEXT, 'src/lib/data/store/client.ts': "import { getFirestore } from 'firebase/firestore';\n" }));
-    assert.deepEqual(db.database, ['firebase']);
+  it('finds PHP, Tailwind v4 without a config, Vite from its config, nginx from the Dockerfile; html-css-js and Firebase only when they apply', () => {
+    type Layer = 'frontend' | 'backend' | 'database' | 'devops' | 'services';
+    const cases: { name: string; files: Record<string, string>; layer: Layer; equals?: string[]; has?: string[]; lacks?: string[]; ruledOut?: string }[] = [
+      { name: 'plain-php', files: { 'composer.json': JSON.stringify({ require: { php: '^8.4' } }) }, layer: 'backend', equals: ['php'] },
+      { name: 'tw4', files: { 'package.json': pkg({ react: '^19' }), 'src/app/globals.css': '@import "tailwindcss";\n@theme { --color-ink: #222; }\n' }, layer: 'frontend', has: ['tailwind'] },
+      { name: 'tw4-cli', files: { 'package.json': pkg({}, { '@tailwindcss/cli': '^4' }) }, layer: 'frontend', has: ['tailwind'] },
+      // Vitest brings the vite package along; that alone is not Vite.
+      { name: 'next-vitest', files: { 'package.json': NEXT }, layer: 'frontend', lacks: ['vite'] },
+      { name: 'vite-app', files: { 'package.json': pkg({ react: '^19' }, { vite: '^7' }), 'vite.config.ts': 'export default {}\n' }, layer: 'frontend', has: ['vite'] },
+      { name: 'nginx', files: { Dockerfile: 'FROM php:8.4-fpm\nRUN apt-get install -y nginx\n' }, layer: 'devops', has: ['nginx', 'docker'] },
+      { name: 'next-html', files: { 'package.json': NEXT, 'public/index.html': '<!doctype html>' }, layer: 'frontend', lacks: ['html-css-js'], ruledOut: 'html-css-js' },
+      { name: 'plain', files: { 'index.html': '<!doctype html>', 'styles.css': 'body{}' }, layer: 'frontend', has: ['html-css-js'] },
+      // Firebase for push messages only (a service worker naming firestore does not count) is not a database.
+      { name: 'fcm', files: { 'package.json': NEXT, 'src/lib/firebase.ts': "import { initializeApp } from 'firebase/app';\nimport { getMessaging } from 'firebase/messaging';\n", 'public/sw.js': "importScripts('firebase/firestore');\n" }, layer: 'database', equals: [], ruledOut: 'firebase' },
+      { name: 'fcm-service', files: { 'package.json': NEXT, 'src/lib/push.ts': "import { getMessaging } from 'firebase/messaging';\nexport const m = () => getMessaging();\n" }, layer: 'services', has: ['fcm'] },
+      { name: 'firestore', files: { 'package.json': NEXT, 'src/lib/data/store/client.ts': "import { getFirestore } from 'firebase/firestore';\n" }, layer: 'database', equals: ['firebase'] },
+    ];
+    for (const c of cases) {
+      const r = detectStackReport(repo(c.name, c.files));
+      const got = r.stack[c.layer];
+      if (c.equals) assert.deepEqual(got, c.equals, c.name);
+      for (const id of c.has ?? []) assert.ok(got.includes(id), `${c.name}: ${id}`);
+      for (const id of c.lacks ?? []) assert.ok(!got.includes(id), `${c.name}: not ${id}`);
+      if (c.ruledOut) assert.ok(r.ruledOut.includes(c.ruledOut), `${c.name}: rules out ${c.ruledOut}`);
+    }
   });
 
   it('keeps UI kits, ORMs and practices off the card, and unknown ids on it', () => {

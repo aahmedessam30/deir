@@ -13,6 +13,7 @@ import { useApi } from '../../hooks/useApi';
 import { errorMessage } from '../../lib/api';
 import { relativeTime } from '../../lib/format';
 import { formatNumber, t, tp } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 
 function projectKey(p: Pick<SkillsProject, 'org' | 'project'>): string {
   return p.org ? `${p.org}/${p.project}` : p.project;
@@ -24,7 +25,6 @@ const GITHUB_REPO = /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/
 export function SkillDiscovery({ project, onChanged }: { project: SkillsProject; onChanged: () => void }) {
   const data = useApi(() => workApi.discovery(), []);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [accepting, setAccepting] = useState<string | null>(null);
   const key = projectKey(project);
   const allowed = new Set((data.data?.sources ?? []).map((s) => s.url));
@@ -33,28 +33,26 @@ export function SkillDiscovery({ project, onChanged }: { project: SkillsProject;
 
   async function search() {
     setBusy(true);
-    setMsg(null);
     try {
       const run = await workApi.discover(project.org, project.project);
-      setMsg({
+      toast({
         kind: run.errors.length && !run.found.length ? 'error' : 'success',
         text: `${tp(run.found.length, 'Searched for {queries}: {n} source found.', 'Searched for {queries}: {n} sources found.', { queries: run.queries.join(t(', ')) })}${run.errors.length ? ` ${run.errors.join('; ')}` : ''}`,
       });
       data.reload();
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
     }
   }
 
   async function reject(p: SkillProposal) {
-    setMsg(null);
     try {
       await workApi.rejectProposal(p.id);
       data.reload();
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     }
   }
 
@@ -72,7 +70,6 @@ export function SkillDiscovery({ project, onChanged }: { project: SkillsProject;
             ) : undefined
           }
         />
-        {msg ? <FormMessage kind={msg.kind}>{msg.text}</FormMessage> : null}
         {data.error ? <FormMessage kind="error">{data.error}</FormMessage> : null}
         {data.data && !proposals.length ? (
           <EmptyState title={t('Nothing found yet')}>{t('Search the registries. Results are only proposals: nothing is used until you accept it and approve the swap.')}</EmptyState>
@@ -106,7 +103,7 @@ export function SkillDiscovery({ project, onChanged }: { project: SkillsProject;
                       onCancel={() => setAccepting(null)}
                       onDone={(text) => {
                         setAccepting(null);
-                        setMsg({ kind: 'success', text });
+                        toast({ kind: 'success', text });
                         data.reload();
                         onChanged();
                       }}
@@ -190,7 +187,6 @@ function SourcesCard({ sources, canManage, reload }: { sources: { url: string; a
   const [url, setUrl] = useState('');
   const [left, setLeft] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -199,14 +195,13 @@ function SourcesCard({ sources, canManage, reload }: { sources: { url: string; a
       return;
     }
     setBusy(true);
-    setErr(null);
     try {
       await workApi.addSource(url.trim());
       setUrl('');
       setLeft(false);
       reload();
     } catch (e2) {
-      setErr(errorMessage(e2));
+      toast({ kind: 'error', text: errorMessage(e2) });
     } finally {
       setBusy(false);
     }
@@ -218,12 +213,11 @@ function SourcesCard({ sources, canManage, reload }: { sources: { url: string; a
   const urlError = typed && !validUrl && left ? t('Use a GitHub repository address: https://github.com/owner/repo') : null;
 
   async function remove(u: string) {
-    setErr(null);
     try {
       await workApi.removeSource(u);
       reload();
     } catch (e2) {
-      setErr(errorMessage(e2));
+      toast({ kind: 'error', text: errorMessage(e2) });
     }
   }
 
@@ -265,7 +259,6 @@ function SourcesCard({ sources, canManage, reload }: { sources: { url: string; a
           </Field>
         </form>
       ) : null}
-      {err ? <FormMessage kind="error">{err}</FormMessage> : null}
     </Card>
   );
 }

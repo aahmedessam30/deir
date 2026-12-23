@@ -25,7 +25,7 @@ import { useAuth } from '../auth/AuthProvider';
 
 export default function Organization() {
   const { org = '' } = useParams();
-  const { mode } = useAuth();
+  const { mode, phone } = useAuth();
   const { data, error, loading, reload } = useApi(() => workApi.orgOverview(org), [org]);
   useLiveReload(reload, (e) => e.company === org);
   const [editing, setEditing] = useState(false);
@@ -49,7 +49,7 @@ export default function Organization() {
         actions={
           <>
             {mode === 'server' ? <ButtonLink to={paths.team(org)}>{t('Members')}</ButtonLink> : null}
-            {!data || data.can_add_project ? (
+            {!phone && (!data || data.can_add_project) ? (
               <ButtonLink to={paths.addProject(org)} variant="primary">
                 {t('Add project')}
               </ButtonLink>
@@ -64,7 +64,7 @@ export default function Organization() {
       {data ? (
         <>
           <Departments data={data} org={org} />
-          <CustomAgentsCard org={org} />
+          {phone ? null : <CustomAgentsCard org={org} />}
           <CardRow>
             <ProjectsCard data={data} />
             <BudgetCard data={data} onEdit={() => setEditing(true)} />
@@ -168,13 +168,14 @@ function stackChips(p: ProjectView): string[] {
 }
 
 function ProjectsCard({ data }: { data: OrgOverviewData }) {
+  const { phone } = useAuth();
   return (
     <Card>
       <CardHeader
         title={t('Projects')}
         note={tp(data.projects.length, '{n} repo', '{n} repos')}
         action={
-          data.can_add_project ? (
+          data.can_add_project && !phone ? (
             <ButtonLink to={paths.addProject(data.id)} size="sm">
               {t('Add project')}
             </ButtonLink>
@@ -236,7 +237,7 @@ function ProjectsCard({ data }: { data: OrgOverviewData }) {
         <EmptyState
           title={t('No projects yet')}
           action={
-            data.can_add_project ? (
+            data.can_add_project && !phone ? (
               <ButtonLink to={paths.addProject(data.id)} variant="primary" size="sm">
                 {t('Add project')}
               </ButtonLink>
@@ -251,6 +252,7 @@ function ProjectsCard({ data }: { data: OrgOverviewData }) {
 }
 
 function BudgetCard({ data, onEdit }: { data: OrgOverviewData; onEdit: () => void }) {
+  const { phone } = useAuth();
   const limited = data.budget.mode === 'limited';
   const projectLimits = data.projects.filter((p) => p.budget.mode === 'limited');
   return (
@@ -259,7 +261,7 @@ function BudgetCard({ data, onEdit }: { data: OrgOverviewData; onEdit: () => voi
         title={t('Organization budget')}
         note={budgetLabel(data.budget)}
         action={
-          data.can_manage ? (
+          data.can_manage && !phone ? (
             <Button size="sm" onClick={onEdit}>
               {limited ? t('Edit limit') : t('Set a limit')}
             </Button>

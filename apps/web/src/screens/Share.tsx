@@ -10,12 +10,12 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { ConfirmDialog } from '../components/ui/dialog';
-import { FormMessage } from '../components/ui/input';
 import { ErrorState, LoadingState } from '../components/work/ui';
 import { useApi } from '../hooks/useApi';
 import { errorMessage } from '../lib/api';
 import { dateTime, relativeTime } from '../lib/format';
 import { t } from '../lib/i18n';
+import { toast } from '../lib/toast';
 import { rich } from '../lib/rich';
 
 function Section({ title, note, children, action }: { title: string; note?: ReactNode; children?: ReactNode; action?: ReactNode }) {
@@ -38,8 +38,6 @@ const kindLabel = (kind: 'lan' | 'tailscale') => (kind === 'lan' ? t('Same Wi-Fi
 export default function Share() {
   const status = useApi(() => share.status(), []);
   const [code, setCode] = useState<{ expires_at: string; links: PairingLink[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [revoking, setRevoking] = useState<PhoneInfo | null>(null);
   const s = status.data;
@@ -59,12 +57,10 @@ export default function Share() {
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
-    setError(null);
-    setDone(null);
     try {
       await fn();
     } catch (e) {
-      setError(errorMessage(e));
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
     }
@@ -75,14 +71,14 @@ export default function Share() {
     run(async () => {
       await share.stop();
       setCode(null);
-      setDone(t('Sharing stopped. Paired phones stay paired until you revoke them.'));
+      toast({ kind: 'success', text: t('Sharing stopped. Paired phones stay paired until you revoke them.') });
       reload();
     });
   const revoke = (p: PhoneInfo) =>
     run(async () => {
       await share.revoke(p.id);
       setRevoking(null);
-      setDone(t('{name} is unpaired.', { name: p.name }));
+      toast({ kind: 'success', text: t('{name} is unpaired.', { name: p.name }) });
       reload();
     });
 
@@ -200,8 +196,6 @@ export default function Share() {
           </Section>
         </>
       ) : null}
-      <FormMessage kind="error">{error}</FormMessage>
-      <FormMessage kind="success">{done}</FormMessage>
       <ConfirmDialog
         open={revoking !== null}
         title={t('Revoke this phone?')}

@@ -23,6 +23,9 @@ import { useApi } from '../hooks/useApi';
 import { errorMessage } from '../lib/api';
 import { relativeTime } from '../lib/format';
 import { formatNumber, t, tp } from '../lib/i18n';
+import { useAuth } from '../auth/AuthProvider';
+import { PhoneNote } from '../components/PhoneNote';
+import { toast } from '../lib/toast';
 
 function keyOf(p: Pick<SkillsProject, 'org' | 'project'>): string {
   return `${p.org ?? ''}/${p.project}`;
@@ -35,7 +38,7 @@ export default function Skills() {
   useLiveReload(reload, (e) => e.type === 'capability.swapped' || e.type.startsWith('approval.'));
   const [params, setParams] = useSearchParams();
   const [dialog, setDialog] = useState<DialogState>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { phone } = useAuth();
 
   const projects = data?.projects ?? [];
   const wanted = params.get('project');
@@ -54,7 +57,7 @@ export default function Skills() {
         title={t('Skills registry')}
         description={t('Agents ask for a capability, not a skill. Swap the skill behind it in one step: pinned version, content hash, security scan, your approval.')}
         actions={
-          current?.can_swap ? (
+          current?.can_swap && !phone ? (
             <Button variant="primary" onClick={() => setDialog({ kind: 'new' })}>
               {t('Add capability')}
             </Button>
@@ -76,7 +79,6 @@ export default function Skills() {
                 <Field label={t('Project')}>
                   {({ id }) => (
                     <Select id={id} value={keyOf(current)} onChange={(e) => {
-                      setNotice(null);
                       setParams({ project: e.target.value }, { replace: true });
                     }}>
                       {projects.map((p) => (
@@ -110,7 +112,7 @@ export default function Skills() {
               ) : null}
             </p>
           </div>
-          {notice ? <FormMessage kind="success">{notice}</FormMessage> : null}
+          {current.can_swap ? <PhoneNote>{t('Swap, add and discover skills from the computer.')}</PhoneNote> : null}
           <ProjectSkillsInstall
             key={keyOf(current)}
             org={current.org}
@@ -119,7 +121,7 @@ export default function Skills() {
               <SkillDetails
                 item={item}
                 caps={caps}
-                canSwap={current.can_swap}
+                canSwap={current.can_swap && !phone}
                 onSwap={(c) => setDialog({ kind: 'swap', cap: c })}
               />
             )}
@@ -180,7 +182,7 @@ export default function Skills() {
             </ScrollBox>
           ) : null}
           <RepoSkills project={current} />
-          <SkillDiscovery key={keyOf(current)} project={current} onChanged={reload} />
+          {phone ? null : <SkillDiscovery key={keyOf(current)} project={current} onChanged={reload} />}
           <Card>
             <CardHeader title={t('One capability, several skills')} />
             <p className="m-0 max-w-[90ch] text-[13px] text-muted">
@@ -196,7 +198,7 @@ export default function Skills() {
               onClose={() => setDialog(null)}
               onDone={(msg) => {
                 setDialog(null);
-                setNotice(msg);
+                toast({ kind: 'success', text: msg });
                 reload();
               }}
             />
@@ -282,6 +284,7 @@ function reviewBadge(r: SkillRow['review']) {
 }
 
 function CapabilityRows({ c, project, onSwap, onAdd, onDecided }: { c: CapabilityRow; project: SkillsProject; onSwap: () => void; onAdd: () => void; onDecided: () => void }) {
+  const { phone } = useAuth();
   const multi = c.skills.length > 1;
   return (
     <>
@@ -298,7 +301,7 @@ function CapabilityRows({ c, project, onSwap, onAdd, onDecided }: { c: Capabilit
                 {c.via !== 'default' ? (
                   <span className="text-xs text-muted">{c.via === 'pin' ? t('Pinned for this project') : t('For {stack}', { stack: c.via.replace('stack:', '') })}</span>
                 ) : null}
-                {project.can_swap ? (
+                {project.can_swap && !phone ? (
                   <span className="flex gap-3 pt-1">
                     <Button variant="link" onClick={onSwap} className="text-xs">
                       {t('Swap')}

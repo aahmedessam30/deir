@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { formatNumber, t, tp } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 import { useApi } from '../../hooks/useApi';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -112,6 +113,7 @@ export function CustomAgentsCard({ org }: { org: string }) {
               start={adding}
               onClose={() => setAdding(null)}
               onSaved={() => {
+                toast({ kind: 'success', text: t('The agent is saved.') });
                 setAdding(null);
                 reload();
               }}
@@ -131,6 +133,7 @@ export function CustomAgentsCard({ org }: { org: string }) {
               setBusy(true);
               try {
                 await agentsApi.remove(org, removing.role);
+                toast({ kind: 'success', text: t('{name} was removed.', { name: removing.name }) });
                 setRemoving(null);
                 reload();
               } catch (e) {

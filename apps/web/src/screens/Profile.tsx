@@ -22,6 +22,7 @@ import { dateTime, describeUserAgent, displayName, initials, relativeTime, ROLE_
 import { ProfileCard } from '../components/ProfileCard';
 import { UserAvatar } from '../components/UserAvatar';
 import { formatNumber, t, tp } from '../lib/i18n';
+import { toast } from '../lib/toast';
 import { paths } from '../lib/paths';
 import { rich } from '../lib/rich';
 
@@ -44,7 +45,7 @@ const RUNTIME_NAMES: Record<string, string> = { 'claude-code': 'Claude Code', co
  * shows what is theirs: the organizations they own, their decisions, the spend, and where their agents run.
  */
 function LocalProfile({ name }: { name: string }) {
-  const { user } = useAuth();
+  const { user, phone } = useAuth();
   const summary = useApi(() => workspace.summary(), []);
   const home = useApi(() => workApi.home(), []);
   const runtimes = useApi(() => workApi.runtimes(), []);
@@ -101,7 +102,7 @@ function LocalProfile({ name }: { name: string }) {
         </Card>
 
         <Card>
-          <CardHeader title={t('Your organizations')} note={s ? t('{projects} in organizations, {standalone} standalone', { projects: tp(s.projects.in_organizations, '{n} project', '{n} projects'), standalone: formatNumber(s.projects.standalone) }) : undefined} action={<Link to={paths.addOrganization()} className="text-[13px] font-semibold no-underline">{t('Add organization')}</Link>} />
+          <CardHeader title={t('Your organizations')} note={s ? t('{projects} in organizations, {standalone} standalone', { projects: tp(s.projects.in_organizations, '{n} project', '{n} projects'), standalone: formatNumber(s.projects.standalone) }) : undefined} action={phone ? undefined : <Link to={paths.addOrganization()} className="text-[13px] font-semibold no-underline">{t('Add organization')}</Link>} />
           {s && !s.organizations.length ? <EmptyState title={t('No organizations yet')}>{t('Add one, or import a workspace file with')} <code dir="ltr">deir workspace import</code>.</EmptyState> : null}
           <ScrollBox size="short" label={t('Your organizations, scrolls')} bleed>
           <ul className="m-0 flex list-none flex-col p-0">
@@ -252,7 +253,7 @@ function Details({ user, owner, onSaved }: { user: PublicUser; owner: boolean; o
     setMsg(null);
     try {
       await account.updateProfile({ name: name.trim(), email: email.trim() });
-      setMsg({ kind: 'success', text: t('Saved.') });
+      toast({ kind: 'success', text: t('Saved.') });
       onSaved();
       void refresh();
     } catch (err) {
@@ -311,7 +312,7 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
       setCurrent('');
       setNext('');
       setConfirm('');
-      setMsg({ kind: 'success', text: t('Password changed. Your other sessions were signed out.') });
+      toast({ kind: 'success', text: t('Password changed. Your other sessions were signed out.') });
       onChanged();
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
@@ -357,13 +358,11 @@ function Sessions({ sessions, error, reload }: { sessions: SessionInfo[] | undef
   const { refresh } = useAuth();
   const navigate = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const others = sessions?.filter((s) => !s.current).length ?? 0;
 
   async function revoke(s: SessionInfo) {
     setBusy(s.id);
-    setMsg(null);
     try {
       const res = await account.revokeSession(s.id);
       if (res.signedOut) {
@@ -373,7 +372,7 @@ function Sessions({ sessions, error, reload }: { sessions: SessionInfo[] | undef
       }
       reload();
     } catch (err) {
-      setMsg({ kind: 'error', text: errorMessage(err) });
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(null);
     }
@@ -381,13 +380,12 @@ function Sessions({ sessions, error, reload }: { sessions: SessionInfo[] | undef
 
   async function revokeOthers() {
     setBusy('others');
-    setMsg(null);
     try {
       const res = await account.revokeOtherSessions();
-      setMsg({ kind: 'success', text: res.message });
+      toast({ kind: 'success', text: res.message });
       reload();
     } catch (err) {
-      setMsg({ kind: 'error', text: errorMessage(err) });
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(null);
       setConfirmAll(false);
@@ -406,7 +404,6 @@ function Sessions({ sessions, error, reload }: { sessions: SessionInfo[] | undef
         }
       />
       {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-      {msg ? <FormMessage kind={msg.kind}>{msg.text}</FormMessage> : null}
       <ScrollBox size="table" table className="-mx-5  border-t border-line">
         <table className="data-table min-w-[640px]">
           <thead>

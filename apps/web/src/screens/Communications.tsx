@@ -9,6 +9,7 @@ import { ScrollBox } from '../components/ui/scroll';
 import { Radio, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { useAuth } from '../auth/AuthProvider';
 import { PageHeader, type Crumb } from '../components/PageHeader';
 import { Button, ButtonLink } from '../components/ui/button';
 import { FormMessage, Select } from '../components/ui/input';
@@ -47,6 +48,7 @@ function FilterSelect({ id, label, value, onChange, children }: { id: string; la
 }
 
 function EmptyState({ data, onAll, range }: { data: CommsResponse; onAll: () => void; range: RangeKey }) {
+  const { phone } = useAuth();
   if (!data.projects.length) {
     return (
       <section className="flex flex-col gap-3 rounded-card border border-dashed border-line-strong bg-subtle p-6">
@@ -58,9 +60,11 @@ function EmptyState({ data, onAll, range }: { data: CommsResponse; onAll: () => 
           {rich(t('Add a project, run {command} in its folder, then ask Horus for a feature in Claude Code. Messages show here as they happen.'), { command: <code dir="ltr">deir init</code> })}
         </p>
         <div>
-          <ButtonLink variant="primary" to={paths.addProject()}>
-            {t('Add project')}
-          </ButtonLink>
+          {phone ? null : (
+            <ButtonLink variant="primary" to={paths.addProject()}>
+              {t('Add project')}
+            </ButtonLink>
+          )}
         </div>
       </section>
     );

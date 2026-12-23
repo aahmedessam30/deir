@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../lib/api';
 import { t, type Locale } from '../lib/i18n';
+import { toast } from '../lib/toast';
+import { useAuth } from '../auth/AuthProvider';
 import { Segmented } from './ui/segmented';
 
 interface Prefs {
@@ -10,15 +12,15 @@ interface Prefs {
   persona: boolean;
 }
 
-/** phone: a paired phone may switch the language only; the persona stays on the computer. */
-export function AgentVoice({ canEdit, phone = false }: { canEdit: boolean; phone?: boolean }) {
+/** A paired phone may switch the language only; the persona stays on the computer. */
+export function AgentVoice({ canEdit }: { canEdit: boolean }) {
+  const { phone } = useAuth();
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     api<Prefs>('/api/preferences').then(setPrefs, (e: unknown) => setError(errorMessage(e)));
   }, []);
   async function save(patch: Partial<Prefs>) {
-    setError(null);
     try {
       if (patch.language && Object.keys(patch).length === 1) {
         const saved = await api<{ language: Locale }>('/api/preferences/language', { method: 'POST', body: { language: patch.language } });
@@ -27,7 +29,7 @@ export function AgentVoice({ canEdit, phone = false }: { canEdit: boolean; phone
         setPrefs(await api<Prefs>('/api/preferences', { method: 'POST', body: patch }));
       }
     } catch (e) {
-      setError(errorMessage(e));
+      toast({ kind: 'error', text: errorMessage(e) });
     }
   }
   if (!prefs) return error ? <p className="m-0 text-[13px] text-ochre">{error}</p> : null;
@@ -66,7 +68,6 @@ export function AgentVoice({ canEdit, phone = false }: { canEdit: boolean; phone
         />
       </div>
       {!canEdit ? <p className="m-0 text-[13px] text-muted">{t('Only the workspace owner changes these.')}</p> : null}
-      {error ? <p className="m-0 text-[13px] text-ochre">{error}</p> : null}
     </div>
   );
 }

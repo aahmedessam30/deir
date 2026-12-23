@@ -61,10 +61,10 @@ function NameForm({ initial, onSaved, submitLabel, extra }: { initial: string; o
 
 /** Asks the name once, the first time the office opens (local mode). */
 export function NameQuestion() {
-  const { mode, refresh } = useAuth();
+  const { mode, phone, refresh } = useAuth();
   const [state, setState] = useState<NameState | null>(null);
   useEffect(() => {
-    if (mode !== 'local') return;
+    if (mode !== 'local' || phone) return;
     let live = true;
     api<NameState>('/api/profile/name')
       .then((s) => live && setState(s))
@@ -72,8 +72,8 @@ export function NameQuestion() {
     return () => {
       live = false;
     };
-  }, [mode]);
-  if (mode !== 'local' || !state || state.asked) return null;
+  }, [mode, phone]);
+  if (mode !== 'local' || phone || !state || state.asked) return null;
   const done = () => {
     setState({ ...state, asked: true });
     void refresh();

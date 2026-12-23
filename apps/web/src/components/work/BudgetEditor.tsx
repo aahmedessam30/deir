@@ -8,6 +8,7 @@ import { Dialog } from '../ui/dialog';
 import { Field, FormMessage, Input } from '../ui/input';
 import { errorMessage } from '../../lib/api';
 import { t } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 import type { BudgetPolicy } from './api';
 import { budgetLabel } from './ui';
 import { Segmented } from '../ui/segmented';
@@ -117,6 +118,7 @@ export function BudgetDialog({
     setError(null);
     try {
       await save(policy);
+      toast({ kind: 'success', text: t('The budget is saved.') });
       onSaved();
       onClose();
     } catch (err) {

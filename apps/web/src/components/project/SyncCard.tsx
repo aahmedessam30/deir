@@ -3,23 +3,24 @@
 import { useState } from 'react';
 import { workApi, type ProjectOverview, type ProjectSync } from '../work/api';
 import { Card, CardHeader } from '../ui/card';
-import { FormMessage } from '../ui/input';
+import { toast } from '../../lib/toast';
+import { useAuth } from '../../auth/AuthProvider';
+import { PhoneNote } from '../PhoneNote';
 import { errorMessage } from '../../lib/api';
 import { t } from '../../lib/i18n';
 
 export function SyncCard({ data, org, project }: { data: ProjectOverview; org: string | null; project: string }) {
   const [sync, setSync] = useState<ProjectSync | null | undefined>(data.sync);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { phone } = useAuth();
   if (!sync) return null;
   const allowed = data.can.sync === true;
   async function change(on: boolean) {
     setBusy(true);
-    setError(null);
     try {
       setSync(await workApi.setProjectSync(org, project, on));
     } catch (e) {
-      setError(errorMessage(e));
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
     }
@@ -29,12 +30,12 @@ export function SyncCard({ data, org, project }: { data: ProjectOverview; org: s
       <CardHeader title={t('Sync with the server')} />
       {sync.linked ? (
         <>
-          <label className={`flex items-start gap-3 ${allowed ? 'cursor-pointer' : ''}`}>
+          <label className={`flex items-start gap-3 ${allowed && !phone ? 'cursor-pointer' : ''}`}>
             <input
               type="checkbox"
               role="switch"
               checked={!sync.on}
-              disabled={!allowed || busy}
+              disabled={!allowed || busy || phone}
               onChange={(e) => void change(!e.target.checked)}
               className="mt-0.5 size-5 flex-none accent-lapis"
             />
@@ -47,12 +48,11 @@ export function SyncCard({ data, org, project }: { data: ProjectOverview; org: s
               </small>
             </span>
           </label>
-          {!allowed ? <p className="m-0 text-xs text-muted">{t("Only the project's owners and admins change this.")}</p> : null}
+          {!allowed ? <p className="m-0 text-xs text-muted">{t("Only the project's owners and admins change this.")}</p> : <PhoneNote>{t('Change this from the computer.')}</PhoneNote>}
         </>
       ) : (
         <p className="m-0 text-[13px] text-muted">{t('This laptop is not linked to a server yet. Once it is, you can keep this project off the server here.')}</p>
       )}
-      {error ? <FormMessage kind="error">{error}</FormMessage> : null}
     </Card>
   );
 }

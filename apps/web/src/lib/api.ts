@@ -135,6 +135,7 @@ const ERROR_TEXT: Record<string, () => string> = {
   invite_invalid: () => t('This invite link is not valid, was already used or has expired. Ask for a new one.'),
   account_exists: () => t('This email has an account already. Add the person as a member instead.'),
   not_signed_in: () => t('Sign in to continue.'),
+  phone_not_allowed: () => t('A phone cannot do this. Use the dashboard on the computer.'),
   token_required: () => t('Open the link "deir office" prints, once in this browser.'),
   cross_site_refused: () => t('This request did not come from the Deir office, so it was refused.'),
   host_not_allowed: () => t('This address is not one the Deir office answers to.'),
@@ -275,7 +276,7 @@ export interface WorkspaceSummary {
 
 export const auth = {
   status: () => api<AuthStatus>('/api/auth/status', { quiet401: true }),
-  me: () => api<{ mode: Mode; user: Principal }>('/api/auth/me', { quiet401: true }),
+  me: () => api<{ mode: Mode; user: Principal; phone?: boolean }>('/api/auth/me', { quiet401: true }),
   login: (email: string, password: string) => api<{ user: PublicUser }>('/api/auth/login', { method: 'POST', body: { email, password }, quiet401: true }),
   logout: () => api<{ ok: true }>('/api/auth/logout', { method: 'POST', quiet401: true }),
   setup: (body: { token: string; name: string; email: string; password: string }) =>

@@ -15,6 +15,7 @@ import { useApi } from '../../hooks/useApi';
 import { devices as devicesApi, errorMessage, serverLink, serverUrlMessage, serverUrlProblem, type DeviceInfo, type ServerLinkStatus, type SyncStatus } from '../../lib/api';
 import { dateTime, relativeTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 import { rich } from '../../lib/rich';
 
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
@@ -79,7 +80,6 @@ export function ServerLinkSection() {
   const [code, setCode] = useState('');
   const [urlError, setUrlError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const s: ServerLinkStatus | undefined = status.data;
@@ -87,7 +87,6 @@ export function ServerLinkSection() {
   const link = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setDone(null);
     const problem = serverUrlProblem(url);
     setUrlError(problem ? serverUrlMessage(problem) : null);
     if (problem) return;
@@ -96,7 +95,7 @@ export function ServerLinkSection() {
     try {
       await serverLink.link(url.trim(), code.trim());
       setCode('');
-      setDone(t('Linked. This laptop now belongs to your account on the server.'));
+      toast({ kind: 'success', text: t('Linked. This laptop now belongs to your account on the server.') });
       status.reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -107,14 +106,12 @@ export function ServerLinkSection() {
 
   const unlink = async () => {
     setBusy(true);
-    setError(null);
-    setDone(null);
     try {
       const r = await serverLink.unlink();
-      setDone(r.told_server ? t('Unlinked. The server revoked this laptop.') : t('Unlinked here. The server could not be told: revoke this laptop on its Devices list.'));
+      toast({ kind: 'success', text: r.told_server ? t('Unlinked. The server revoked this laptop.') : t('Unlinked here. The server could not be told: revoke this laptop on its Devices list.') });
       status.reload();
     } catch (err) {
-      setError(errorMessage(err));
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(false);
       setConfirming(false);
@@ -193,7 +190,6 @@ export function ServerLinkSection() {
         </form>
       ) : null}
       <FormMessage kind="error">{error}</FormMessage>
-      <FormMessage kind="success">{done}</FormMessage>
       <ConfirmDialog
         open={confirming}
         title={t('Unlink this laptop?')}
@@ -212,17 +208,15 @@ export function ServerLinkSection() {
 export function DevicesSection({ me }: { me: string }) {
   const list = useApi(() => devicesApi.list(), []);
   const [made, setMade] = useState<{ code: string; expires_at: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [revoking, setRevoking] = useState<DeviceInfo | null>(null);
 
   const makeCode = async () => {
-    setError(null);
     setBusy(true);
     try {
       setMade(await devicesApi.linkCode());
     } catch (err) {
-      setError(errorMessage(err));
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -230,12 +224,11 @@ export function DevicesSection({ me }: { me: string }) {
 
   const revoke = async (d: DeviceInfo) => {
     setBusy(true);
-    setError(null);
     try {
       await devicesApi.revoke(d.id);
       list.reload();
     } catch (err) {
-      setError(errorMessage(err));
+      toast({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(false);
       setRevoking(null);
@@ -267,7 +260,6 @@ export function DevicesSection({ me }: { me: string }) {
           </span>
         </div>
       ) : null}
-      <FormMessage kind="error">{error}</FormMessage>
       {list.error && !list.data ? <ErrorState message={list.error} onRetry={list.reload} /> : null}
       {list.loading && !list.data ? <LoadingState /> : null}
       {list.data ? (

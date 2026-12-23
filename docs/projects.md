@@ -147,7 +147,8 @@ off there, and an agent that is off there is off in every project (each keeps it
 **Your own departments.** The Team page (sidebar) lists every department of an organization with its agents. Owners
 and admins add a department there: a name in English and in Arabic, a colour and an icon. It shows on the
 organization and project pages at once, and has its own room in the office, closed until an agent of it works on
-the project. It can be changed any time, and removed once no agent is in it. They are kept in
+the project. A department that is off in the organization has a **Switch on** button there, and one that is on has a
+switch, the same as on the organization page. A department of your own can be changed any time, and removed once no agent is in it. They are kept in
 `DEIR_HOME/companies/<org>/departments.yaml`, which agents cannot write.
 
 **Custom agents.** Add your own agents next to the built-in ones, for one organization (or, with `--none`, for

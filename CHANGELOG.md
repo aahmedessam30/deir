@@ -9,10 +9,15 @@ Every notable change to Deir is recorded here. The format follows
 ### Added
 
 - **A Team page, and departments of your own.** The sidebar's Team page lists every department of an organization
-  with its agents. Owners and admins add a department (English and Arabic names, a colour, an icon) and add custom
+  with its agents. Owners and admins add a department (English and Arabic names, a colour and an icon, each
+  from a wide choice), switch a whole department on or off for the organization, and add custom
   agents to any department. A new department shows on the organization and project pages and has its own room in
   the office. A custom agent now needs a department; it has a small "custom" label, and any project can add it from
   its own page. In server mode, the page with the people of an organization is now called Members.
+- **Find an organization fast, however many you have.** The Team and Members pages have an organization switcher at the
+  end of the title's row: it shows the organization's name and agent count, and opens a list with a search box and the
+  organizations you opened last on top. The sidebar lists the five you opened last, with "Show all" for the rest. Add
+  project uses the same list.
 - **Choose an organization's agents on its page.** Owners switch a department (Operations, say) or one agent on or
   off for every project there; an agent that is off in the organization is off in all its projects, and each
   project keeps its own choice for when it is back. Each agent shows how many projects it is in. On a project page,

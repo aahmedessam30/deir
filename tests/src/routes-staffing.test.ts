@@ -116,7 +116,7 @@ describe('POST /api/companies/<org>/staff', () => {
     for (const role of ['content-writer', 'seo-specialist']) assert.equal((await post(project, { role, on: true })).status, 200);
     changed.length = 0;
     assert.equal((await post(url, { role: 'content-writer', on: false })).status, 200);
-    assert.deepEqual(changed, [root], 'its projects are rendered again');
+    assert.deepEqual(changed.map((r) => fs.realpathSync(r)), [fs.realpathSync(root)], 'its projects are rendered again');
     assert.ok(!on().includes('content-writer') && on().includes('seo-specialist'));
     const refused = await post(project, { role: 'content-writer', on: true });
     assert.equal(refused.status, 400);

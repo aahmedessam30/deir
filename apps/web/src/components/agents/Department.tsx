@@ -1,6 +1,59 @@
 // A department as the pages draw it: its icon in its colour, and the form that adds or changes one of the
 // organization's own (English and Arabic name, colour, icon).
-import { BookOpen, Building2, Camera, ChartColumn, Code, Crown, Globe, Headphones, Heart, Lightbulb, Megaphone, Package, Palette, Rocket, Scale, ShieldCheck, Truck, Wallet, type LucideIcon } from 'lucide-react';
+import {
+  BookOpen,
+  BrainCircuit,
+  Building,
+  Building2,
+  Calculator,
+  CalendarDays,
+  Camera,
+  ChartColumn,
+  ClipboardCheck,
+  Code,
+  Crown,
+  Database,
+  Factory,
+  FlaskConical,
+  Gamepad2,
+  Gift,
+  Globe,
+  GraduationCap,
+  Handshake,
+  Headphones,
+  Heart,
+  Landmark,
+  Languages,
+  Leaf,
+  Lightbulb,
+  Megaphone,
+  Network,
+  Newspaper,
+  Package,
+  Palette,
+  PenLine,
+  Phone,
+  Plane,
+  Receipt,
+  Rocket,
+  Scale,
+  Server,
+  Settings,
+  ShieldCheck,
+  ShoppingCart,
+  Smartphone,
+  Stethoscope,
+  Target,
+  Truck,
+  UserPlus,
+  Users,
+  Utensils,
+  Video,
+  Wallet,
+  Warehouse,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/api';
@@ -13,22 +66,58 @@ import { Dialog } from '../ui/dialog';
 import { Field, FormMessage, Input } from '../ui/input';
 import { agentsApi, type DepartmentInfo } from './custom-agents-api';
 
-/** The icons a department can have (core: DEPARTMENT_ICONS), with their names. */
+/** The icons a department can have (core: DEPARTMENT_ICONS), each named after the kind of department it stands for. */
 const ICONS: Record<string, [LucideIcon, string]> = {
-  chart: [ChartColumn, 'Chart'],
-  headset: [Headphones, 'Headset'],
-  book: [BookOpen, 'Book'],
-  wallet: [Wallet, 'Wallet'],
-  rocket: [Rocket, 'Rocket'],
-  globe: [Globe, 'Globe'],
-  heart: [Heart, 'Heart'],
-  camera: [Camera, 'Camera'],
-  scale: [Scale, 'Scale'],
-  truck: [Truck, 'Truck'],
-  bulb: [Lightbulb, 'Light bulb'],
-  code: [Code, 'Code'],
+  headset: [Headphones, 'Customer support'],
+  phone: [Phone, 'Call centre'],
+  handshake: [Handshake, 'Sales'],
+  cart: [ShoppingCart, 'Online store'],
+  megaphone: [Megaphone, 'Advertising'],
+  target: [Target, 'Strategy'],
+  rocket: [Rocket, 'Growth'],
+  chart: [ChartColumn, 'Analytics'],
+  wallet: [Wallet, 'Finance'],
+  calculator: [Calculator, 'Accounting'],
+  receipt: [Receipt, 'Billing'],
+  scale: [Scale, 'Legal'],
+  users: [Users, 'Human resources'],
+  recruit: [UserPlus, 'Recruitment'],
+  gear: [Settings, 'Operations'],
+  checklist: [ClipboardCheck, 'Quality'],
+  truck: [Truck, 'Logistics'],
+  warehouse: [Warehouse, 'Warehouse'],
+  factory: [Factory, 'Manufacturing'],
+  wrench: [Wrench, 'Maintenance'],
+  research: [FlaskConical, 'Research'],
+  bulb: [Lightbulb, 'Innovation'],
+  data: [Database, 'Data'],
+  ai: [BrainCircuit, 'AI'],
+  code: [Code, 'Software'],
+  server: [Server, 'Infrastructure'],
+  shield: [ShieldCheck, 'Security'],
+  'phone-app': [Smartphone, 'Mobile apps'],
+  games: [Gamepad2, 'Games'],
+  palette: [Palette, 'Design'],
+  pen: [PenLine, 'Content'],
+  camera: [Camera, 'Photography'],
+  video: [Video, 'Video'],
+  translate: [Languages, 'Translation'],
+  news: [Newspaper, 'Press'],
+  book: [BookOpen, 'Knowledge base'],
+  education: [GraduationCap, 'Education'],
+  health: [Stethoscope, 'Health'],
+  heart: [Heart, 'Community'],
+  calendar: [CalendarDays, 'Event planning'],
+  travel: [Plane, 'Travel'],
+  food: [Utensils, 'Food service'],
+  property: [Building, 'Real estate'],
+  bank: [Landmark, 'Government relations'],
+  globe: [Globe, 'International'],
+  leaf: [Leaf, 'Environment'],
+  gift: [Gift, 'Loyalty and gifts'],
+  partners: [Network, 'Partnerships'],
 };
-const COLOUR_NAMES: Record<string, string> = { teal: 'Teal', sand: 'Sand', raspberry: 'Raspberry', steel: 'Steel blue', green: 'Green', red: 'Red', violet: 'Violet', indigo: 'Indigo' };
+const COLOUR_NAMES: Record<string, string> = { teal: 'Teal', sand: 'Sand', raspberry: 'Raspberry', steel: 'Steel blue', green: 'Green', red: 'Red', violet: 'Violet', indigo: 'Indigo', cyan: 'Cyan', blue: 'Blue', pink: 'Pink', orange: 'Orange', amber: 'Amber', olive: 'Olive', mint: 'Mint', slate: 'Slate' };
 const BUILT_IN: Record<string, LucideIcon> = { leadership: Crown, product: Package, design: Palette, engineering: Code, quality: ShieldCheck, marketing: Megaphone, operations: Wallet };
 
 /** The mark before a department's name. */
@@ -59,6 +148,9 @@ function Choice({ name, label, checked, onChange, children }: { name: string; la
   );
 }
 
+/** What is chosen, in words, beside the group's name. */
+const Chosen = ({ children }: { children: ReactNode }) => <span className="ms-1 font-normal text-muted">{children}</span>;
+const choices = 'grid grid-cols-[repeat(auto-fill,40px)] justify-between gap-2';
 const legend = 'mb-1.5 p-0 text-[13px] font-semibold text-ink-2';
 
 /** The form of a department, inside a dialog of its own or inside "Add an agent". */
@@ -86,8 +178,10 @@ export function DepartmentForm({ org, colours, icons, start, onSaved, onCancel }
         <Field label={t('Name in Arabic')}>{({ id }) => <Input id={id} dir="rtl" lang="ar" required maxLength={40} value={f.name_ar} onChange={(e) => setF({ ...f, name_ar: e.target.value })} placeholder="خدمة العملاء" />}</Field>
       </div>
       <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className={legend}>{t('Colour')}</legend>
-        <div className="flex flex-wrap gap-2">
+        <legend className={legend}>
+          {t('Colour')} <Chosen>{t(COLOUR_NAMES[f.colour] ?? f.colour)}</Chosen>
+        </legend>
+        <div className={choices}>
           {colours.map((c) => (
             <Choice key={c} name="department-colour" label={t(COLOUR_NAMES[c] ?? c)} checked={f.colour === c} onChange={() => setF({ ...f, colour: c })}>
               <span aria-hidden="true" className="size-5 rounded-full" style={{ background: paint(c) }} />
@@ -96,8 +190,10 @@ export function DepartmentForm({ org, colours, icons, start, onSaved, onCancel }
         </div>
       </fieldset>
       <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className={legend}>{t('Icon')}</legend>
-        <div className="flex flex-wrap gap-2">
+        <legend className={legend}>
+          {t('Icon')} <Chosen>{t(ICONS[f.icon]?.[1] ?? f.icon)}</Chosen>
+        </legend>
+        <div className={choices}>
           {icons.map((i) => {
             const [Icon, label] = ICONS[i] ?? [Building2, i];
             return (

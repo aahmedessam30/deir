@@ -73,9 +73,19 @@ export interface AgentDef {
 }
 
 /** The colours and icons a department of the organization's own can have; the web app draws them (office/floor-config.ts). */
-export const DEPARTMENT_COLOURS = ['teal', 'sand', 'raspberry', 'steel', 'green', 'red', 'violet', 'indigo'] as const;
+export const DEPARTMENT_COLOURS = [
+  'teal', 'cyan', 'blue', 'steel', 'indigo', 'violet', 'pink', 'raspberry',
+  'red', 'orange', 'sand', 'amber', 'olive', 'green', 'mint', 'slate',
+] as const;
 export type DepartmentColour = (typeof DEPARTMENT_COLOURS)[number];
-export const DEPARTMENT_ICONS = ['chart', 'headset', 'book', 'wallet', 'rocket', 'globe', 'heart', 'camera', 'scale', 'truck', 'bulb', 'code'] as const;
+export const DEPARTMENT_ICONS = [
+  'headset', 'phone', 'handshake', 'cart', 'megaphone', 'target', 'rocket', 'chart',
+  'wallet', 'calculator', 'receipt', 'scale', 'users', 'recruit', 'gear', 'checklist',
+  'truck', 'warehouse', 'factory', 'wrench', 'research', 'bulb', 'data', 'ai',
+  'code', 'server', 'shield', 'phone-app', 'games', 'palette', 'pen', 'camera',
+  'video', 'translate', 'news', 'book', 'education', 'health', 'heart', 'calendar',
+  'travel', 'food', 'property', 'bank', 'globe', 'leaf', 'gift', 'partners',
+] as const;
 export type DepartmentIcon = (typeof DEPARTMENT_ICONS)[number];
 
 export interface Department {

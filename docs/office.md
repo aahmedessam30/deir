@@ -227,6 +227,25 @@ page draws the same table, sent with `GET /api/companies/<org>/members` as `role
 Roles apply to the office only: in a terminal or in Claude Code you act as the local owner, as before.
 `deir member add --role` takes any of the six.
 
+## Updates
+
+A project keeps the agent files Deir wrote the last time it was synced. When this version of Deir would write them
+differently, or a project is missing skills, Home shows an **Updates** card, and its page lists the projects by
+organization with what would change in each.
+
+- **Update agents** does what `deir sync` does, one project after another. The files that change are first copied to
+  `DEIR_HOME/backups/updates/<time>-<organization>-<project>/` (the newest 200 are kept). Only files Deir wrote, its own
+  section of `AGENTS.md` and its hooks in `.claude/settings.local.json` change. A project where a session may be
+  open is named at the end: close the session and open it again so it loads the new agents.
+- **Install skills** downloads from the sources it lists, after you confirm. The skills are copied into each project and
+  not committed. A skill the scan stops is not installed; allow it on the project's page after reading it.
+- Owners and admins, at the computer. A paired phone sees the two counts on Home.
+- In a terminal: `deir sync --all`, or `deir sync --org <id>` for one organization; add `--dry-run` to only see
+  what would change. Agents may only use `--dry-run`.
+
+API: `GET /api/updates` (`?counts=1` for the counts, `?fresh=1` to compare again now) and `POST /api/updates/apply` with
+`{ org, project }`.
+
 ## The Office floor
 
 The Office page draws the project as a floor, in 2D and 3D. It is built from data: the layout engine

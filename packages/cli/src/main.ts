@@ -37,6 +37,7 @@ Set up
                                     --repo takes Windows (C:\\x, C:/x), WSL (/mnt/c/x), macOS and Linux paths
   deir --version                    the installed version
   deir sync                         re-render agents, skills, hooks and git hooks
+  deir sync --all | --org <id> [--dry-run]   bring every project (or one organization's) up to date, with a backup first
   deir stack detect [--merge] [--repo <path>] | propose --stack "<layer=ids;...>" [--note <text>]
   deir stack catalog [<search>] [--layer <l>] [--popular] [--json]   every stack by layer, or a search
   deir stack set --stack "<layer=ids;...>"           humans at a terminal only

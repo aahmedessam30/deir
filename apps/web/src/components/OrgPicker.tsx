@@ -11,9 +11,10 @@ import { matchOrgs, recentFirst, recentOrgs, type OrgOption } from '../lib/org-l
 import { OrgCartouche } from './setup/common';
 import { Dialog } from './ui/dialog';
 
-/** An extra choice at the end of the list ("No organization"), found by any of its words. */
+/** An extra choice at the end of the list ("No organization"), or before it ("All organizations"), found by any of its words. */
 export interface ExtraChoice {
   words: string;
+  first?: boolean;
   selected: boolean;
   content: ReactNode;
   onPick: () => void;
@@ -48,7 +49,14 @@ export function OrgList<O extends OrgOption>({
   }, [orgs, q]);
   const showExtra = extra && extra.words.toLowerCase().includes(q.trim().toLowerCase());
   const count = rows.length + (showExtra ? 1 : 0);
-  const [active, setActive] = useState(() => Math.max(0, extra?.selected ? rows.length : rows.findIndex((r) => r.org.id === value)));
+  // The rows' places in the list: one later when the extra choice comes first.
+  const lead = showExtra && extra.first ? 1 : 0;
+  const extraAt = lead ? 0 : rows.length;
+  const [active, setActive] = useState(() => {
+    if (extra?.selected) return extraAt;
+    const at = rows.findIndex((r) => r.org.id === value);
+    return at < 0 ? 0 : at + lead;
+  });
 
   useEffect(() => search.current?.focus(), []);
   useEffect(() => {
@@ -56,9 +64,9 @@ export function OrgList<O extends OrgOption>({
   }, [active]);
 
   const pick = (i: number) => {
-    const row = rows[i];
+    if (showExtra && i === extraAt) return extra.onPick();
+    const row = rows[i - lead];
     if (row) onPick(row.org.id);
-    else if (showExtra && i === rows.length) extra.onPick();
   };
   const onKey = (ev: KeyboardEvent<HTMLInputElement>) => {
     if (ev.key === 'ArrowDown') setActive((a) => Math.min(count - 1, a + 1));
@@ -121,13 +129,14 @@ export function OrgList<O extends OrgOption>({
       </div>
       <div ref={list} id={`${id}-list`} role="listbox" aria-label={t('Organizations')} tabIndex={-1} className="flex max-h-[372px] flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
         {count === 0 ? <p className="m-0 px-2.5 py-3 text-[13px] text-muted">{t('No organization matches “{q}”.', { q })}</p> : null}
+        {lead && extra ? option(extraAt, extra.selected, extra.content) : null}
         {rows.map(({ org, section }, i) => {
           const selected = org.id === value;
           return (
             <div key={org.id} className="contents">
               {section ? <div className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{t(section)}</div> : null}
               {option(
-                i,
+                i + lead,
                 selected,
                 <>
                   <OrgCartouche name={org.name} />
@@ -139,10 +148,10 @@ export function OrgList<O extends OrgOption>({
             </div>
           );
         })}
-        {showExtra ? (
+        {showExtra && !lead ? (
           <>
             <div className="mx-2 my-1 border-t border-line" />
-            {option(rows.length, extra.selected, extra.content)}
+            {option(extraAt, extra.selected, extra.content)}
           </>
         ) : null}
       </div>
@@ -163,8 +172,9 @@ export function OrgLine({ name, big, selected, children }: { name: string; big?:
 const agentsLine = (c: Company) => tp(c.agents, '{n} agent', '{n} agents');
 const named = (list: Company[]) => list.map((c) => ({ ...c, name: c.name || c.id }));
 
-/** The organization of a page that shows one at a time, at the far end of the title's row; only when there are several. */
-export function OrgSwitcher({ list, value, onChange }: { list: Company[]; value: string; onChange: (id: string) => void }) {
+/** The organization of a page that shows one at a time, at the far end of the title's row; only when there are several.
+ *  With `all` (its label), the page can also show every organization: the value is then ''. */
+export function OrgSwitcher({ list, value, all, line = agentsLine, onChange }: { list: Company[]; value: string; all?: string; line?: (c: Company) => ReactNode; onChange: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -182,6 +192,10 @@ export function OrgSwitcher({ list, value, onChange }: { list: Company[]; value:
   const close = () => {
     setOpen(false);
     button.current?.focus();
+  };
+  const choose = (id: string) => {
+    onChange(id);
+    close();
   };
   return (
     <div
@@ -201,7 +215,9 @@ export function OrgSwitcher({ list, value, onChange }: { list: Company[]; value:
         className={cn('flex h-12 w-[190px] cursor-pointer items-center gap-2 rounded-[10px] border bg-surface px-3 text-ink hover:border-lapis sm:w-[260px]', open ? 'border-lapis' : 'border-line-strong')}
       >
         {current ? (
-          <OrgLine name={current.name}>{agentsLine(current)}</OrgLine>
+          <OrgLine name={current.name}>{line(current)}</OrgLine>
+        ) : all ? (
+          <OrgLine name={all}>{tp(orgs.length, '{n} organization', '{n} organizations')}</OrgLine>
         ) : (
           <span className="flex-auto truncate text-start text-sm text-muted">{t('Choose an organization')}</span>
         )}
@@ -212,12 +228,10 @@ export function OrgSwitcher({ list, value, onChange }: { list: Company[]; value:
           <OrgList
             orgs={orgs}
             value={value}
-            line={agentsLine}
+            line={line}
+            {...(all ? { extra: { words: all, first: true, selected: !value, content: <span className="flex-auto text-start text-sm font-semibold">{all}</span>, onPick: () => choose('') } } : {})}
             onClose={close}
-            onPick={(id) => {
-              onChange(id);
-              close();
-            }}
+            onPick={choose}
           />
         </div>
       ) : null}

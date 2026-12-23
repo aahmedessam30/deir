@@ -27,13 +27,28 @@ export function writeText(file: string, content: string): void {
   fs.renameSync(tmp, file);
 }
 
+/** YAML texts parsed before, oldest first: the same rosters, flows and catalogs are read for every project. */
+const parsed = new Map<string, unknown>();
+const PARSED_KEPT = 500;
+
+/** Parse YAML text. A text seen before is not parsed again; every call returns its own copy. */
+export function parseYaml(text: string): unknown {
+  let value = parsed.get(text);
+  if (value === undefined) {
+    value = YAML.parse(text) ?? null;
+    parsed.set(text, value);
+    if (parsed.size > PARSED_KEPT) parsed.delete(parsed.keys().next().value!);
+  }
+  return structuredClone(value);
+}
+
 /** Parse a YAML file. Returns `fallback` when the file is missing. */
 export function readYaml(file: string, fallback?: unknown): unknown {
   if (!fs.existsSync(file)) {
     if (fallback !== undefined) return fallback;
     throw new Error(`missing file: ${file}`);
   }
-  return YAML.parse(readText(file)) ?? {};
+  return parseYaml(readText(file)) ?? {};
 }
 
 /** Write a value as YAML, with an optional comment header. */

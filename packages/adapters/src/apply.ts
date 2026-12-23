@@ -2,6 +2,7 @@
 // idempotent merge of hook settings into .claude/settings.local.json, and removal of stale generated files.
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { asArray, asRecord, asString, isRecord, readJson, readText, writeJson, writeText } from '@deir/core';
 import { GENERATED_MARK, type FileWrite, type HookSettings } from './types.js';
 
@@ -46,13 +47,37 @@ export function isForeignFile(abs: string): boolean {
   return fs.existsSync(abs) && !readText(abs).includes(GENERATED_MARK);
 }
 
+/** One file a render changes. */
+export interface FileChange {
+  /** Repo-relative, with forward slashes. */
+  path: string;
+  kind: 'add' | 'update' | 'remove';
+}
+
+const NO_FILE = '\0';
+
+/** How a file with this text now would change, or null when only its line endings differ (a git checkout's). */
+export function changeOf(rel: string, before: string, after: string): FileChange | null {
+  if (before === NO_FILE) return { path: rel, kind: 'add' };
+  return before.replace(/\r\n/g, '\n') === after.replace(/\r\n/g, '\n') ? null : { path: rel, kind: 'update' };
+}
+
 /**
  * Write adapter output. Later writes to the same path win; sections are merged into the existing file. A
  * whole file never replaces one the repo owns (no generated mark): Deir writes "deir-<name>" next to it
- * and reports the clash in `clashes`.
+ * and reports the clash in `clashes`. With `plan`, nothing is written: the changes are listed there.
  */
-export function applyWrites(root: string, writes: FileWrite[], clashes: WriteClash[] = []): string[] {
+export function applyWrites(root: string, writes: FileWrite[], clashes: WriteClash[] = [], plan?: FileChange[]): string[] {
   const written = new Set<string>();
+  const put = (rel: string, before: string, after: string): void => {
+    written.add(rel);
+    if (!plan) {
+      if (before !== after) writeText(path.join(root, ...rel.split('/')), after);
+      return;
+    }
+    const change = changeOf(rel, before, after);
+    if (change) plan.push(change);
+  };
   const sections = new Map<string, { id: string; content: string }[]>();
   const whole = new Map<string, string>();
   for (const w of writes) {
@@ -78,17 +103,14 @@ export function applyWrites(root: string, writes: FileWrite[], clashes: WriteCla
       content = renamedContent(content, rel, alt);
       rel = alt;
     }
-    const abs = path.join(root, ...rel.split('/'));
-    if (readText(abs, '\0') !== content) writeText(abs, content);
-    written.add(rel);
+    put(rel, readText(path.join(root, ...rel.split('/')), NO_FILE), content);
   }
   for (const [rel, list] of sections) {
     const abs = path.join(root, ...rel.split('/'));
-    const before = readText(abs);
-    let text = before;
+    const before = readText(abs, NO_FILE);
+    let text = before === NO_FILE ? '' : before;
     for (const s of list) text = mergeSection(text, s.id, s.content);
-    if (text !== before) writeText(abs, text);
-    written.add(rel);
+    put(rel, before, text);
   }
   return [...written].sort();
 }
@@ -96,8 +118,8 @@ export function applyWrites(root: string, writes: FileWrite[], clashes: WriteCla
 /** Folders whose generated files are owned by deir. */
 const GENERATED_DIRS = ['.claude/agents', '.claude/skills', '.claude/commands', '.agents/skills'];
 
-/** Remove generated files (marked with GENERATED_MARK) that the latest render did not produce. */
-export function removeStale(root: string, keep: string[]): string[] {
+/** Remove generated files (marked with GENERATED_MARK) that the latest render did not produce; `dry` only lists them. */
+export function removeStale(root: string, keep: string[], dry = false): string[] {
   const keepSet = new Set(keep);
   const removed: string[] = [];
   const visit = (dir: string): void => {
@@ -111,13 +133,13 @@ export function removeStale(root: string, keep: string[]): string[] {
       const abs = path.join(dir, e.name);
       if (e.isDirectory()) {
         visit(abs);
-        if (fs.existsSync(abs) && fs.readdirSync(abs).length === 0 && /deir-/.test(e.name)) fs.rmdirSync(abs);
+        if (!dry && fs.existsSync(abs) && fs.readdirSync(abs).length === 0 && /deir-/.test(e.name)) fs.rmdirSync(abs);
         continue;
       }
       const rel = path.relative(root, abs).split(path.sep).join('/');
       if (keepSet.has(rel) || !e.name.endsWith('.md')) continue;
       if (readText(abs).includes(GENERATED_MARK)) {
-        fs.unlinkSync(abs);
+        if (!dry) fs.unlinkSync(abs);
         removed.push(rel);
       }
     }
@@ -160,12 +182,17 @@ export function mergeHookSettings(existing: unknown, ours: HookSettings): Record
   return out;
 }
 
-/** Merge hook settings into a JSON settings file (created when missing). Throws if it is not valid JSON. */
-export function mergeHookSettingsFile(file: string, ours: HookSettings): void {
+/**
+ * Merge hook settings into a JSON settings file (created when missing). Throws if it is not valid JSON.
+ * Returns whether that changes the settings; `dry` writes nothing.
+ */
+export function mergeHookSettingsFile(file: string, ours: HookSettings, dry = false): boolean {
   let current: unknown = {};
   if (fs.existsSync(file)) {
     current = readJson(file, undefined);
     if (current === undefined || !isRecord(current)) throw new Error(`${file} is not a JSON object; fix it and run "deir sync" again`);
   }
-  writeJson(file, mergeHookSettings(current, ours));
+  const next = mergeHookSettings(current, ours);
+  if (!dry) writeJson(file, next);
+  return !isDeepStrictEqual(current, next);
 }

@@ -63,6 +63,21 @@ export function installGitHooks(root: string, cli: CliInvocation, opts: { force?
   return { installed: true, message: `git hooks installed (${HOOKS.join(', ')}) via core.hooksPath=${wanted}` };
 }
 
+/**
+ * Deir's git hooks in this clone that differ from the ones this CLI writes. None in a clone without them: the
+ * person may have left them out ("deir sync --no-githooks").
+ */
+export function staleGitHooks(root: string, cli: CliInvocation): { path: string; kind: 'add' | 'update' }[] {
+  const dir = projectPaths(root).githooks;
+  if (!HOOKS.some((h) => fs.existsSync(path.join(dir, h)))) return [];
+  return HOOKS.flatMap((h): { path: string; kind: 'add' | 'update' }[] => {
+    const file = path.join(dir, h);
+    const rel = `.deir/githooks/${h}`;
+    if (!fs.existsSync(file)) return [{ path: rel, kind: 'add' }];
+    return fs.readFileSync(file, 'utf8') === hookScript(h, cli) ? [] : [{ path: rel, kind: 'update' }];
+  });
+}
+
 function isAncestor(root: string, a: string, b: string): boolean {
   return git(root, ['merge-base', '--is-ancestor', a, b]).status === 0;
 }

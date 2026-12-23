@@ -8,7 +8,7 @@ import {
 import { localToken } from '@deir/server';
 import { activeDomain, openBrowser, readOfficeConfig } from './service.js';
 import { err, isAgentSession, out, outJson, parse, readStdin, UsageError } from '../args.js';
-import { cliInvocation, deirInstallDir, syncProject } from '../render.js';
+import { cliInvocation, deirInstallDir, planSync, syncProject, updateProject } from '../render.js';
 
 function scopeLine(name: string, st: ScopeStatus): string {
   const caps = [st.monthlyLimitUsd !== null ? `$${st.monthlyLimitUsd}/month` : '', st.dailyLimitUsd !== null ? `$${st.dailyLimitUsd}/day` : ''].filter(Boolean);
@@ -210,6 +210,7 @@ export async function officeCommand(argv: string[]): Promise<number> {
     ...(config.domain && mode === 'local' ? { extraHosts: [config.domain] } : {}),
     ...(httpsOpt ? { https: httpsOpt } : {}),
     log: (line) => out(line),
+    projectUpdates: { plan: (ctx) => planSync(ctx), apply: (root) => updateProject(root, home) },
     onProjectChanged: (root) => {
       try {
         syncProject(loadContext(root, home), { githooks: false });

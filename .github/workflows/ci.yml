@@ -2,7 +2,10 @@
 # tests Deir itself on each operating system and Node version.
 name: ci
 on:
+  # A branch with an open pull request is checked by pull_request only, so a push runs the checks once.
   push:
+    branches: [main, develop]
+    tags: ['**']
   pull_request:
 permissions:
   contents: read

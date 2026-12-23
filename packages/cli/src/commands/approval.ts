@@ -1,8 +1,15 @@
 // deir approval request|list|decide. Agents request; humans decide in chat or on the dashboard.
 // "decide" exists for a human at a terminal only: it refuses to run inside an agent session, and the
 // PreToolUse guard blocks agents from calling it.
-import { APPROVAL_KINDS, decide, describeApproval, isApprovalKind, listApprovals, loadContext, request } from '@deir/core';
+import { APPROVAL_KINDS, decide, describeApproval, isApprovalKind, listApprovals, listFeatures, loadContext, loadFeature, loadLane, missingCriteria, request, type Approval, type ProjectContext } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
+
+/** A G1 or G2 on a lane that requires acceptance criteria: say so now when the item has none, not at the DoD. */
+function criteriaNote(ctx: ProjectContext, ap: Approval): string[] {
+  if ((ap.kind !== 'G1' && ap.kind !== 'G2') || !ap.feature || !listFeatures(ctx.project.root).includes(ap.feature)) return [];
+  const none = missingCriteria(ctx.project, ap.feature, loadLane(loadFeature(ctx.project.root, ap.feature).lane));
+  return none ? [`Before you ask: ${none}. The Definition of Done fails without them.`] : [];
+}
 
 /** deir approval request|list|decide */
 export function approvalCommand(argv: string[]): number {
@@ -20,7 +27,7 @@ export function approvalCommand(argv: string[]): number {
       ...(a.str('ref') ? { ref: a.str('ref') } : {}),
     });
     if (a.bool('json')) outJson(ap);
-    else out(`approval ${ap.id} requested: ${describeApproval(ap)}`, 'Now ask the human in the conversation; their reply is recorded by the hook.');
+    else out(`approval ${ap.id} requested: ${describeApproval(ap)}`, ...criteriaNote(ctx, ap), 'Now ask the human in the conversation; their reply is recorded by the hook.');
     return 0;
   }
   if (sub === 'list') {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
-import { decide, loadContext, parseAcceptanceCriteria, requestApproval } from '@deir/core';
+import { decide, loadContext, parseAcceptanceCriteria, requestApproval, updateFeature } from '@deir/core';
 import { deir, gitRepo, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 describe('numbered acceptance criteria', () => {
@@ -93,13 +93,25 @@ describe('acceptance criteria in the CLI and the Definition of Done', () => {
     assert.match(r.stdout, /DoD passed/);
   });
 
-  it('a feature whose spec has no criteria keeps the checks it had', () => {
+  it('with no criteria, the full lane fails an item in progress and says what to add; a lane on "auto" passes it', () => {
     writeFiles(repo, {
       [`${dir}/spec.md`]: '# Spec\nA contact form.\n',
       [`${dir}/qa.md`]: '# QA\n## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| build | npm run build | PASS |\n| lint | - | N/A |\n| typecheck | - | N/A |\n\nVerdict: PASS\n',
     });
-    const r = run('gate', '--feature', slug);
-    assert.equal(r.status, 0, r.stdout);
-    assert.doesNotMatch(r.stdout, /AC-/);
+    const add = /no acceptance criteria in spec\.md: the full lane requires them; add "- AC-1: <text>" lines to spec\.md/;
+    const cases: [string, string[], number, RegExp][] = [
+      ['full', ['gate'], 1, add],
+      ['full', ['ac', 'check'], 1, add],
+      ['full', ['ac', 'status'], 1, add],
+      ['full', ['approval', 'request', '--kind', 'G2', '--title', 'Plan'], 0, add],
+      ['fast', ['gate'], 0, /DoD passed/],
+      ['fast', ['ac', 'status'], 0, /no acceptance criteria in spec\.md$/m],
+    ];
+    for (const [lane, args, status, re] of cases) {
+      updateFeature(repo, slug, (f) => (f.lane = lane));
+      const r = run(...args, '--feature', slug);
+      assert.equal(r.status, status, `${lane} ${args.join(' ')}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stdout, re, `${lane} ${args.join(' ')}`);
+    }
   });
 });

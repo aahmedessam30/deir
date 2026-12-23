@@ -88,10 +88,12 @@ gaps or duplicates (the fix lane has no spec: the architect writes them in `plan
   `Verdict:` line last, and replaces the row of a re-run (same suite and command). Unknown ids are refused.
 - The Definition of Done then asks for each criterion: at least one PASS row tagged with it and no FAIL row
   ("AC-2 has no passing test", "AC-3 has a failing test"), a right format, and no tag naming a criterion the spec
-  does not have. `deir ac status` shows the same per criterion (exit 1 until all pass). A spec with no criteria
-  (older items) is checked as before. A lane's `dod.acceptance` picks the rule: `auto` (the default: checked when
-  the spec has criteria), `required` (a spec without criteria fails) or `none`; a lane with `tests: none` defaults
-  to `none`. No shipped lane sets `required` yet.
+  does not have. `deir ac status` shows the same per criterion (exit 1 until all pass).
+- The full lane requires criteria, and features already in progress follow the rule too: with none, the Definition of
+  Done fails and says to add `- AC-1: <text>` lines to spec.md. `deir ac check`, `deir ac status` and
+  `deir approval request --kind G1` (or G2) say it earlier.
+- A lane's `dod.acceptance` picks the rule: `required` (the full lane: a spec without criteria fails), `auto` (the
+  default: checked when the spec has criteria) or `none`; a lane with `tests: none` defaults to `none`.
 - A suite may now have several rows (one per command). For the suite checks the first failing row wins, then the
   first passing one.
 

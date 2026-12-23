@@ -27,7 +27,7 @@
 
 ## Install
 
-Requires Node.js 22.13 or newer, git and an AI coding tool. Deir supports [Claude Code](https://claude.com/claude-code)
+Requires Node.js 24 or newer (tested on 24 and 26), git and an AI coding tool. Deir supports [Claude Code](https://claude.com/claude-code)
 with the fullest integration today (hooks and gates); Codex, Gemini CLI, Cursor and other `AGENTS.md` tools
 work too ([runtimes](docs/overview.md#how-it-runs)).
 

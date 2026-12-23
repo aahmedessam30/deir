@@ -15,7 +15,7 @@ Claude Code أو Codex أو Gemini CLI أو Cursor، أو أي مزيج منها
 
 ## المتطلبات
 
-- Node.js 22.13 أو أحدث، مع npm
+- Node.js 24 أو أحدث (مُختبَر على 24 و26)، مع npm
 - git
 - أداة برمجة بالذكاء الاصطناعي. يدعم Deir أداة [Claude Code](https://claude.com/claude-code) بأكمل تكامل حاليًا
   (الـ hooks والبوابات)، وتعمل معه أيضًا Codex وGemini CLI وCursor وغيرها من أدوات `AGENTS.md`.

@@ -18,6 +18,10 @@ Every notable change to Deir is recorded here. The format follows
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 
+### Changed
+
+- Deir needs Node.js 24 or newer, and is tested on Node 24 and 26. Node 22 is no longer supported.
+
 ### Fixed
 
 - When the work waits for you, at a requested G1 or G2 or after a step you paused it at, the Stop hook says so

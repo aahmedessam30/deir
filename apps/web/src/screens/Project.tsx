@@ -320,7 +320,7 @@ function BudgetCard({ data, onEdit, reload }: { data: ProjectOverview; onEdit: (
       {raises.map((r) => (
         <div key={r.id} className="flex flex-col gap-2 rounded-btn bg-gold-bg px-3 py-2.5 text-[13px] text-gold-ink">
           <span>{t('Raise requested: {title}', { title: r.title })}</span>
-          <ApprovalActions approval={r} canDecide={data.can.decide} onDone={reload} approveLabel={t('Approve raise')} rejectLabel={t('Reject')} />
+          <ApprovalActions approval={r} canDecide={r.canDecide} onDone={reload} approveLabel={t('Approve raise')} rejectLabel={t('Reject')} />
         </div>
       ))}
       {data.org_budget ? (
@@ -353,7 +353,7 @@ function WaitsOnYou({ data, reload }: { data: ProjectOverview; reload: () => voi
                 {requesterLabel(a.requested_by)} · {relativeTime(a.requested_at)}
               </span>
             </span>
-            <ApprovalActions approval={a} canDecide={data.can.decide} onDone={reload} />
+            <ApprovalActions approval={a} canDecide={a.canDecide} onDone={reload} />
           </li>
         ))}
       </ul>

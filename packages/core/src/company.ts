@@ -6,6 +6,7 @@ import YAML from 'yaml';
 import { deirHome, homePaths, templatesDir } from './paths.js';
 import { readText, readYaml, writeText, writeYaml } from './util/fs.js';
 import { asArray, asBool, asNumber, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
+import { agentSlug, CUSTOM_DEPARTMENT, loadCustomAgentFiles, type CustomAgentProblem } from './agent-file.js';
 import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
 import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, PriceTable, RuntimeId } from './types.js';
 import { RUNTIMES } from './types.js';
@@ -68,10 +69,7 @@ export function listTemplates(): string[] {
   return fs.readdirSync(templatesDir()).filter((d) => fs.existsSync(path.join(templatesDir(), d, 'departments.yaml')));
 }
 
-/** Lowercase, file-safe form of an agent name ("Ptah" -> "ptah"). */
-export function agentSlug(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent';
-}
+export { agentSlug };
 
 /** Ids of the companies in DEIR_HOME. */
 export function listCompanies(home: string = deirHome()): string[] {
@@ -224,6 +222,7 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
     }
     departments.push({ id: depId, name: asString(dep.name, depId), agents });
   }
+  const customProblems = addCustomAgents(dir, tdir, departments);
 
   const budget = opts.standalone ? { policy: { mode: 'unlimited' as const }, legacy: false } : parseBudgetPolicy(cfg.budget);
   return {
@@ -237,8 +236,61 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
     ...(opts.standalone ? { standalone: true } : {}),
     prices: loadPrices(cfg.prices),
     departments,
+    ...(customProblems.length ? { customAgentProblems: customProblems } : {}),
     dir,
   };
+}
+
+/** Capability ids of a scope: its template's, and the ones the scope's own capabilities.yaml adds. */
+export function scopeCapabilityIds(scopeDir: string, template: string): string[] {
+  const ids = new Set<string>();
+  for (const f of [path.join(templateDir(template), 'capabilities.yaml'), path.join(scopeDir, 'capabilities.yaml')]) {
+    for (const id of Object.keys(asRecord(asRecord(readYaml(f, {})).capabilities))) ids.add(id);
+  }
+  return [...ids].sort();
+}
+
+/**
+ * Add the scope's custom agents (DEIR_HOME/.../agents/<role>.md) to its departments: each joins the
+ * department its file names, or the Custom department at the end. Files that fail the checks are skipped
+ * and returned.
+ */
+function addCustomAgents(dir: string, tdir: string, departments: Department[]): CustomAgentProblem[] {
+  const builtIn = departments.flatMap((d) => d.agents);
+  const template = path.basename(tdir);
+  const { agents, problems } = loadCustomAgentFiles(dir, {
+    departments: departments.map((d) => d.id),
+    capabilities: scopeCapabilityIds(dir, template),
+    takenRoles: builtIn.map((a) => a.role),
+    takenSlugs: builtIn.map((a) => a.slug),
+  });
+  for (const c of agents) {
+    let dep = departments.find((d) => d.id === c.department);
+    if (!dep) {
+      dep = { id: CUSTOM_DEPARTMENT, name: 'Custom', agents: [] };
+      departments.push(dep);
+    }
+    dep.agents.push({
+      role: c.role,
+      name: c.name,
+      slug: agentSlug(c.name),
+      department: dep.id,
+      description: c.description,
+      tier: c.tier,
+      tools: c.tools,
+      stackLayers: c.stackLayers,
+      capabilities: c.capabilities,
+      writes: c.writes,
+      runtime: 'claude-code',
+      enabled: c.enabled,
+      perRelease: false,
+      body: c.body,
+      custom: true,
+      ...(c.disallowedTools.length ? { disallowedTools: c.disallowedTools } : {}),
+      ...(c.permissionMode !== 'default' ? { permissionMode: c.permissionMode } : {}),
+    });
+  }
+  return problems;
 }
 
 /** Every agent of the company, in department order. */

@@ -4,7 +4,7 @@
 // owner). An agent never changes its own budget.
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Put, Query } from '@nestjs/common';
 import {
-  allAgents, asRecord, budgetProblems, budgetReport, can, canProject, cents, checkBudget, companyExists, daysInMonth, describeBudget, findProjectEntry,
+  allAgents, asRecord, budgetProblems, budgetReport, can, canDecideOn, canProject, cents, checkBudget, companyExists, daysInMonth, describeBudget, findProjectEntry,
   listCompanies, loadCompany, orgOf, parseBudgetPolicy, projectBudget, setCompanyBudget, setProjectBudget, type BudgetPolicy, type Principal,
 } from '@deir/core';
 import { orgSummaryOf, readableProjectsOf, spendOf, type ProjectSummary } from '../../common/views.js';
@@ -60,7 +60,7 @@ export class BudgetController {
     const orgIds = listCompanies(home).filter((id) => can(user, 'read', id));
     const withAgents = (r: ProjectSummary) => ({
       ...r.view,
-      pending_raises: r.pending.filter((a) => a.kind === 'budget').map((a) => ({ ...a, canDecide: canProject(user, 'decide_approval', r.view.org, r.view.id) })),
+      pending_raises: r.pending.filter((a) => a.kind === 'budget').map((a) => ({ ...a, canDecide: canDecideOn(user, a.kind, r.view.org, r.view.id) })),
       agents: (r.company ? allAgents(r.company) : [])
         .map((a) => {
           const sp = spend.get(`${r.view.org ?? ''}/${r.view.id}/${a.role}`) ?? { today_usd: 0, month_usd: 0 };
@@ -89,7 +89,7 @@ export class BudgetController {
 
   @Put('companies/:org/budget')
   setOrg(@User() user: Principal, @Param('org') org: string, @Body() body: unknown): unknown {
-    need(user, 'manage_org', org);
+    need(user, 'manage_budget', org);
     if (!companyExists(org, this.home)) throw new HttpError(404, `no company ${org}`);
     const policy = budgetOf(body);
     setCompanyBudget(org, policy, this.home);
@@ -117,7 +117,7 @@ export class BudgetController {
   }
 
   private setProject(user: Principal, org: string | null, project: string, body: unknown): unknown {
-    needProject(user, 'manage_org', org, project);
+    needProject(user, 'manage_budget', org, project);
     if (!findProjectEntry(org, project, this.home)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
     const policy = budgetOf(body);
     setProjectBudget(org, project, policy, this.home);
@@ -125,7 +125,7 @@ export class BudgetController {
   }
 
   private clearProject(user: Principal, org: string | null, project: string): unknown {
-    needProject(user, 'manage_org', org, project);
+    needProject(user, 'manage_budget', org, project);
     if (!findProjectEntry(org, project, this.home)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
     setProjectBudget(org, project, undefined, this.home);
     return { ok: true, message: 'the project now uses its project.yaml budget, or none (unlimited)' };

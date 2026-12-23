@@ -4,7 +4,7 @@
 // one are invited (invites.controller.ts).
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
-  asRecord, asString, can, canProject, companyExists, findProjectEntry, findUserByEmail, getUser, isRole, listMembers, listProjectMembers, removeMember,
+  asRecord, asString, can, canProject, companyExists, findProjectEntry, findUserByEmail, getUser, isRole, listMembers, listProjectMembers, removeMember, roleTable, ROLES,
   removeProjectMember, setMember, setProjectMember, workspaceOwnerId, type Principal, type User as Account,
 } from '@deir/core';
 import { need, needProject, projectLabel } from '../../common/access.js';
@@ -27,7 +27,7 @@ export class MembersController {
   private who(raw: unknown): { role: string; user: Account } {
     const body = asRecord(raw);
     const role = asString(body.role, 'member');
-    if (!isRole(role)) throw new HttpError(400, 'role must be owner, admin, member or viewer');
+    if (!isRole(role)) throw new HttpError(400, `role must be one of ${ROLES.join(', ')}`);
     const user = asString(body.userId) ? getUser(asString(body.userId), this.home) : findUserByEmail(asString(body.email), this.home);
     if (!user) throw new HttpError(404, 'no account with that email; invite them (Team, Invite a person) or create it with "deir user add" in a terminal');
     return { role, user };
@@ -50,6 +50,8 @@ export class MembersController {
       org,
       // A paired phone reads the list only: adding and removing people stays on the computer.
       canManage: !req.phone && can(user, 'manage_members', org),
+      // The rule table (permissions.ts), so the dashboard's Roles card shows exactly what the office checks.
+      roleTable: roleTable(),
       members: [...(owner ? [{ userId: owner.id, name: owner.name, email: owner.email, role: 'owner', workspaceOwner: true }] : []), ...rows],
     };
   }

@@ -26,7 +26,7 @@ export function StaffingCard({ data, org, project, reload }: { data: ProjectOver
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const colour = useDepartmentColour();
   // Staffing writes the project's files: a synced project's staff is changed on the laptop.
-  const canManage = data.can.manage_budget && !data.project.synced;
+  const canManage = data.can.manage && !data.project.synced;
   const agents = data.agents;
   const deps = data.departments ?? [];
   const depIndex = (id: string) => Math.max(0, deps.findIndex((d) => d.id === id));

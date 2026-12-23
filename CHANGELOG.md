@@ -15,6 +15,30 @@ Every notable change to Deir is recorded here. The format follows
 - `.deir/local.yaml` holds the settings of one machine. `heavy_lock` moved there from `.deir/project.yaml`
   (the old place is still read, and the next save moves it).
 - `deir sync` keeps `.claude/settings.local.json` out of git in every clone when no rule of the repo ignores it.
+- Numbered acceptance criteria: spec.md (plan.md in the fix lane) lists each one as `- AC-1: <text>`, numbered from
+  AC-1. `deir ac check` checks the format (exit 1 on a gap, a duplicate or a malformed line), `deir ac list` and
+  `deir ac status` show them. `deir evidence add ... --ac AC-1,AC-2` records a test evidence row in qa.md tagged with
+  the criteria it proves. The Definition of Done fails while a criterion has no passing tagged row
+  ("AC-2 has no passing test") or a failing one. The full lane requires criteria (`dod: { acceptance: required }`),
+  and features already in progress follow the rule too: with none, the Definition of Done says to add `- AC-1: <text>`
+  lines to spec.md, `deir ac check` and the G1/G2 request say it earlier, and no builder can start on the feature. On
+  the other lanes a spec with no criteria is checked as before. The product manager, architect, QA and builders are told to write and tag them.
+- The runner: for an item whose spec has numbered criteria (in a project with a test framework), Deir drives the
+  work from the plan to the merge as a loop and refuses handoffs that break it. QA writes a failing test per
+  criterion before the build and records the files (`deir run tests`, hashed) and the failing runs
+  (`deir evidence add --stage red`); the builders cannot start until every criterion has one. The handoff to review
+  is refused while a criterion is not green or a test file QA wrote changed with no reason (`deir run edit`). The code
+  reviewer and QA give PASS or FAIL per criterion (`- AC-2: FAIL: <reason>`); a FAIL goes straight back to the
+  builders, and after 3 failed rounds the runner stops and waits for you (`deir run resume`, yours only).
+  `deir run next` tells the chief of staff which agent goes next and why; `deir run status` shows each criterion.
+  The Definition of Done asks for the passed round. Features already in progress follow the runner too: `deir run next`
+  names the criteria that need a failing run first. The agents are told their part.
+- **Custom agents.** Add your own agents to an organization from an agent file (Markdown with frontmatter: role,
+  name, description, department, model tier, tools, disallowed tools, permission mode, capabilities). `deir agent
+  add --file <f> | --stdin`, `deir agent copy <existing> <role> --name <Name>`, `deir agent list|show|remove`, and
+  the organization page's Custom agents card (upload, paste, copy an agent, or step by step; owners and admins).
+  They render, pick skills and are guarded like the built-in agents. Only people create or change them: the CLI
+  and the guard refuse agents.
 - **Pages for synced projects on a server.** A project on a server shows what the linked laptops sent:
   its page (features by stage, approvals, spend, activity, and who synced it and when), each feature's flow, the Office floor and feed, and the sessions board with cost per session. Read
   only, with the organization's roles: only admins and owners approve or reject. When the server has its own
@@ -26,9 +50,15 @@ Every notable change to Deir is recorded here. The format follows
   say they accept them; older servers get what they got before.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
+- **Two more roles: approver and billing.** An approver decides the gates (G1, G2 and the design gate GD) and
+  works on projects, but decides no budget raise, skill or release, and does not invite people or swap
+  skills. Billing reads and sets budgets, nothing else. Both work for organizations and single projects, in
+  invites, `deir member add --role` and the Team page, whose Roles card now shows the office's own rule table. Stored roles keep working.
 
 ### Changed
 
+- Only owners approve budget raises. Admins could before; they still decide every other approval.
+- A project role adds to the organization role: whatever either allows counts on that project.
 - Deir needs Node.js 24 or newer, and is tested on Node 24 and 26. Node 22 is no longer supported.
 
 ### Fixed

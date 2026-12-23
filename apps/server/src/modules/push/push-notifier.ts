@@ -6,7 +6,7 @@
 // nothing and its subscriptions are dropped. The payload names the project and the feature only, never the
 // approval's text. On a server, a project synced from laptops is left out: its clone there is not what is shown.
 import {
-  asRecord, asString, canProject, eventStore, listPhones, listUsers, orgOf, PHONE_UNUSED_TTL_MS, principalFor, touchPhone,
+  asRecord, asString, canProject, decideAction, eventStore, listPhones, listUsers, orgOf, PHONE_UNUSED_TTL_MS, principalFor, touchPhone,
   type DeirEvent,
 } from '@deir/core';
 import { allContexts } from '../../common/access.js';
@@ -135,7 +135,7 @@ export function startPushNotifier(home: string, opts: { everyMs?: number; send?:
         const principal = principalFor(user.id, home);
         if (!principal) continue;
         for (const f of found) {
-          const action = f.event.type === 'approval.requested' ? 'decide_approval' : 'read';
+          const action = f.event.type === 'approval.requested' ? decideAction(asString(f.event.data?.kind)) : 'read';
           if (!canProject(principal, action, f.org, f.project)) continue;
           await deliver(user.id, (lang) => payloadFor(f.kind, f.event, f.org, f.project, lang), home, opts.send);
         }

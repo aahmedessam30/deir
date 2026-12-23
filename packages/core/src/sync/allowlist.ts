@@ -37,6 +37,14 @@ export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   'capability.swapped': ['capability', 'scope', 'skills', 'approval'],
   'stack.proposed': ['approval'],
   'stack.approved': ['approval'],
+  // The runner: round numbers, results and criterion ids only; commands, file paths and reasons stay on the laptop.
+  'run.red': ['acs'],
+  'run.review': ['round', 'fails'],
+  'run.round': ['round', 'result'],
+  'run.stopped': ['round'],
+  'run.resumed': ['limit'],
+  'run.tests': [],
+  'run.test_edit': [],
   // Types that send no data: the type, time and actor only.
   'agent.stopped': [],
   // A session's title is free text the person typed: it stays on the laptop.

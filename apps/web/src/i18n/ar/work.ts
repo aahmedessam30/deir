@@ -287,7 +287,7 @@ export const work: Dictionary = {
 
   // Activity and approval actions
   'Request changes': 'طلب تعديلات',
-  'An owner or admin decides this one.': 'يقرر هذا مالك أو مسؤول.',
+  'Your role does not decide this kind of approval.': 'لا يتيح لك دورك البت في هذا النوع من الموافقات.',
   'Approving…': 'جارٍ الموافقة…',
   'Sending…': 'جارٍ الإرسال…',
   'Send back': 'إعادة',

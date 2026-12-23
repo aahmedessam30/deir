@@ -151,7 +151,7 @@ export function projectSummary(home: string, user: Principal, org: string | null
     monthly_limit_usd: monthlyLimit,
     stop_day: forecastStopDay(s.month_usd, monthlyLimit),
     blocked_by_budget: check && !check.ok ? check.reason ?? 'over budget' : null,
-    can_manage_budget: canProject(user, 'manage_org', org, entry.id),
+    can_manage_budget: canProject(user, 'manage_budget', org, entry.id),
   };
   return { view, ctx, company, features, releases, pending, synced };
 }
@@ -197,6 +197,7 @@ export function orgSummaryOf(home: string, user: Principal, id: string, rows: Pr
     git_owner: gitOwnerOf(id, home),
     role: roleIn(user, id),
     can_manage: can(user, 'manage_org', id),
+    can_manage_budget: can(user, 'manage_budget', id),
     budget: co.budget,
     budget_summary: describeBudget(co.budget),
     spent_today_usd: cents(s.today_usd),

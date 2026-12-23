@@ -3,7 +3,7 @@
 // feature's graph, the flow choice, a feature's preview link and, on a linked laptop, whether it syncs.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  asRecord, asString, buildGraph, CORE_ROLES, can, canProject, cents, companyExists, compareFlows, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
+  asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
   linkStatus, listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, loadScope, readRepoSkills, repoInfo, roleInProject, saveProject,
   setProjectSync, syncSkipped, updateFeature, type Principal,
 } from '@deir/core';
@@ -17,10 +17,7 @@ import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 const ORG = 'companies/:org/projects/:project';
 
 /** Owners and admins of the project (organization or project role) may turn its sync off and on. */
-const canSync = (user: Principal, org: string | null, project: string): boolean => {
-  const role = roleInProject(user, org, project);
-  return role === 'owner' || role === 'admin';
-};
+const canSync = (user: Principal, org: string | null, project: string): boolean => canProject(user, 'change_sync', org, project);
 
 /** Whether this laptop is linked and whether the project goes up to the server. */
 const syncView = (home: string, org: string | null, project: string) => ({
@@ -60,7 +57,7 @@ export class ProjectsController {
         org_name: r.view.org_name,
         project: r.view.id,
         feature_title: a.feature ? r.features.find((f) => f.slug === a.feature)?.title ?? null : null,
-        canDecide: canProject(user, 'decide_approval', r.view.org, r.view.id),
+        canDecide: canDecideOn(user, a.kind, r.view.org, r.view.id),
       })),
     );
     approvals.sort((a, b) => b.requested_at.localeCompare(a.requested_at));
@@ -252,7 +249,8 @@ export class ProjectsController {
         : [],
       features: s.features,
       releases: s.releases,
-      approvals: s.ctx ? listApprovals(s.ctx.project.root) : s.synced ? syncedApprovals(home, syncKey(org, project)) : [],
+      approvals: (s.ctx ? listApprovals(s.ctx.project.root) : s.synced ? syncedApprovals(home, syncKey(org, project)) : [])
+        .map((a) => ({ ...a, canDecide: canDecideOn(user, a.kind, org, project) })),
       org_budget: org && company ? { budget: company.budget, summary: describeBudget(company.budget) } : null,
       lanes: listLanes().map((name) => {
         try {
@@ -282,10 +280,10 @@ export class ProjectsController {
           )
         : [],
       can: {
-        decide: canProject(user, 'decide_approval', org, project),
         swap: canProject(user, 'swap_capability', org, project),
         edit: canProject(user, 'edit_project', org, project),
-        manage_budget: canProject(user, 'manage_org', org, project),
+        manage: canProject(user, 'manage_org', org, project),
+        manage_budget: canProject(user, 'manage_budget', org, project),
         sync: canSync(user, org, project),
       },
       sync: this.options.mode === 'local' ? syncView(home, org, project) : null,

@@ -62,6 +62,12 @@ export interface AgentDef {
   unstaffed?: boolean;
   /** Card body with {{placeholders}}. */
   body: string;
+  /** A custom agent: added by a human from an agent file in the scope's agents/ folder. */
+  custom?: boolean;
+  /** Tools the agent may never use (Claude Code disallowedTools). */
+  disallowedTools?: string[];
+  /** Claude Code permission mode; unset is the default mode. */
+  permissionMode?: 'default' | 'plan';
 }
 
 export interface Department {
@@ -112,6 +118,8 @@ export interface Company {
   budgetLegacy?: boolean;
   prices: PriceTable;
   departments: Department[];
+  /** Custom agent files of this scope that could not be used, with their problems. */
+  customAgentProblems?: { file: string; problems: { field: string; message: string }[] }[];
   /** DEIR_HOME/companies/<id> */
   dir: string;
 }
@@ -258,10 +266,44 @@ export interface FeatureStatus {
   preview_url?: string;
   /** The step after which the work stops until the human says to go on ("deir feature pause --after spec"). */
   pause_after?: string;
+  /** The runner's record of the tests-first loop (see runner.ts); absent until QA records the first tests. */
+  run?: RunState;
   created_at: string;
   updated_at: string;
   gates: Record<string, GateState>;
   agents: Record<string, AgentProgress>;
+}
+
+/** A per-criterion verdict of a reviewer: "- AC-2: FAIL: <reason>" in review.md or qa.md. */
+export interface AcVerdict {
+  verdict: 'PASS' | 'FAIL';
+  reason: string;
+}
+
+/**
+ * The tests-first loop of one work item: the test files QA wrote before the build (with their hashes), the
+ * failing (RED) run per criterion, the recorded reasons for changing those tests, the per-criterion review
+ * verdicts and the review rounds. Kept with the item's status; only the deir CLI writes it.
+ */
+export interface RunState {
+  /** Test files written before the build: repo-relative path -> sha256 of the content (line endings normalised). */
+  tests: Record<string, string>;
+  /** The failing run recorded for each criterion before the build. */
+  red: Record<string, { suite: string; command: string; result: string; at: string }>;
+  /** A recorded reason for each change to a test file of `tests`, with the content hash it explains. */
+  edits: { file: string; hash: string; reason: string; by: string; at: string }[];
+  /** The latest per-criterion verdicts of each reviewer role, and the round and file hash they were read from. */
+  reviews: Record<string, { round: number; hash: string; verdicts: Record<string, AcVerdict> }>;
+  /** Closed review rounds. */
+  rounds: { round: number; result: 'PASS' | 'FAIL'; fails: { ac: string; by: string; reason: string }[]; at: string }[];
+  /** A FAIL round sent the work back to the builders; cleared when a builder hands it on with every test green. */
+  fixing: boolean;
+  /** Failed rounds allowed before the runner stops and asks the human (3; each "deir run resume" adds 3 more). */
+  limit: number;
+  /** When the first handoff to the builders was recorded. */
+  build_started_at?: string;
+  /** Set when the limit of failed rounds is reached: no handoff goes on until the human resumes the run. */
+  stopped?: { at: string; reason: string };
 }
 
 /** .deir/releases/<version>.yaml */
@@ -397,6 +439,12 @@ export interface LaneDod {
   /** stack: a test row per layer of the stack; affected: only the item's affected layers; none. */
   tests?: 'stack' | 'affected' | 'none';
   docs?: boolean;
+  /**
+   * Acceptance criteria (AC-1, AC-2, ... in spec.md, or plan.md for a lane without a spec). auto: each one in the
+   * file needs a passing test row tagged with it; required: the same, and the file must have at least one;
+   * none: not checked. Default auto (none when the lane asks for no tests).
+   */
+  acceptance?: 'auto' | 'required' | 'none';
 }
 
 export interface Lane {

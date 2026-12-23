@@ -38,7 +38,7 @@ describe('a synced project on the server', () => {
     // Registered on the server, with no clone there: the repo folder is gone.
     fs.rmSync(initProject(server), { recursive: true, force: true });
     users.owner = createUser({ name: 'Northwind Owner', email: 'owner@example.com', password: 'a-long-password-1', workspaceOwner: true }, server.deirHome).id;
-    for (const [role, name] of [['admin', 'Ada Admin'], ['member', 'Sam Carter'], ['viewer', 'Vera Viewer'], ['outsider', 'Olga Outside']] as const) {
+    for (const [role, name] of [['admin', 'Ada Admin'], ['approver', 'Avery Approver'], ['member', 'Sam Carter'], ['viewer', 'Vera Viewer'], ['outsider', 'Olga Outside']] as const) {
       users[role] = createUser({ name, email: `${role}@example.com`, password: 'a-long-password-1' }, server.deirHome).id;
       if (role !== 'outsider') setMember('northwind', users[role], role, server.deirHome);
     }
@@ -59,6 +59,7 @@ describe('a synced project on the server', () => {
     recordSession(root, { id: 'sess-1', kind: 'work', role: 'backend-builder', feature: 'contact-form', cwd: root });
     eventStore(root, laptop.deirHome).append({ type: 'handoff', actor: 'architect', feature: 'contact-form', session: 'sess-1', data: { from: 'architect', to: 'backend-builder', status: 'done' } });
     request(loadContext(root, laptop.deirHome), { kind: 'G1', title: 'Approve scope: contact form', feature: 'contact-form', requested_by: 'architect' });
+    request(loadContext(root, laptop.deirHome), { kind: 'budget', title: 'Raise the budget', requested_by: 'chief-of-staff' });
     recordSpend(laptop.deirHome, { company: 'northwind', project: 'willow-studio', agent: 'backend-builder', usd: 0.4, input_tokens: 100, output_tokens: 20, source: 'claude-code-transcript', session: 'sess-1' });
     const r = await new SyncRunner({ home: laptop.deirHome, transport: new HttpSyncTransport(url, () => linkToken(laptop.deirHome)), stream: false }).runOnce();
     assert.equal(r.outcome, 'ok');
@@ -92,7 +93,7 @@ describe('a synced project on the server', () => {
     assert.equal(f.state, 'waiting'); // its G1 waits on you
     assert.equal(f.gates.G1, 'pending');
     assert.equal(f.agents['backend-builder'].status, 'working');
-    assert.deepEqual(overview.approvals.map((a: { kind: string; status: string }) => `${a.kind}:${a.status}`), ['G1:pending']);
+    assert.deepEqual(overview.approvals.map((a: { kind: string; status: string }) => `${a.kind}:${a.status}`).sort(), ['G1:pending', 'budget:pending']);
 
     const activity = (await get('member', '/api/activity?org=northwind&project=willow-studio')).body;
     assert.ok(activity.events.some((e: { type: string; project: string }) => e.type === 'handoff' && e.project === 'willow-studio'));
@@ -104,7 +105,7 @@ describe('a synced project on the server', () => {
 
     const office = (await get('member', '/api/office?org=northwind&project=willow-studio')).body;
     assert.equal(office.synced.devices, 1);
-    assert.equal(office.approvals.length, 1);
+    assert.equal(office.approvals.length, 2);
     assert.ok(office.recent.length > 0);
 
     const board = (await get('member', `${BASE}/sessions`)).body;
@@ -116,19 +117,22 @@ describe('a synced project on the server', () => {
   it('applies membership and roles on every page, and is read only', async () => {
     const reads = [`${BASE}/overview`, `${BASE}/sessions`, `${BASE}/features/contact-form/graph`, '/api/office?org=northwind&project=willow-studio'];
     const cases = [
-      { who: 'outsider', read: 403, decide: false },
-      { who: 'viewer', read: 200, decide: false },
-      { who: 'member', read: 200, decide: false },
-      { who: 'admin', read: 200, decide: true },
-      { who: 'owner', read: 200, decide: true },
+      { who: 'outsider', read: 403, decides: [] },
+      { who: 'viewer', read: 200, decides: [] },
+      { who: 'member', read: 200, decides: [] },
+      { who: 'approver', read: 200, decides: ['G1'] },
+      { who: 'admin', read: 200, decides: ['G1'] },
+      { who: 'owner', read: 200, decides: ['G1', 'budget'] },
     ] as const;
     for (const c of cases) {
       for (const route of reads) assert.equal((await get(c.who, route)).status, c.read, `${c.who} ${route}`);
       const activity = (await get(c.who, '/api/activity?project=willow-studio')).body;
       assert.equal(activity.events.length > 0, c.read === 200, `${c.who} activity`);
       if (c.read !== 200) continue;
-      assert.equal((await get(c.who, `${BASE}/overview`)).body.can.decide, c.decide, `${c.who} can decide`);
-      assert.equal((await get(c.who, '/api/office?org=northwind&project=willow-studio')).body.approvals[0].canDecide, c.decide, `${c.who} office`);
+      for (const route of [`${BASE}/overview`, '/api/office?org=northwind&project=willow-studio']) {
+        const approvals = (await get(c.who, route)).body.approvals as { kind: string; canDecide: boolean }[];
+        assert.deepEqual(approvals.filter((a) => a.canDecide).map((a) => a.kind).sort(), c.decides, `${c.who} ${route}`);
+      }
     }
     // What changes the project's files is the laptop's: refused here, even for the owner.
     for (const route of [`${BASE}/sessions/contact-form/cleanup`, `${BASE}/features/contact-form/preview`, `${BASE}/heavy/release`]) {

@@ -176,10 +176,23 @@ problem, keeps it in `DEIR_HOME/companies/<org>/agents/<role>.md` and renders th
 `deir agent copy code-reviewer second-reviewer --name Nut` starts a new agent from an existing one;
 `deir agent show <role>` prints a file to edit, and `deir agent add --file <f> --replace` saves the change.
 `deir agent list` and `deir agent remove <role>` complete it; with no `--org`, the organization of the project in
-the folder. On the Team page, the **Custom agents** card explains the format and adds an agent four
-ways: upload the file, paste its text, copy an existing agent, or step by step, with the tools and permission
-mode chosen there (owners and admins only). Its department comes from the list, or is made there with
-**New department**. An agent saved before departments were asked for keeps working, in a group of its own at the
+the folder.
+
+On the Team page, **Add an agent** (owners and admins only) offers four ways: step by step, copy an agent, upload a file
+or paste its text. Step by step needs no knowledge of the format. It asks what the agent should do, its name and
+department, what it reads, gives back and never does, what it may do (write files, search the web, run commands), and
+the AI tool and model. Every way ends on a summary in plain words, where you change anything before it is added.
+
+- **Who writes the instructions.** The chosen AI tool writes them from your answers, or, with **Without AI**, a
+  ready template does. The AI way runs the tool on your computer: it sends your answers to it and uses a little of your plan. It
+  writes the instructions only; what the agent may do comes from your own ticks. When the tool is missing, signed out
+  or too slow, the window says so and your answers stay. A Deir server never runs it: there, the template writes them.
+- **AI tools.** Claude Code runs agents today. The list also names the tools to come, and which of them are on your
+  computer. The tools, their models and the descriptions are in `packages/core/data/ai-tools.yaml`.
+- **The organization's default.** Tick **Use this tool and model by default in this organization** and the next new agent
+  starts with them (`agent_default` in the organization's `company.yaml`).
+
+The department comes from the list, or is made there with **New department**. An agent saved before departments were asked for keeps working, in a group of its own at the
 end of the Team page, until you choose one.
 
 A custom agent works like a built-in one: `deir sync` renders it, its skills come from its capabilities under the

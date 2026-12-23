@@ -7,6 +7,7 @@ export * from './util/hash.js';
 export * from './company.js';
 export { AGENT_FILE_FORMAT, AGENT_FILE_KEYS, AGENT_FILE_MAX_BYTES, AgentFileError, agentFileText, COMMON_TOOLS, CUSTOM_DEPARTMENT, customAgentsDir, loadCustomAgentFiles, parseAgentFile, PERMISSION_MODES, readAgentFile } from './agent-file.js';
 export type { AgentFile, AgentFileProblem, AgentFileRules, CustomAgentProblem, PermissionMode } from './agent-file.js';
+export * from './ai-tools.js';
 export * from './custom-agents.js';
 export * from './departments.js';
 export * from './project.js';

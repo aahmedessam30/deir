@@ -6,7 +6,8 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AgentGrid, AgentTile, useDepartmentColour } from '../components/agents/AgentCard';
-import { AddAgentDialog, CustomAgentsCard, type AgentStart } from '../components/agents/CustomAgents';
+import { AddAgentDialog, type AgentStart } from '../components/agents/AddAgent';
+import { CustomAgentsCard } from '../components/agents/CustomAgents';
 import { agentsApi, type DepartmentInfo } from '../components/agents/custom-agents-api';
 import { DepartmentSwitch, useOrgStaff } from '../components/agents/OrgStaff';
 import { DepartmentDialog, DepartmentMark } from '../components/agents/Department';
@@ -161,7 +162,7 @@ function Departments({ org, data, reload }: { org: string; data: OrgOverviewData
           }}
         />
       ) : null}
-      {adding && manage ? <AddAgentDialog org={org} data={manage} start={adding} onDepartment={changed} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); changed(); }} /> : null}
+      {adding && manage ? <AddAgentDialog org={org} orgName={data.name || org} data={manage} start={adding} onDepartment={changed} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); changed(); }} /> : null}
       {staff.dialog}
       <ConfirmDialog
         open={removing !== null}

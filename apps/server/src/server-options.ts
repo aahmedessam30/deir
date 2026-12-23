@@ -1,4 +1,4 @@
-import type { Fetcher, Mailer, ProjectContext, PullRequestOpener } from '@deir/core';
+import type { AiRunner, Fetcher, Mailer, ProjectContext, PullRequestOpener } from '@deir/core';
 import type { PushFetch } from './modules/push/web-push.js';
 import type { OfficeMode } from './start-options.js';
 
@@ -27,6 +27,8 @@ export interface ServerOptions {
   skillsFetch?: Fetcher;
   /** How a skill install on a branch opens its pull request (tests pass their own; default "gh pr create"). */
   openPullRequest?: PullRequestOpener;
+  /** The AI tools of this computer: where they are looked for, and how one is run (tests pass their own). */
+  ai?: { env?: NodeJS.ProcessEnv; run?: AiRunner };
   /** Called after the dashboard changed a project's staff or flows. */
   onProjectChanged?: (root: string) => void;
   /** How a project's files are compared with this version of Deir, and brought up to date (the CLI renders them). */

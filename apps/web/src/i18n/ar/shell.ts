@@ -165,7 +165,7 @@ export const shell: Dictionary = {
   Skip: 'تخطٍّ',
   Save: 'حفظ',
   'Skip to content': 'انتقل إلى المحتوى',
-  'On this computer': 'على هذا الجهاز',
+  'On this computer': 'على هذا الحاسوب',
 
   // feed lines
   'reset the {department} team to the company default': 'أعاد فريق {department} إلى إعداد الشركة',

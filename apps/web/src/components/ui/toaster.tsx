@@ -28,7 +28,8 @@ export function Toaster() {
 
   useEffect(() => {
     const el = box.current;
-    if (el && !el.matches(':popover-open')) el.showPopover?.();
+    // The dialog of the last toast may be gone from the page; `follow` then picks a new place, and this runs again.
+    if (el?.isConnected && !el.matches(':popover-open')) el.showPopover?.();
   }, [some, parent]);
 
   if (!some) return null;

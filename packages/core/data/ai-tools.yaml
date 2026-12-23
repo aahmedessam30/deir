@@ -1,0 +1,28 @@
+# The AI tools the "Add an agent" window lists, in this order, and the models of each one.
+#
+#   status    works: Deir can run agents on it and write an agent's instructions with it.
+#             soon: listed as "Coming soon", never selectable.
+#   command   the program Deir looks for on this computer, to say whether the tool is installed.
+#   models    id is what the agent file's tier says; name and the note (en, ar) are what people read.
+#             suggested marks the one chosen first.
+#
+# A tool needs an adapter before its status can be "works" (see ai-tools.ts).
+tools:
+  - id: claude-code
+    name: Claude Code
+    command: claude
+    status: works
+    site: https://code.claude.com/docs
+    models:
+      - { id: opus, name: Opus, en: "Strongest. For hard problems and careful reviews.", ar: "الأقوى. للمسائل الصعبة والمراجعات الدقيقة." }
+      - { id: sonnet, name: Sonnet, suggested: true, en: "Balanced. Right for most work.", ar: "متوازن. مناسب لمعظم الأعمال." }
+      - { id: haiku, name: Haiku, en: "Fastest and lightest. For short, simple tasks.", ar: "الأسرع والأخف. للمهام القصيرة البسيطة." }
+  - { id: codex, name: Codex, command: codex, status: soon }
+  - { id: gemini-cli, name: Gemini CLI, command: gemini, status: soon }
+  - { id: cursor, name: Cursor, command: cursor-agent, status: soon }
+  - { id: github-copilot, name: GitHub Copilot, command: copilot, status: soon }
+  - { id: opencode, name: OpenCode, command: opencode, status: soon }
+  - { id: amp, name: Amp, command: amp, status: soon }
+  - { id: goose, name: Goose, command: goose, status: soon }
+  - { id: aider, name: Aider, command: aider, status: soon }
+  - { id: qwen-code, name: Qwen Code, command: qwen, status: soon }

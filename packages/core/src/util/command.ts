@@ -1,0 +1,30 @@
+// Finding an installed program: on the PATH, then in the folders its installer uses.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const windows = process.platform === 'win32';
+const plain = (name: string) => (windows ? name.toLowerCase() : name);
+
+/**
+ * The file of a command, or null when it is not installed. `more`: folders looked at after the PATH. `listed`: the
+ * folders read so far; pass one map when looking for several commands, so each folder is read only once.
+ */
+export function findCommand(command: string, env: NodeJS.ProcessEnv = process.env, more: string[] = [], listed = new Map<string, Set<string>>()): string | null {
+  const exts = windows ? (env.PATHEXT ?? env.Pathext ?? '.EXE;.CMD').split(';').filter(Boolean).map((e) => e.toLowerCase()) : [''];
+  for (const dir of [...(env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean), ...more]) {
+    if (!listed.has(dir)) listed.set(dir, names(dir));
+    for (const ext of exts) {
+      const file = path.join(dir, `${command}${ext}`);
+      if (listed.get(dir)!.has(plain(`${command}${ext}`)) && fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
+    }
+  }
+  return null;
+}
+
+function names(dir: string): Set<string> {
+  try {
+    return new Set(fs.readdirSync(dir).map(plain));
+  } catch {
+    return new Set(); // the PATH often names folders that are not there
+  }
+}

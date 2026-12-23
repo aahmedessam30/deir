@@ -55,6 +55,8 @@ export interface ServerAppOptions {
   skillsFetch?: Fetcher;
   /** How a skill install on a branch opens its pull request (tests pass their own; default "gh pr create"). */
   openPullRequest?: PullRequestOpener;
+  /** The AI tools of this computer: where they are looked for, and how one is run (tests pass their own). */
+  ai?: ServerOptions['ai'];
   /** The database file; ':memory:' in tests. Default: DEIR_HOME/deir.db. */
   database?: string;
   /** The share listener ("deir share"): paired phones only, on these addresses. */
@@ -92,6 +94,7 @@ export async function createServerApp(opts: ServerAppOptions): Promise<ServerApp
       ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
       ...(opts.share ? { share: opts.share } : {}),
       ...(opts.skillsFetch ? { skillsFetch: opts.skillsFetch } : {}),
+      ...(opts.ai ? { ai: opts.ai } : {}),
       ...(opts.openPullRequest ? { openPullRequest: opts.openPullRequest } : {}),
     };
     app = await NestFactory.create(AppModule.forRoot(options, db), new ExpressAdapter(), { bodyParser: false, logger: false, abortOnError: false });

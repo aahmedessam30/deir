@@ -14,6 +14,11 @@ Every notable change to Deir is recorded here. The format follows
   agents to any department. A new department shows on the organization and project pages and has its own room in
   the office. A custom agent now needs a department; it has a small "custom" label, and any project can add it from
   its own page. In server mode, the page with the people of an organization is now called Members.
+- **Add an agent without knowing the file format.** The window opens with four clear ways: step by step, copy an agent,
+  upload a file (drop it there or choose it) or paste its text. Step by step asks five short questions, and your AI
+  tool writes the instructions from the answers, or a ready template does, without AI. What the agent may do comes only
+  from what you tick. You choose the AI tool from a searchable list, then its model, and can keep both as the
+  organization's default. Every way ends on a summary in plain words before anything is added.
 - **Find an organization fast, however many you have.** The Team and Members pages have an organization switcher at the
   end of the title's row: it shows the organization's name and agent count, and opens a list with a search box and the
   organizations you opened last on top. The sidebar lists the five you opened last, with "Show all" for the rest. Add
@@ -106,6 +111,7 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- Saving twice in a row from a window (two agents, say) no longer ends in "Something went wrong on this page".
 - **Skills from very large repositories install.** Deir wrote a source's whole repository to disk to copy a few skill
   folders out of it, which failed on Windows when the repository had very long paths (vercel/next.js). It now writes
   only the skill folders. A failed install no longer leaves its partial download behind, and says why it failed.

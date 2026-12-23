@@ -2,10 +2,11 @@
 // format, checking and adding an agent file, the file of an existing agent to start a copy from, removing one).
 // Reading needs a role in the organization; adding and removing need owner or admin. Agents never reach
 // these routes: they have no session, and the guard refuses them the files and "deir agent".
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Res } from '@nestjs/common';
+import type { ServerResponse } from 'node:http';
 import {
-  AGENT_FILE_FORMAT, AgentFileError, addCustomAgent, agentFileOf, allAgents, asRecord, asString, checkCustomAgent, COMMON_TOOLS, companyExists, DEPARTMENT_COLOURS, DEPARTMENT_ICONS, departmentView, listCustomAgents,
-  loadCompany, PERMISSION_MODES, removeCustomAgent, removeDepartment, roleIn, saveDepartment, scopeCapabilityIds, scopeProjectRoots, type AgentFile, type Principal,
+  AGENT_FILE_FORMAT, AgentFileError, addCustomAgent, agentDefault, agentFileOf, aiTools, allAgents, asRecord, asString, checkAiChoice, checkCustomAgent, COMMON_TOOLS, companyExists, DEPARTMENT_COLOURS, DEPARTMENT_ICONS, departmentView, listCustomAgents,
+  loadCompany, PERMISSION_MODES, removeCustomAgent, removeDepartment, roleIn, saveDepartment, scopeCapabilityIds, scopeProjectRoots, setAgentDefault, WriteError, writeInstructions, type AgentFile, type Principal,
 } from '@deir/core';
 import { need } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -16,6 +17,11 @@ import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 function canManageAgents(user: Principal, org: string): boolean {
   const role = roleIn(user, org);
   return role === 'owner' || role === 'admin';
+}
+
+function choiceOf(v: unknown): { tool: string; model: string } {
+  const r = asRecord(v);
+  return { tool: asString(r.tool), model: asString(r.model) };
 }
 
 @Controller('api')
@@ -37,6 +43,7 @@ export class AgentsController {
     this.org(user, org, false);
     const home = this.options.home;
     const company = loadCompany(org, home);
+    const local = this.options.mode === 'local';
     const { agents, problems } = listCustomAgents(org, home);
     return {
       can_manage: canManageAgents(user, org),
@@ -50,10 +57,12 @@ export class AgentsController {
       capabilities: scopeCapabilityIds(company.dir, company.template),
       tools: COMMON_TOOLS,
       permission_modes: PERMISSION_MODES,
+      // A server's own programs say nothing about the reader's computer, and it never spends its plan on a request.
+      ai: { tools: aiTools(local ? this.options.ai?.env : null), default: agentDefault(org, home), can_write: local },
     };
   }
 
-  /** Body { text, replace?, check? }: check only (nothing saved) or save. 400 lists every problem in details.problems. */
+  /** Body { text, replace?, check?, remember? }: check only (nothing saved) or save; remember { tool, model } also makes them the organization's default. 400 lists every problem in details.problems. */
   @Post('companies/:org/agents')
   @HttpCode(200)
   add(@User() user: Principal, @Param('org') org: string, @Body() raw: unknown): { agent: AgentFile; saved: boolean } {
@@ -64,11 +73,41 @@ export class AgentsController {
     const opts = { replace: body.replace === true };
     try {
       if (body.check === true) return { agent: checkCustomAgent(org, text, this.options.home, opts), saved: false };
+      const remember = body.remember ? choiceOf(body.remember) : null;
+      if (remember) checkAiChoice(remember);
       const agent = addCustomAgent(org, text, this.options.home, opts);
+      if (remember) setAgentDefault(org, remember, this.options.home);
       this.rendered(org);
       return { agent, saved: true };
     } catch (e) {
       if (e instanceof AgentFileError) throw new HttpError(400, e.message, undefined, { problems: e.problems }, 'invalid_agent_file');
+      throw new HttpError(400, messageOf(e));
+    }
+  }
+
+  /**
+   * Body { answers, tool, model }: the agent's instructions, written by that tool on this computer. Text only,
+   * nothing is saved, and it is stopped when the browser goes away. Its code says why nothing was written.
+   */
+  @Post('companies/:org/agents/write')
+  @HttpCode(200)
+  async write(@User() user: Principal, @Param('org') org: string, @Body() raw: unknown, @Res({ passthrough: true }) res: ServerResponse): Promise<{ text: string }> {
+    this.org(user, org, true);
+    if (this.options.mode !== 'local') throw new HttpError(403, 'writing with AI works at your own computer only');
+    const body = asRecord(raw);
+    const a = asRecord(body.answers);
+    const may = asRecord(a.may);
+    const words = (v: unknown) => asString(v).trim().slice(0, 2000);
+    const answers = { name: words(a.name), job: words(a.job), reads: words(a.reads), gives: words(a.gives), never: words(a.never), may: { write: may.write === true, web: may.web === true, commands: may.commands === true } };
+    if (!answers.name || !answers.job) throw new HttpError(400, 'the name and the job are required');
+    const gone = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) gone.abort();
+    });
+    try {
+      return { text: await writeInstructions(answers, choiceOf(body), { ...this.options.ai, signal: gone.signal }) };
+    } catch (e) {
+      if (e instanceof WriteError) throw new HttpError(409, e.message, undefined, undefined, `write_${e.problem}`);
       throw new HttpError(400, messageOf(e));
     }
   }

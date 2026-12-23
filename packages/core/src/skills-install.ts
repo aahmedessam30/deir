@@ -174,19 +174,49 @@ export function installPlan(project: Project, company: Company, home: string): I
 /** Fetches one ref of a git repo into a folder and returns the commit. Replaced in tests. */
 export type Fetcher = (repoUrl: string, ref: string, dest: string, subpath?: string) => string;
 
-function git(args: string[], cwd: string): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+function git(args: string[], cwd: string, input = ''): string {
+  // The file list of a big repo is several MB, over Node's default limit.
+  return execFileSync('git', args, { cwd, input, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }).trim();
 }
 
-/** Default fetcher: a shallow fetch of exactly one ref (a commit, a branch or HEAD) with git. */
-export const gitFetch: Fetcher = (repoUrl, ref, dest, subpath) => {
+/** Why a fetch failed: what git said, else the error's first line. */
+function fetchError(e: unknown): string {
+  const said = String((e as { stderr?: unknown }).stderr ?? '').split('\n').find((l) => /^(fatal|error):/.test(l));
+  return said ?? (e as Error).message.split('\n')[0] ?? '';
+}
+
+/** Remove what stopped installs left in a source's cache (another install may be writing a recent one). */
+function clearStaleFetches(cacheRoot: string): void {
+  if (!fs.existsSync(cacheRoot)) return;
+  for (const n of fs.readdirSync(cacheRoot)) {
+    const at = Number(/^tmp-\d+-(\d+)$/.exec(n)?.[1]);
+    if (at && Date.now() - at > 3_600_000) fs.rmSync(path.join(cacheRoot, n), { recursive: true, force: true });
+  }
+}
+
+/**
+ * Default fetcher: a shallow fetch of exactly one ref (a commit, a branch or HEAD) with git, writing only the
+ * folders that hold a SKILL.md (or a SKILL.* template). The rest of a repo can be huge, and can have paths
+ * longer than Windows allows (vercel/next.js), which would stop the checkout.
+ */
+export const gitFetch: Fetcher = (repoUrl, ref, dest) => {
   fs.mkdirSync(dest, { recursive: true });
   git(['init', '--quiet'], dest);
-  // A big repo with its skills in one folder (vercel/next.js): fetch only that folder's files.
-  if (subpath) git(['sparse-checkout', 'set', '--no-cone', `/${subpath}/`], dest);
+  git(['config', 'core.longpaths', 'true'], dest); // this copy only
   git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', repoUrl, ref], dest);
-  git(['checkout', '--quiet', 'FETCH_HEAD'], dest);
-  return git(['rev-parse', 'HEAD'], dest);
+  const commit = git(['rev-parse', 'FETCH_HEAD^{commit}'], dest);
+  const folders = git(['ls-tree', '-r', '-z', '--name-only', commit], dest)
+    .split('\0')
+    .filter((f) => /(^|\/)SKILL\.[^/]+$/.test(f))
+    .map((f) => path.posix.dirname(f));
+  if (!folders.length) return commit;
+  // A skill at the top of the repo is the whole repo.
+  if (!folders.includes('.')) {
+    const patterns = [...new Set(folders)].map((d) => `/${d.replace(/[\\*?[\]]/g, '\\$&')}/`);
+    git(['sparse-checkout', 'set', '--no-cone', '--stdin'], dest, `${patterns.join('\n')}\n`);
+  }
+  git(['checkout', '--quiet', commit], dest);
+  return commit;
 };
 
 /** Skill folders (with a SKILL.md) under a checkout, by folder name and by the name in the front matter. */
@@ -242,19 +272,23 @@ export function installSkills(project: Project, company: Company, home: string, 
     }
     const gh = parseGithubSource(item.source);
     const cacheRoot = path.join(home, 'cache', 'skills', `${gh?.owner}__${gh?.repo}`);
+    const tmp = path.join(cacheRoot, `tmp-${process.pid}-${Date.now()}`);
     let checkout: string;
     try {
+      clearStaleFetches(cacheRoot);
       const prev = installed[item.id];
-      const cachedPin = item.ref && fs.existsSync(path.join(cacheRoot, item.ref)) ? path.join(cacheRoot, item.ref) : null;
+      // A copy from before may hold only another item's folder: use it when it has every skill asked for.
+      const pinned = item.ref ? path.join(cacheRoot, item.ref) : '';
+      const has = pinned && fs.existsSync(pinned) ? findSkillFolders(item.subpath ? path.join(pinned, item.subpath) : pinned) : [];
+      const cachedPin = has.length && item.names.every((n) => has.some((f) => f.folder === n || f.name === n)) ? pinned : null;
       if (cachedPin) {
         checkout = cachedPin;
         res.commit = item.ref;
       } else {
-        const tmp = path.join(cacheRoot, `tmp-${process.pid}-${Date.now()}`);
         const commit = fetch(item.repoUrl, item.fetchRef ?? 'HEAD', tmp, item.subpath);
         checkout = path.join(cacheRoot, commit);
-        if (fs.existsSync(checkout)) fs.rmSync(tmp, { recursive: true, force: true });
-        else fs.renameSync(tmp, checkout);
+        fs.rmSync(checkout, { recursive: true, force: true });
+        fs.renameSync(tmp, checkout);
         res.commit = commit;
       }
       if (prev && prev.commit === res.commit && prev.skills.every((s) => fs.existsSync(path.join(project.root, s.path)) && hashPath(path.join(project.root, s.path)).sha256 === s.sha256)) {
@@ -263,8 +297,9 @@ export function installSkills(project: Project, company: Company, home: string, 
         continue;
       }
     } catch (e) {
+      fs.rmSync(tmp, { recursive: true, force: true });
       res.status = 'failed';
-      res.message = `could not fetch ${item.repoUrl} at ${item.fetchRef}: ${(e as Error).message.split('\n')[0]}`;
+      res.message = `could not fetch ${item.repoUrl} at ${item.fetchRef}: ${fetchError(e)}`;
       continue;
     }
     const found = findSkillFolders(item.subpath ? path.join(checkout, item.subpath) : checkout);

@@ -101,6 +101,9 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- **Skills from very large repositories install.** Deir wrote a source's whole repository to disk to copy a few skill
+  folders out of it, which failed on Windows when the repository had very long paths (vercel/next.js). It now writes
+  only the skill folders. A failed install no longer leaves its partial download behind, and says why it failed.
 - **Marketing agents come and go one by one.** Switching Marketing on brought in all seven, with no way to take one
   out. Each now has Remove and Add on the project page (`deir staff remove|add <role>`), so a project can keep only
   the content writer and the SEO specialist. With no marketing lead on, Horus writes their brief. The Marketing

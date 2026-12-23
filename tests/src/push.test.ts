@@ -256,8 +256,8 @@ describe('which events notify', () => {
     let stop = () => undefined as void;
     try {
       const repo = initProject(sb);
-      const phones = { admin: browser(10), viewer: browser(11), outsider: browser(12) };
-      for (const [who, role, org] of [['admin', 'admin', 'northwind'], ['viewer', 'viewer', 'northwind'], ['outsider', 'member', 'willow']] as const) {
+      const phones = { admin: browser(10), viewer: browser(11), outsider: browser(12), approver: browser(13), owner: browser(14) };
+      for (const [who, role, org] of [['admin', 'admin', 'northwind'], ['viewer', 'viewer', 'northwind'], ['outsider', 'member', 'willow'], ['approver', 'approver', 'northwind'], ['owner', 'owner', 'northwind']] as const) {
         const u = createUser({ name: `Sam Carter ${who}`, email: `${who}@example.com`, password: 'a-long-password-1' }, sb.deirHome);
         setMember(org, u.id, role, sb.deirHome);
         addSubscription(u.id, { endpoint: phones[who].endpoint, p256dh: phones[who].p256dh, auth: phones[who].authB64, origin: 'https://deir.example.com', lang: 'en' }, sb.deirHome);
@@ -268,15 +268,19 @@ describe('which events notify', () => {
       const settle = () => new Promise((r) => setTimeout(r, 250));
       await settle();
       assert.equal(service.posts.length, 0, 'events from before the start are not news');
-      store.append({ type: 'approval.requested', actor: 'agent:backend', feature: 'checkout', data: { id: 'a2' } });
+      store.append({ type: 'approval.requested', actor: 'agent:backend', feature: 'checkout', data: { id: 'a2', kind: 'budget' } });
       await settle();
-      assert.deepEqual(service.posts.map((p) => p.url), [phones.admin.endpoint]);
-      assert.equal((decrypt(service.posts[0]!.body, phones.admin) as { body: string }).body, 'willow-studio · checkout: An approval waits on you.');
+      assert.deepEqual(service.posts.map((p) => p.url), [phones.owner.endpoint], 'a budget raise is for owners');
+      assert.equal((decrypt(service.posts[0]!.body, phones.owner) as { body: string }).body, 'willow-studio · checkout: An approval waits on you.');
+      service.posts.length = 0;
+      store.append({ type: 'approval.requested', actor: 'agent:backend', feature: 'checkout', data: { id: 'a3', kind: 'G1' } });
+      await settle();
+      assert.deepEqual(service.posts.map((p) => p.url).sort(), [phones.owner.endpoint, phones.admin.endpoint, phones.approver.endpoint].sort(), 'gates also reach admins and approvers');
       service.posts.length = 0;
       store.append({ type: 'message', actor: 'agent:backend', data: { kind: 'block', text: 'cannot reach the database' } });
       await settle();
-      assert.deepEqual(service.posts.map((p) => p.url).sort(), [phones.admin.endpoint, phones.viewer.endpoint].sort());
-      assert.ok(!service.posts.some((p) => JSON.stringify(decrypt(p.body, p.url === phones.admin.endpoint ? phones.admin : phones.viewer)).includes('database')), 'the message text stays on the server');
+      assert.deepEqual(service.posts.map((p) => p.url).sort(), [phones.owner.endpoint, phones.admin.endpoint, phones.approver.endpoint, phones.viewer.endpoint].sort());
+      assert.ok(!service.posts.some((p) => JSON.stringify(decrypt(p.body, Object.values(phones).find((b) => b.endpoint === p.url)!)).includes('database')), 'the message text stays on the server');
     } finally {
       stop();
       sb.cleanup();

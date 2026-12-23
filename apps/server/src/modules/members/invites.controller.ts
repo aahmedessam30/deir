@@ -5,7 +5,7 @@
 import type { IncomingMessage } from 'node:http';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import {
-  AccountExistsError, asRecord, asString, companyExists, createInvite, createResetToken, getUser, inviteRoles, isRole, listInvites, revokeInvite,
+  AccountExistsError, asRecord, asString, companyExists, createInvite, createResetToken, getUser, inviteRoles, isRole, ROLES, listInvites, revokeInvite,
   type Principal,
 } from '@deir/core';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -50,7 +50,7 @@ export class InvitesController {
     const roles = this.roles(user, org);
     const body = asRecord(raw);
     const role = asString(body.role, 'member');
-    if (!isRole(role)) throw new HttpError(400, 'role must be owner, admin, member or viewer');
+    if (!isRole(role)) throw new HttpError(400, `role must be one of ${ROLES.join(', ')}`);
     if (!roles.includes(role)) throw new HttpError(403, `not allowed: invite an ${role} to ${org}`);
     try {
       const { token, invite } = createInvite({ email: asString(body.email), orgId: org, role, by: user.id }, this.home);

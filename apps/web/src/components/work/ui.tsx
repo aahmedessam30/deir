@@ -67,6 +67,8 @@ export function approvalKindLabel(a: { kind: Approval['kind'] | string }): strin
       return t('Gate G1 · Spec');
     case 'G2':
       return t('Gate G2 · Plan');
+    case 'GD':
+      return t('Gate GD · Design');
     case 'skill':
       return t('Skill swap');
     case 'budget':

@@ -14,7 +14,8 @@ departments:
   - id: design
     name: Design
     agents:
-      - { role: ui-designer, name: Hathor }
+      - { role: ui-designer, name: Khepri }       # UI/UX and motion: designs every change people see, before any code
+      - { role: visual-identity, name: Hathor }   # brand and visual identity only, on request
       - { role: design-critic, name: Bastet }
   - id: engineering
     name: Engineering

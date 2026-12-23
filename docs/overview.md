@@ -6,9 +6,10 @@ departments with named agents (Horus, Thoth, Ptah, Maat, ...) and projects (git 
 stack, or, for a project with no code yet, a stack the architect proposes and you approve. A project can
 also stand alone, outside any organization, and move into one later. Horus decides
 what each request is (a feature, a fix, docs or design), tells you the lane in one line, and you can
-override it. A feature goes brief → spec (G1) → plan (G2) → build → code review on a different model →
-QA with test evidence per layer → security review → Definition of Done → the human merges; a fix skips
-the spec gate and needs G2 only when it is large. Work ships in releases; marketing runs per release
+override it. A feature goes brief → spec (G1) → design and its critique (GD, when it has UI) beside the plan (G2) →
+build → code review on a different model → QA with test evidence per layer → security review → Definition of
+Done → the human merges; a fix skips the spec gate and needs G2 only when it is large. Every change people can
+see, however small, goes through the UI designer (Khepri) and the design critic (Bastet) before its UI is built. Work ships in releases; marketing runs per release
 when you ask for it. Budgets are optional: unlimited unless you cap them, with spend always recorded.
 
 **Status: v0.** The core, the CLI, the Claude Code hooks, the git hooks, the office API, accounts and
@@ -28,8 +29,15 @@ sessions board, settings and profile, plus sign-in, setup and password reset.
   `.claude/settings.local.json` in exec form. Your other settings are kept.
 - **Codex** gets an `AGENTS.md` section and `.agents/skills`. **Cursor, OpenCode, Gemini CLI** and other
   tools that read `AGENTS.md` and Agent Skills use the `generic` runtime. They have no Deir hooks.
-- **Gates are local.** The PreToolUse guard and git hooks (`core.hooksPath=.deir/githooks`, pre-push and
-  pre-merge-commit) work with any git host or none: no protected branches, no required CI, no `gh`.
+- **Gates are local.** The PreToolUse guard and git hooks (`core.hooksPath=.deir/githooks`: pre-commit, pre-push
+  and pre-merge-commit) work with any git host or none: no protected branches, no required CI, no `gh`.
+- **What is this machine's stays on it.** The agent files and skills call the CLI `deir` (no paths of your
+  laptop), so a team can commit `.claude/`. Paths of this machine live in files git never gets:
+  `.claude/settings.local.json` (the hooks; `deir sync` lists it in `.git/info/exclude` when no rule of the repo
+  ignores it) and `.deir/local.yaml` (for example `heavy_lock`). The pre-commit hook, and `deir privacy check`
+  (`--all` for every tracked file), refuse a commit that adds one of these files or names your home folder, the
+  clone's own path, `DEIR_HOME` or the Deir install. If `deir` is not on PATH, run `npm link` in the Deir folder;
+  until then the session start tells the agents the full command.
 - **Files are the source of truth.** YAML, Markdown and JSONL in `DEIR_HOME` (default `~/.deir`) and in each
   repo's `.deir/`. No database in v0 (events go through an `EventStore` interface so SQLite can come later).
 
@@ -53,13 +61,112 @@ lanes:
   `deir feature new "<title>" --kind fix` for a new one. A lane the project does not allow is refused.
 - Each item records `kind` (feature, fix, docs, design), `lane`, `size` (small or large) and `affects` (the
   layers it touches).
-- **fix lane**: brief → reproduce and plan (Imhotep) → build with a regression test → code review → QA for the
-  affected layers only (`--affects backend`) → security review of what the fix touches → Definition of Done →
-  your merge. No G1; G2 only for a large fix (`--size large`). No docs.md needed.
+- **fix lane**: brief → reproduce and plan (Imhotep) → design and its critique when the fix touches UI → build
+  with a regression test → code review → QA for the affected layers only (`--affects backend`) → security review
+  of what the fix touches → Definition of Done → your merge. No G1; G2 and GD only for a large fix (`--size large`).
+  No docs.md needed.
 - **docs lane**: brief → the tech writer writes the docs → the code reviewer checks them against the code →
   Definition of Done (review.md and docs.md only) → your merge.
-- **full** (features) and **design** work as before. `fast` still exists for a project that allows it.
-- A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs }`).
+- **full** (features) and **design** work as before, with GD after the design review. `fast` still exists for a
+  project that allows it, with the same design steps as the fix lane.
+- A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs, acceptance: auto|required|none }`).
+
+## Numbered acceptance criteria
+
+The product manager writes each acceptance criterion in `spec.md` as one list line, numbered from AC-1 with no
+gaps or duplicates (the fix lane has no spec: the architect writes them in `plan.md`):
+
+```
+## Acceptance criteria
+- AC-1: Given a guest, when they send the contact form, then the message reaches the inbox.
+- AC-2: Given an empty email field, when they send, then the form shows the error inline.
+```
+
+- `deir ac check [--feature <slug>]` checks the format and exits 1 on a gap, a duplicate, a line that looks like a
+  criterion but is written another way (`AC1`, `1. AC-1:`, `AC-01`), a criterion with no text, or no criteria at
+  all. `--file <path>` checks a draft anywhere. `deir ac list` prints them.
+- QA and the builders tag each test evidence row with the criteria it proves, in an `ac` column of the qa.md table:
+  `deir evidence add --suite backend --command "php artisan test" --result "PASS (118 passed)" --ac AC-1,AC-2`.
+  It creates qa.md or the table when missing, adds the column to an older three-column table, keeps a closing
+  `Verdict:` line last, and replaces the row of a re-run (same suite and command). Unknown ids are refused.
+- The Definition of Done then asks for each criterion: at least one PASS row tagged with it and no FAIL row
+  ("AC-2 has no passing test", "AC-3 has a failing test"), a right format, and no tag naming a criterion the spec
+  does not have. `deir ac status` shows the same per criterion (exit 1 until all pass).
+- The full lane requires criteria, and features already in progress follow the rule too: with none, the Definition of
+  Done fails and says to add `- AC-1: <text>` lines to spec.md. Deir also refuses to hand such a feature to a builder,
+  and `deir ac check`, `deir ac status` and `deir approval request --kind G1` (or G2) say it earlier.
+- A lane's `dod.acceptance` picks the rule: `required` (the full lane: a spec without criteria fails), `auto` (the
+  default: checked when the spec has criteria) or `none`; a lane with `tests: none` defaults to `none`.
+- A suite may now have several rows (one per command). For the suite checks the first failing row wins, then the
+  first passing one.
+
+## The runner: tests first, build until green, review per criterion
+
+When the spec (plan in the fix lane) has numbered criteria, the lane has a build step and the project has a test
+framework, Deir runs the work from the plan to the merge as a loop, and checks every handoff against it. The chief
+of staff does not decide the order: `deir run next --feature <slug>` names the agent that goes next and why, and
+`deir run status` shows each criterion (RED run, test result, each reviewer's verdict, the round).
+
+1. **Tests first.** After G2 (after the brief in the fast lane) QA writes at least one failing test per criterion,
+   and no app code. It records the test files, which Deir hashes (`deir run tests --files tests/Feature/ContactTest.php`),
+   and the failing run of each criterion (`deir evidence add --stage red --suite backend --command "php artisan test --filter Contact" --result "FAIL (2 failed)" --ac AC-1,AC-2`).
+   The RED runs are kept with the item's status, not in the qa.md table. A handoff to the builders is refused until
+   every criterion has one.
+2. **Build until green.** The handoff from the builders to review (or to any later step) is refused while a criterion
+   has no passing tagged test row, or while a test file QA recorded changed with no recorded reason. A builder records
+   one with `deir run edit --file <path> --reason "<why>"`; the reviewers see it in `deir run status`.
+3. **Review by criterion.** The code reviewer (review.md) and QA (qa.md), on a different model from the builders,
+   give each criterion a verdict, one list line each:
+   ```
+   ## Acceptance criteria
+   - AC-1: PASS
+   - AC-2: FAIL: the thank-you note does not show on a phone
+   ```
+   Deir reads them when the reviewer hands off (or stops). A missing line, a FAIL with no reason, or a file unchanged
+   since the reviewer's previous round is refused.
+4. **FAIL loop.** A FAIL closes the round at once and sends the work back to the builders with its reason: nobody but
+   a builder hands it on. The round passes when every reviewer passes every criterion. After 3 failed rounds the runner
+   stops: no handoff goes on, the Stop hook says so in one line, and only you go on with `deir run resume` (3 more
+   rounds), or change the spec.
+5. The Definition of Done asks for the passed round as well.
+
+Features already in progress follow the runner too, even past the build. Such an item goes back to QA first:
+`deir run next` names the criteria that still need a RED run. QA writes their tests and runs them against the code from
+before the change (a worktree of the base branch, say), records both, and the loop goes on from there. An item without
+criteria on a lane that does not require them, or a project without a test framework, is checked as before.
+
+## Design before code
+
+An item touches UI when its `--affects` names a UI layer (frontend, mobile, desktop, game), or, with no
+`--affects`, when the project has UI. For such an item, in every lane that builds code:
+
+1. **Khepri, the UI designer**, writes `design.md` after the research and the spec (a fix: after the plan) with
+   these headings, each filled: Layouts (per section, desktop and phone), Type scale, Spacing, Colour, Components
+   and states, Motion (what moves, when, duration, easing), and RTL and Arabic text. Mockups go in
+   `.deir/features/<slug>/design/` as images you can open: Figma frames exported as PNG, or static mockups
+   (PNG, JPG, WebP, SVG, HTML or PDF), at least one per view, named with it (`hero-desktop.png`, `hero-phone.png`).
+2. **Bastet, the design critic**, reviews the design against stated principles (complete, purpose, hierarchy,
+   not a template, states, motion, accessibility and RTL) and ends `design-review.md` with `Verdict: PASS` or
+   `Verdict: FAIL`.
+3. **You approve the design (GD)** for a new page or section (full and design lanes, and a large fix or fast
+   item): Horus runs `deir approval request --kind GD --feature <slug>`, sends you the mockups, and you answer
+   in chat ("approve the design", "موافق على التصميم"). A small fix or fast item skips GD, not steps 1 and 2.
+
+The design holds only the build of the UI:
+
+- **Planning goes on.** After G1 the architect writes the plan beside the designer; it waits for neither the design
+  nor GD. G2 works as before.
+- **The backend goes on.** The backend builder starts on the API and the data once the plan allows it. Until the
+  design is ready (and GD approved where it applies), the guard refuses its Write and Edit calls on UI files: pages,
+  components, templates and styles, listed in `design.ui_files` of `packages/core/data/dod.yaml`. The guard reads file
+  names, so it does not see a file written by a shell command, or UI in plain code files such as Dart or Swift.
+- **The UI waits.** `deir handoff` refuses a handoff to the frontend or mobile builder (desktop and game work is the
+  frontend builder's) until all three steps hold, so Horus cannot send a visual change straight to one.
+
+`deir feature status` says whether the design is ready, and the Stop hook says what waits for you and what goes on. `deir gate --design --feature <slug>` shows what is missing without recording anything,
+and `deir gate` checks the same in the Definition of Done. The rules are in `packages/core/data/dod.yaml`
+(`design`). Hathor is the brand and visual identity designer: on request she writes `brand.md` (palette,
+typefaces, logo direction, imagery) for Khepri to build on; she does not design pages.
 
 ## New projects without code
 
@@ -94,7 +201,8 @@ pause, the Stop hook says so in one line ("<slug> waits for the human's approval
 listing the whole Definition of Done; a written spec whose G1 is not requested yet gets the command to request it.
 
 The dashboard (`deir office`) has Approve and Reject buttons (source `dashboard`; in server mode only
-admins and owners of that organization see and can use them). `deir approval decide`
+people whose role decides that kind of approval see and can use them: owners all kinds, admins all but
+budget raises, approvers G1, G2 and GD). `deir approval decide`
 exists for a human at a terminal (source `cli`); it refuses to run inside an agent session, and the guard
 blocks agents from running it or from writing the state database `deir.db`, `capabilities.lock.json`,
 `.deir/capabilities.yaml` or the hook settings.
@@ -107,20 +215,25 @@ blocks agents from running it or from writing the state database `deir.db`, `cap
   session), `deir budget set`, `deir stack set`, `deir guard set` and `deir project move`, reading or writing `DEIR_HOME/auth/`,
   writing `.deir/project.yaml` or the company files in `DEIR_HOME/companies/` and `DEIR_HOME/workspace/`, and
   connector (MCP) tools that send, post, pay or delete.
+- The backend builder's Write and Edit calls on UI files while the design of its item is not ready (see "Design
+  before code").
 - Each project's own guard rules (see "Guard rules per project" below). By default: a merge, commit or push
   into main or master, force push, `git reset --hard`, discarding changes (`git checkout --`, `git restore`,
   `git clean -f`) and deploys.
-- A handoff that would skip an unapproved G1 or G2 of the item's lane is refused (`deir handoff`), and so is a
-  handoff to a builder while a new project's stack waits for your approval, or one past a step you paused the
-  work after.
+- A handoff that would skip an unapproved G1, G2 or GD of the item's lane is refused (`deir handoff`; GD
+  holds only the UI builders), and so is a handoff to a builder while a new project's stack waits for your
+  approval, a handoff to a UI builder on an item that touches UI before its design, mockups and the critic's
+  PASS exist, or one past a step you paused the work after.
 - `deir gate` checks the Definition of Done (`packages/core/data/dod.yaml`, which a lane can narrow): the
-  lane's gates approved, `review.md`, `qa.md` and `security.md` ending in `Verdict: PASS`, a PASS test
+  lane's gates approved, the design work of an item that touches UI (as above), `review.md`, `qa.md` and
+  `security.md` ending in `Verdict: PASS`, a PASS test
   evidence row per required layer (backend, frontend, e2e, a11y, mobile, desktop, game, from the stack; the fix lane only
   for the affected layers), and `docs.md`. The Stop hooks print what is missing, unless the item waits for you.
   A repo with no test framework yet (none found in package.json, composer.json, pytest, Cargo, Go or a
   tests folder; or `tests: none` in `.deir/project.yaml`) passes on `build`, `lint` and `typecheck` rows
   instead: each PASS, or `N/A` when the project has no such check, at least one PASS. `qa.md` then lists
   the first tests to add. `tests: present` always asks for the suites.
+- The pre-commit hook refuses a commit that would put a path or a settings file of this machine in git.
 - The pre-push and pre-merge-commit hooks refuse to put a feature on main/master while its DoD fails.
   A feature is found by its branch (`deir/<slug>`) or a `Deir-Feature: <slug>` commit trailer.
 - Budget: optional. Stop/SubagentStop hooks estimate spend from Claude Code transcripts into

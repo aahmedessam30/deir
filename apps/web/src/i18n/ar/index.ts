@@ -9,11 +9,14 @@ import { work } from './work.js';
 import { link } from './link.js';
 import { share } from './share.js';
 import { phone } from './phone.js';
+import { agents } from './agents.js';
 
 const COMMON: Dictionary = {
   Standalone: 'مستقل',
   Owner: 'المالك',
   Admin: 'مسؤول',
+  Approver: 'معتمِد',
+  Billing: 'الفوترة',
   Unlimited: 'بلا حد',
   Build: 'البناء',
   QA: 'ضمان الجودة (QA)',
@@ -24,6 +27,7 @@ const COMMON: Dictionary = {
   You: 'أنت',
   connecting: 'جارٍ الاتصال',
   'Design critic': 'ناقد التصميم',
+  'Visual identity': 'الهوية البصرية',
   Architect: 'معماري البرمجيات',
   'Waiting on you': 'بانتظارك',
   'Waits on you': 'بانتظارك',
@@ -57,4 +61,4 @@ const COMMON: Dictionary = {
   'Open project': 'فتح المشروع',
 };
 
-export const AR: Dictionary = { ...shell, ...work, ...setup, ...office, ...sessions, ...link, ...phone, ...share, ...COMMON };
+export const AR: Dictionary = { ...shell, ...work, ...setup, ...office, ...sessions, ...link, ...phone, ...share, ...agents, ...COMMON };

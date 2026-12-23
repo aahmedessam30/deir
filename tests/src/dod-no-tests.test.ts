@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { decide, findTestFramework, loadContext, requestApproval } from '@deir/core';
-import { deir, gitRepo, LARAVEL_REACT, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, designFiles, gitRepo, LARAVEL_REACT, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 // The sample Laravel + React repo with no test framework: no Pest, no Vitest, no Playwright.
 const NO_TESTS: Record<string, string> = {
@@ -13,8 +13,10 @@ const NO_TESTS: Record<string, string> = {
 
 const slug = 'contact-form';
 const dir = `.deir/features/${slug}`;
-const qa = (rows: string[]) => ['# QA', '## Test evidence', '| suite | command | result |', '| --- | --- | --- |', ...rows, '', '## Suggested tests', 'Pest for the form request.', '', 'Verdict: PASS', ''].join('\n');
+const qa = (rows: string[]) => ['# QA', '## Test evidence', '| suite | command | result | ac |', '| --- | --- | --- | --- |', ...rows, '', '## Suggested tests', 'Pest for the form request.', '', 'Verdict: PASS', ''].join('\n');
 const done = (rows: string[]) => ({
+  ...designFiles(slug),
+  [`${dir}/spec.md`]: '- AC-1: The form sends the message\n',
   [`${dir}/review.md`]: '# Review\nVerdict: PASS\n',
   [`${dir}/security.md`]: '# Security\nVerdict: PASS\n',
   [`${dir}/qa.md`]: qa(rows),
@@ -31,7 +33,7 @@ describe('Definition of Done in a repo with no test framework', () => {
     assert.equal(r.status, 0, r.stderr);
     deir(sb, ['feature', 'new', 'Contact form'], { cwd: repo });
     const ctx = loadContext(repo);
-    for (const kind of ['G1', 'G2'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
+    for (const kind of ['G1', 'G2', 'GD'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
   });
   after(() => sb.cleanup());
 
@@ -43,7 +45,7 @@ describe('Definition of Done in a repo with no test framework', () => {
 
   it('passes on build, lint and typecheck (a check the project lacks may be N/A); fails on a FAIL, a missing row, or all N/A', () => {
     const cases: [string[], number, RegExp[]][] = [
-      [['| build | npm run build | PASS |', '| lint | npm run lint | PASS (0 problems) |', '| typecheck | npx tsc --noEmit | N/A (no TypeScript in this project) |'], 0, [/no test framework in this repo/, /DoD passed/]],
+      [['| build | npm run build | PASS | AC-1 |', '| lint | npm run lint | PASS (0 problems) |', '| typecheck | npx tsc --noEmit | N/A (no TypeScript in this project) |'], 0, [/no test framework in this repo/, /DoD passed/]],
       [['| build | npm run build | PASS |', '| lint | npm run lint | FAIL (3 errors) |', '| typecheck | npx tsc --noEmit | PASS |'], 1, [/lint = FAIL/]],
       [['| build | npm run build | PASS |'], 1, [/no "lint" row/]],
       [['| build | - | N/A |', '| lint | - | N/A |', '| typecheck | - | N/A |'], 1, [/all N\/A/]],

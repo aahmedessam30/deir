@@ -156,7 +156,7 @@ office keeps it in step with the server, both ways:
   that you are a member of. Only metadata is sent: never code, diffs, file names, prompts, transcripts, the
   text of agent messages or notes, commands, or where the repo is on your disk. An approval's title is sent
   (cut to 200 characters) so it can be decided on the server; its note is not.
-- **Down.** When an owner or admin decides one of your approvals on the server, the decision reaches your
+- **Down.** When someone whose role allows it (see Roles) decides one of your approvals on the server, the decision reaches your
   laptop within seconds while its office runs, and counts like any other (source `server`).
 - **Offline.** Changes are queued in `deir.db` even when the office is stopped (a hook or the CLI writing is
   enough) and go up, in order, when the server can be reached again; nothing is dropped. Decisions made on the
@@ -164,11 +164,25 @@ office keeps it in step with the server, both ways:
 - **Both decided.** An approval decided on one side closes on the other. If the laptop and the server decided
   it differently, the laptop's decision stands (its agents already acted on it); the server keeps both and
   tells the person who decided there.
-- **On the server**, synced projects show their approvals with the usual rule: a member sees the projects
-  they belong to, the owner sees all.
+- **On the server**, a project that a laptop has synced shows its pages from what the laptops sent: the
+  project page (features by stage, approvals, budget and spend, activity, and who synced it and when), each feature's flow (its lane's agents and gates, and the handoffs seen; no files), the Office
+  floor and feed, and the sessions board with each session's cost and each laptop's heavy lock (who holds it,
+  since when, how many wait). These pages are read only: cleaning up a session, releasing the heavy lock,
+  staffing, skills and preview links stay on the laptop (their routes answer 409 here). The
+  usual rules apply: a member sees the projects they belong to, the owner sees all, and only admins and
+  owners approve or reject. New synced events reach open pages through `GET /api/events`.
+- **A clone on the server too.** The laptops' data is the source of truth: the pages show it and never mix in
+  the server's clone, and the project page and the sessions board warn that the server has its own copy. Its
+  spend still counts in the organization's total and toward the budget limits. A project that no laptop has
+  synced shows the server's clone.
 
 Settings, Server link shows the sync status: up to date, how many changes wait, or what the server refused
-(for example a project you are no longer a member of). The first link also sends the laptop's earlier
+(for example a project you are no longer a member of). A feature also sends its agents' states and its
+gate states (never the agents' notes) when the server lists `feature.progress` in the `accepts` of
+`GET /api/sync/projects`; an older server gets the summary fields only. In the same way, a server that lists `heavy.lock` gets each project's heavy lock: the holder's label (the feature, or a
+fixed word such as `terminal`), its session, since when, and how many wait; never the command, branch, commit or
+lock file. A lock in use is sent again every minute, so after three minutes without news the board marks it as
+the last known state. The first link also sends the laptop's earlier
 history. Revoking the laptop on the server stops sync at once; the laptop keeps what was waiting, so linking
 it again sends nothing twice. API: `POST /api/sync/push`, `GET /api/sync/pull?cursor=`, `GET /api/sync/stream`
 (device token only) on the server; `GET /api/sync/status` on the laptop.
@@ -180,23 +194,38 @@ here; turning it back on sends what waited, each change once. API: `POST .../pro
 
 ### Roles
 
-Per organization. The workspace owner is owner of every organization.
+Per organization, or per project. The workspace owner is owner of every organization. Six roles, strongest
+first: owner, admin, approver, billing, member, viewer. approver and billing are narrow: an approver decides
+the gates without managing people, skills or money; billing reads and sets budgets, nothing else.
+Only owners approve budget raises.
 
-| Action | viewer | member | admin | owner |
-| --- | :-: | :-: | :-: | :-: |
-| read (projects, features, approvals, budget, events) | yes | yes | yes | yes |
-| request_approval | | yes | yes | yes |
-| edit_project | | yes | yes | yes |
-| decide_approval (approve or reject a gate, a skill, a budget raise, a release) | | | yes | yes |
-| swap_capability (swap a skill; the swap still waits for an approval) | | | yes | yes |
-| manage_members | | | | yes |
-| manage_org (budgets, rename, delete) | | | | yes |
+| Action | viewer | member | billing | approver | admin | owner |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| read (projects, features, approvals, budget, events) | yes | yes | yes | yes | yes | yes |
+| request_approval (also: sync a laptop's work up to the server) | | yes | | yes | yes | yes |
+| edit_project | | yes | | yes | yes | yes |
+| decide_gate (approve or reject G1, G2 or the design gate GD) | | | | yes | yes | yes |
+| decide_approval (a skill, the stack, a release, marketing, other) | | | | | yes | yes |
+| decide_budget (approve or reject a budget raise) | | | | | | yes |
+| swap_capability (swap a skill; the swap still waits for an approval) | | | | | yes | yes |
+| change_sync (turn a project's sync on or off) | | | | | yes | yes |
+| manage_budget (set or clear budgets) | | | yes | | | yes |
+| invite_members (see below) | | | | | yes | yes |
+| see_team_devices (see and revoke devices of people ranked no higher) | | | | | yes | yes |
+| manage_members | | | | | | yes |
+| manage_org (staffing, flows, sessions, new projects, rename, delete) | | | | | | yes |
 
-The rules are one table in `packages/core/src/permissions.ts` (`can`, `roleAllows`). Today the office checks
-read, decide_approval, swap_capability, manage_members and manage_org (setting budgets:
-`PUT /api/companies/<org>/budget`, `PUT|DELETE /api/companies/<org>/projects/<id>/budget`); request_approval
-and edit_project have no office route yet (agents request approvals through the CLI in the repo, and there is no delete).
+The rules are one table in `packages/core/src/permissions.ts` (`can`, `canProject`, `canDecide`, `roleAllows`); the Team
+page draws the same table, sent with `GET /api/companies/<org>/members` as `roleTable`. Setting budgets is
+`PUT /api/companies/<org>/budget` and `PUT|DELETE /api/companies/<org>/projects/<id>/budget`.
+
+- **Rank.** The order above is the rank. Nobody sees or revokes the devices of someone ranked above them.
+- **Invites.** Owners invite with any role. Admins invite with any role but owner.
+- **Project roles** add to the organization role: on a project, whatever either role allows counts. A member of
+  Northwind with billing on one project sets that project's budget and still edits it.
+
 Roles apply to the office only: in a terminal or in Claude Code you act as the local owner, as before.
+`deir member add --role` takes any of the six.
 
 ## The Office floor
 

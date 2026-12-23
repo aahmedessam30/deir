@@ -52,6 +52,16 @@ export const work: Dictionary = {
   'Send Horus a request in your Claude Code session and the agents it hands work to show up here.': 'أرسل طلبًا إلى Horus في جلسة Claude Code، وسيظهر هنا الوكلاء الذين يسلّمهم العمل.',
   'Planned · not cloned yet': 'مخطط · لم يُستنسخ بعد',
   'Not cloned on this machine yet': 'لم يُستنسخ على هذا الجهاز بعد',
+  'Synced from linked laptops': 'مُزامَن من الحواسيب المرتبطة',
+  'This server also has its own copy of the project. It is not what you see here: these pages show what the linked laptops sent.':
+    'لدى هذا الخادم أيضًا نسخة خاصة به من المشروع، لكنها ليست ما تراه هنا: تعرض هذه الصفحات ما أرسلته الحواسيب المرتبطة.',
+  'Last change {time}': 'آخر تغيير {time}',
+  'Read only here: sessions, features, events and spend from {laptops} ({people}). Code, prompts and messages stay on the laptops.':
+    'للقراءة فقط هنا: الجلسات والميزات والأحداث والإنفاق من {laptops} ({people}). تبقى الشيفرة والتعليمات والرسائل على الحواسيب.',
+  '{n} laptops': { zero: 'لا حواسيب', one: 'حاسوب واحد', two: 'حاسوبين', few: '{n} حواسيب', many: '{n} حاسوبًا', other: '{n} حاسوب' },
+  'No laptop has synced this project yet. Link a laptop with deir link; its sessions, features and events show up here.':
+    'لم يُزامن أي حاسوب هذا المشروع بعد. اربط حاسوبًا بالأمر deir link، فتظهر هنا جلساته وميزاته وأحداثه.',
+  'Opened {time}': 'فُتح {time}',
   'Cloned · run "deir init" in it': 'مُستنسخ · شغّل "deir init" فيه',
   'Blocked · {n} items': { zero: 'متعطّل · لا عناصر', one: 'متعطّل · عنصر واحد', two: 'متعطّل · عنصران', few: 'متعطّل · {n} عناصر', many: 'متعطّل · {n} عنصرًا', other: 'متعطّل · {n} عنصر' },
   '{n} in flight': 'قيد التنفيذ: {n}',
@@ -270,6 +280,7 @@ export const work: Dictionary = {
   'Ships release {version} once every item passed its Definition of Done.': 'يُطلق الإصدار {version} بعد أن يجتاز كل عنصر تعريف الإنجاز (DoD).',
   'Approve the spec before design and planning go on.': 'وافق على المواصفات قبل أن يستمر التصميم والتخطيط.',
   'Approve the plan before the builders start.': 'وافق على الخطة قبل أن يبدأ البناة.',
+  'Approve the design and its mockups (in the feature folder, design/) before the UI is built.': 'وافق على التصميم ونماذجه المرئية (في مجلد الميزة، design/) قبل بناء الواجهة.',
   Evidence: 'الأدلة',
   'Open the feature': 'فتح الميزة',
   'Compare in Skills': 'المقارنة في المهارات',
@@ -277,7 +288,7 @@ export const work: Dictionary = {
 
   // Activity and approval actions
   'Request changes': 'طلب تعديلات',
-  'An owner or admin decides this one.': 'يقرر هذا مالك أو مسؤول.',
+  'Your role does not decide this kind of approval.': 'لا يتيح لك دورك البت في هذا النوع من الموافقات.',
   'Approving…': 'جارٍ الموافقة…',
   'Sending…': 'جارٍ الإرسال…',
   'Send back': 'إعادة',

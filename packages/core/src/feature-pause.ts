@@ -1,12 +1,14 @@
 // Where a feature waits on purpose: at a gate the human has to approve (G1 after the spec, G2 after the
-// plan), or after a step the human asked to stop at ("deir feature pause --after research"). The Stop hook
+// plan, GD after the design review), or after a step the human asked to stop at ("deir feature pause --after research"). The Stop hook
 // says that in one line instead of listing the whole Definition of Done, and a handoff past a pause is refused.
 import fs from 'node:fs';
 import path from 'node:path';
 import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
-import { gateApplies, loadLane } from './pipelines.js';
+import { designPending, designRequired } from './design-gate.js';
+import { gateApplies, isItemGate, loadLane, stepApplies } from './pipelines.js';
+import { loadProject } from './project.js';
 import type { FeatureStatus } from './types.js';
 
 /** Thrown when a handoff would go past the step the human asked the work to stop after. */
@@ -18,7 +20,7 @@ export class FeaturePausedError extends Error {
 
 /** Why a feature is waiting for the human now, or null when it is not. */
 export type FeatureWait =
-  | { kind: 'gate'; gate: string; step: string; requested: boolean }
+  | { kind: 'gate'; gates: { gate: string; step: string; requested: boolean }[]; meanwhile?: string }
   | { kind: 'pause'; step: string };
 
 /** The ids of a feature's lane steps, in order. */
@@ -32,24 +34,38 @@ function stepWritten(root: string, slug: string, writes: string[]): boolean {
 }
 
 /**
- * Where the feature waits for the human: a G1/G2 approval that is requested and not decided, a gate step whose
- * file is written but whose approval is not requested yet, or the step the human asked to stop after.
+ * Where the feature waits for the human: the G1/G2/GD approvals that are requested and not decided, the gate steps
+ * whose files are written but whose approval is not requested yet, or the step the human asked to stop after. The
+ * plan and the design run beside each other, so both can wait at once, or one can wait while the other goes on.
  */
 export function featureWait(root: string, feature: FeatureStatus): FeatureWait | null {
   const steps = loadLane(feature.lane).steps;
+  const project = loadProject(root);
   const at = steps.findIndex((s) => s.id === feature.stage);
+  const needsDesign = designRequired(project, feature);
+  const pending = needsDesign ? designPending(project, feature) : [];
+  const gates: { gate: string; step: string; requested: boolean }[] = [];
   for (const s of steps) {
-    if (!s.gate || !/^G\d$/.test(s.gate) || !gateApplies(s, feature)) continue;
-    if (feature.gates[s.gate] === 'pending') return { kind: 'gate', gate: s.gate, step: s.id, requested: true };
+    if (!isItemGate(s.gate) || !gateApplies(s, feature, project)) continue;
+    const state = feature.gates[s.gate];
+    if (state === 'pending') gates.push({ gate: s.gate, step: s.id, requested: true });
+    else if (state !== 'approved' && (s.id === feature.stage || !state) && stepWritten(root, feature.slug, s.writes)) {
+      // The design is ready for the human only once nothing but their approval is missing.
+      if (s.gate !== 'GD' || !needsDesign || pending.length === 1) gates.push({ gate: s.gate, step: s.id, requested: false });
+    }
   }
-  const step = at >= 0 ? steps[at] : undefined;
-  if (step?.gate && /^G\d$/.test(step.gate) && gateApplies(step, feature) && feature.gates[step.gate] !== 'approved' && stepWritten(root, feature.slug, step.writes)) {
-    return { kind: 'gate', gate: step.gate, step: step.id, requested: false };
+  if (gates.length) {
+    const waits = (g: string) => gates.some((x) => x.gate === g);
+    let meanwhile: string | undefined;
+    if (needsDesign && waits('GD') && gates.length === 1) meanwhile = 'Planning and backend work go on; only the UI builders wait for it.';
+    else if (pending.length && waits('G2') && !waits('GD') && steps.some((s) => s.gate === 'G2' && s.after)) meanwhile = 'The design goes on meanwhile.';
+    return { kind: 'gate', gates, ...(meanwhile ? { meanwhile } : {}) };
   }
   if (feature.pause_after) {
     const p = steps.findIndex((s) => s.id === feature.pause_after);
     const paused = steps[p];
-    if (paused && (at > p || (at === p && (stepWritten(root, feature.slug, paused.writes) || paused.writes.length === 0)))) return { kind: 'pause', step: paused.id };
+    const beside = paused?.when !== undefined && stepApplies(paused, project, feature);
+    if (paused && ((at > p && !beside) || (at >= p && (stepWritten(root, feature.slug, paused.writes) || paused.writes.length === 0)))) return { kind: 'pause', step: paused.id };
   }
   return null;
 }
@@ -57,8 +73,18 @@ export function featureWait(root: string, feature: FeatureStatus): FeatureWait |
 /** One line for the Stop hook: what the feature waits for, and nothing else. */
 export function featureWaitLine(feature: FeatureStatus, wait: FeatureWait): string {
   if (wait.kind === 'pause') return `${feature.slug} is paused after ${wait.step}, as the human asked: waiting for them.`;
-  if (wait.requested) return `${feature.slug} waits for the human's approval on ${wait.gate} (${wait.step}). Nothing else is due until then.`;
-  return `${feature.slug}: ${wait.step} is written and waits for ${wait.gate}, which is not requested yet. Run: deir approval request --kind ${wait.gate} --feature ${feature.slug} --title "${wait.step === 'spec' ? 'Spec' : wait.step === 'plan' ? 'Plan' : wait.step} for ${feature.title}", then ask the human.`;
+  const requested = wait.gates.filter((g) => g.requested);
+  const lines = requested.length ? [`${feature.slug} waits for the human's approval on ${requested.map((g) => `${g.gate} (${g.step})`).join(' and ')}.`] : [];
+  for (const g of wait.gates.filter((x) => !x.requested)) lines.push(requestLine(feature, g));
+  if (wait.meanwhile) lines.push(wait.meanwhile);
+  else if (requested.length === wait.gates.length) lines.push('Nothing else is due until then.');
+  return lines.join(' ');
+}
+
+const GATE_TITLES: Record<string, string> = { spec: 'Spec', plan: 'Plan', 'design-review': 'Design' };
+
+function requestLine(feature: FeatureStatus, { gate, step }: { gate: string; step: string }): string {
+  return `${feature.slug}: ${step} is written and waits for ${gate}, which is not requested yet. Run: deir approval request --kind ${gate} --feature ${feature.slug} --title "${GATE_TITLES[step] ?? step} for ${feature.title}", then ask the human.`;
 }
 
 /** Stop the work after `step` until the human resumes it (null clears the pause). */

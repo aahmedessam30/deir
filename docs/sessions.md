@@ -45,9 +45,11 @@ The lock is `.deir/heavy.lock` in the project, shared by its worktrees. It is re
 green or red; a holder whose process died, or whose heartbeat stopped for two minutes, is released by the next
 session. When an agent starts a heavy command directly, the guard stops it and tells it to use
 `deir heavy run`. An agent never takes away a lock it did not take. This lock is Deir's own: it does not touch
-any lock another tool keeps elsewhere.
+any lock another tool keeps elsewhere, unless you point Deir at the repo's own lock file with `heavy_lock` in
+`.deir/local.yaml` (an absolute path on this machine; the file is never committed), and then both share one lock.
 
 The **sessions board** (Office → Sessions, and `deir session board`) shows every session with its status, PR,
 preview link, cost and time; the heavy lock with its holder and the line; finished sessions with their
 cleanup (a button, or automatic, as you choose there); and the free disk space. A notice tells you when a
-session took the lock by itself when its turn came, or stopped while holding it.
+session took the lock by itself when its turn came, or stopped while holding it. On a [server](office.md), the
+board of a synced project shows each linked laptop's lock, read only.

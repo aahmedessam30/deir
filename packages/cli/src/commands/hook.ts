@@ -8,7 +8,7 @@ import {
   requestBudgetRaise, sessionContext, StackNotApprovedError, tryLoadContext, updateFeature, type ProjectContext,
   parseStaffIntent, setProjectDepartment, realPath, recordSession, loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention,
   roleTitle, readPreferences, heavyCommandIn, heavyPatterns, type SessionKind, findProjectRoot, guardPolicy, loadProject,
-  noteSessionName, roleForAgentType,
+  noteSessionName, roleForAgentType, designPending, isUiFile, loadLane, recordReview, RunRefusedError, runNextLine, runStatus,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -38,6 +38,30 @@ function cwdOf(input: HookInput): string {
   return asString(input.cwd) || process.cwd();
 }
 
+const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+
+/**
+ * Why the backend builder may not write this file, or null. It starts before the design on an item that touches
+ * UI, so its file tools do not write pages, components, templates or styles until the design is ready and approved.
+ */
+function uiWriteTooEarly(ctx: ProjectContext, input: HookInput): string | null {
+  if (actorRole(ctx, input) !== 'backend-builder' || !WRITE_TOOLS.has(asString(input.tool_name))) return null;
+  const ti = asRecord(input.tool_input);
+  const file = asString(ti.file_path) || asString(ti.notebook_path);
+  if (!file || !isUiFile(path.basename(file))) return null;
+  const root = ctx.project.root;
+  const abs = realPath(path.resolve(cwdOf(input), file));
+  const wt = worktreeFor(root, abs) ?? worktreeFor(root, cwdOf(input));
+  const base = [wt?.path, root].map((b) => (b ? path.relative(realPath(b), abs) : '..')).find((r) => !r.startsWith('..') && !path.isAbsolute(r));
+  if (!base || !isUiFile(base)) return null;
+  const sid = asString(input.session_id);
+  const slug = wt?.feature ?? (sid ? loadSession(root, sid)?.feature : undefined) ?? activeFeature(root);
+  if (!slug || !listFeatures(root).includes(slug)) return null;
+  const pending = designPending(ctx.project, loadFeature(root, slug));
+  if (!pending.length) return null;
+  return `${base.split(path.sep).join('/')} is a UI file, and the design of ${slug} is not ready. Missing: ${pending.join('; ')}. Keep to the API and the data; the UI is built after the design`;
+}
+
 /** PreToolUse: guard rules, then the budget hard stop. Fails closed inside a Deir project. */
 function preToolUse(input: HookInput): number {
   const cwd = cwdOf(input);
@@ -53,6 +77,11 @@ function preToolUse(input: HookInput): number {
     }
     const ctx = tryLoadContext(cwd);
     if (!ctx) return 0;
+    const early = uiWriteTooEarly(ctx, input);
+    if (early) {
+      err(`Blocked by Deir guard: ${early}.`);
+      return 2;
+    }
     // The heavy lock: a heavy step runs one session at a time, under "deir heavy run".
     const tool = asString(input.tool_name);
     if (tool === 'Bash' || tool === 'PowerShell') {
@@ -184,7 +213,10 @@ function sessionStart(input: HookInput): number {
     noteSessionName(ctx.project.root, sid, asString(input.transcript_path));
   }
   const who = ctx.company.departments.flatMap((d) => d.agents).find((a) => a.role === role);
-  const text = [sessionContext(ctx), ...sessionRoleLines(rec, { name: who?.name ?? role, role })].join('\n');
+  // Agent files say "deir" (they may be committed); where that is not on PATH, say how to run it here.
+  const cmd = deirCommand();
+  const here = cmd === 'deir' ? [] : [`On this machine "deir" is not on PATH: where the agent files say \`deir\`, run ${cmd}.`];
+  const text = [sessionContext(ctx), ...here, ...sessionRoleLines(rec, { name: who?.name ?? role, role })].join('\n');
   additionalContext('SessionStart', text);
   return 0;
 }
@@ -296,12 +328,18 @@ function stopEvent(input: HookInput, subagent: boolean): number {
         });
         notes.push(`handoff recorded: ${role} -> ${fields.to}`);
       } catch (e) {
-        notes.push(e instanceof GateNotApprovedError || e instanceof StackNotApprovedError || e instanceof FeaturePausedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`);
+        notes.push(e instanceof GateNotApprovedError || e instanceof StackNotApprovedError || e instanceof FeaturePausedError || e instanceof RunRefusedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`);
       }
     } else {
       updateFeature(ctx.project.root, slug, (s) => {
         if (s.agents[role]?.status !== 'done') s.agents[role] = { status: 'stopped', at: new Date().toISOString() };
       });
+      // A reviewer that stopped without a handoff line: its per-criterion verdicts still count for the round.
+      try {
+        recordReview(ctx.project, slug, role);
+      } catch (e) {
+        if (e instanceof RunRefusedError) notes.push(e.message);
+      }
     }
   }
 
@@ -310,6 +348,15 @@ function stopEvent(input: HookInput, subagent: boolean): number {
   const wait = featureWait(ctx.project.root, feature);
   if (wait) {
     notes.push(featureWaitLine(feature, wait));
+    emit({ systemMessage: `Deir: ${notes.join(' ')}` });
+    return 0;
+  }
+  // The runner's loop is not through yet: say who goes next and why, in one line, instead of the whole DoD.
+  const run = runStatus(ctx.project, slug);
+  const steps = loadLane(feature.lane).steps;
+  const atBuild = steps.findIndex((s) => s.id === feature.stage) >= steps.findIndex((s) => s.role === 'builders');
+  if (run.active && run.stage !== 'passed' && atBuild) {
+    notes.push(runNextLine(run));
     emit({ systemMessage: `Deir: ${notes.join(' ')}` });
     return 0;
   }

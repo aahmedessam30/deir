@@ -30,6 +30,7 @@ const ROLE_ICONS: Record<string, LucideIcon> = {
   researcher: BookOpen,
   'product-manager': ClipboardList,
   'ui-designer': Palette,
+  'visual-identity': Sparkles,
   'design-critic': Eye,
   architect: DraftingCompass,
   'backend-builder': Server,

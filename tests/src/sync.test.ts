@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import {
   applyDownItem, approvalPayload, createLinkCode, createSession, createUser, decide, EVENT_DATA_KEYS, eventPayload, eventStore, featurePayload, getApproval,
-  homeDb, isApproved, linkLaptop, linkStatus, linkToken, loadContext, nextBatch, outboxStatus, ProjectMatcher, pruneOutbox, recordSpend, request,
+  heavyPayload, homeDb, isApproved, linkLaptop, linkStatus, linkToken, loadContext, nextBatch, outboxStatus, ProjectMatcher, pruneOutbox, recordSpend, request,
   revokeDevice, sessionPayload, setMember, setProjectSync, spendPayload, unlinkLaptop, type DownItem, type PushItem, type PushResult, type SyncProject,
 } from '@deir/core';
 import { BACKOFF_MAX_MS, cleanDown, createServerApp, HttpSyncTransport, SyncRunner, TransportError, type ServerApp, type SyncTransport } from '@deir/server';
@@ -113,6 +113,25 @@ describe('what goes up: the allowlist', () => {
     // Spend: the numbers, never the transcript.
     const sp = spendPayload({ seq: 3, day: '2026-12-22', at: 'x', company: 'northwind', project: 'willow-studio', agent: 'backend', usd: 0.5, input_tokens: 10, output_tokens: 5, source: 'claude-code-transcript', session: 's1', transcript: pathText });
     assert.deepEqual(Object.keys(sp).sort(), ['agent', 'at', 'day', 'input_tokens', 'output_tokens', 'seq', 'session', 'source', 'usd']);
+  });
+
+  it('the heavy lock sends its holder, since when and how many wait, never the command, branch, commit, machine or file', () => {
+    const at = '2026-12-22T10:00:00.000Z';
+    const since = '2026-12-22T09:58:00.000Z';
+    const rec = { label: `feature/${secret}`, command: `npm test ${secret}`, branch: secret, sha: secret, host: secret, pid: 42, since, heartbeat_at: at, kind: 'tests' as const };
+    const cases = [
+      [{ ...rec, feature: 'contact-form', session: 's-1' }, { label: 'contact-form', session: 's-1', since }],
+      [{ ...rec, session: pathText }, { label: 'session', session: null, since }],
+      [rec, { label: 'terminal', session: null, since }],
+      [{ ...rec, pid: -1, label: `repo lock: ${pathText}`, file: pathText }, { label: 'repo lock', session: null, since }],
+      [{ ...rec, stale: 'its process ended' }, null],
+      [null, null],
+    ] as const;
+    for (const [holder, sent] of cases) {
+      const p = heavyPayload({ holder, waiting: [rec, rec] }, at);
+      assert.deepEqual(p, { at, holder: sent, waiting: 2 });
+      assert.ok(!JSON.stringify(p).includes(secret) && !JSON.stringify(p).includes(pathText));
+    }
   });
 
   it('every event type Deir writes has an allowlist row', () => {
@@ -464,9 +483,9 @@ describe('the first link sends the old history in batches of 500', () => {
     const t = new TestTransport(new HttpSyncTransport(srv.url, () => linkToken(laptop.deirHome)));
     const r = await new SyncRunner({ home: laptop.deirHome, transport: t, stream: false }).runOnce();
     assert.equal(r.outcome, 'ok');
-    assert.equal(t.pushes.length, 3);
-    assert.deepEqual(t.pushes.slice(0, 2), [500, 500]);
-    assert.ok(t.pushes[2]! >= 200);
+    assert.equal(t.pushes.length, 4);
+    assert.deepEqual(t.pushes.slice(0, 3), [1, 500, 500], 'the heavy lock, then the history');
+    assert.ok(t.pushes[3]! >= 200);
     const n = homeDb(server.deirHome).get<{ n: number }>("SELECT COUNT(*) AS n FROM events WHERE device_id IS NOT NULL AND type = 'handoff'")!.n;
     assert.equal(n, 1200);
   });

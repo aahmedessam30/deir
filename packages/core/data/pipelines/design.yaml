@@ -1,4 +1,4 @@
-# Design only: research, spec, design and critique, no code. Ends with the human's approval of the spec.
+# Design only: research, spec, design and critique, no code. The human approves the spec (G1) and the design (GD).
 name: design
 description: Design work without code; ends at an approved spec and a critiqued design.
 steps:
@@ -6,4 +6,4 @@ steps:
   - { id: research,      role: researcher,      reads: [brief.md],               writes: [research.md] }
   - { id: spec,          role: product-manager, reads: [brief.md, research.md],  writes: [spec.md], gate: G1 }
   - { id: design,        role: ui-designer,     reads: [spec.md, research.md],   writes: [design.md] }
-  - { id: design-review, role: design-critic,   reads: [design.md, spec.md],     writes: [design-review.md] }
+  - { id: design-review, role: design-critic,   reads: [design.md, spec.md],     writes: [design-review.md], gate: GD }

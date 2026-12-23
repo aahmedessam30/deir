@@ -21,6 +21,9 @@ function agentFile(ctx: RenderContext, agentIndex: number): FileWrite {
   const lines = ['---', `name: ${agent.slug}`, `description: ${JSON.stringify(`${agent.name}, ${agent.role} at ${ctx.company.name}. ${agent.description}`)}`];
   // No tools line means every tool, Skill included. A tools line gets Skill, so the agent can run its skills.
   if (agent.tools.length) lines.push(`tools: ${[...agent.tools, ...(agent.tools.includes('Skill') ? [] : ['Skill'])].join(', ')}`);
+  // A custom agent's own limits, from its agent file: tools it may never use, and plan mode (read and plan only).
+  if (agent.disallowedTools?.length) lines.push(`disallowedTools: ${agent.disallowedTools.join(', ')}`);
+  if (agent.permissionMode && agent.permissionMode !== 'default') lines.push(`permissionMode: ${agent.permissionMode}`);
   const skills = preloadSkills(agent, ctx);
   if (skills.length) lines.push('skills:', ...skills.map((s) => `  - ${s}`));
   lines.push(`model: ${agent.tier}`, '---', '', GENERATED_MARK, '', agentInstructions(agent, ctx), '');

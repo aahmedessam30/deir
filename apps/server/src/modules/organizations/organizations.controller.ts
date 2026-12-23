@@ -106,7 +106,7 @@ export class OrganizationsController {
     const projects = allScopes(home, orgs).flatMap((org) => listProjects(org, home).filter((p) => canProject(user, 'read', org, p.id)).map((p) => ({ org, p })));
     const byStatus: Record<string, number> = { active: 0, planned: 0, new: 0 };
     for (const { p } of projects) byStatus[p.status ?? 'active'] = (byStatus[p.status ?? 'active'] ?? 0) + 1;
-    const readable = allContexts(home).filter((ctx) => canCtx(user, 'read', ctx));
+    const readable = allContexts(home, this.options.mode === 'server').filter((ctx) => canCtx(user, 'read', ctx));
     const pending = readable.reduce((n, ctx) => n + listApprovals(ctx.project.root, { status: 'pending' }).length, 0);
     const spend = budgetReport(home).filter((r) => canProject(user, 'read', r.company || null, r.project));
     return {

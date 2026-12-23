@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { decide, listApprovals, loadContext, loadRelease, readLock, requestApproval } from '@deir/core';
-import { deir, doneFiles, git, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, doneFiles, finishFeature, git, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 function approveGates(repo: string, slug: string): void {
   const ctx = loadContext(repo);
-  for (const kind of ['G1', 'G2'] as const) {
+  for (const kind of ['G1', 'G2', 'GD'] as const) {
     const a = requestApproval(repo, { kind, feature: slug, title: `${kind} for ${slug}`, requested_by: 'chief-of-staff' });
     decide(ctx, a.id, 'approved', 'chat');
   }
@@ -80,7 +80,7 @@ describe('Definition of Done gate', () => {
     assert.equal(failing.status, 1);
     assert.match(failing.stdout, /a11y = FAIL/, 'a required suite that is not PASS fails the gate');
 
-    writeFiles(repo, doneFiles('contact-form'));
+    finishFeature(repo, 'contact-form');
     const passed = deir(sb, ['gate', '--feature', 'contact-form'], { cwd: repo });
     assert.equal(passed.status, 0, passed.stdout);
     assert.match(passed.stdout, /DoD passed/);
@@ -114,7 +114,7 @@ describe('local git hooks (any git host)', () => {
     assert.match(blocked.stderr, /contact-form cannot go to main/);
 
     approveGates(repo, 'contact-form');
-    writeFiles(repo, doneFiles('contact-form'));
+    finishFeature(repo, 'contact-form');
     const ok = git(sb, repo, ['push', 'origin', 'main'], true);
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stderr, /contact-form passed its Definition of Done/);
@@ -141,7 +141,7 @@ describe('releases', () => {
     assert.equal(deir(sb, ['release', 'add', '1.0.0', 'contact-form'], { cwd: repo }).status, 0);
     assert.equal(deir(sb, ['release', 'ship', '1.0.0'], { cwd: repo }).status, 1);
     approveGates(repo, 'contact-form');
-    writeFiles(repo, doneFiles('contact-form'));
+    finishFeature(repo, 'contact-form');
     const waiting = deir(sb, ['release', 'ship', '1.0.0', '--marketing'], { cwd: repo });
     assert.equal(waiting.status, 1);
     assert.match(waiting.stdout, /waiting for the human's approval/);

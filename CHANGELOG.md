@@ -8,11 +8,78 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **Nothing of your machine goes in git.** Agent files and skills call the CLI `deir` instead of the full node
+  and script paths of your laptop, so a team can commit `.claude/`. A new pre-commit hook, and
+  `deir privacy check [--all]`, refuse a commit that adds `.claude/settings.local.json`, `.deir/local.yaml` or the
+  hook scripts, or that names your home folder, the clone's own path, `DEIR_HOME` or the Deir install.
+- `.deir/local.yaml` holds the settings of one machine. `heavy_lock` moved there from `.deir/project.yaml`
+  (the old place is still read, and the next save moves it).
+- `deir sync` keeps `.claude/settings.local.json` out of git in every clone when no rule of the repo ignores it.
+- Numbered acceptance criteria: spec.md (plan.md in the fix lane) lists each one as `- AC-1: <text>`, numbered from
+  AC-1. `deir ac check` checks the format (exit 1 on a gap, a duplicate or a malformed line), `deir ac list` and
+  `deir ac status` show them. `deir evidence add ... --ac AC-1,AC-2` records a test evidence row in qa.md tagged with
+  the criteria it proves. The Definition of Done fails while a criterion has no passing tagged row
+  ("AC-2 has no passing test") or a failing one. The full lane requires criteria (`dod: { acceptance: required }`),
+  and features already in progress follow the rule too: with none, the Definition of Done says to add `- AC-1: <text>`
+  lines to spec.md, `deir ac check` and the G1/G2 request say it earlier, and no builder can start on the feature. On
+  the other lanes a spec with no criteria is checked as before. The product manager, architect, QA and builders are told to write and tag them.
+- The runner: for an item whose spec has numbered criteria (in a project with a test framework), Deir drives the
+  work from the plan to the merge as a loop and refuses handoffs that break it. QA writes a failing test per
+  criterion before the build and records the files (`deir run tests`, hashed) and the failing runs
+  (`deir evidence add --stage red`); the builders cannot start until every criterion has one. The handoff to review
+  is refused while a criterion is not green or a test file QA wrote changed with no reason (`deir run edit`). The code
+  reviewer and QA give PASS or FAIL per criterion (`- AC-2: FAIL: <reason>`); a FAIL goes straight back to the
+  builders, and after 3 failed rounds the runner stops and waits for you (`deir run resume`, yours only).
+  `deir run next` tells the chief of staff which agent goes next and why; `deir run status` shows each criterion.
+  The Definition of Done asks for the passed round. Features already in progress follow the runner too: `deir run next`
+  names the criteria that need a failing run first. The agents are told their part.
+- **Custom agents.** Add your own agents to an organization from an agent file (Markdown with frontmatter: role,
+  name, description, department, model tier, tools, disallowed tools, permission mode, capabilities). `deir agent
+  add --file <f> | --stdin`, `deir agent copy <existing> <role> --name <Name>`, `deir agent list|show|remove`, and
+  the organization page's Custom agents card (upload, paste, copy an agent, or step by step; owners and admins).
+  They render, pick skills and are guarded like the built-in agents. Only people create or change them: the CLI
+  and the guard refuse agents.
+- **Pages for synced projects on a server.** A project on a server shows what the linked laptops sent:
+  its page (features by stage, approvals, spend, activity, and who synced it and when), each feature's flow, the Office floor and feed, and the sessions board with cost per session. Read
+  only, with the organization's roles: only admins and owners approve or reject. When the server has its own
+  clone too, the laptops' data is still what is shown, never mixed with the clone, and the project page and
+  the sessions board say so. A project no laptop has synced keeps showing the server's clone.
+- The sessions board on a server shows each linked laptop's heavy lock, read only: who holds it, since when and
+  how many wait. A laptop never sends the command, and only sends the lock to servers that say they accept it.
+- A linked laptop also sends each feature's agent states and gate states (never the notes), to servers that
+  say they accept them; older servers get what they got before.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
+- **Two more roles: approver and billing.** An approver decides the gates (G1, G2 and the design gate GD) and
+  works on projects, but decides no budget raise, skill or release, and does not invite people or swap
+  skills. Billing reads and sets budgets, nothing else. Both work for organizations and single projects, in
+  invites, `deir member add --role` and the Team page, whose Roles card now shows the office's own rule table. Stored roles keep working.
 
 ### Changed
 
+- Only owners approve budget raises. Admins could before; they still decide every other approval.
+- A project role adds to the organization role: whatever either allows counts on that project.
+- **Design before code.** Every change people can see, however small, goes through a design step and its
+  critique before a UI builder starts. Khepri, a new UI and UX designer (role `ui-designer`), writes `design.md`
+  with filled Layouts (desktop and phone per section), Type scale, Spacing, Colour, Components and states, Motion
+  and RTL and Arabic text sections, plus at least one desktop and one phone mockup in the feature's `design/`
+  folder (Figma frames exported, or static PNG, SVG or HTML mockups). Bastet reviews it against stated principles
+  and ends `design-review.md` with a verdict. `deir handoff` refuses a handoff to a UI builder (frontend,
+  mobile, desktop, game) until all of that exists, and the Definition of Done checks it too. `deir gate --design`
+  shows what is missing.
+- The design holds only the build of the UI: the architect plans beside the designer, and the backend builder
+  works on the API once the plan allows it. Until the design is ready, the guard refuses the backend builder's
+  file edits to pages, components, templates and styles (`design.ui_files` in `packages/core/data/dod.yaml`).
+- A new gate, **GD**, for your approval of the design of a new page or section (full and design lanes, and a
+  large fix or fast item). Horus requests it like G1 (`deir approval request --kind GD`) and you approve it in
+  chat ("approve the design", "موافق على التصميم"). A small fix skips GD, not the design steps. It holds the UI builders,
+  not the plan or the backend.
+- The fix and fast lanes have design and design review steps for an item that touches UI (`--affects` names
+  frontend, mobile, desktop or game, or no `--affects` on a project with UI).
+- Hathor is now the brand and visual identity designer (role `visual-identity`, on request, writes `brand.md`)
+  and no longer designs pages; Khepri holds `ui-designer`. The design critic's card lists the principles it
+  reviews against and ends with a PASS or FAIL verdict. A roster override in `roster.yaml` keyed by
+  `ui-designer` now applies to Khepri.
 - Deir needs Node.js 24 or newer, and is tested on Node 24 and 26. Node 22 is no longer supported.
 
 ### Fixed

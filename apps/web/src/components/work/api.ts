@@ -13,7 +13,7 @@ export interface BudgetPolicy {
   per_agent?: { daily_usd?: number; monthly_usd?: number };
 }
 
-export type ApprovalKind = 'G1' | 'G2' | 'skill' | 'budget' | 'stack' | 'release' | 'marketing' | 'other';
+export type ApprovalKind = 'G1' | 'G2' | 'GD' | 'skill' | 'budget' | 'stack' | 'release' | 'marketing' | 'other';
 
 export interface Approval {
   id: string;
@@ -74,6 +74,8 @@ export interface ProjectView {
   registry_status: string | null;
   cloned: boolean;
   initialized: boolean;
+  /** On a server: a project shown from what linked laptops synced (null otherwise). */
+  synced?: SyncedSource | null;
   url: string | null;
   notes: string | null;
   stack: Stack | null;
@@ -105,6 +107,7 @@ export interface OrgSummary {
   git_owner: { owner: string; kind: 'user' | 'org' } | null;
   role: Role | null;
   can_manage: boolean;
+  can_manage_budget: boolean;
   budget: BudgetPolicy;
   budget_summary: string;
   spent_today_usd: number;
@@ -234,17 +237,26 @@ export interface ProjectOverview {
   config: { lanes: { allowed: string[]; default_for: Record<string, string> }; has_ui: boolean; runtimes: string[]; stack_pending: boolean } | null;
   features: FeatureRow[];
   releases: Release[];
-  approvals: Approval[];
+  approvals: (Approval & { canDecide: boolean })[];
   org_budget: { budget: BudgetPolicy; summary: string } | null;
   lanes: LaneInfo[];
   agents: ProjectAgent[];
-  can: { decide: boolean; swap: boolean; edit: boolean; manage_budget: boolean; sync?: boolean };
+  can: { swap: boolean; edit: boolean; manage: boolean; manage_budget: boolean; sync?: boolean };
   /** Local mode: whether this laptop is linked to a server and sends this project to it (null on a server). */
   sync?: ProjectSync | null;
   repo?: RepoInfo | null;
   repo_skills?: RepoSkillsView | null;
   departments?: DepartmentView[];
   guard?: GuardView | null;
+}
+
+/** Who synced a project to the server, and when it last changed. */
+export interface SyncedSource {
+  devices: number;
+  people: string[];
+  last_at: string | null;
+  /** The server has its own clone too, which is not what is shown. */
+  server_copy?: boolean;
 }
 
 /** Whether a project goes up to the linked server. */

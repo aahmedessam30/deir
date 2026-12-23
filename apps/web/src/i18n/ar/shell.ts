@@ -51,6 +51,7 @@ export const shell: Dictionary = {
   'Marketing-release': 'تسويق الإصدار',
   'Gate G1 · Spec': 'بوابة G1 · المواصفات',
   'Gate G2 · Plan': 'بوابة G2 · الخطة',
+  'Gate GD · Design': 'بوابة GD · التصميم',
   'Skill swap': 'تبديل مهارة',
   'Budget raise': 'زيادة ميزانية',
   '{project} (standalone)': '{project} (مستقل)',

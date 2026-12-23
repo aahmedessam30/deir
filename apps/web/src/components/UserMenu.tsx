@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth, useUser } from '../auth/AuthProvider';
 import { displayName, ownerLabel, ROLE_LABELS } from '../lib/format';
 import { UserAvatar } from './UserAvatar';
+import { ROLES } from '../lib/api';
 import { cn } from '../lib/cn';
 import { paths } from '../lib/paths';
 import { Icon } from './icons';
@@ -36,7 +37,7 @@ export function UserMenu() {
 
   const roleLabel = user.workspaceOwner ? t('Owner') : (() => {
     const roles = Object.values(user.roles);
-    const top = (['owner', 'admin', 'member', 'viewer'] as const).find((r) => roles.includes(r));
+    const top = ROLES.find((r) => roles.includes(r));
     return top ? t(ROLE_LABELS[top]) : t('Member');
   })();
   const item = 'flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-start text-[13px] text-ink-2 no-underline hover:bg-band hover:text-ink';

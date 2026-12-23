@@ -29,6 +29,8 @@ export interface LedgerEntry {
   source: string;
   /** The Claude Code session the spend came from (hook entries), for cost per session. */
   session?: string;
+  /** On a server: the linked laptop that sent it (null for spend recorded on this machine). */
+  device_id?: string | null;
 }
 
 /** Token usage summed from a transcript. */

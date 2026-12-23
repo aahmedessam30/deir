@@ -118,7 +118,7 @@ describe('GET /api/office', () => {
     assert.equal(o.cloned, true);
     assert.deepEqual(o.departments.map((d) => d.id), ['leadership', 'product', 'design', 'engineering', 'marketing', 'operations']);
     const agents = o.departments.flatMap((d) => d.agents);
-    assert.equal(agents.length, 23);
+    assert.equal(agents.length, 24);
     const by = Object.fromEntries(agents.map((a) => [a.id, a]));
     assert.equal(by['code-reviewer']?.name, 'Maat');
     assert.equal(by['code-reviewer']?.role, 'Code reviewer');
@@ -236,7 +236,7 @@ describe('GET /api/office', () => {
     assert.equal(res.status, 201, await res.text());
     const o = (await (await get(routeApp(sb.deirHome, () => localPrincipal()), '?org=northwind&project=northwind-web')).json()) as OfficeJson;
     assert.equal(o.cloned, false);
-    assert.equal(o.departments.flatMap((d) => d.agents).length, 23);
+    assert.equal(o.departments.flatMap((d) => d.agents).length, 24);
     assert.ok(o.departments.flatMap((d) => d.agents).every((a) => a.status === 'idle' || a.status === 'off'));
     assert.deepEqual(o.recent, []);
   });

@@ -27,14 +27,16 @@ describe('roles', () => {
   const matrix: Record<Role, Action[]> = {
     viewer: ['read'],
     member: ['read', 'request_approval', 'edit_project'],
-    admin: ['read', 'request_approval', 'edit_project', 'decide_approval', 'swap_capability', 'invite_members'],
+    billing: ['read', 'manage_budget'],
+    approver: ['read', 'request_approval', 'edit_project', 'decide_approval'],
+    admin: ['read', 'request_approval', 'edit_project', 'decide_approval', 'swap_capability', 'change_sync', 'invite_members', 'see_team_devices'],
     owner: [...ACTIONS],
   };
-  for (const role of ROLES) {
-    it(`${role}: allows exactly ${matrix[role].join(', ')}`, () => {
+  it('each role allows exactly its actions', () => {
+    for (const role of ROLES) {
       for (const action of ACTIONS) assert.equal(roleAllows(role, action), matrix[role].includes(action), `${role} ${action}`);
-    });
-  }
+    }
+  });
 
   it('applies per organization; non-members can do nothing; the workspace owner owns all', () => {
     const p: Principal = { id: 'u-1', name: 'Mona', workspaceOwner: false, roles: { northwind: 'admin', 'sinai-soft': 'viewer' } };
@@ -224,9 +226,9 @@ describe('CLI and guard for accounts', () => {
   it('deir user add, member add and member list work for a human at a terminal', () => {
     const add = deir(sb, ['user', 'add', '--email', 'sara@example.com', '--name', 'Sara'], { cwd: sb.dir, input: 'sara-password-1\n' });
     assert.equal(add.status, 0, add.stderr);
-    assert.equal(deir(sb, ['member', 'add', '--org', 'northwind', '--email', 'sara@example.com', '--role', 'admin'], { cwd: sb.dir }).status, 0);
+    assert.equal(deir(sb, ['member', 'add', '--org', 'northwind', '--email', 'sara@example.com', '--role', 'approver'], { cwd: sb.dir }).status, 0);
     const list = JSON.parse(deir(sb, ['member', 'list', '--org', 'northwind', '--json'], { cwd: sb.dir }).stdout) as { members: { email: string; role: string }[] };
-    assert.deepEqual(list.members.map((m) => [m.email, m.role]), [['sara@example.com', 'admin']]);
+    assert.deepEqual(list.members.map((m) => [m.email, m.role]), [['sara@example.com', 'approver']]);
     assert.equal(deir(sb, ['member', 'add', '--org', 'northwind', '--email', 'sara@example.com', '--role', 'boss'], { cwd: sb.dir }).status, 64);
     assert.equal(deir(sb, ['member', 'remove', '--org', 'northwind', '--email', 'sara@example.com'], { cwd: sb.dir }).status, 0);
   });

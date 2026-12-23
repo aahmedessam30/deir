@@ -30,7 +30,7 @@ export function ApprovalActions({
   const [note, setNote] = useState('');
 
   if (approval.status !== 'pending') return null;
-  if (!canDecide) return <span className="text-[13px] text-muted">{t('An owner or admin decides this one.')}</span>;
+  if (!canDecide) return <span className="text-[13px] text-muted">{t('An owner, admin or approver decides this one.')}</span>;
 
   async function decide(decision: 'approve' | 'reject', n?: string) {
     setBusy(decision);

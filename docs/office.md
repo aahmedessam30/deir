@@ -156,7 +156,7 @@ office keeps it in step with the server, both ways:
   that you are a member of. Only metadata is sent: never code, diffs, file names, prompts, transcripts, the
   text of agent messages or notes, commands, or where the repo is on your disk. An approval's title is sent
   (cut to 200 characters) so it can be decided on the server; its note is not.
-- **Down.** When an owner or admin decides one of your approvals on the server, the decision reaches your
+- **Down.** When an owner, admin or approver decides one of your approvals on the server, the decision reaches your
   laptop within seconds while its office runs, and counts like any other (source `server`).
 - **Offline.** Changes are queued in `deir.db` even when the office is stopped (a hook or the CLI writing is
   enough) and go up, in order, when the server can be reached again; nothing is dropped. Decisions made on the
@@ -180,23 +180,36 @@ here; turning it back on sends what waited, each change once. API: `POST .../pro
 
 ### Roles
 
-Per organization. The workspace owner is owner of every organization.
+Per organization, or per project. The workspace owner is owner of every organization. Six roles, strongest
+first: owner, admin, approver, billing, member, viewer. approver and billing are narrow: an approver decides
+approvals without managing people or skills; billing reads and sets budgets, nothing else.
 
-| Action | viewer | member | admin | owner |
-| --- | :-: | :-: | :-: | :-: |
-| read (projects, features, approvals, budget, events) | yes | yes | yes | yes |
-| request_approval | | yes | yes | yes |
-| edit_project | | yes | yes | yes |
-| decide_approval (approve or reject a gate, a skill, a budget raise, a release) | | | yes | yes |
-| swap_capability (swap a skill; the swap still waits for an approval) | | | yes | yes |
-| manage_members | | | | yes |
-| manage_org (budgets, rename, delete) | | | | yes |
+| Action | viewer | member | billing | approver | admin | owner |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| read (projects, features, approvals, budget, events) | yes | yes | yes | yes | yes | yes |
+| request_approval (also: sync a laptop's work up to the server) | | yes | | yes | yes | yes |
+| edit_project | | yes | | yes | yes | yes |
+| decide_approval (approve or reject a gate, a skill, a budget raise, a release) | | | | yes | yes | yes |
+| swap_capability (swap a skill; the swap still waits for an approval) | | | | | yes | yes |
+| change_sync (turn a project's sync on or off) | | | | | yes | yes |
+| manage_budget (set or clear budgets) | | | yes | | | yes |
+| invite_members (see below) | | | | | yes | yes |
+| see_team_devices (see and revoke devices of people ranked no higher) | | | | | yes | yes |
+| manage_members | | | | | | yes |
+| manage_org (staffing, flows, sessions, new projects, rename, delete) | | | | | | yes |
 
-The rules are one table in `packages/core/src/permissions.ts` (`can`, `roleAllows`). Today the office checks
-read, decide_approval, swap_capability, manage_members and manage_org (setting budgets:
-`PUT /api/companies/<org>/budget`, `PUT|DELETE /api/companies/<org>/projects/<id>/budget`); request_approval
-and edit_project have no office route yet (agents request approvals through the CLI in the repo, and there is no delete).
+The rules are one table in `packages/core/src/permissions.ts` (`can`, `canProject`, `roleAllows`); the Team
+page draws the same table, sent with `GET /api/companies/<org>/members` as `roleTable`. Setting budgets is
+`PUT /api/companies/<org>/budget` and `PUT|DELETE /api/companies/<org>/projects/<id>/budget`.
+
+- **Rank.** The order above is the rank. Nobody sees or revokes the devices of someone ranked above them.
+- **Invites.** Owners invite with any role. Admins give only roles that can do nothing an admin cannot: viewer,
+  member, approver and admin (never owner, and never billing, since admins do not set budgets).
+- **Project roles** add to the organization role: on a project, whatever either role allows counts. A member of
+  Northwind with billing on one project sets that project's budget and still edits it.
+
 Roles apply to the office only: in a terminal or in Claude Code you act as the local owner, as before.
+`deir member add --role` takes any of the six.
 
 ## The Office floor
 

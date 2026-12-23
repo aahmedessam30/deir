@@ -14,21 +14,27 @@ import { deir, initProject, sandbox, type Sandbox } from './helpers.js';
 
 const base = 'http://office.test';
 
-/** The people of the matrix: the workspace owner, each organization role, each project role, an outsider. */
-const PEOPLE = ['ws', 'owner', 'admin', 'member', 'viewer', 'pOwner', 'pAdmin', 'pViewer', 'outsider'] as const;
+/**
+ * The people of the matrix: the workspace owner, each organization role, each project role, an outsider.
+ * pBilling is a member of the organization with billing on the project: both roles count there.
+ */
+const PEOPLE = ['ws', 'owner', 'admin', 'approver', 'billing', 'member', 'viewer', 'pOwner', 'pAdmin', 'pApprover', 'pBilling', 'pViewer', 'outsider'] as const;
 type Person = (typeof PEOPLE)[number];
 
-const ORG_ROLE: Partial<Record<Person, Role>> = { owner: 'owner', admin: 'admin', member: 'member', viewer: 'viewer' };
-const PROJECT_ROLE: Partial<Record<Person, Role>> = { pOwner: 'owner', pAdmin: 'admin', pViewer: 'viewer' };
+const ORG_ROLE: Partial<Record<Person, Role>> = { owner: 'owner', admin: 'admin', approver: 'approver', billing: 'billing', member: 'member', viewer: 'viewer', pBilling: 'member' };
+const PROJECT_ROLE: Partial<Record<Person, Role>> = { pOwner: 'owner', pAdmin: 'admin', pApprover: 'approver', pBilling: 'billing', pViewer: 'viewer' };
 
 // Who may, by the rule each route uses.
 const WS: Person[] = ['ws'];
 const ORG_MANAGE: Person[] = ['ws', 'owner'];
+const ORG_BUDGET: Person[] = ['ws', 'owner', 'billing'];
 const PROJECT_MANAGE: Person[] = ['ws', 'owner', 'pOwner'];
+const PROJECT_BUDGET: Person[] = [...PROJECT_MANAGE, 'billing', 'pBilling'];
 const PROJECT_SWAP: Person[] = ['ws', 'owner', 'admin', 'pOwner', 'pAdmin'];
+const PROJECT_DECIDE: Person[] = [...PROJECT_SWAP, 'approver', 'pApprover'];
 const ORG_ADMIN: Person[] = ['ws', 'owner', 'admin'];
-const ORG_READ: Person[] = ['ws', 'owner', 'admin', 'member', 'viewer'];
-const PROJECT_READ: Person[] = [...ORG_READ, 'pOwner', 'pAdmin', 'pViewer'];
+const ORG_READ: Person[] = ['ws', 'owner', 'admin', 'approver', 'billing', 'member', 'viewer', 'pBilling'];
+const PROJECT_READ: Person[] = [...ORG_READ, 'pOwner', 'pAdmin', 'pApprover', 'pViewer'];
 
 interface Case {
   method: string;
@@ -61,12 +67,15 @@ const writes = (): Case[] => [
   // Organization owners.
   { method: 'POST', url: '/api/projects', body: { org: 'northwind' }, allowed: ORG_MANAGE, allowedStatus: 400 },
   { method: 'POST', url: '/api/projects/validate-path', body: { org: 'northwind', path: '' }, allowed: ORG_MANAGE },
-  { method: 'PUT', url: '/api/companies/northwind/budget', body: {}, allowed: ORG_MANAGE, allowedStatus: 400 },
+  { method: 'PUT', url: '/api/companies/northwind/budget', body: {}, allowed: ORG_BUDGET, allowedStatus: 400 },
   { method: 'POST', url: '/api/companies/northwind/members', body: { email: 'nobody@example.com', role: 'viewer' }, allowed: ORG_MANAGE, allowedStatus: 404 },
   { method: 'DELETE', url: '/api/companies/northwind/members/u-nobody', allowed: ORG_MANAGE, allowedStatus: 404 },
   // Invites: owners and admins (admins never as owner); reset links: the workspace owner.
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'viewer' }, allowed: ORG_ADMIN, allowedStatus: 400 },
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'owner' }, allowed: ORG_MANAGE, allowedStatus: 400 },
+  // Admins give only roles that can do nothing they cannot: approver yes, billing (budgets) no.
+  { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'approver' }, allowed: ORG_ADMIN, allowedStatus: 400 },
+  { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'billing' }, allowed: ORG_MANAGE, allowedStatus: 400 },
   { method: 'DELETE', url: '/api/companies/northwind/invites/inv-nope', allowed: ORG_ADMIN, allowedStatus: 404 },
   { method: 'POST', url: '/api/users/u-nobody/reset-link', allowed: WS, allowedStatus: 404 },
   // Owners of the project (organization owners and project owners), in both URL forms.
@@ -80,16 +89,16 @@ const writes = (): Case[] => [
       { method: 'POST', url: `${p}/features/contact-form/preview${q}`, body: { url: 'ftp://example.com' }, allowed: PROJECT_MANAGE, allowedStatus: 400 },
       { method: 'POST', url: `${p}/sessions/no-such-feature/cleanup${q}`, allowed: PROJECT_MANAGE },
       { method: 'POST', url: `${p}/heavy/release${q}`, allowed: PROJECT_MANAGE },
-      { method: 'PUT', url: `${p}/budget${q}`, body: {}, allowed: PROJECT_MANAGE, allowedStatus: 400 },
-      { method: 'DELETE', url: `${p}/budget${q}`, allowed: PROJECT_MANAGE },
+      { method: 'PUT', url: `${p}/budget${q}`, body: {}, allowed: PROJECT_BUDGET, allowedStatus: 400 },
+      { method: 'DELETE', url: `${p}/budget${q}`, allowed: PROJECT_BUDGET },
       { method: 'POST', url: `${p}/members${q}`, body: { email: 'nobody@example.com', role: 'viewer' }, allowed: PROJECT_MANAGE, allowedStatus: 404 },
       { method: 'DELETE', url: `${p}/members/u-nobody${q}`, allowed: PROJECT_MANAGE, allowedStatus: 404 },
       { method: 'POST', url: `${p}/capabilities/docs/swap${q}`, body: {}, allowed: PROJECT_SWAP, allowedStatus: 400 },
       { method: 'POST', url: `${p}/capabilities/docs/skills${q}`, body: {}, allowed: PROJECT_SWAP, allowedStatus: 400 },
     ];
   }),
-  // Deciding approvals and choosing skills: admins and up, on the organization or the project.
-  { method: 'POST', url: `/api/approvals/${decided}/decide`, body: { decision: 'approve' }, allowed: PROJECT_SWAP, allowedStatus: 409, refused: [403, 404] },
+  // Deciding approvals: approvers, admins and up; choosing skills: admins and up; on the organization or the project.
+  { method: 'POST', url: `/api/approvals/${decided}/decide`, body: { decision: 'approve' }, allowed: PROJECT_DECIDE, allowedStatus: 409, refused: [403, 404] },
   { method: 'POST', url: '/api/skills/proposals/nope/accept', body: { org: 'northwind', project: 'willow-studio' }, allowed: PROJECT_SWAP, allowedStatus: 400 },
   // A project nobody holds a project role on: only organization roles reach it.
   { method: 'POST', url: '/api/skills/discover', body: { org: 'northwind', project: 'no-such-project' }, allowed: ORG_ADMIN, allowedStatus: 404 },

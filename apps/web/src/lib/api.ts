@@ -159,8 +159,30 @@ export function errorMessage(e: unknown): string {
 // ---- Types of the server API (apps/server/src/modules) ----
 
 export type Mode = 'local' | 'server';
-export type Role = 'owner' | 'admin' | 'member' | 'viewer';
-export const ROLES: readonly Role[] = ['owner', 'admin', 'member', 'viewer'];
+/** Account roles, strongest first (the rank order of ROLES in packages/core/src/permissions.ts). */
+export type Role = 'owner' | 'admin' | 'approver' | 'billing' | 'member' | 'viewer';
+export const ROLES: readonly Role[] = ['owner', 'admin', 'approver', 'billing', 'member', 'viewer'];
+
+/** What a role may do (ACTIONS in packages/core/src/permissions.ts). */
+export type Action =
+  | 'read'
+  | 'request_approval'
+  | 'edit_project'
+  | 'decide_approval'
+  | 'swap_capability'
+  | 'change_sync'
+  | 'manage_budget'
+  | 'invite_members'
+  | 'see_team_devices'
+  | 'manage_members'
+  | 'manage_org';
+
+/** One row of the office's rule table: a role, its rank (0 is the weakest) and what it may do. */
+export interface RoleRule {
+  role: Role;
+  rank: number;
+  actions: Action[];
+}
 
 /** The signed-in person as /api/auth/me returns it. */
 export interface Principal {
@@ -276,7 +298,7 @@ export const account = {
 
 export const org = {
   list: () => api<Company[]>('/api/companies'),
-  members: (id: string) => api<{ org: string; canManage: boolean; members: Member[] }>(`/api/companies/${encodeURIComponent(id)}/members`),
+  members: (id: string) => api<{ org: string; canManage: boolean; roleTable: RoleRule[]; members: Member[] }>(`/api/companies/${encodeURIComponent(id)}/members`),
   setMember: (id: string, who: { email?: string; userId?: string }, role: Role) =>
     api<Member>(`/api/companies/${encodeURIComponent(id)}/members`, { method: 'POST', body: { ...who, role } }),
   removeMember: (id: string, userId: string) =>

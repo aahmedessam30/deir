@@ -14,6 +14,8 @@ const COMMON: Dictionary = {
   Standalone: 'مستقل',
   Owner: 'المالك',
   Admin: 'مسؤول',
+  Approver: 'معتمِد',
+  Billing: 'الفوترة',
   Unlimited: 'بلا حد',
   Build: 'البناء',
   QA: 'ضمان الجودة (QA)',

@@ -88,7 +88,7 @@ export default function Settings() {
   const budgetRows = budget.data
     ? [
         ...budget.data.organizations.flatMap((o) => [
-          { key: o.id, name: o.name, isOrg: true, kind: t('Organization'), policy: o.budget, can: o.can_manage, save: (p: BudgetPolicy) => workApi.setOrgBudget(o.id, p), note: t('Covers the organization as a whole.') },
+          { key: o.id, name: o.name, isOrg: true, kind: t('Organization'), policy: o.budget, can: o.can_manage_budget, save: (p: BudgetPolicy) => workApi.setOrgBudget(o.id, p), note: t('Covers the organization as a whole.') },
           ...o.projects.map((p) => ({
             key: `${o.id}/${p.id}`,
             name: p.id,

@@ -11,7 +11,7 @@
 import { Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
   buildSessionBoard, canProject, nameUnnamedSessions, cleanupFeatureSession, eventStore, findProjectEntry, listApprovals, loadCompany, loadContext, loadScope,
-  releaseHeavyLock, roleInProject, settleSessionBoard, type AgentDef, type Company, type DeirEvent, type Principal,
+  releaseHeavyLock, settleSessionBoard, type AgentDef, type Company, type DeirEvent, type Principal,
 } from '@deir/core';
 import { needProject, projectContext } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -141,7 +141,8 @@ export class OfficeController {
     needProject(user, 'read', org, project);
     const ctx = projectContext(this.home, org, project);
     const built = buildSessionBoard(ctx.project, { home: this.home });
-    const viewer = roleInProject(user, org, project) === 'viewer';
+    // Read-only roles (viewer, billing) look at the board without writing to it.
+    const viewer = !canProject(user, 'edit_project', org, project);
     // A session whose hooks never recorded a name gets the title Claude Code keeps for it, when it has one.
     const board = { ...built, cards: nameUnnamedSessions(ctx.project.root, built.cards, { record: !viewer }) };
     const cleaned = viewer ? [] : settleSessionBoard(ctx.project.root, board);

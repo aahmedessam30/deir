@@ -89,7 +89,7 @@ export class BudgetController {
 
   @Put('companies/:org/budget')
   setOrg(@User() user: Principal, @Param('org') org: string, @Body() body: unknown): unknown {
-    need(user, 'manage_org', org);
+    need(user, 'manage_budget', org);
     if (!companyExists(org, this.home)) throw new HttpError(404, `no company ${org}`);
     const policy = budgetOf(body);
     setCompanyBudget(org, policy, this.home);
@@ -117,7 +117,7 @@ export class BudgetController {
   }
 
   private setProject(user: Principal, org: string | null, project: string, body: unknown): unknown {
-    needProject(user, 'manage_org', org, project);
+    needProject(user, 'manage_budget', org, project);
     if (!findProjectEntry(org, project, this.home)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
     const policy = budgetOf(body);
     setProjectBudget(org, project, policy, this.home);
@@ -125,7 +125,7 @@ export class BudgetController {
   }
 
   private clearProject(user: Principal, org: string | null, project: string): unknown {
-    needProject(user, 'manage_org', org, project);
+    needProject(user, 'manage_budget', org, project);
     if (!findProjectEntry(org, project, this.home)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
     setProjectBudget(org, project, undefined, this.home);
     return { ok: true, message: 'the project now uses its project.yaml budget, or none (unlimited)' };

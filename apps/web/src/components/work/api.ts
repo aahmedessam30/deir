@@ -105,6 +105,7 @@ export interface OrgSummary {
   git_owner: { owner: string; kind: 'user' | 'org' } | null;
   role: Role | null;
   can_manage: boolean;
+  can_manage_budget: boolean;
   budget: BudgetPolicy;
   budget_summary: string;
   spent_today_usd: number;
@@ -238,7 +239,7 @@ export interface ProjectOverview {
   org_budget: { budget: BudgetPolicy; summary: string } | null;
   lanes: LaneInfo[];
   agents: ProjectAgent[];
-  can: { decide: boolean; swap: boolean; edit: boolean; manage_budget: boolean; sync?: boolean };
+  can: { decide: boolean; swap: boolean; edit: boolean; manage: boolean; manage_budget: boolean; sync?: boolean };
   /** Local mode: whether this laptop is linked to a server and sends this project to it (null on a server). */
   sync?: ProjectSync | null;
   repo?: RepoInfo | null;

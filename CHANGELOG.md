@@ -10,9 +10,15 @@ Every notable change to Deir is recorded here. The format follows
 
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
+- **Two more roles: approver and billing.** An approver decides approvals (G1, G2, skills, budget raises,
+  releases) and works on projects, but does not invite people or swap skills. Billing reads and sets budgets,
+  nothing else. Both work for organizations and single projects, in invites, `deir member add --role` and the
+  Team page, whose Roles card now shows the office's own rule table. Stored roles keep working.
 
 ### Changed
 
+- A project role adds to the organization role: whatever either allows counts on that project.
+- Admins invite with roles that can do nothing an admin cannot (not owner, not billing).
 - Deir needs Node.js 24 or newer, and is tested on Node 24 and 26. Node 22 is no longer supported.
 
 ### Fixed

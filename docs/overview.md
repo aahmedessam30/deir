@@ -94,7 +94,7 @@ pause, the Stop hook says so in one line ("<slug> waits for the human's approval
 listing the whole Definition of Done; a written spec whose G1 is not requested yet gets the command to request it.
 
 The dashboard (`deir office`) has Approve and Reject buttons (source `dashboard`; in server mode only
-admins and owners of that organization see and can use them). `deir approval decide`
+approvers, admins and owners of that organization see and can use them). `deir approval decide`
 exists for a human at a terminal (source `cli`); it refuses to run inside an agent session, and the guard
 blocks agents from running it or from writing the state database `deir.db`, `capabilities.lock.json`,
 `.deir/capabilities.yaml` or the hook settings.

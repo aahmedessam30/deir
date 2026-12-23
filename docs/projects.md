@@ -55,8 +55,8 @@ A project does not have to belong to an organization. A standalone project lives
   Set it with `deir budget set limited --monthly 20 --project side-notes` (no `--org`), or
   `PUT /api/projects/side-notes/budget`.
 - **Who can reach it**: the workspace owner, and people given a role on that project. Project
-  membership works for any project and uses the same roles (owner, admin, member, viewer): on a project
-  of an organization, the stronger of a person's organization role and project role counts; on a
+  membership works for any project and uses the same roles (owner, admin, approver, billing, member, viewer): on a project
+  of an organization, whatever either the organization role or the project role allows counts; on a
   standalone project, only the project role. `deir member add --project side-notes --email sara@example.com --role admin`
   (add `--org <id>` for a project of an organization), or `GET|POST /api/projects/<id>/members` and
   `DELETE /api/projects/<id>/members/<userId>` (the same under `/api/companies/<org>/projects/<id>/`).

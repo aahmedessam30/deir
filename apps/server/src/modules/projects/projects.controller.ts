@@ -16,10 +16,7 @@ import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 const ORG = 'companies/:org/projects/:project';
 
 /** Owners and admins of the project (organization or project role) may turn its sync off and on. */
-const canSync = (user: Principal, org: string | null, project: string): boolean => {
-  const role = roleInProject(user, org, project);
-  return role === 'owner' || role === 'admin';
-};
+const canSync = (user: Principal, org: string | null, project: string): boolean => canProject(user, 'change_sync', org, project);
 
 /** Whether this laptop is linked and whether the project goes up to the server. */
 const syncView = (home: string, org: string | null, project: string) => ({
@@ -279,7 +276,8 @@ export class ProjectsController {
         decide: canProject(user, 'decide_approval', org, project),
         swap: canProject(user, 'swap_capability', org, project),
         edit: canProject(user, 'edit_project', org, project),
-        manage_budget: canProject(user, 'manage_org', org, project),
+        manage: canProject(user, 'manage_org', org, project),
+        manage_budget: canProject(user, 'manage_budget', org, project),
         sync: canSync(user, org, project),
       },
       sync: this.options.mode === 'local' ? syncView(home, org, project) : null,

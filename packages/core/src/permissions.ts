@@ -1,44 +1,75 @@
-// Roles and permissions. One small rule table: owner > admin > member > viewer, per organization.
-// Pure functions, so the office, the CLI and a future server all ask the same question: can(...).
+// Roles and permissions. One rule table (ALLOWED) says what each role may do in an organization or on a
+// project; the office, the CLI, the server and the dashboard (through the members list) all read it.
+// Pure functions, so every caller asks the same question: can(...).
 
-/** Roles a person can have in an organization, strongest first. */
-export const ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
+/**
+ * Roles a person can have in an organization or on a project, strongest first. The order is the rank: nobody
+ * sees or revokes the devices of someone ranked above them, and of two roles the earlier one is "stronger".
+ * approver and billing are narrow roles: an approver decides approvals but manages no people; billing sets
+ * budgets and reads, nothing else.
+ */
+export const ROLES = ['owner', 'admin', 'approver', 'billing', 'member', 'viewer'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Things a person can do in an organization. */
 export const ACTIONS = [
   'read',
   'request_approval',
+  'edit_project',
   'decide_approval',
   'swap_capability',
+  'change_sync',
+  'manage_budget',
   'invite_members',
+  'see_team_devices',
   'manage_members',
   'manage_org',
-  'edit_project',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
 /**
- * The rule table. viewer reads; member also requests approvals and edits projects; admin also decides
- * approvals, swaps skills and invites people (never as owner: inviteRoles); owner also manages members and
- * the organization itself (rename, delete).
+ * The rule table, the only one. viewer reads; member also requests approvals and edits projects; billing reads
+ * and sets budgets; approver is a member who also decides approvals; admin also swaps skills, turns a project's
+ * sync on or off, invites people (inviteRoles) and sees the devices of the people it outranks; owner also sets
+ * budgets, manages members and the organization itself (staffing, flows, sessions, rename, delete).
  */
 const ALLOWED: Record<Role, readonly Action[]> = {
   viewer: ['read'],
   member: ['read', 'request_approval', 'edit_project'],
-  admin: ['read', 'request_approval', 'edit_project', 'decide_approval', 'swap_capability', 'invite_members'],
-  owner: ['read', 'request_approval', 'edit_project', 'decide_approval', 'swap_capability', 'invite_members', 'manage_members', 'manage_org'],
+  billing: ['read', 'manage_budget'],
+  approver: ['read', 'request_approval', 'edit_project', 'decide_approval'],
+  admin: ['read', 'request_approval', 'edit_project', 'decide_approval', 'swap_capability', 'change_sync', 'invite_members', 'see_team_devices'],
+  owner: [...ACTIONS],
 };
 
+/** One row of the rule table, as the dashboard shows it: a role, its rank (0 is the weakest) and what it may do. */
+export interface RoleRule {
+  role: Role;
+  rank: number;
+  actions: Action[];
+}
+
+/** The rule table, weakest role first. */
+export function roleTable(): RoleRule[] {
+  return [...ROLES].reverse().map((role) => ({ role, rank: roleRank(role), actions: actionsOf(role) }));
+}
+
+/** A role's rank: 0 for the weakest (viewer), higher is stronger. */
+export function roleRank(role: Role): number {
+  return ROLES.length - 1 - ROLES.indexOf(role);
+}
+
 /**
- * The roles a person may give with an invite to an organization: an owner (or the workspace owner) any role,
- * an admin any role but owner (admins do everything except changing owners), anyone else none.
+ * The roles a person may give with an invite to an organization. Someone who can invite gives only roles that
+ * can do nothing they cannot, and owner only if they manage members: an owner (or the workspace owner) any
+ * role, an admin any role but owner and billing (billing sets budgets, which admins do not), anyone else none.
  */
 export function inviteRoles(user: Principal | null | undefined, org: string): Role[] {
   if (!user) return [];
   const role = roleIn(user, org);
   if (!role || !roleAllows(role, 'invite_members')) return [];
-  return roleAllows(role, 'manage_members') ? [...ROLES] : ROLES.filter((r) => r !== 'owner');
+  if (roleAllows(role, 'manage_members')) return [...ROLES];
+  return ROLES.filter((r) => r !== 'owner' && ALLOWED[r].every((a) => roleAllows(role, a)));
 }
 
 /** True for a known role. */
@@ -119,13 +150,16 @@ export function roleInProject(user: Principal, org: string | null, project: stri
 
 /**
  * Can this person do this action on this project? For a project of an organization, their organization
- * role or their project role; for a standalone project (org null), only the workspace owner and explicit
+ * role or their project role (either one allowing it is enough); for a standalone project (org null), only the workspace owner and explicit
  * project members.
  */
 export function canProject(user: Principal | null | undefined, action: Action, org: string | null, project: string): boolean {
   if (!user) return false;
-  const role = roleInProject(user, org, project);
-  return role !== null && roleAllows(role, action);
+  if (user.workspaceOwner) return true;
+  // Either role counts: a narrow role (billing) does not hide what the other role allows, and the other way round.
+  const orgRole = org ? user.roles[org] ?? null : null;
+  const projectRole = user.projectRoles?.[projectRoleKey(org, project)] ?? null;
+  return [orgRole, projectRole].some((r) => r !== null && roleAllows(r, action));
 }
 
 /** The id recorded for the local workspace owner (local mode, chat and terminal decisions). */

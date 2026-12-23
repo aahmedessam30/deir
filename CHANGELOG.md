@@ -6,6 +6,10 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Deir needs Node.js 24 or newer, and is tested on Node 24 and 26. Node 22 is no longer supported.
+
 ## 0.1.1 - 2026-12-23
 
 ### Added

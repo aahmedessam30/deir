@@ -16,7 +16,7 @@ The dates follow the work, not a calendar: a release is cut when its checks belo
 
 ## How a release is cut
 
-1. **Green CI on `develop`**: every job (Ubuntu, Windows and macOS on Node 22 and 24).
+1. **Green CI on `develop`**: every job (Ubuntu, Windows and macOS on Node 24 and 26).
 2. **A real test on a project**: install from a clean clone as the README says, run the office, and take one
    feature through the flow with live agents.
 3. **A release branch** off `develop`: `git switch -c release/x.y.z develop`. Only release work goes there: the

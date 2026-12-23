@@ -2,7 +2,7 @@
 
 ## Install
 
-You need **Node.js 22.13 or newer** (with npm), **git**, and an AI coding tool for the agents. Deir supports
+You need **Node.js 24 or newer** (tested on 24 and 26) (with npm), **git**, and an AI coding tool for the agents. Deir supports
 **Claude Code** with the fullest integration (hooks and gates); **Codex**, **Gemini CLI**, **Cursor** and
 other `AGENTS.md` tools work too, alone or mixed.
 

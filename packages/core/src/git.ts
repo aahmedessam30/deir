@@ -28,7 +28,7 @@ export function isGitRepo(dir: string): boolean {
 }
 
 const MAIN_BRANCHES = new Set(['main', 'master']);
-const HOOKS = ['pre-push', 'pre-merge-commit'] as const;
+const HOOKS = ['pre-commit', 'pre-push', 'pre-merge-commit'] as const;
 
 function shQuote(p: string): string {
   return `"${p.replace(/\\/g, '/').replace(/(["$`])/g, '\\$1')}"`;
@@ -51,6 +51,10 @@ export function installGitHooks(root: string, cli: CliInvocation, opts: { force?
   }
   const current = git(root, ['config', '--get', 'core.hooksPath']).stdout;
   const wanted = '.deir/githooks';
+  // The same folder written as an absolute path is ours too.
+  if (current && path.resolve(root, current).toLowerCase() === path.resolve(dir).toLowerCase()) {
+    return { installed: true, message: `git hooks installed (${HOOKS.join(', ')}) via core.hooksPath=${current}` };
+  }
   if (current && current !== wanted && !opts.force) {
     return { installed: false, message: `core.hooksPath is already "${current}". Re-run with --force to switch it to ${wanted} (or call deir from your existing hooks).` };
   }
@@ -274,4 +278,35 @@ export function clearGitExclude(root: string): void {
   const end = start >= 0 ? s.indexOf(EXCLUDE_END, start) : -1;
   if (start < 0 || end < 0) return;
   fs.writeFileSync(file, `${(s.slice(0, start) + s.slice(end + EXCLUDE_END.length)).replace(/\n{3,}/g, '\n\n').replace(/\s*$/, '')}\n`);
+}
+
+const LOCAL_BEGIN = '# >>> deir: files of this machine only (local settings with its paths; never committed)';
+const LOCAL_END = '# <<< deir local';
+
+/**
+ * Keep files of this machine (such as .claude/settings.local.json, whose hooks name paths on this laptop) out of
+ * git in this clone, in their own block of .git/info/exclude. A file that is tracked, or already ignored by a
+ * rule of the repo, is left alone. Returns the paths listed, or null outside a git repo.
+ */
+export function ensureLocalIgnored(root: string, files: string[]): string[] | null {
+  const common = git(root, ['rev-parse', '--git-common-dir']);
+  if (common.status !== 0 || !common.stdout) return null;
+  const file = path.join(path.resolve(root, common.stdout), 'info', 'exclude');
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const start = before.indexOf(LOCAL_BEGIN);
+  const end = start >= 0 ? before.indexOf(LOCAL_END, start) : -1;
+  const rest = start >= 0 && end >= 0 ? before.slice(0, start) + before.slice(end + LOCAL_END.length).replace(/^\r?\n/, '') : before;
+  const tracked = new Set(git(root, ['ls-files', '-z']).stdout.split('\0').filter(Boolean));
+  // Judge "already ignored" without our own block, so a rule of the repo is what counts.
+  if (rest !== before) fs.writeFileSync(file, rest);
+  const paths = [...new Set(files.map((p) => p.replace(/\\/g, '/')))]
+    .filter((p) => !tracked.has(p) && git(root, ['check-ignore', '-q', '--no-index', p]).status !== 0)
+    .sort();
+  const block = paths.length ? [LOCAL_BEGIN, ...paths.map((p) => `/${p}`), LOCAL_END].join('\n') : '';
+  const next = block ? `${rest.replace(/\s*$/, '')}${rest.trim() ? '\n\n' : ''}${block}\n` : rest;
+  if (next !== (rest !== before ? rest : before)) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, next);
+  }
+  return paths;
 }

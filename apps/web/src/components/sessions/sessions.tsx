@@ -74,12 +74,15 @@ export interface SessionBoardData {
   cards: SessionCard[];
   finished: SessionCard[];
   heavy: { holder: HeavyRecord | null; waiting: HeavyRecord[] };
-  machine: { total_gb: number; free_gb: number };
-  settings: SessionSettings;
+  /** Null for a synced project on a server: the laptop's machine and session rules stay there. */
+  machine: { total_gb: number; free_gb: number } | null;
+  settings: SessionSettings | null;
   cleaned: { feature: string; message: string }[];
   canManage: boolean;
   /** The session settings are the workspace owner's (POST /api/preferences). */
   canChangeSettings: boolean;
+  /** A synced project on a server: the board shows what the laptops sent, read only. */
+  synced?: boolean;
 }
 
 /** The project's sessions board, reloaded every 30 seconds and when `reload` is called (on events). */
@@ -396,7 +399,7 @@ function MoreTabs({ cards, markIndex, onSelect, className }: { cards: SessionCar
 
 
 /** This machine's memory, for information: sessions are not limited by it. */
-function RamMeter({ m }: { m: SessionBoardData['machine'] }) {
+function RamMeter({ m }: { m: NonNullable<SessionBoardData['machine']> }) {
   const used = m.total_gb ? Math.min(100, Math.max(0, ((m.total_gb - m.free_gb) / m.total_gb) * 100)) : 0;
   return (
     <section aria-labelledby="ram-head" className="flex flex-col gap-2 rounded-card border border-line bg-band p-3">
@@ -536,7 +539,7 @@ export function LockCard({
   );
 }
 
-function CardView({ c, index, canManage, onCleanup, onFollow, busy, nameOf }: { c: SessionCard; index: number | null; canManage: boolean; onCleanup?: () => void; onFollow?: () => void; busy?: boolean; nameOf?: (role: string) => string }) {
+function CardView({ c, index, canManage, onCleanup, onFollow, busy, nameOf, synced }: { c: SessionCard; index: number | null; canManage: boolean; onCleanup?: () => void; onFollow?: () => void; busy?: boolean; nameOf?: (role: string) => string; /** From a laptop: its PR and preview are not known here. */ synced?: boolean }) {
   // The agents it brought in: its sub-agents and handoffs, not the role the session itself runs as.
   const agents = c.members.filter((r) => r !== c.role && r !== 'deir' && !r.startsWith('human'));
   const color = index === null ? 'var(--color-line-strong)' : markOf(index).color;
@@ -565,7 +568,7 @@ function CardView({ c, index, canManage, onCleanup, onFollow, busy, nameOf }: { 
             <dd className="m-0 truncate font-mono text-xs" title={c.worktree ?? c.cwd}>{c.branch}</dd>
           </>
         ) : null}
-        {c.feature ? (
+        {c.feature && !synced ? (
           <>
             <dt className="text-muted">{t('PR')}</dt>
             <dd className="m-0">
@@ -716,14 +719,18 @@ export function SessionsBoard({
           {!data && !error ? <p className="m-0 text-muted">{t('Loading the sessions…')}</p> : null}
           {data ? (
             <>
-              <LockCard heavy={data.heavy} cards={data.cards} canManage={data.canManage} org={org} project={project} onChanged={onChanged} />
-              <RamMeter m={data.machine} />
-              <p className="m-0 rounded-btn bg-band px-3 py-2 text-[13px]">
-                {t('To start a work session, run this in your terminal. It gets its own worktree and branch and starts at once:')}{' '}
-                <code dir="ltr" className="font-mono text-xs">deir session start &lt;feature&gt;</code>
-              </p>
+              {data.synced ? null : <LockCard heavy={data.heavy} cards={data.cards} canManage={data.canManage} org={org} project={project} onChanged={onChanged} />}
+              {data.machine ? <RamMeter m={data.machine} /> : null}
+              {data.synced ? (
+                <p className="m-0 rounded-btn bg-band px-3 py-2 text-[13px]">{t('Synced from the linked laptops: read only here. Sessions start and are cleaned up on the laptop.')}</p>
+              ) : (
+                <p className="m-0 rounded-btn bg-band px-3 py-2 text-[13px]">
+                  {t('To start a work session, run this in your terminal. It gets its own worktree and branch and starts at once:')}{' '}
+                  <code dir="ltr" className="font-mono text-xs">deir session start &lt;feature&gt;</code>
+                </p>
+              )}
               {data.cards.map((c, i) => (
-                <CardView key={c.id} c={c} index={i} canManage={data.canManage} onFollow={() => onFollow(c.id)} nameOf={nameOf} />
+                <CardView key={c.id} c={c} index={i} canManage={data.canManage} onFollow={() => onFollow(c.id)} nameOf={nameOf} synced={data.synced} />
               ))}
               {!data.cards.length ? <p className="m-0 text-muted">{t('No open sessions right now.')}</p> : null}
 
@@ -731,18 +738,19 @@ export function SessionsBoard({
                 <h3 id="done-head" className="m-0 mt-2 font-display text-base">{t('Finished')}</h3>
                 <p className="m-0 text-xs text-muted">{t('A session ends when its PR is merged.')}</p>
                 {data.finished.map((c) => (
-                  <CardView key={c.id} c={c} index={null} canManage={data.canManage} busy={busy} onCleanup={() => setConfirm(c)} nameOf={nameOf} />
+                  <CardView key={c.id} c={c} index={null} canManage={data.canManage} busy={busy} onCleanup={() => setConfirm(c)} nameOf={nameOf} synced={data.synced} />
                 ))}
                 {!data.finished.length ? <p className="m-0 text-[13px] text-muted">{t('Nothing finished this week.')}</p> : null}
               </section>
 
+              {data.settings ? (
               <section aria-labelledby="rules-head" className="flex flex-col gap-2.5 rounded-card border border-line p-3">
                 <h3 id="rules-head" className="m-0 font-sans text-sm font-semibold">{t('Session rules on this machine')}</h3>
                 <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
                   <legend className="mb-1 p-0 text-[13px] font-semibold">{t('Cleanup after a merge')}</legend>
                   {(['button', 'auto'] as const).map((v) => (
                     <label key={v} className="flex cursor-pointer items-start gap-2 text-[13px]">
-                      <input type="radio" name="cleanup" className="mt-0.5 size-4 accent-lapis" checked={data.settings.cleanup === v} disabled={!data.canChangeSettings} onChange={() => void saveSettings({ cleanup: v })} />
+                      <input type="radio" name="cleanup" className="mt-0.5 size-4 accent-lapis" checked={data.settings?.cleanup === v} disabled={!data.canChangeSettings} onChange={() => void saveSettings({ cleanup: v })} />
                       <span>
                         {v === 'button' ? t('With the Clean up button (default)') : t('Automatically')}
                         <small className="block text-xs text-muted">
@@ -753,10 +761,11 @@ export function SessionsBoard({
                   ))}
                 </fieldset>
                 <p className="m-0 text-[13px]">
-                  <span className="font-semibold">{t('Deir connector (MCP):')}</span> {data.settings.connector ? t('on') : t('off (default).')}{' '}
+                  <span className="font-semibold">{t('Deir connector (MCP):')}</span> {data.settings?.connector ? t('on') : t('off (default).')}{' '}
                   <span className="text-muted">{t('Other tools cannot reach your sessions through Deir. The connector itself comes in a later version.')}</span>
                 </p>
               </section>
+              ) : null}
             </>
           ) : null}
         </div>

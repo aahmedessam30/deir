@@ -8,7 +8,7 @@ import type { IncomingMessage } from 'node:http';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import {
   allScopes, asRecord, canProject, createLinkCode, deviceFor, hitRateLimit, LinkCodeInvalidError, listDevicesFor, listProjects, redeemLinkCode,
-  revokeDevice, roleInProject, rotateDeviceToken, TooManyLinkCodesError, type Principal,
+  revokeDevice, roleInProject, rotateDeviceToken, SYNC_EXTRAS, TooManyLinkCodesError, type Principal,
 } from '@deir/core';
 import { AppError } from '../../common/errors/app-error.js';
 import { HttpError } from '../../common/errors/http-error.js';
@@ -103,7 +103,8 @@ export class DevicesController {
   }
 
   // The projects this device's user may sync: those on this server where they can request approvals
-  // (member or stronger), by organization and id, never by path.
+  // (member or stronger), by organization and id, never by path. `accepts`: the extra payload fields this
+  // server takes, so a laptop sends them only to a server that knows them.
   @Get('sync/projects')
   projects(@User() user: Principal): unknown {
     const projects = allScopes(this.home).flatMap((org) =>
@@ -111,6 +112,6 @@ export class DevicesController {
         .filter((p) => canProject(user, 'request_approval', org, p.id))
         .map((p) => ({ org, id: p.id, name: p.name, role: roleInProject(user, org, p.id) })),
     );
-    return { projects };
+    return { projects, accepts: [...SYNC_EXTRAS] };
   }
 }

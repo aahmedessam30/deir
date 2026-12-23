@@ -92,10 +92,28 @@ export function sessionPayload(r: Row): Record<string, unknown> {
   };
 }
 
-/** A features row: the summary fields of its status, never the agents' notes or any feature document. */
-export function featurePayload(r: Row): Record<string, unknown> {
+/**
+ * What a server says it accepts beyond the first payloads (GET /api/sync/projects, `accepts`). A laptop sends
+ * the extra fields only to a server that lists them, so an older server never sees a field it would refuse.
+ */
+export const SYNC_EXTRAS = ['feature.progress'] as const;
+export type SyncExtra = (typeof SYNC_EXTRAS)[number];
+
+/** Agent progress states a feature sends with `feature.progress`. */
+export const AGENT_STATES = ['ready', 'working', 'done', 'blocked', 'failed', 'stopped'] as const;
+/** Gate states a feature sends with `feature.progress`. */
+export const GATE_STATES = ['pending', 'approved', 'rejected', 'pass', 'fail'] as const;
+
+/** A role or gate name as a key: short, plain. */
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+
+/**
+ * A features row: the summary fields of its status, never the agents' notes, its branch or any feature
+ * document. With `feature.progress`: also when it was opened, each agent's state and time, and each gate's state.
+ */
+export function featurePayload(r: Row, extras: ReadonlySet<SyncExtra> = new Set()): Record<string, unknown> {
   const s = json(r.status_json);
-  return {
+  const out: Record<string, unknown> = {
     slug: asString(r.slug),
     title: asString(s.title, asString(r.slug)).slice(0, TITLE_MAX),
     kind: str(s.kind),
@@ -104,6 +122,20 @@ export function featurePayload(r: Row): Record<string, unknown> {
     stage: str(s.stage),
     updated_at: asString(r.updated_at),
   };
+  if (extras.has('feature.progress')) {
+    const agents: Record<string, { status: string; at: string }> = {};
+    for (const [role, raw] of Object.entries(asRecord(s.agents)).slice(0, 40)) {
+      const a = asRecord(raw);
+      const status = asString(a.status);
+      if (NAME.test(role) && (AGENT_STATES as readonly string[]).includes(status)) agents[role] = { status, at: asString(a.at) };
+    }
+    const gates: Record<string, string> = {};
+    for (const [gate, state] of Object.entries(asRecord(s.gates)).slice(0, 20)) {
+      if (NAME.test(gate) && typeof state === 'string' && (GATE_STATES as readonly string[]).includes(state)) gates[gate] = state;
+    }
+    Object.assign(out, { created_at: str(r.created_at), agents, gates });
+  }
+  return out;
 }
 
 /** An events row: type, time, actor, feature, session, and the `data` keys of its type only. */
@@ -156,13 +188,13 @@ export function spendPayload(r: Row): Record<string, unknown> {
   };
 }
 
-/** The payload of a row of `kind`. */
-export function payloadOf(kind: SyncKind, row: Row): Record<string, unknown> {
+/** The payload of a row of `kind`, with the extra fields the server accepts. */
+export function payloadOf(kind: SyncKind, row: Row, extras: ReadonlySet<SyncExtra> = new Set()): Record<string, unknown> {
   switch (kind) {
     case 'session':
       return sessionPayload(row);
     case 'feature':
-      return featurePayload(row);
+      return featurePayload(row, extras);
     case 'event':
       return eventPayload(row);
     case 'approval':

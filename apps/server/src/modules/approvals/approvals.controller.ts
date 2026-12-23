@@ -9,6 +9,7 @@ import { allContexts, canCtx, findApproval, needProject } from '../../common/acc
 import { HttpError } from '../../common/errors/http-error.js';
 import { User } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
+import { syncedFeatures, syncKey } from '../../common/synced.js';
 import { AlreadyDecidedError, decideSynced, findSyncedApproval, listSyncedApprovals, overrideNotices } from '../sync/down-queue.js';
 
 @Controller('api')
@@ -37,10 +38,17 @@ export class ApprovalsController {
   /** Approvals synced from linked laptops (server mode only). */
   private synced(user: Principal) {
     if (this.options.mode !== 'server') return [];
+    const titles = new Map<string, Map<string, string>>();
+    const titleOf = (org: string | null, project: string, slug?: string) => {
+      if (!slug) return null;
+      const key = syncKey(org, project);
+      if (!titles.has(key)) titles.set(key, new Map(syncedFeatures(this.options.home, key).map((f) => [f.slug, f.title])));
+      return titles.get(key)!.get(slug) ?? null;
+    };
     return listSyncedApprovals(homeDb(this.options.home), this.options.home, user).map((a) => ({
       ...a,
       org_name: null,
-      feature_title: null,
+      feature_title: titleOf(a.company, a.project, a.feature),
       canDecide: canProject(user, 'decide_approval', a.company, a.project),
     }));
   }

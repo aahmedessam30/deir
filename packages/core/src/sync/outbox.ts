@@ -10,7 +10,7 @@ import { listCompanies } from '../company.js';
 import { allProjectRoots, allScopes } from '../project.js';
 import { deirHome } from '../paths.js';
 import { asRecord, asString } from '../util/coerce.js';
-import { CHANGING_KINDS, payloadOf, type SyncKind } from './allowlist.js';
+import { CHANGING_KINDS, payloadOf, SYNC_EXTRAS, type SyncExtra, type SyncKind } from './allowlist.js';
 
 /** A project as the server knows it: organization (null for a standalone project) and id. Never a path. */
 export interface SyncProject {
@@ -80,11 +80,14 @@ export class ProjectMatcher {
   readonly #local: Map<string, SyncProject>;
   readonly #shared: Set<string>;
   readonly #skip: Set<string>;
+  /** The extra payload fields the server accepts (see SYNC_EXTRAS); none for a server that names none. */
+  readonly extras: ReadonlySet<SyncExtra>;
 
-  constructor(shared: readonly SyncProject[], home: string = deirHome()) {
+  constructor(shared: readonly SyncProject[], home: string = deirHome(), accepts: readonly string[] = []) {
     this.#local = localProjects(home);
     this.#shared = new Set(shared.map(label));
     this.#skip = syncSkipped(home);
+    this.extras = new Set(SYNC_EXTRAS.filter((x) => accepts.includes(x)));
   }
 
   #ok(p: SyncProject): boolean {
@@ -159,7 +162,7 @@ export function nextBatch(home: string, deviceId: string, matcher: ProjectMatche
         d.run("UPDATE sync_outbox SET status = 'sent', sent_at = ? WHERE id = ?", new Date().toISOString(), r.id);
         continue;
       }
-      items.push({ key: itemKey(deviceId, r.kind, project, r.row_key), kind: r.kind, project, payload: payloadOf(r.kind, row) });
+      items.push({ key: itemKey(deviceId, r.kind, project, r.row_key), kind: r.kind, project, payload: payloadOf(r.kind, row, matcher.extras) });
       ids.push(r.id);
     }
   }

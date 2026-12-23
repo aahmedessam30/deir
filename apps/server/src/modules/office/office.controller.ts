@@ -14,6 +14,8 @@ import {
   releaseHeavyLock, roleInProject, settleSessionBoard, type AgentDef, type Company, type DeirEvent, type Principal,
 } from '@deir/core';
 import { needProject, projectContext } from '../../common/access.js';
+import { syncedApprovals, syncedBoard, syncedEvents, syncedSource, syncKey } from '../../common/synced.js';
+import { contextOf } from '../../common/views.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
 import { User } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
@@ -54,7 +56,15 @@ export class OfficeController {
     let approvals: ReturnType<typeof listApprovals> = [];
     let busy = new Set<string>();
     const cloned = !!(entry.cloned && entry.local_path);
-    if (cloned) {
+    // On a server, a project with no clone here shows what the linked laptops synced.
+    const synced = this.options.mode === 'server' && !contextOf(home, entry);
+    if (synced) {
+      const key = syncKey(org, project);
+      company = org ? loadCompany(org, home) : loadScope(null, home, entry.name);
+      events = syncedEvents(home, key);
+      approvals = syncedApprovals(home, key, 'pending');
+      busy = subagentBusyRoles(events);
+    } else if (cloned) {
       const ctx = loadContext(entry.local_path!, home);
       company = ctx.company;
       events = eventStore(ctx.project.root).list();
@@ -74,7 +84,8 @@ export class OfficeController {
       project: { id: entry.id, name: entry.name ?? entry.id },
       company: company.standalone ? null : { id: company.id, name: company.name },
       cloned,
-      can_staff: cloned && canProject(user, 'manage_org', org, project),
+      synced: synced ? syncedSource(home, syncKey(org, project)) : null,
+      can_staff: cloned && !synced && canProject(user, 'manage_org', org, project),
       departments: company.departments
         .filter((d) => d.agents.length)
         .map((d) => ({
@@ -139,6 +150,9 @@ export class OfficeController {
 
   private sessions(user: Principal, org: string | null, project: string): unknown {
     needProject(user, 'read', org, project);
+    const entry = this.options.mode === 'server' ? findProjectEntry(org, project, this.home) : undefined;
+    // A synced project: its board from the laptops' sessions, read only (cleanup and the lock stay there).
+    if (entry && !contextOf(this.home, entry)) return syncedBoard(this.home, org, project);
     const ctx = projectContext(this.home, org, project);
     const built = buildSessionBoard(ctx.project, { home: this.home });
     const viewer = roleInProject(user, org, project) === 'viewer';

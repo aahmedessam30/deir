@@ -79,6 +79,7 @@ export const office: Dictionary = {
   'Agent status counts': 'أعداد الوكلاء حسب الحالة',
   'Demo: simulated events on a sample floor': 'عرض تجريبي: أحداث محاكاة على طابق تجريبي',
   '{project} · not on this machine yet': '{project} · ليس على هذا الجهاز بعد',
+  '{project} · synced from laptops': '{project} · مُزامَن من الحواسيب',
   '3D: drag to orbit all the way round, right-drag or Shift-drag to pan, scroll or pinch to zoom, arrow keys rotate.':
     'ثلاثي الأبعاد: اسحب للدوران حول الطابق كله، واسحب بالزر الأيمن أو مع Shift للتحريك، ومرّر أو اقرص للتكبير، وأسهم لوحة المفاتيح للتدوير.',
   '2D: drag to pan, scroll or pinch to zoom.': 'ثنائي الأبعاد: اسحب للتحريك، ومرّر أو اقرص للتكبير.',

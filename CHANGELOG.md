@@ -8,6 +8,12 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **Pages for synced projects on a server.** A project registered on a server with no clone there shows what
+  the linked laptops sent: its page (features by stage, approvals, spend, activity, and who synced it and
+  when), each feature's flow, the Office floor and feed, and the sessions board with cost per session. Read
+  only, with the organization's roles: only admins and owners approve or reject.
+- A linked laptop also sends each feature's agent states and gate states (never the notes), to servers that
+  say they accept them; older servers get what they got before.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 

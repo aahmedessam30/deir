@@ -70,6 +70,7 @@ export const sessions: Dictionary = {
   'A session ends when its PR is merged.': 'تنتهي الجلسة عندما يُدمج طلب الدمج الخاص بها.',
   'Nothing finished this week.': 'لم ينتهِ شيء هذا الأسبوع.',
   'Session rules on this machine': 'قواعد الجلسات على هذا الجهاز',
+  'Synced from the linked laptops: read only here. Sessions start and are cleaned up on the laptop.': 'مُزامَن من الحواسيب المرتبطة: للقراءة فقط هنا. تبدأ الجلسات وتُنظَّف على الحاسوب.',
   'Cleanup after a merge': 'التنظيف بعد الدمج',
   'With the Clean up button (default)': 'بزر التنظيف (الافتراضي)',
   Automatically: 'تلقائيًا',

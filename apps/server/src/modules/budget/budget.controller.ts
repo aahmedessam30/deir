@@ -56,12 +56,12 @@ export class BudgetController {
   overview(@User() user: Principal): unknown {
     const home = this.home;
     const spend = spendIndex(home);
-    const rows = readableProjectsOf(home, user, spend);
+    const rows = readableProjectsOf(home, user, spend, undefined, this.options.mode === 'server');
     const orgIds = listCompanies(home).filter((id) => can(user, 'read', id));
     const withAgents = (r: ProjectSummary) => ({
       ...r.view,
       pending_raises: r.pending.filter((a) => a.kind === 'budget').map((a) => ({ ...a, canDecide: canProject(user, 'decide_approval', r.view.org, r.view.id) })),
-      agents: (r.ctx ? allAgents(r.ctx.company) : [])
+      agents: (r.company ? allAgents(r.company) : [])
         .map((a) => {
           const sp = spend.get(`${r.view.org ?? ''}/${r.view.id}/${a.role}`) ?? { today_usd: 0, month_usd: 0 };
           return { role: a.role, name: a.name, runtime: a.runtime, tier: a.tier, enabled: a.enabled, spent_today_usd: cents(sp.today_usd), spent_month_usd: cents(sp.month_usd) };

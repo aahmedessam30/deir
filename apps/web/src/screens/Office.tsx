@@ -34,6 +34,8 @@ interface OfficeData {
   project: { id: string; name: string };
   company: { id: string; name: string } | null;
   cloned: boolean;
+  /** On a server: a project with no clone there, shown from what linked laptops synced. */
+  synced?: { devices: number; people: string[]; last_at: string | null } | null;
   /** You may switch the project's departments on or off (a project on this machine). */
   can_staff?: boolean;
   departments: { id: string; name: string; agents: (RosterDepartment['agents'][number] & { enabled: boolean })[] }[];
@@ -623,7 +625,7 @@ export default function Office() {
                 ))}
               </div>
               <span className="ms-auto">
-                {demo ? t('Demo: simulated events on a sample floor') : data ? (data.cloned ? data.project.name : t('{project} · not on this machine yet', { project: data.project.name })) : ''}
+                {demo ? t('Demo: simulated events on a sample floor') : data ? (data.synced ? t('{project} · synced from laptops', { project: data.project.name }) : data.cloned ? data.project.name : t('{project} · not on this machine yet', { project: data.project.name })) : ''}
               </span>
               <span className="basis-full">
                 {view === '3d'

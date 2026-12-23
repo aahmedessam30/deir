@@ -1,11 +1,11 @@
-// Custom agents of an organization (the organization page's Custom agents card): the format, the agents,
-// checking and adding an agent file, the file of an existing agent to start a copy from, and removing one.
+// The Team page of an organization: its own departments (add, change, remove), and its custom agents (the
+// format, checking and adding an agent file, the file of an existing agent to start a copy from, removing one).
 // Reading needs a role in the organization; adding and removing need owner or admin. Agents never reach
 // these routes: they have no session, and the guard refuses them the files and "deir agent".
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
 import {
-  AGENT_FILE_FORMAT, AgentFileError, addCustomAgent, agentFileOf, allAgents, asRecord, asString, checkCustomAgent, COMMON_TOOLS, companyExists, listCustomAgents,
-  loadCompany, PERMISSION_MODES, removeCustomAgent, roleIn, scopeCapabilityIds, scopeProjectRoots, type AgentFile, type Principal,
+  AGENT_FILE_FORMAT, AgentFileError, addCustomAgent, agentFileOf, allAgents, asRecord, asString, checkCustomAgent, COMMON_TOOLS, companyExists, DEPARTMENT_COLOURS, DEPARTMENT_ICONS, departmentView, listCustomAgents,
+  loadCompany, PERMISSION_MODES, removeCustomAgent, removeDepartment, roleIn, saveDepartment, scopeCapabilityIds, scopeProjectRoots, type AgentFile, type Principal,
 } from '@deir/core';
 import { need } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -44,7 +44,9 @@ export class AgentsController {
       agents,
       problems,
       existing: allAgents(company).map((a) => ({ role: a.role, name: a.name, department: a.department, description: a.description, custom: a.custom === true })),
-      departments: company.departments.filter((d) => d.id !== 'custom').map((d) => ({ id: d.id, name: d.name })),
+      departments: company.departments.filter((d) => d.id !== 'custom').map(departmentView),
+      colours: DEPARTMENT_COLOURS,
+      icons: DEPARTMENT_ICONS,
       capabilities: scopeCapabilityIds(company.dir, company.template),
       tools: COMMON_TOOLS,
       permission_modes: PERMISSION_MODES,
@@ -80,6 +82,30 @@ export class AgentsController {
     } catch (e) {
       throw new HttpError(404, messageOf(e));
     }
+  }
+
+  /** Body { id?, name, name_ar, colour, icon }: a new department, or (with id) a change to one the organization added. */
+  @Post('companies/:org/departments')
+  @HttpCode(200)
+  saveDepartment(@User() user: Principal, @Param('org') org: string, @Body() raw: unknown): { department: Record<string, unknown> } {
+    this.org(user, org, true);
+    const b = asRecord(raw);
+    try {
+      return { department: { ...saveDepartment(org, { ...(b.id ? { id: asString(b.id) } : {}), name: asString(b.name), name_ar: asString(b.name_ar), colour: asString(b.colour), icon: asString(b.icon) }, this.options.home) } };
+    } catch (e) {
+      throw new HttpError(400, messageOf(e));
+    }
+  }
+
+  @Delete('companies/:org/departments/:id')
+  removeDepartment(@User() user: Principal, @Param('org') org: string, @Param('id') id: string): { ok: true } {
+    this.org(user, org, true);
+    try {
+      removeDepartment(org, id, this.options.home);
+    } catch (e) {
+      throw new HttpError(400, messageOf(e));
+    }
+    return { ok: true };
   }
 
   @Delete('companies/:org/agents/:role')

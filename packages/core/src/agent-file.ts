@@ -27,7 +27,7 @@ export type PermissionMode = (typeof PERMISSION_MODES)[number];
 /** The tools the guided form offers (any Claude Code tool name is accepted in a file). */
 export const COMMON_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash', 'WebFetch', 'WebSearch'] as const;
 
-/** The department a custom agent joins when its file names none. */
+/** Where a custom agent saved before departments were asked for shows; a file saved now must name a department. */
 export const CUSTOM_DEPARTMENT = 'custom';
 
 /** Largest agent file accepted, in bytes. */
@@ -65,6 +65,8 @@ export interface AgentFileProblem {
 /** What the checks compare against: the scope's departments, capabilities, and the names already taken. */
 export interface AgentFileRules {
   departments?: readonly string[];
+  /** The file must name one of the departments (when it is saved; one on disk may name none). */
+  needDepartment?: boolean;
   capabilities?: readonly string[];
   /** Role ids already used (built-in roles and other custom agents). */
   takenRoles?: readonly string[];
@@ -87,7 +89,7 @@ export const AGENT_FILE_FORMAT = `An agent file is Markdown with YAML frontmatte
 role: data-analyst            # required. Lowercase id: letters, digits, dashes (2-40). Not a built-in role.
 name: Willow                  # required. The display name; the file is .claude/agents/willow.md.
 description: "Reads the product data and writes a short analysis with charts."   # required, one line.
-department: product           # optional. A department of the organization, or "custom" (the default).
+department: product           # required. The id of a department of the organization.
 tier: sonnet                  # optional. opus | sonnet | haiku (default sonnet).
 tools: [Read, Grep, Glob, Write]   # optional. The only tools it may use. Empty: every tool.
 disallowed_tools: [WebFetch]  # optional. Tools it may never use.
@@ -170,9 +172,10 @@ export function parseAgentFile(raw: string, rules: AgentFileRules = {}): { agent
   const description = text(meta, 'description', problems, { required: true, max: 300 });
 
   const department = text(meta, 'department', problems, { max: 40 }) || CUSTOM_DEPARTMENT;
-  if (!ID.test(department)) problems.push({ field: 'department', message: 'must be a department id (lowercase letters, digits and dashes)' });
+  if (rules.needDepartment && department === CUSTOM_DEPARTMENT) problems.push({ field: 'department', message: `is required (departments: ${(rules.departments ?? []).join(', ')})` });
+  else if (!ID.test(department)) problems.push({ field: 'department', message: 'must be a department id (lowercase letters, digits and dashes)' });
   else if (rules.departments && department !== CUSTOM_DEPARTMENT && !rules.departments.includes(department)) {
-    problems.push({ field: 'department', message: `no department "${department}" (departments: ${[...rules.departments, CUSTOM_DEPARTMENT].join(', ')})` });
+    problems.push({ field: 'department', message: `no department "${department}" (departments: ${rules.departments.join(', ')})` });
   }
 
   const tierText = text(meta, 'tier', problems, { max: 10 }) || 'sonnet';

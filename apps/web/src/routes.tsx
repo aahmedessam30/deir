@@ -23,6 +23,7 @@ const FeatureFlow = lazy(() => import('./screens/FeatureFlow'));
 const ForgotPassword = lazy(() => import('./screens/ForgotPassword'));
 const Join = lazy(() => import('./screens/Join'));
 const Login = lazy(() => import('./screens/Login'));
+const Members = lazy(() => import('./screens/Members'));
 const Office = lazy(() => import('./screens/Office'));
 const Organization = lazy(() => import('./screens/Organization'));
 const Profile = lazy(() => import('./screens/Profile'));
@@ -54,8 +55,9 @@ export const NAV: NavItem[] = [
   { to: '/communications', label: 'Communications', icon: 'communications' },
   { to: '/office', label: 'Office', icon: 'office' },
   { to: '/budget', label: 'Budget', icon: 'budget' },
+  { to: '/team', label: 'Team', icon: 'team' },
   { to: '/skills', label: 'Skills', icon: 'skills' },
-  { to: '/team', label: 'Team', icon: 'team', serverOnly: true },
+  { to: '/members', label: 'Members', icon: 'members', serverOnly: true },
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
 
@@ -113,7 +115,8 @@ export function createRouter() {
             { path: '/office', element: page(Office) },
             { path: '/budget', element: page(Budget) },
             { path: '/skills', element: page(Skills) },
-            { path: '/team', element: <ServerOnly>{page(Team)}</ServerOnly> },
+            { path: '/team', element: page(Team) },
+            { path: '/members', element: <ServerOnly>{page(Members)}</ServerOnly> },
             { path: '/settings', element: page(Settings) },
             { path: '/share', element: page(Share) },
             { path: '/profile', element: page(Profile) },

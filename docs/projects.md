@@ -144,6 +144,12 @@ page's Staffing card, or tell Horus in chat ("شغّل الماركتنج على
 off. The organization page says which agents its projects can use: owners switch a department or one agent on or
 off there, and an agent that is off there is off in every project (each keeps its own list for when it is back). With no lead on, Horus writes the brief for the specialists. A backend with Firebase (or any database) never brings in the mobile builder.
 
+**Your own departments.** The Team page (sidebar) lists every department of an organization with its agents. Owners
+and admins add a department there: a name in English and in Arabic, a colour and an icon. It shows on the
+organization and project pages at once, and has its own room in the office, closed until an agent of it works on
+the project. It can be changed any time, and removed once no agent is in it. They are kept in
+`DEIR_HOME/companies/<org>/departments.yaml`, which agents cannot write.
+
 **Custom agents.** Add your own agents next to the built-in ones, for one organization (or, with `--none`, for
 the standalone projects). An agent file is Markdown with YAML frontmatter, close to a Claude Code subagent file;
 `deir agent format` prints the format:
@@ -153,7 +159,7 @@ the standalone projects). An agent file is Markdown with YAML frontmatter, close
 role: data-analyst            # required; lowercase id, not a built-in role
 name: Willow                  # required; the file is .claude/agents/willow.md
 description: "Reads the product data and writes a short analysis."   # required, one line
-department: product           # optional; a department of the organization, or custom (default)
+department: product           # required; the id of a department of the organization
 tier: sonnet                  # optional; opus | sonnet | haiku
 tools: [Read, Grep, Glob, Write]   # optional; the only tools it may use (empty: every tool)
 disallowed_tools: [WebFetch]  # optional; tools it may never use
@@ -169,9 +175,11 @@ problem, keeps it in `DEIR_HOME/companies/<org>/agents/<role>.md` and renders th
 `deir agent copy code-reviewer second-reviewer --name Nut` starts a new agent from an existing one;
 `deir agent show <role>` prints a file to edit, and `deir agent add --file <f> --replace` saves the change.
 `deir agent list` and `deir agent remove <role>` complete it; with no `--org`, the organization of the project in
-the folder. On the organization page, the **Custom agents** card explains the format and adds an agent four
+the folder. On the Team page, the **Custom agents** card explains the format and adds an agent four
 ways: upload the file, paste its text, copy an existing agent, or step by step, with the tools and permission
-mode chosen there (owners and admins only).
+mode chosen there (owners and admins only). Its department comes from the list, or is made there with
+**New department**. An agent saved before departments were asked for keeps working, in a group of its own at the
+end of the Team page, until you choose one.
 
 A custom agent works like a built-in one: `deir sync` renders it, its skills come from its capabilities under the
 same rules (at most three preloaded, reviewed skills only), and the guard applies to it. A project with its own

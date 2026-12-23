@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
-import { agentFileText, agentSlug, AgentFileError, customAgentsDir, readAgentFile, type AgentFile, type AgentFileRules, type CustomAgentProblem, withEnabled } from './agent-file.js';
+import { agentFileText, agentSlug, AgentFileError, CUSTOM_DEPARTMENT, customAgentsDir, readAgentFile, type AgentFile, type AgentFileRules, type CustomAgentProblem, withEnabled } from './agent-file.js';
 import { allAgents, companyExists, ensureWorkspaceScope, findAgent, loadScope, scopeCapabilityIds } from './company.js';
 import { homePaths } from './paths.js';
 import { allProjectRoots } from './project.js';
@@ -49,7 +49,8 @@ function fileOf(org: string | null, home: string, role: string): string {
 function rulesFor(company: Company, except?: string): AgentFileRules {
   const others = allAgents(company).filter((a) => a.role !== except);
   return {
-    departments: company.departments.map((d) => d.id),
+    departments: company.departments.map((d) => d.id).filter((id) => id !== CUSTOM_DEPARTMENT),
+    needDepartment: true,
     capabilities: scopeCapabilityIds(company.dir, company.template),
     takenRoles: others.map((a) => a.role),
     takenSlugs: others.map((a) => a.slug),

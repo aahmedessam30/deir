@@ -107,9 +107,9 @@ export function isProtectedPath(p: string): boolean {
   if ((PROTECTED_BASENAMES as readonly string[]).includes(base)) return true;
   if (/(?:^|\/)\.deir\/(?:capabilities|project)\.yaml$/.test(norm)) return true;
   // DEIR_HOME company files: budgets, roster, project registry (DEIR_HOME is ~/.deir by default).
-  if (/(?:^|\/)\.deir\/companies\/[^/]+\/(?:company|projects|roster|capabilities)\.yaml$/.test(norm)) return true;
+  if (/(?:^|\/)\.deir\/companies\/[^/]+\/(?:company|projects|roster|capabilities|departments)\.yaml$/.test(norm)) return true;
   // The workspace scope of standalone projects: same files, DEIR_HOME/workspace/.
-  if (/(?:^|\/)\.deir\/workspace\/(?:company|projects|roster|capabilities)\.yaml$/.test(norm)) return true;
+  if (/(?:^|\/)\.deir\/workspace\/(?:company|projects|roster|capabilities|departments)\.yaml$/.test(norm)) return true;
   // Custom agent files of an organization or of the workspace: only a human adds or changes an agent.
   if (/(?:^|\/)\.deir\/(?:companies\/[^/]+|workspace)\/agents\/[^/]+$/.test(norm)) return true;
   if (/(?:^|\/)\.deir\/githooks\//.test(norm)) return true;

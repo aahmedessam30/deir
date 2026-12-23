@@ -67,7 +67,7 @@ export class SearchController {
           for (const a of d.agents) {
             yield {
               kind: 'agent',
-              texts: [a.name, a.role, d.name],
+              texts: [a.name, a.role, d.name, ...(d.name_ar ? [d.name_ar] : [])],
               item: { kind: 'agent', id: a.role, name: a.name, org, org_name: co.name, department: d.name, ...(where ? { office_project: where } : {}) },
             };
           }

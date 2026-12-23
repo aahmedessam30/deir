@@ -3,7 +3,7 @@
 // feature's graph, the flow choice, a feature's preview link and, on a linked laptop, whether it syncs.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  allAgents, asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
+  allAgents, asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, departmentView, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
   linkStatus, listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, loadScope, readRepoSkills, repoInfo, roleInProject, saveProject,
   setProjectSync, syncSkipped, updateFeature, type Principal,
 } from '@deir/core';
@@ -132,8 +132,7 @@ export class ProjectsController {
       can_manage_members: can(user, 'manage_members', org),
       can_add_project: can(user, 'manage_org', org),
       departments: co.departments.map((d) => ({
-        id: d.id,
-        name: d.name,
+        ...departmentView(d),
         agents: d.agents.map((a) => ({
           role: a.role,
           name: a.name,
@@ -142,6 +141,7 @@ export class ProjectsController {
           runtime: a.runtime,
           enabled: a.enabled,
           perRelease: a.perRelease,
+          custom: a.custom === true,
           projects: inProjects.get(a.role) ?? 0,
           working: busy.get(a.role) ?? [],
           spent_month_usd: cents(rows.reduce((n, r) => n + (spend.get(`${org}/${r.view.id}/${a.role}`)?.month_usd ?? 0) + (a.slug !== a.role ? spend.get(`${org}/${r.view.id}/${a.slug}`)?.month_usd ?? 0 : 0), 0)),
@@ -249,7 +249,7 @@ export class ProjectsController {
           })()
         : null,
       departments: company
-        ? company.departments.map((d) => ({ id: d.id, name: d.name, setting: s.ctx?.project.departments?.[d.id] ?? null, on: d.agents.some((a) => a.enabled), per_release: d.agents.every((a) => a.perRelease) }))
+        ? company.departments.map((d) => ({ ...departmentView(d), setting: s.ctx?.project.departments?.[d.id] ?? null, on: d.agents.some((a) => a.enabled), per_release: d.agents.length > 0 && d.agents.every((a) => a.perRelease) }))
         : [],
       features: s.features,
       releases: s.releases,
@@ -278,6 +278,7 @@ export class ProjectsController {
               unstaffed: a.unstaffed === true,
               core: CORE_ROLES.includes(a.role),
               perRelease: a.perRelease,
+              custom: a.custom === true,
               spent_today_usd: cents(spend.get(`${org ?? ''}/${project}/${a.role}`)?.today_usd ?? 0),
               spent_month_usd: cents(spend.get(`${org ?? ''}/${project}/${a.role}`)?.month_usd ?? 0),
             })),

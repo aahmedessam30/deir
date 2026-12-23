@@ -2,7 +2,7 @@
 // summary, the projects the person can read, registering a project, and the stack catalog.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  allScopes, asRecord, asString, budgetReport, can, canProject, companyExists, createOrganization, describeBudget, findProjectEntry, gitOwnerOf,
+  allScopes, asRecord, asString, budgetReport, can, canProject, companyExists, createOrganization, departmentView, describeBudget, findProjectEntry, gitOwnerOf,
   LAYER_LABELS, LAYERS, listApprovals, listCompanies, listProjects, loadCompany, loadStacks, newOrganizationProblems, parseProjectPath,
   parseProjectSpec, projectEntryOf, registerProject, roleIn, roleInProject, searchStacks, stackSkills,
   type Layer, type Principal, type ProjectEntry, type StackDef,
@@ -155,8 +155,7 @@ export class OrganizationsController {
       approvers: co.approvers,
       budget: { ...co.budget, summary: describeBudget(co.budget), ...(co.budgetLegacy ? { legacy_keys_ignored: true } : {}) },
       departments: co.departments.map((d) => ({
-        id: d.id,
-        name: d.name,
+        ...departmentView(d),
         agents: d.agents.map((a) => ({ role: a.role, name: a.name, slug: a.slug, tier: a.tier, runtime: a.runtime, enabled: a.enabled, perRelease: a.perRelease, description: a.description })),
       })),
       projects: listProjects(org, home),

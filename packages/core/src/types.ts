@@ -72,9 +72,20 @@ export interface AgentDef {
   permissionMode?: 'default' | 'plan';
 }
 
+/** The colours and icons a department of the organization's own can have; the web app draws them (office/floor-config.ts). */
+export const DEPARTMENT_COLOURS = ['teal', 'sand', 'raspberry', 'steel', 'green', 'red', 'violet', 'indigo'] as const;
+export type DepartmentColour = (typeof DEPARTMENT_COLOURS)[number];
+export const DEPARTMENT_ICONS = ['chart', 'headset', 'book', 'wallet', 'rocket', 'globe', 'heart', 'camera', 'scale', 'truck', 'bulb', 'code'] as const;
+export type DepartmentIcon = (typeof DEPARTMENT_ICONS)[number];
+
 export interface Department {
   id: string;
   name: string;
+  /** The organization's own departments only: the Arabic name, colour and icon (built-in ones are drawn by the web app). */
+  name_ar?: string;
+  colour?: DepartmentColour;
+  icon?: DepartmentIcon;
+  custom?: boolean;
   agents: AgentDef[];
 }
 

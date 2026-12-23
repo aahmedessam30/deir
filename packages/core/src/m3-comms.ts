@@ -352,6 +352,9 @@ export interface CommAgent {
   name: string;
   department: string;
   department_name: string;
+  /** The Arabic name and the colour of a department the organization added. */
+  department_name_ar?: string;
+  department_colour?: string;
   description: string;
   runtime: string;
   /** Position in the roster (departments in order), for a stable lane order. */
@@ -360,12 +363,14 @@ export interface CommAgent {
 
 /** The roster of a company (an organization or the workspace scope), keyed by role. */
 export function commAgentsOf(company: Company): CommAgent[] {
-  const deptName = new Map(company.departments.map((d) => [d.id, d.name]));
+  const depts = new Map(company.departments.map((d) => [d.id, d]));
   return allAgents(company).map((a, i) => ({
     key: a.role,
     name: a.name,
     department: a.department,
-    department_name: deptName.get(a.department) ?? a.department,
+    department_name: depts.get(a.department)?.name ?? a.department,
+    department_name_ar: depts.get(a.department)?.name_ar,
+    department_colour: depts.get(a.department)?.colour,
     description: a.description,
     runtime: a.runtime,
     order: i,

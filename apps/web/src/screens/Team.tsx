@@ -1,45 +1,29 @@
-// Team and members of an organization (mockup: Team.dc.html). Roles: owner, admin, approver, billing, member,
-// viewer; the Roles card draws the office's own rule table (packages/core/src/permissions.ts).
-// Anyone who can read the organization sees the list; owners (manage_members) add people, change roles
-// and remove them. People without an account are invited (server mode): owners and admins make a one-time
-// link to copy and send (admins never invite an owner); the office does not send email yet. The workspace
-// owner makes reset links for people. /team?org=<id> opens one organization.
-import { ScrollBox, Stepped } from '../components/ui/scroll';
-import { useState, type FormEvent } from 'react';
+// The team of one organization: every department, the built-in ones and its own, with their agents. Owners and
+// admins add a department (names, colour, icon) and add custom agents to any department here. Switching agents
+// and departments on and off stays on the organization page. /team?org=<id> opens one organization.
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { AgentGrid, AgentTile, useDepartmentColour } from '../components/agents/AgentCard';
+import { AddAgentDialog, CustomAgentsCard, type AgentStart } from '../components/agents/CustomAgents';
+import { agentsApi, type DepartmentInfo } from '../components/agents/custom-agents-api';
+import { DepartmentDialog, DepartmentMark } from '../components/agents/Department';
 import { PageHeader } from '../components/PageHeader';
-import { Badge } from '../components/ui/badge';
+import { PhoneNote } from '../components/PhoneNote';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Card, CardHeader } from '../components/ui/card';
 import { ConfirmDialog } from '../components/ui/dialog';
-import { Field, FormMessage, Select, Input } from '../components/ui/input';
+import { Field, Select } from '../components/ui/input';
+import { workApi, type OrgOverviewData } from '../components/work/api';
+import { ErrorState, LoadingState } from '../components/work/ui';
 import { useApi } from '../hooks/useApi';
-import { errorMessage, org as orgApi, ROLES, type Action, type Invite, type Member, type Role, type RoleRule } from '../lib/api';
-import { dateTime, initials, ROLE_LABELS } from '../lib/format';
+import { departmentAnchor, useDepartmentLink } from '../hooks/useDepartmentLink';
+import { errorMessage, org as orgApi } from '../lib/api';
+import { departmentName } from '../lib/department-name';
 import { t, tp } from '../lib/i18n';
-import { toast } from '../lib/toast';
 import { paths } from '../lib/paths';
-import { rich } from '../lib/rich';
-
-/** The words for each action of the rule table, in the order the Roles card lists them. English; shown with t(). */
-const ACTION_LABELS: Record<Action, string> = {
-  read: 'Read dashboards, flows and spend',
-  request_approval: 'Request approvals',
-  edit_project: 'Edit projects',
-  decide_gate: 'Decide approvals at gates',
-  decide_approval: 'Decide other approvals (skills, stack, releases)',
-  decide_budget: 'Approve budget raises',
-  swap_capability: 'Swap skills',
-  change_sync: 'Turn a project\'s sync on or off',
-  manage_budget: 'Change budgets',
-  invite_members: 'Invite people',
-  see_team_devices: 'See and revoke the devices of people ranked no higher',
-  manage_members: 'Manage members',
-  manage_org: 'Manage the organization, staffing and sessions',
-};
-/** The roles the Add a member form offers, the usual one first. */
-const ADD_ROLES: Role[] = ['member', 'viewer', 'approver', 'billing', 'admin', 'owner'];
+import { toast } from '../lib/toast';
 
 export default function Team() {
   const [params, setParams] = useSearchParams();
@@ -47,18 +31,14 @@ export default function Team() {
   const list = companies.data ?? [];
   const selected = params.get('org') ?? list[0]?.id ?? '';
   const company = list.find((c) => c.id === selected);
-  const members = useApi(selected ? () => orgApi.members(selected) : null, [selected]);
-  const { mode, user } = useAuth();
-  const server = mode === 'server';
-  // Refused (403) for people who may not invite: then there is no invite card.
-  const invites = useApi(server && selected ? () => orgApi.invites(selected) : null, [selected, server]);
+  const { data, error, reload } = useApi(selected ? () => workApi.orgOverview(selected) : null, [selected]);
 
   return (
     <>
       <PageHeader
         crumbs={[{ label: t('Organizations'), to: paths.home() }, ...(company ? [{ label: company.name || company.id, to: paths.org(company.id) }] : []), { label: t('Team') }]}
-        title={t('Team and members')}
-        description={company ? t('People who can open {org} in Deir, and what each of them may decide.', { org: company.name || company.id }) : t('People who can open each organization in Deir, and what each of them may decide.')}
+        title={t('Team')}
+        description={t('The departments of an organization and the agents in them. Add your own departments and agents here; switch them on and off on the organization page.')}
         actions={
           list.length > 1 ? (
             <div className="min-w-[220px]">
@@ -77,10 +57,9 @@ export default function Team() {
           ) : undefined
         }
       />
-      {companies.error ? <FormMessage kind="error">{companies.error}</FormMessage> : null}
       {companies.data && !list.length ? (
         <Card>
-          <CardHeader title={t('No organization yet')} note={t('Members belong to an organization. Add one first.')} />
+          <CardHeader title={t('No organization yet')} note={t('A team belongs to an organization. Add one first.')} />
           <div>
             <ButtonLink to={paths.addOrganization()} variant="primary">
               {t('Add organization')}
@@ -88,416 +67,134 @@ export default function Team() {
           </div>
         </Card>
       ) : null}
-      {selected ? (
-        <Members
-          key={selected}
-          org={selected}
-          orgName={company?.name || selected}
-          members={members.data?.members}
-          canManage={members.data?.canManage ?? false}
-          canResetLinks={server && !!user?.workspaceOwner}
-          error={members.error}
-          reload={members.reload}
-        />
-      ) : null}
-      {selected && invites.data ? (
-        <Invites key={`invites-${selected}`} org={selected} orgName={company?.name || selected} roles={invites.data.roles} invites={invites.data.invites} reload={invites.reload} />
-      ) : null}
-      {selected && members.data?.canManage ? <AddMember key={selected} org={selected} orgName={company?.name || selected} onAdded={members.reload} /> : null}
-      {/* Six roles side by side need the full width. */}
-      {members.data?.roleTable ? <RolesCard table={members.data.roleTable} /> : null}
+      {companies.error || error ? <ErrorState message={companies.error ?? error ?? ''} onRetry={companies.error ? companies.reload : reload} /> : null}
+      {selected && !data && !error ? <LoadingState label={t('Loading the team')} /> : null}
+      {data ? <Departments key={data.id} org={data.id} data={data} reload={reload} /> : null}
     </>
   );
 }
 
-function Members({
-  org,
-  orgName,
-  members,
-  canManage,
-  canResetLinks,
-  error,
-  reload,
-}: {
-  org: string;
-  orgName: string;
-  members: Member[] | undefined;
-  canManage: boolean;
-  canResetLinks: boolean;
-  error: string | null;
-  reload: () => void;
-}) {
-  const { user } = useAuth();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<Member | null>(null);
-  const [resetFor, setResetFor] = useState<{ email: string; link: string; expiresAt: string } | null>(null);
+type Department = OrgOverviewData['departments'][number];
 
-  async function resetLink(m: Member) {
-    setBusy(m.userId);
-    try {
-      setResetFor(await orgApi.resetLink(m.userId));
-    } catch (err) {
-      toast({ kind: 'error', text: errorMessage(err) });
-    } finally {
-      setBusy(null);
-    }
-  }
+function Departments({ org, data, reload }: { org: string; data: OrgOverviewData; reload: () => void }) {
+  const { phone } = useAuth();
+  // Paired phones see the team only: the custom agents' files, and changing anything, stay on the computer.
+  const agents = useApi(phone ? null : () => agentsApi.list(org), [org, phone]);
+  const manage = agents.data?.can_manage ? agents.data : null;
+  const colour = useDepartmentColour();
+  useDepartmentLink();
+  const [editing, setEditing] = useState<{ start?: DepartmentInfo } | null>(null);
+  const [adding, setAdding] = useState<AgentStart | null>(null);
+  const [removing, setRemoving] = useState<Department | null>(null);
+  const [busy, setBusy] = useState(false);
+  const changed = () => {
+    agents.reload();
+    reload();
+  };
 
-  async function changeRole(m: Member, role: Role) {
-    setBusy(m.userId);
-    try {
-      await orgApi.setMember(org, { userId: m.userId }, role);
-      toast({ kind: 'success', text: t('{name} is now {role} of {org}.', { name: m.name, role: t(ROLE_LABELS[role]).toLowerCase(), org: orgName }) });
-      reload();
-    } catch (err) {
-      toast({ kind: 'error', text: errorMessage(err) });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function remove(m: Member) {
-    setBusy(m.userId);
-    try {
-      await orgApi.removeMember(org, m.userId);
-      setRemoving(null);
-      reload();
-    } catch (err) {
-      toast({ kind: 'error', text: errorMessage(err) });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const count = members?.length ?? 0;
   return (
-    <Card>
-      <CardHeader title={t('Members')} note={members ? tp(count, '{n} person in {org}', '{n} people in {org}', { org: orgName }) : t('Loading…')} />
-      {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-      {resetFor ? (
-        <div className="flex flex-col gap-2">
-          <FormMessage kind="success">{t('Reset link for {email}. Send it yourself; it works once, until {time}.', { email: resetFor.email, time: dateTime(resetFor.expiresAt) })}</FormMessage>
-          <LinkBox link={resetFor.link} />
+    <>
+      <section aria-label={t('Departments')} className="flex flex-col gap-5">
+        <PhoneNote>{t('Add departments and agents from the computer.')}</PhoneNote>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[13px] text-muted">
+            {t('{agents} in {departments}', { agents: tp(data.agents, '{n} agent', '{n} agents'), departments: tp(data.departments.length, '{n} department', '{n} departments') })}
+          </span>
+          <span className="ms-auto flex flex-wrap gap-2">
+            <ButtonLink size="sm" to={paths.org(org)}>
+              {t('Open the organization')}
+            </ButtonLink>
+            {manage ? (
+              <Button size="sm" variant="primary" onClick={() => setEditing({})}>
+                {t('New department')}
+              </Button>
+            ) : null}
+          </span>
         </div>
-      ) : null}
-      <ScrollBox size="table" table className="-mx-5  border-t border-line">
-        <table className="data-table min-w-[640px]">
-          <thead>
-            <tr>
-              <th scope="col">{t('Member')}</th>
-              <th scope="col">{t('Role')}</th>
-              <th scope="col">{t('Actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <Stepped items={members ?? []} as="tr">{(m) => {
-              const you = m.userId === user?.id;
-              const locked = !canManage || !!m.workspaceOwner;
-              return (
-                <tr key={m.userId}>
-                  <th scope="row">
-                    <div className="flex items-center gap-3">
-                      <span aria-hidden="true" className="flex size-9 flex-none items-center justify-center rounded-full bg-band text-[13px] font-semibold text-ink">
-                        {initials(m.name || m.email)}
-                      </span>
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <span className="font-semibold">
-                          {m.name} {you ? <span className="font-normal text-muted">{t('(you)')}</span> : null}
-                        </span>
-                        <span className="text-xs text-muted">{m.email || m.userId}</span>
-                      </div>
-                    </div>
-                  </th>
-                  <td>
-                    <label className="sr-only" htmlFor={`role-${m.userId}`}>
-                      {t('Role of {name}', { name: m.name })}
-                    </label>
-                    <Select
-                      id={`role-${m.userId}`}
-                      className="h-9 w-auto min-w-[120px] text-[13px]"
-                      value={m.role}
-                      disabled={locked || busy !== null}
-                      onChange={(e) => void changeRole(m, e.target.value as Role)}
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {t(ROLE_LABELS[r])}
-                        </option>
-                      ))}
-                    </Select>
-                  </td>
-                  <td>
-                    <div className="flex flex-wrap items-center gap-2">
-                    {canResetLinks && !you ? (
-                      <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void resetLink(m)}>
-                        {t('Reset link')}
+        {data.departments.map((d, i) => {
+          const c = colour(d.id, i, d.colour);
+          const name = departmentName(d);
+          const own = manage?.departments.find((x) => x.id === d.id && x.custom);
+          return (
+            <section key={d.id} id={departmentAnchor(d.id)} aria-label={name} className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <DepartmentMark id={d.id} icon={d.icon} colour={c} />
+                <h2 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{name}</h2>
+                <span className="text-xs text-muted">{tp(d.agents.length, '{n} agent', '{n} agents')}</span>
+                {manage && d.id !== 'leadership' && d.id !== 'custom' ? (
+                  <span className="ms-auto flex items-center gap-1">
+                    {own ? (
+                      <Button size="sm" variant="ghost" className="size-7 p-0" aria-label={t('Edit {name}', { name })} title={t('Edit')} onClick={() => setEditing({ start: own })}>
+                        <Pencil size={14} aria-hidden="true" />
                       </Button>
                     ) : null}
-                    {m.workspaceOwner ? (
-                      <Badge>{t("Workspace owner, can't be removed")}</Badge>
-                    ) : canManage ? (
-                      <Button size="sm" variant="danger" disabled={busy !== null} onClick={() => setRemoving(m)}>
-                        {t('Remove')}
+                    {own && !d.agents.length ? (
+                      <Button size="sm" variant="ghost" className="size-7 p-0 hover:text-ochre" aria-label={t('Remove {name}', { name })} title={t('Remove')} onClick={() => setRemoving(d)}>
+                        <Trash2 size={14} aria-hidden="true" />
                       </Button>
-                    ) : (
-                      <span className="text-xs text-muted">{t('Only owners change members')}</span>
-                    )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            }}</Stepped>
-            {members && !members.length ? (
-              <tr>
-                <td colSpan={3} className="text-muted">
-                  {t('No members yet.')}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </ScrollBox>
+                    ) : null}
+                    <Button size="sm" className="h-7 gap-1 px-2 text-xs" aria-label={t('Add an agent to {name}', { name })} onClick={() => setAdding({ text: '', replace: false, department: d.id })}>
+                      <Plus size={13} aria-hidden="true" />
+                      {t('Add an agent')}
+                    </Button>
+                  </span>
+                ) : null}
+              </div>
+              {d.id === 'custom' ? <p className="m-0 text-[13px] text-muted">{t('These agents were added before departments were asked for. Edit each one below and choose its department.')}</p> : null}
+              {d.agents.length ? (
+                <AgentGrid count={d.agents.length}>
+                  {d.agents.map((a) => (
+                    <AgentTile key={a.role} a={a} colour={c} status={null}>
+                      {a.enabled ? null : <span className="text-xs text-muted">{t('Off in the organization')}</span>}
+                    </AgentTile>
+                  ))}
+                </AgentGrid>
+              ) : (
+                <p className="m-0 rounded-btn border border-dashed border-line bg-subtle px-3 py-2.5 text-[13px] text-ink-2">{t('No agents in this department yet.')}</p>
+              )}
+            </section>
+          );
+        })}
+      </section>
+      {phone ? null : <CustomAgentsCard list={agents} onAdd={setAdding} onChanged={changed} org={org} />}
+      {editing && manage ? (
+        <DepartmentDialog
+          org={org}
+          colours={manage.colours}
+          icons={manage.icons}
+          start={editing.start}
+          onCancel={() => setEditing(null)}
+          onSaved={(d) => {
+            toast({ kind: 'success', text: editing.start ? t('{name} is saved.', { name: departmentName(d) }) : t('{name} is ready. Add its first agent.', { name: departmentName(d) }) });
+            setEditing(null);
+            changed();
+          }}
+        />
+      ) : null}
+      {adding && manage ? <AddAgentDialog org={org} data={manage} start={adding} onDepartment={changed} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); changed(); }} /> : null}
       <ConfirmDialog
         open={removing !== null}
-        title={t('Remove {name} from {org}?', { name: removing?.name ?? '', org: orgName })}
+        title={t('Remove {name}?', { name: removing ? departmentName(removing) : '' })}
         confirmLabel={t('Remove')}
-        busy={busy !== null}
-        onConfirm={() => removing && void remove(removing)}
+        busy={busy}
         onClose={() => setRemoving(null)}
-      >
-        {t('They lose their role in {org}. Their account stays, and roles they have on single projects stay too.', { org: orgName })}
-      </ConfirmDialog>
-    </Card>
-  );
-}
-
-function AddMember({ org, orgName, onAdded }: { org: string; orgName: string; onAdded: () => void }) {
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<Role>('member');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMsg(null);
-    try {
-      const m = await orgApi.setMember(org, { email: email.trim() }, role);
-      toast({ kind: 'success', text: t('{name} is now {role} of {org}.', { name: m.name, role: t(ROLE_LABELS[m.role]).toLowerCase(), org: orgName }) });
-      setEmail('');
-      onAdded();
-    } catch (err) {
-      setMsg({ kind: 'error', text: errorMessage(err) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader title={t('Add a member')} note={t('Give a person with a Deir account a role in {org}.', { org: orgName })} />
-      <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-4">
-          <Field label={t('Email')}>
-            {({ id }) => <Input id={id} type="email" dir="ltr" placeholder="name@company.com" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />}
-          </Field>
-          <Field label={t('Role')}>
-            {({ id }) => (
-              <Select id={id} value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                {ADD_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {t(ROLE_LABELS[r])}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        </div>
-        {msg ? <FormMessage kind={msg.kind}>{msg.text}</FormMessage> : null}
-        <div>
-          <Button type="submit" variant="primary" disabled={busy || !email.trim()}>
-            {busy ? t('Adding…') : t('Add member')}
-          </Button>
-        </div>
-      </form>
-      <p className="m-0 border-t border-dashed border-line pt-3 text-xs text-muted">
-        {rich(t('The person needs an account first: invite them above, or the workspace owner creates it with {command} in a terminal. Members join {org} only; add them to other organizations separately.', { org: orgName }), {
-          command: <code dir="ltr" className="font-mono">deir user add --email …</code>,
-        })}
-      </p>
-    </Card>
-  );
-}
-
-/** A link to copy and send by any channel (an invite or a reset link). */
-function LinkBox({ link }: { link: string }) {
-  const [copied, setCopied] = useState<boolean | 'failed'>(false);
-  return (
-    <div className="flex items-center gap-2">
-      <Input readOnly dir="ltr" aria-label={t('Link')} value={link} onFocus={(e) => e.currentTarget.select()} className="font-mono text-[12.5px]" />
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => {
-          if (!navigator.clipboard) return setCopied('failed');
-          navigator.clipboard.writeText(link).then(
-            () => setCopied(true),
-            () => setCopied('failed'),
-          );
+        onConfirm={async () => {
+          if (!removing) return;
+          setBusy(true);
+          try {
+            await agentsApi.removeDepartment(org, removing.id);
+            toast({ kind: 'success', text: t('{name} was removed.', { name: departmentName(removing) }) });
+            changed();
+          } catch (e) {
+            toast({ kind: 'error', text: errorMessage(e) });
+          } finally {
+            setBusy(false);
+            setRemoving(null);
+          }
         }}
       >
-        {copied === true ? t('Copied') : t('Copy')}
-      </Button>
-      {copied === 'failed' ? <span role="status" className="text-xs text-ochre">{t('Copy failed: select the link and copy it yourself.')}</span> : null}
-    </div>
-  );
-}
-
-function Invites({ org, orgName, roles, invites, reload }: { org: string; orgName: string; roles: Role[]; invites: Invite[]; reload: () => void }) {
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<Role>('member');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [made, setMade] = useState<{ email: string; link: string } | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    setMade(null);
-    try {
-      const res = await orgApi.invite(org, email.trim(), role);
-      setMade({ email: res.invite.email, link: res.link });
-      setEmail('');
-      reload();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function withdraw(i: Invite) {
-    setBusy(true);
-    setError(null);
-    try {
-      await orgApi.revokeInvite(org, i.id);
-      reload();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader title={t('Invite a person')} note={t('For someone without a Deir account. The link joins {org} with the role you pick; it works once, for 7 days.', { org: orgName })} />
-      <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-4">
-          <Field label={t('Email')}>
-            {({ id }) => <Input id={id} type="email" dir="ltr" placeholder="name@company.com" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />}
-          </Field>
-          <Field label={t('Role')}>
-            {({ id }) => (
-              <Select id={id} value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                {roles.map((r) => (
-                  <option key={r} value={r}>
-                    {t(ROLE_LABELS[r])}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        </div>
-        {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-        {made ? (
-          <div className="flex flex-col gap-2">
-            <FormMessage kind="success">{t('Invite ready for {email}. Copy the link and send it yourself: the office does not send email yet.', { email: made.email })}</FormMessage>
-            <LinkBox link={made.link} />
-          </div>
-        ) : null}
-        <div>
-          <Button type="submit" variant="primary" disabled={busy || !email.trim()}>
-            {busy ? t('Making the link…') : t('Make invite link')}
-          </Button>
-        </div>
-      </form>
-      {invites.length ? (
-        <ScrollBox size="table" table className="-mx-5  border-t border-line">
-          <table className="data-table min-w-[560px]">
-            <thead>
-              <tr>
-                <th scope="col">{t('Open invites')}</th>
-                <th scope="col">{t('Role')}</th>
-                <th scope="col">{t('Expires')}</th>
-                <th scope="col">{t('Actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {invites.map((i) => (
-                <tr key={i.id}>
-                  <th scope="row" dir="ltr" className="text-start">
-                    {i.email}
-                  </th>
-                  <td>{t(ROLE_LABELS[i.role])}</td>
-                  <td className="text-muted">{dateTime(i.expiresAt)}</td>
-                  <td>
-                    {roles.includes(i.role) ? (
-                      <Button size="sm" variant="danger" disabled={busy} onClick={() => void withdraw(i)}>
-                        {t('Withdraw')}
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollBox>
-      ) : (
-        <p className="m-0 text-xs text-muted">{t('No open invites.')}</p>
-      )}
-    </Card>
-  );
-}
-
-function RolesCard({ table }: { table: RoleRule[] }) {
-  const order = [...table].sort((a, b) => a.rank - b.rank);
-  const actions = (Object.keys(ACTION_LABELS) as Action[]).filter((a) => order.some((r) => r.actions.includes(a)));
-  return (
-    <Card>
-      <CardHeader title={t('Roles')} note={t('What each role may do. A role on one project adds to the organization role.')} />
-      <ScrollBox size="feed" table className="-mx-5  border-y border-line">
-        <table className="data-table min-w-[640px]">
-          <thead>
-            <tr>
-              <th scope="col">{t('Permission')}</th>
-              {order.map((r) => (
-                <th key={r.role} scope="col">
-                  {t(ROLE_LABELS[r.role])}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {actions.map((a) => (
-              <tr key={a}>
-                <th scope="row">{t(ACTION_LABELS[a])}</th>
-                {order.map((r) => {
-                  const yes = r.actions.includes(a);
-                  return (
-                    <td key={r.role} className={yes ? 'text-malachite' : 'text-muted'}>
-                      <span aria-hidden="true">{yes ? '✓' : '–'}</span>
-                      <span className="sr-only">{yes ? t('Yes') : t('No')}</span>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </ScrollBox>
-      <p className="m-0 text-xs text-muted">{t('Agents never get a human role. Their approvals always come from a person.')}</p>
-    </Card>
+        {t('The department and its room in the office go away. No agent is in it.')}
+      </ConfirmDialog>
+    </>
   );
 }

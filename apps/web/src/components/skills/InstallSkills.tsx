@@ -37,7 +37,7 @@ export function AgentChips({ agents, size = 24 }: { agents: SkillInstallItem['ag
     <span className="flex flex-wrap gap-1" aria-label={t('Used by {names}', { names: agents.map((a) => a.name).join(t(', ')) })}>
       {agents.map((a) => (
         <span key={a.role} title={a.name}>
-          <AgentIcon role={a.role} colour={colour(a.department, a.department_index)} size={size} />
+          <AgentIcon role={a.role} colour={colour(a.department, a.department_index, a.department_colour)} size={size} />
         </span>
       ))}
     </span>

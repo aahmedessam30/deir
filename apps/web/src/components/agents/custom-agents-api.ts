@@ -1,6 +1,9 @@
 // Calls and types of an organization's custom agents (apps/server/src/modules/agents), and the agent file
 // the guided form writes. The server checks every file; the form only fills one in.
 import { api } from '../../lib/api';
+import type { DepartmentInfo } from '../work/api';
+
+export type { DepartmentInfo } from '../work/api';
 
 const e = encodeURIComponent;
 
@@ -32,7 +35,10 @@ export interface CustomAgentsData {
   agents: CustomAgent[];
   problems: { file: string; problems: AgentFileProblem[] }[];
   existing: { role: string; name: string; department: string; description: string; custom: boolean }[];
-  departments: { id: string; name: string }[];
+  departments: DepartmentInfo[];
+  /** The colours and icons a new department can have. */
+  colours: string[];
+  icons: string[];
   capabilities: string[];
   tools: string[];
   permission_modes: string[];
@@ -44,14 +50,16 @@ export const agentsApi = {
     api<{ agent: { role: string; name: string }; saved: boolean }>(`/api/companies/${e(org)}/agents`, { method: 'POST', body: { text, ...opts } }),
   fileOf: (org: string, role: string) => api<{ text: string }>(`/api/companies/${e(org)}/agents/${e(role)}/file`),
   remove: (org: string, role: string) => api<{ ok: true; role: string }>(`/api/companies/${e(org)}/agents/${e(role)}`, { method: 'DELETE' }),
+  saveDepartment: (org: string, d: { id?: string; name: string; name_ar: string; colour: string; icon: string }) =>
+    api<{ department: DepartmentInfo }>(`/api/companies/${e(org)}/departments`, { method: 'POST', body: d }),
+  removeDepartment: (org: string, id: string) => api<{ ok: true }>(`/api/companies/${e(org)}/departments/${e(id)}`, { method: 'DELETE' }),
 };
 
-/** What the guided form collects. */
+/** What the guided form collects (the dialog adds the department). */
 export interface AgentForm {
   name: string;
   role: string;
   description: string;
-  department: string;
   tier: string;
   capabilities: string[];
   writes: string;
@@ -71,7 +79,6 @@ const list = (items: string[]) => `[${items.map((i) => JSON.stringify(i)).join('
 /** The agent file of a filled-in form (YAML frontmatter, strings quoted, then the instructions). */
 export function agentFileFromForm(f: AgentForm): string {
   const lines = ['---', `role: ${JSON.stringify(f.role.trim())}`, `name: ${JSON.stringify(f.name.trim())}`, `description: ${JSON.stringify(f.description.trim())}`];
-  if (f.department && f.department !== 'custom') lines.push(`department: ${f.department}`);
   lines.push(`tier: ${f.tier || 'sonnet'}`);
   if (f.tools.length) lines.push(`tools: ${list(f.tools)}`);
   if (f.disallowed.length) lines.push(`disallowed_tools: ${list(f.disallowed)}`);

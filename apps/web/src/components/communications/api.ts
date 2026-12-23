@@ -44,6 +44,8 @@ export interface CommAgent {
   name: string;
   department: string;
   department_name: string;
+  department_name_ar?: string;
+  department_colour?: string;
   description: string;
   runtime: string;
   order: number;

@@ -119,7 +119,7 @@ deir user passwd --email sara@example.com
 deir user reset-link sara@example.com --base-url https://office.example.com   # single-use, 30 minutes
 ```
 
-The team page (`/team`) and `GET|POST /api/companies/<org>/members`, `DELETE .../members/<userId>` show
+The members page (`/members`) and `GET|POST /api/companies/<org>/members`, `DELETE .../members/<userId>` show
 and change roles; the account must exist first. Roles on one project: `deir member add --project <id>`
 and the project's `/members` routes (see [Standalone projects](projects.md#standalone-projects)).
 
@@ -215,7 +215,7 @@ Only owners approve budget raises.
 | manage_members | | | | | | yes |
 | manage_org (staffing, flows, sessions, new projects, rename, delete) | | | | | | yes |
 
-The rules are one table in `packages/core/src/permissions.ts` (`can`, `canProject`, `canDecide`, `roleAllows`); the Team
+The rules are one table in `packages/core/src/permissions.ts` (`can`, `canProject`, `canDecide`, `roleAllows`); the Members
 page draws the same table, sent with `GET /api/companies/<org>/members` as `roleTable`. Setting budgets is
 `PUT /api/companies/<org>/budget` and `PUT|DELETE /api/companies/<org>/projects/<id>/budget`.
 

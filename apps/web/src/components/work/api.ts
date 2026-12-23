@@ -161,6 +161,16 @@ export interface HomeData {
   can_add_org: boolean;
 }
 
+/** A department as the server sends it; the optional fields are those of one the organization added itself. */
+export interface DepartmentInfo {
+  id: string;
+  name: string;
+  name_ar?: string;
+  colour?: string;
+  icon?: string;
+  custom?: boolean;
+}
+
 export interface OrgAgent {
   role: string;
   name: string;
@@ -169,6 +179,7 @@ export interface OrgAgent {
   runtime: string;
   enabled: boolean;
   perRelease: boolean;
+  custom?: boolean;
   /** How many of the organization's projects it works in. */
   projects: number;
   working: { project: string; feature: string; title: string; stage: string }[];
@@ -178,7 +189,7 @@ export interface OrgAgent {
 export interface OrgOverviewData extends Omit<OrgSummary, 'departments'> {
   can_manage_members: boolean;
   can_add_project: boolean;
-  departments: { id: string; name: string; agents: OrgAgent[] }[];
+  departments: (DepartmentInfo & { agents: OrgAgent[] })[];
 }
 
 export interface FeatureRow {
@@ -222,6 +233,7 @@ export interface ProjectAgent {
   unstaffed?: boolean;
   /** A core agent (research, QA, docs): disabled and restored here rather than removed and added. */
   core?: boolean;
+  custom?: boolean;
   perRelease: boolean;
   spent_today_usd: number;
   spent_month_usd: number;
@@ -317,9 +329,7 @@ export interface RepoSkillsView {
   flows: FlowComparison[];
   skill_sources: Record<string, 'repo' | 'catalog'>;
 }
-export interface DepartmentView {
-  id: string;
-  name: string;
+export interface DepartmentView extends DepartmentInfo {
   /** The project's own setting: true (on), false (off) or null (the default). */
   setting: boolean | null;
   on: boolean;
@@ -479,7 +489,7 @@ export interface SkillInstallItem {
   source: string;
   ref: string | null;
   status: 'new' | 'update' | 'installed' | 'in-pr';
-  agents: { role: string; name: string; department: string; department_index: number }[];
+  agents: { role: string; name: string; department: string; department_index: number; department_colour?: string }[];
   /** Why it did not install the last time, until it does. */
   problem: SkillInstallProblem | null;
 }
@@ -552,6 +562,7 @@ export interface ProjectSkillsCard {
     name: string;
     department: string;
     department_index: number;
+    department_colour?: string;
     skills: { name: string; capability: string; source: string | null; ref: string | null; installed: boolean }[];
   }[];
   optional: { id: string; description: string; skills: string[]; on: boolean; on_by_default: boolean; used_by: { role: string; name: string }[] }[];

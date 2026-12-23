@@ -10,7 +10,7 @@
 // heavy lock.
 import { Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  buildSessionBoard, canDecideOn, canProject, nameUnnamedSessions, cleanupFeatureSession, eventStore, findProjectEntry, listApprovals, loadCompany, loadContext, loadScope,
+  buildSessionBoard, canDecideOn, canProject, departmentView, nameUnnamedSessions, cleanupFeatureSession, eventStore, findProjectEntry, listApprovals, loadCompany, loadContext, loadScope,
   releaseHeavyLock, settleSessionBoard, type AgentDef, type Company, type DeirEvent, type Principal,
 } from '@deir/core';
 import { needProject, projectContext } from '../../common/access.js';
@@ -90,10 +90,9 @@ export class OfficeController {
       synced: synced ? syncedSource(home, syncKey(org, project), hasCopy(entry)) : null,
       can_staff: cloned && !synced && canProject(user, 'manage_org', org, project),
       departments: company.departments
-        .filter((d) => d.agents.length)
+        .filter((d) => d.agents.length || d.custom)
         .map((d) => ({
-          id: d.id,
-          name: d.name,
+          ...departmentView(d),
           agents: d.agents.map((a) => ({
             id: a.role,
             role: roleLine(a),

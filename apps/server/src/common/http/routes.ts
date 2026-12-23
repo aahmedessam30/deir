@@ -53,7 +53,9 @@ export const API_ROUTES: readonly string[] = [
   // A project's staff (the project page's Add and department switches)
   'POST /api/companies/:org/projects/:project/staff',
   'POST /api/projects/:project/staff',
-  // An organization's custom agents (the organization page's Custom agents card)
+  // An organization's own departments and custom agents (the Team page)
+  'POST /api/companies/:org/departments',
+  'DELETE /api/companies/:org/departments/:id',
   'GET /api/companies/:org/agents',
   'POST /api/companies/:org/agents',
   'GET /api/companies/:org/agents/:role/file',

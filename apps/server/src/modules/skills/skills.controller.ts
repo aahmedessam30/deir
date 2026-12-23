@@ -292,6 +292,7 @@ export class SkillsController {
           name: a.name,
           department: d.id,
           department_index: index,
+          department_colour: d.colour,
           skills: preloadPlan(a, src, { pending: true }).map((e) => ({
             name: e.name,
             capability: e.capability,
@@ -333,8 +334,8 @@ export class SkillsController {
       writeSkillsPr(this.home, org, project, null);
       pr = null;
     }
-    const roles = new Map<string, { department: string; index: number }>();
-    ctx.company.departments.forEach((d, index) => d.agents.forEach((a) => roles.set(a.role, { department: d.id, index })));
+    const roles = new Map<string, { department: string; index: number; colour?: string }>();
+    ctx.company.departments.forEach((d, index) => d.agents.forEach((a) => roles.set(a.role, { department: d.id, index, colour: d.colour })));
     const block = branchInstallBlock(ctx.project);
     const branchOk = !block;
     const problems = readInstallProblems(this.home, org, project);
@@ -355,7 +356,7 @@ export class SkillsController {
           problem: i.status === 'installed' || inPr ? null : (problems[i.id] ?? null),
           agents: enabled
             .filter((a) => a.capabilities.some((c) => i.capabilities.includes(c)))
-            .map((a) => ({ role: a.role, name: a.name, department: roles.get(a.role)?.department ?? '', department_index: roles.get(a.role)?.index ?? 0 })),
+            .map((a) => ({ role: a.role, name: a.name, department: roles.get(a.role)?.department ?? '', department_index: roles.get(a.role)?.index ?? 0, department_colour: roles.get(a.role)?.colour })),
         };
       }),
       pr: pr ? { url: pr.url, branch: pr.branch } : null,

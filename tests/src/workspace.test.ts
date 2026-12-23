@@ -41,7 +41,7 @@ describe('workspace import', () => {
   });
   after(() => sb.cleanup());
 
-  it('registers a planned project with only a URL as not cloned yet', () => {
+  it('registers a planned project with only a URL as not cloned yet, and importing again changes no file', () => {
     const r = importWorkspace(loadWorkspaceFile(file), sb.deirHome);
     assert.deepEqual(r.organizations, [{ id: 'northwind', change: 'created' }, { id: 'sinai-soft', change: 'created' }]);
     const site = r.projects.find((p) => p.id === 'site');
@@ -57,9 +57,7 @@ describe('workspace import', () => {
     assert.deepEqual(entry?.stack?.frontend, ['react', 'inertia', 'tailwind', 'typescript', 'a11y']);
     assert.equal(fs.readFileSync(path.join(sb.deirHome, 'companies', 'northwind', 'company.yaml'), 'utf8').match(/git_owner: someone/)?.length, 1);
     assert.deepEqual(allProjectRoots(sb.deirHome, ['northwind', 'sinai-soft']), [], 'not-cloned projects never resolve against the cwd');
-  });
 
-  it('is idempotent: a second import changes no file', () => {
     const snapshot = () => {
       const out: Record<string, string> = {};
       const walk = (d: string) => {
@@ -73,10 +71,10 @@ describe('workspace import', () => {
       return out;
     };
     const before = snapshot();
-    const r = importWorkspace(loadWorkspaceFile(file), sb.deirHome);
-    assert.ok(r.organizations.every((o) => o.change === 'unchanged'));
-    assert.ok(r.projects.every((p) => p.change === 'unchanged'));
-    assert.deepEqual(snapshot(), before);
+    const again = importWorkspace(loadWorkspaceFile(file), sb.deirHome);
+    assert.ok(again.organizations.every((o) => o.change === 'unchanged'));
+    assert.ok(again.projects.every((p) => p.change === 'unchanged'));
+    assert.deepEqual(snapshot(), before, 'a second import changes no file');
   });
 
   it('keeps the path "deir init" wrote, and reports the clone state', () => {

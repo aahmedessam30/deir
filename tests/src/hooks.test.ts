@@ -14,19 +14,13 @@ describe('hook protocol', () => {
   });
   after(() => sb.cleanup());
 
-  it('pre-tool-use: exit 2 and the reason on stderr when blocked', () => {
+  it('pre-tool-use: exit 2 and the reason on stderr when blocked, exit 0 and silence when allowed, unreadable input blocked, nothing guarded outside a Deir project', () => {
     const r = hook(sb, 'pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'git push origin main' } }, repo);
     assert.equal(r.status, 2);
     assert.match(r.stderr, /Blocked by Deir guard: pushing to a protected branch/);
-  });
-
-  it('pre-tool-use: exit 0 and no output when allowed', () => {
-    const r = hook(sb, 'pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'npm run lint' } }, repo);
-    assert.equal(r.status, 0);
-    assert.equal(r.stderr, '');
-  });
-
-  it('pre-tool-use: unreadable input is blocked; outside a Deir project nothing is guarded', () => {
+    const ok = hook(sb, 'pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'npm run lint' } }, repo);
+    assert.equal(ok.status, 0, 'allowed');
+    assert.equal(ok.stderr, '', 'no output when allowed');
     assert.equal(deir(sb, ['hook', 'pre-tool-use'], { cwd: repo, input: '{not json' }).status, 2);
     const outside = path.join(sb.dir, 'elsewhere');
     fs.mkdirSync(outside);
@@ -71,7 +65,7 @@ describe('approvals in chat (user-prompt-submit)', () => {
     assert.equal(loadFeature(repo, 'contact-form').gates.G1, 'approved');
   });
 
-  it('records nothing and lists the pending items when the message is ambiguous', () => {
+  it('records nothing and lists the pending items when the message is ambiguous, records a rejection with its reason when the gate is named, and says nothing for ordinary messages', () => {
     deir(sb, ['approval', 'request', '--kind', 'G1', '--feature', 'checkout', '--title', 'Spec'], { cwd: repo });
     deir(sb, ['approval', 'request', '--kind', 'G2', '--feature', 'contact-form', '--title', 'Plan'], { cwd: repo });
     const r = hook(sb, 'user-prompt-submit', { prompt: 'تمام وافق' }, repo);
@@ -79,19 +73,13 @@ describe('approvals in chat (user-prompt-submit)', () => {
     assert.match(r.stdout, /Deir recorded nothing/);
     assert.match(r.stdout, /checkout/);
     assert.equal(listApprovals(repo, { status: 'pending' }).length, 2);
-  });
-
-  it('records a rejection with its reason when the gate is named', () => {
-    const r = hook(sb, 'user-prompt-submit', { prompt: 'reject G2: needs rate limiting' }, repo);
-    assert.match(r.stdout, /G2 for contact-form rejected/);
+    // Naming the gate settles it: a rejection is recorded with its reason.
+    const named = hook(sb, 'user-prompt-submit', { prompt: 'reject G2: needs rate limiting' }, repo);
+    assert.match(named.stdout, /G2 for contact-form rejected/);
     const g2 = listApprovals(repo).find((a) => a.kind === 'G2');
     assert.equal(g2?.status, 'rejected');
     assert.equal(g2?.note, 'needs rate limiting');
-  });
-
-  it('says nothing for ordinary messages', () => {
-    const r = hook(sb, 'user-prompt-submit', { prompt: 'make the button bigger' }, repo);
-    assert.equal(r.stdout, '');
+    assert.equal(hook(sb, 'user-prompt-submit', { prompt: 'make the button bigger' }, repo).stdout, '', 'says nothing for ordinary messages');
   });
 });
 
@@ -188,7 +176,7 @@ describe('subagent-stop', () => {
     return file;
   };
 
-  it('records the subagent\'s HANDOFF line and prints what the DoD still misses', () => {
+  it('records the subagent\'s HANDOFF line, prints what the DoD still misses, and refuses a handoff that skips an unapproved gate', () => {
     const r = hook(sb, 'subagent-stop', { agent_type: 'thoth', agent_transcript_path: transcript('Done.\nHANDOFF: to=isis files=research.md status=done note=six competitors') }, repo);
     assert.equal(r.status, 0);
     const msg = String((JSON.parse(r.stdout) as { systemMessage: string }).systemMessage);
@@ -197,10 +185,7 @@ describe('subagent-stop', () => {
     const s = loadFeature(repo, 'contact-form');
     assert.equal(s.agents.researcher?.status, 'done');
     assert.equal(s.stage, 'spec');
-  });
-
-  it('refuses a handoff that skips an unapproved gate', () => {
-    const r = hook(sb, 'subagent-stop', { agent_type: 'isis', agent_transcript_path: transcript('HANDOFF: to=imhotep files=spec.md') }, repo);
-    assert.match(r.stdout, /gate G1 for contact-form is not approved/);
+    const skip = hook(sb, 'subagent-stop', { agent_type: 'isis', agent_transcript_path: transcript('HANDOFF: to=imhotep files=spec.md') }, repo);
+    assert.match(skip.stdout, /gate G1 for contact-form is not approved/, 'a handoff that skips an unapproved gate is refused');
   });
 });

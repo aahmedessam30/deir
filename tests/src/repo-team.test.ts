@@ -43,21 +43,19 @@ describe('the repo has its own skills and flows', () => {
     assert.ok((scan.covers['backend-build'] ?? []).includes('laravel-actions'));
   });
 
-  it('never overwrites a file Deir did not make: its own copy gets a deir- name', () => {
+  it('never overwrites a file Deir did not make (its own copy gets a deir- name), and leaves out of the install plan what the repo covers', () => {
     const r = deir(sb, ['sync', '--no-githooks'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(fs.readFileSync(path.join(repo, '.claude/commands/feature.md'), 'utf8'), '# Our own feature command\n');
     assert.ok(fs.existsSync(path.join(repo, '.claude/commands/deir-feature.md')));
     assert.match(r.stdout, /kept your \.claude\/commands\/feature\.md; Deir's copy is \.claude\/commands\/deir-feature\.md/);
     assert.equal(git(sb, repo, ['status', '--porcelain', '--untracked-files=no']).stdout, '', 'no tracked file changed');
-  });
-
-  it('leaves out of the install plan what the repo covers', () => {
+    // The install plan leaves out what the repo covers.
     const ctx = loadContext(repo);
     const plan = installPlan(ctx.project, ctx.company, ctx.home);
     assert.ok(!plan.some((i) => i.capabilities.includes('backend-build')), 'backend-build is covered by the repo');
-    const r = deir(sb, ['skills', 'install'], { cwd: repo });
-    assert.match(r.stdout, /= backend-build: this repo's own laravel-actions/);
+    const install = deir(sb, ['skills', 'install'], { cwd: repo });
+    assert.match(install.stdout, /= backend-build: this repo's own laravel-actions/);
   });
 
   it('compares the flows, and only the human chooses one', () => {
@@ -89,13 +87,10 @@ describe('staffing: the marketing team and other departments', () => {
   });
   after(() => sb.cleanup());
 
-  it('a Firebase backend is never a mobile project', () => {
+  it('suggests staff by stack (a Firebase backend is never a mobile project); keeps marketing off until the human switches it on, then renders the whole team', () => {
     const s = suggestStaff(loadContext(repo).company, { backend: ['laravel'], database: ['mysql', 'firebase'], qa: ['pest'] });
     assert.equal(s.find((x) => x.role === 'mobile-builder')?.suggested, false);
     assert.equal(s.find((x) => x.role === 'backend-builder')?.suggested, true);
-  });
-
-  it('keeps marketing off until the human switches it on, then renders the whole team', () => {
     const off = loadContext(repo).company.departments.find((d) => d.id === 'marketing');
     assert.equal(off?.agents.length, 7, 'a lead and six specialists');
     assert.ok(off?.agents.every((a) => !a.enabled));
@@ -151,21 +146,21 @@ describe('repo links and the clone', () => {
   });
   after(() => sb.cleanup());
 
-  it('turns any remote into its web page', () => {
-    assert.equal(remoteWebUrl('git@github.com:example-org/example-api.git'), 'https://github.com/example-org/example-api');
-    assert.equal(remoteWebUrl('ssh://git@gitlab.com/group/sub/proj.git'), 'https://gitlab.com/group/sub/proj');
-    assert.equal(remoteWebUrl('git@bitbucket.org:team/repo.git'), 'https://bitbucket.org/team/repo');
-    assert.equal(remoteWebUrl('https://user@bitbucket.org/team/repo.git'), 'https://bitbucket.org/team/repo');
-    assert.equal(remoteWebUrl('C:/repos/x'), null);
-    assert.equal(remoteWebUrl('/home/me/repo'), null);
-  });
-
-  it('reads branch, last commit and changes', () => {
+  it('turns any remote into its web page, and reads branch, last commit and changes', () => {
+    const cases: [string, string | null][] = [
+      ['git@github.com:example-org/example-api.git', 'https://github.com/example-org/example-api'],
+      ['ssh://git@gitlab.com/group/sub/proj.git', 'https://gitlab.com/group/sub/proj'],
+      ['git@bitbucket.org:team/repo.git', 'https://bitbucket.org/team/repo'],
+      ['https://user@bitbucket.org/team/repo.git', 'https://bitbucket.org/team/repo'],
+      ['C:/repos/x', null],
+      ['/home/me/repo', null],
+    ];
+    for (const [remote, web] of cases) assert.equal(remoteWebUrl(remote), web, remote);
     const repo = gitRepo(sb, 'info');
-    git(sb, repo, ['remote', 'add', 'origin', 'git@github.com:acme/info.git']);
+    git(sb, repo, ['remote', 'add', 'origin', 'git@github.com:example-org/info.git']);
     fs.writeFileSync(path.join(repo, 'new.txt'), 'x');
     const i = repoInfo(repo);
-    assert.equal(i.web_url, 'https://github.com/acme/info');
+    assert.equal(i.web_url, 'https://github.com/example-org/info');
     assert.equal(i.current_branch, 'main');
     assert.equal(i.last_commit?.subject, 'initial');
     assert.equal(i.changed_files, 1);
@@ -206,7 +201,7 @@ describe('the local domain', () => {
   });
   after(() => sb.cleanup());
 
-  it('makes its own CA and a certificate for the domain only', () => {
+  it('makes its own CA and a certificate for the domain only, and adds and removes its hosts line', () => {
     assert.ok(isLocalDomain('deir.test'));
     assert.ok(!isLocalDomain('deir.com'));
     const c = ensureLocalCert(sb.deirHome, 'deir.test');
@@ -218,9 +213,7 @@ describe('the local domain', () => {
     assert.equal(leaf.checkHost('example.com'), undefined);
     assert.equal(ensureLocalCert(sb.deirHome, 'deir.test').created, false, 'kept while valid');
     assert.equal(ensureLocalCert(sb.deirHome, 'office.test').created, true, 'renewed for another name');
-  });
-
-  it('adds and removes its hosts line in a hosts file', () => {
+    // Its hosts line is added and removed in a hosts file.
     const file = path.join(sb.dir, 'hosts');
     fs.writeFileSync(file, '127.0.0.1 localhost\n');
     assert.equal(hostsStatus('deir.test', file).present, false);

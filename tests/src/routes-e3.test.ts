@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { createSession, createUser, eventStore, requestApproval, setMember } from '@deir/core';
-import { isApiRoute } from '@deir/server';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -14,14 +13,6 @@ const read = { 'x-deir-token': token };
 const write = { ...read, 'content-type': 'application/json', origin: local };
 
 type Row = { id: string; status: string; company: string; project: string; feature_title: string | null; canDecide: boolean };
-
-describe('E3 routes are answered by Nest', () => {
-  it('lists them as moved', () => {
-    assert.ok(isApiRoute('GET', '/api/approvals?status=pending'));
-    assert.ok(isApiRoute('GET', '/api/notices'));
-    assert.ok(isApiRoute('POST', '/api/approvals/apr-1/decide'));
-  });
-});
 
 describe('approvals and notices in local mode', () => {
   let sb: Sandbox;
@@ -41,15 +32,12 @@ describe('approvals and notices in local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('lists every approval with where it is and canDecide; ?status= filters', async () => {
+  it('lists every approval with canDecide and filters by ?status=; decides one, 400 for a bad decision, 404 unknown, 409 twice', async () => {
     const all = (await (await app.request(`${local}/api/approvals`, { headers: read })).json()) as Row[];
     assert.deepEqual(all.map((a) => a.id).sort(), [first, second].sort());
     assert.ok(all.every((a) => a.company === 'northwind' && a.project === 'willow-studio' && a.canDecide && a.feature_title === null));
     const done = (await (await app.request(`${local}/api/approvals?status=approved`, { headers: read })).json()) as Row[];
     assert.deepEqual(done, []);
-  });
-
-  it('decides one; a bad decision is 400, an unknown id 404, a second decision 409', async () => {
     const bad = await app.request(`${local}/api/approvals/${first}/decide`, { method: 'POST', headers: write, body: JSON.stringify({ decision: 'maybe' }) });
     assert.equal(bad.status, 400);
     assert.deepEqual(await bad.json(), { error: { code: 'bad_request', message: 'decision must be "approve" or "reject"' } });

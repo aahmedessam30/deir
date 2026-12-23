@@ -10,8 +10,9 @@ const rules = [
   [/(^|\/)\.(claude|shots|deir-local|codex|cursor)(\/|$)/i, 'an agent or local working folder'],
   [/(^|\/)[^/]*\.local\.(json|ya?ml|md)$/i, 'a local settings file'],
 ];
-// The sample project in the test fixtures has its own .deir/ folder on purpose.
-const allowed = [/^tests\/fixtures\//];
+// The sample project in the test fixtures has its own .deir/ folder on purpose, and .claude/skills holds the
+// shared skills agents use in this repo (see docs/testing.md).
+const allowed = [/^tests\/fixtures\//, /^\.claude\/skills\//];
 const bad = [];
 for (const f of files) {
   if (allowed.some((a) => a.test(f))) continue;

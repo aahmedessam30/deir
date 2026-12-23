@@ -1,9 +1,9 @@
 // "Don't sync this project" on a laptop: the project page's route (local mode, owners and admins, Origin
 // checked on cookie writes), its effect on the outbox (held while off, sent once when on again), and
-// "deir project sync" (show for anyone, on|off for a human at a terminal only, and blocked by the guard).
+// "deir project sync" (show for anyone, on|off for a human at a terminal only; the guard's block is in guard.test).
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { checkCommand, eventStore, homeDb, nextBatch, outboxStatus, ProjectMatcher, syncSkipped, writeSetting, type SyncProject } from '@deir/core';
+import { eventStore, homeDb, nextBatch, outboxStatus, ProjectMatcher, syncSkipped, writeSetting, type SyncProject } from '@deir/core';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { deir, initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -26,13 +26,6 @@ describe('a project set not to sync, on the laptop', () => {
   const post = (url: string, body: unknown, headers: Record<string, string> = { 'x-deir-token': TOKEN }) =>
     app.request(`${BASE}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
-  it('the project page shows the state; it is on until turned off', async () => {
-    const res = await app.request(`${BASE}${P}/overview`, { headers: { 'x-deir-token': TOKEN } });
-    const body = (await res.json()) as { sync: { linked: boolean; on: boolean }; can: { sync: boolean } };
-    assert.deepEqual(body.sync, { linked: false, on: true });
-    assert.equal(body.can.sync, true);
-  });
-
   it('a write by cookie must come from the office itself', async () => {
     const cookie = `deir_local=${TOKEN}`;
     for (const headers of [{ cookie }, { cookie, origin: 'https://evil.example.com' }] as Record<string, string>[]) {
@@ -51,7 +44,11 @@ describe('a project set not to sync, on the laptop', () => {
     assert.equal((await post('/api/projects/no-such/sync', { on: false })).status, 404);
   });
 
-  it('off holds what comes next; on again puts it back in line, each row once', async () => {
+  it('the project page shows it on until turned off; off holds what comes next; on again puts it back in line, each row once', async () => {
+    const res = await app.request(`${BASE}${P}/overview`, { headers: { 'x-deir-token': TOKEN } });
+    const body = (await res.json()) as { sync: { linked: boolean; on: boolean }; can: { sync: boolean } };
+    assert.deepEqual(body.sync, { linked: false, on: true });
+    assert.equal(body.can.sync, true);
     const off = await post(`${P}/sync`, { on: false });
     assert.deepEqual(await off.json(), { linked: false, on: false });
     assert.ok(syncSkipped(sb.deirHome).has('northwind/willow-studio'));
@@ -88,12 +85,5 @@ describe('a project set not to sync, on the laptop', () => {
     assert.ok(syncSkipped(sb.deirHome).has('northwind/willow-studio'));
     assert.equal(deir(sb, ['project', 'sync', 'on'], { cwd: repo }).status, 0);
     assert.equal(syncSkipped(sb.deirHome).size, 0);
-  });
-
-  it('the guard keeps agents from turning it off or on', () => {
-    assert.ok(checkCommand('deir project sync off'));
-    assert.ok(checkCommand('deir project sync --org northwind off willow-studio'));
-    assert.equal(checkCommand('deir project sync --json'), null);
-    assert.equal(checkCommand('deir project sync willow-studio'), null);
   });
 });

@@ -21,7 +21,7 @@ describe('handoff graph', () => {
   });
   after(() => sb.cleanup());
 
-  it('has agent, file and gate nodes with planned edges', () => {
+  it('has agent, file and gate nodes with planned edges, marks edges observed from PostToolUse events, and renders Mermaid', () => {
     const r = deir(sb, ['graph', '--feature', 'contact-form', '--json'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     const g = JSON.parse(r.stdout) as GraphJson;
@@ -30,19 +30,15 @@ describe('handoff graph', () => {
     assert.ok(!ids.includes('agent:mobile-builder'), 'no mobile builder for a web stack');
     assert.ok(g.edges.some((e) => e.from === 'agent:product-manager' && e.to === 'file:spec.md' && e.kind === 'writes' && !e.observed));
     assert.equal(g.nodes.find((n) => n.id === 'file:brief.md')?.status, 'written');
-  });
 
-  it('marks edges observed from PostToolUse events', () => {
     const spec = path.join(repo, '.deir', 'features', 'contact-form', 'spec.md');
     hook(sb, 'post-tool-use', { tool_name: 'Write', agent_type: 'isis', tool_input: { file_path: spec } }, repo);
-    const g = JSON.parse(deir(sb, ['graph', '--feature', 'contact-form', '--json'], { cwd: repo }).stdout) as GraphJson;
-    assert.ok(g.edges.some((e) => e.from === 'agent:product-manager' && e.to === 'file:spec.md' && e.observed));
-  });
+    const seen = JSON.parse(deir(sb, ['graph', '--feature', 'contact-form', '--json'], { cwd: repo }).stdout) as GraphJson;
+    assert.ok(seen.edges.some((e) => e.from === 'agent:product-manager' && e.to === 'file:spec.md' && e.observed), 'observed from a PostToolUse event');
 
-  it('renders Mermaid', () => {
-    const r = deir(sb, ['graph', '--feature', 'contact-form', '--mermaid'], { cwd: repo });
-    assert.match(r.stdout, /^flowchart LR/);
-    assert.match(r.stdout, /agent_product_manager ==> file_spec_md/);
+    const mermaid = deir(sb, ['graph', '--feature', 'contact-form', '--mermaid'], { cwd: repo });
+    assert.match(mermaid.stdout, /^flowchart LR/);
+    assert.match(mermaid.stdout, /agent_product_manager ==> file_spec_md/);
   });
 });
 
@@ -61,13 +57,10 @@ describe('office API', () => {
   const app = () => officeApp({ home: sb.deirHome, token, pollMs: 20 });
   const headers = { 'x-deir-token': token, 'content-type': 'application/json' };
 
-  it('refuses requests without the token, with a wrong token, or from a non-local host', async () => {
+  it('refuses requests without the token, with a wrong token, or from a non-local host; with it serves companies, project, graph, capabilities and budget', async () => {
     assert.equal((await app().request('http://127.0.0.1/api/companies')).status, 403);
     assert.equal((await app().request('http://127.0.0.1/api/companies', { headers: { 'x-deir-token': 'nope' } })).status, 403);
     assert.equal((await app().request('http://evil.example/api/companies', { headers })).status, 403);
-  });
-
-  it('serves companies, project, graph, capabilities and budget', async () => {
     const companies = (await (await app().request('http://127.0.0.1/api/companies', { headers })).json()) as { id: string }[];
     assert.deepEqual(companies.map((c) => c.id), ['northwind']);
     for (const url of [
@@ -83,7 +76,7 @@ describe('office API', () => {
     }
   });
 
-  it('decides an approval from the dashboard (POST needs the header, not the URL token)', async () => {
+  it('decides an approval (POST needs the header, not the URL token) and swaps a capability as a pending-review binding from the dashboard', async () => {
     const [a] = listApprovals(repo, { status: 'pending' });
     assert.ok(a);
     const viaQuery = await app().request(`http://127.0.0.1/api/approvals/${a.id}/decide?token=${token}`, { method: 'POST', body: JSON.stringify({ decision: 'approve' }) });
@@ -95,11 +88,9 @@ describe('office API', () => {
     assert.equal(decided?.source, 'dashboard');
     const again = await app().request(`http://127.0.0.1/api/approvals/${a.id}/decide`, { method: 'POST', headers, body: JSON.stringify({ decision: 'reject' }) });
     assert.equal(again.status, 409);
-  });
 
-  it('swaps a capability from the dashboard as a pending-review binding', async () => {
-    const res = await app().request('http://127.0.0.1/api/companies/northwind/projects/willow-studio/capabilities/docs/swap', { method: 'POST', headers, body: JSON.stringify({ skill: 'our-docs' }) });
-    assert.equal(res.status, 200);
+    const swap = await app().request('http://127.0.0.1/api/companies/northwind/projects/willow-studio/capabilities/docs/swap', { method: 'POST', headers, body: JSON.stringify({ skill: 'our-docs' }) });
+    assert.equal(swap.status, 200);
     assert.ok(listApprovals(repo, { status: 'pending' }).some((a) => a.kind === 'skill' && a.ref === 'docs'));
   });
 

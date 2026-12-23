@@ -21,25 +21,26 @@ function writeLock(root: string, rec: Record<string, unknown>): void {
 }
 
 describe('heavy lock: which commands are heavy', () => {
-  const h = (c: string) => heavyCommandIn(c, DEFAULT_HEAVY);
-  it('full suites, builds and Docker are heavy, also inside a chain or a container', () => {
-    assert.equal(h('composer test'), 'composer test');
-    assert.equal(h('composer test:serial'), 'composer test:serial');
-    assert.equal(h('npm run lint && npm run build'), 'npm run build');
-    assert.equal(h('MSYS_NO_PATHCONV=1 docker exec -w /tmp/abc app-php composer test'), 'composer test');
-    assert.equal(h('./vendor/bin/pest --parallel'), 'vendor/bin/pest');
-    assert.equal(h('docker compose up -d'), 'docker compose up');
-    assert.equal(h('npx playwright test'), 'npx playwright test');
-  });
-  it('targeted runs, lint and typecheck are not; nor a run already under the lock', () => {
-    assert.equal(h('composer test:file -- tests/Feature/OrderTest.php'), null);
-    assert.equal(h('php artisan test --filter=OrderTest'), null);
-    assert.equal(h('npx vitest --run src/lib/money.test.ts'), null);
-    assert.equal(h('npm test -- src/a.spec.tsx'), null);
-    assert.equal(h('npm run lint'), null);
-    assert.equal(h('npx tsc --noEmit'), null);
-    assert.equal(h('deir heavy run -- npm test'), null);
-    assert.equal(h('"C:/node.exe" "C:/deir/main.js" heavy run -- "npm run build && npm test"'), null);
+  it('full suites, builds and Docker are heavy, also inside a chain or a container; targeted runs, lint, typecheck and runs already under the lock are not', () => {
+    // [command, the heavy part found, or null]
+    const cases: [string, string | null][] = [
+      ['composer test', 'composer test'],
+      ['composer test:serial', 'composer test:serial'],
+      ['npm run lint && npm run build', 'npm run build'],
+      ['MSYS_NO_PATHCONV=1 docker exec -w /tmp/abc app-php composer test', 'composer test'],
+      ['./vendor/bin/pest --parallel', 'vendor/bin/pest'],
+      ['docker compose up -d', 'docker compose up'],
+      ['npx playwright test', 'npx playwright test'],
+      ['composer test:file -- tests/Feature/OrderTest.php', null],
+      ['php artisan test --filter=OrderTest', null],
+      ['npx vitest --run src/lib/money.test.ts', null],
+      ['npm test -- src/a.spec.tsx', null],
+      ['npm run lint', null],
+      ['npx tsc --noEmit', null],
+      ['deir heavy run -- npm test', null],
+      ['"C:/node.exe" "C:/deir/main.js" heavy run -- "npm run build && npm test"', null],
+    ];
+    for (const [cmd, heavy] of cases) assert.equal(heavyCommandIn(cmd, DEFAULT_HEAVY), heavy, cmd);
     assert.equal(heavyCommandIn('npm test', []), null, 'an empty list switches it off');
   });
 });
@@ -53,7 +54,7 @@ describe('heavy lock: take, hold, release, take over a dead one, wait in line', 
   });
   after(() => sb.cleanup());
 
-  it('is taken atomically and says who holds it and since when; only its taker releases it', () => {
+  it('is taken atomically and says who holds it and since when; only its taker releases it; waiters line up first come, first served', () => {
     const r = tryTakeHeavyLock(repo, { label: 'checkout', feature: 'checkout', branch: 'deir/checkout', sha: 'abc1234', command: 'composer test', by: 'agent' });
     assert.equal(r.ok, true);
     const held = readHeavyLock(repo);
@@ -70,6 +71,12 @@ describe('heavy lock: take, hold, release, take over a dead one, wait in line', 
     assert.equal(readHeavyLock(repo), null);
     const types = eventStore(repo).list().map((e) => e.type);
     assert.ok(types.includes('heavy.taken') && types.includes('heavy.released'));
+    // Waiters line up first come, first served; dead ones leave the line.
+    joinHeavyLine(repo, { label: 'first', command: 'npm test', since: '2026-01-01T00:00:00.000Z' });
+    joinHeavyLine(repo, { label: 'ghost', command: 'npm test', pid: DEAD_PID });
+    assert.deepEqual(heavyLine(repo).map((w) => w.label), ['first']);
+    leaveHeavyLine(repo);
+    assert.equal(heavyLine(repo).length, 0);
   });
 
   it('a dead holder is released by the next taker, with the reason recorded', () => {
@@ -94,15 +101,6 @@ describe('heavy lock: take, hold, release, take over a dead one, wait in line', 
     r = tryTakeHeavyLock(repo, { label: 'next', command: 'npm test' });
     assert.equal(r.ok, false);
     assert.equal(releaseHeavyLock(repo, { force: true })?.label, 'unknown');
-  });
-
-  it('waiters line up first come, first served; dead ones leave the line', () => {
-    joinHeavyLine(repo, { label: 'first', command: 'npm test', since: '2026-01-01T00:00:00.000Z' });
-    joinHeavyLine(repo, { label: 'ghost', command: 'npm test', pid: DEAD_PID });
-    const line = heavyLine(repo);
-    assert.deepEqual(line.map((w) => w.label), ['first']);
-    leaveHeavyLine(repo);
-    assert.equal(heavyLine(repo).length, 0);
   });
 
   it('deir heavy run holds the lock for the command and releases it after, green or red', () => {
@@ -192,7 +190,7 @@ describe('heavy lock: one lock shared with the repo\'s own flow (project.yaml he
   });
   after(() => sb.cleanup());
 
-  it('a lock the repo flow made by hand holds Deir back, and Deir never takes it over by itself', () => {
+  it('a lock the repo flow made by hand holds Deir back and is never taken over by itself; Deir takes the repo file too while it runs, and releasing frees both', () => {
     fs.writeFileSync(shared, 'Sam Carter gate\n');
     const r = tryTakeHeavyLock(repo, { label: 'checkout', command: 'npm test' }, Date.now() + 3_600_000);
     assert.equal(r.ok, false);
@@ -203,11 +201,9 @@ describe('heavy lock: one lock shared with the repo\'s own flow (project.yaml he
     }
     assert.equal(fs.existsSync(heavyLockFile(repo)), false, 'Deir did not take its own half');
     fs.rmSync(shared);
-  });
-
-  it('Deir takes the repo file too while it runs, so the repo flow waits; releasing frees both', () => {
-    const r = tryTakeHeavyLock(repo, { label: 'checkout', command: 'npm test' });
-    assert.equal(r.ok, true);
+    // Free, Deir takes the repo file too while it runs, so the repo flow waits; releasing frees both.
+    const taken = tryTakeHeavyLock(repo, { label: 'checkout', command: 'npm test' });
+    assert.equal(taken.ok, true);
     assert.equal(JSON.parse(fs.readFileSync(shared, 'utf8')).label, 'checkout');
     assert.throws(() => fs.openSync(shared, 'wx'), /EEXIST/, 'the repo flow\'s New-Item -ErrorAction Stop fails');
     assert.equal(releaseHeavyLock(repo)?.label, 'checkout');

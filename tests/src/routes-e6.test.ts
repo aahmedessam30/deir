@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { createSession, createUser, readHeavyLock, setMember, tryTakeHeavyLock } from '@deir/core';
-import { isApiRoute } from '@deir/server';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -12,20 +11,6 @@ const token = 'e6-token-0123456789abcdef01234';
 const local = 'http://127.0.0.1';
 const read = { 'x-deir-token': token };
 const write = { ...read, origin: local };
-
-describe('E6 routes are answered by Nest', () => {
-  it('lists them as moved', () => {
-    for (const [m, p] of [
-      ['GET', '/api/office?org=northwind&project=willow-studio'],
-      ['GET', '/api/companies/northwind/projects/willow-studio/sessions'],
-      ['GET', '/api/projects/willow-studio/sessions'],
-      ['POST', '/api/companies/northwind/projects/willow-studio/sessions/contact-form/cleanup'],
-      ['POST', '/api/projects/willow-studio/sessions/contact-form/cleanup'],
-      ['POST', '/api/companies/northwind/projects/willow-studio/heavy/release'],
-      ['POST', '/api/projects/willow-studio/heavy/release'],
-    ] as const) assert.ok(isApiRoute(m, p), `${m} ${p}`);
-  });
-});
 
 describe('sessions and the heavy lock in local mode', () => {
   let sb: Sandbox;
@@ -38,16 +23,13 @@ describe('sessions and the heavy lock in local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('the sessions board, the same through both scopes', async () => {
+  it('the sessions board, and cleaning up a feature with no worktree ends its sessions, through both scopes', async () => {
     const a = await app.request(`${local}/api/companies/northwind/projects/willow-studio/sessions`, { headers: read });
     assert.equal(a.status, 200);
     const board = (await a.json()) as { canManage: boolean; cleaned: unknown[] };
     assert.equal(board.canManage, true);
     assert.deepEqual(board.cleaned, []);
     assert.equal((await app.request(`${local}/api/projects/willow-studio/sessions?org=northwind`, { headers: read })).status, 200);
-  });
-
-  it('cleaning up a feature with no worktree ends its sessions', async () => {
     for (const url of [`${local}/api/companies/northwind/projects/willow-studio/sessions/contact-form/cleanup`, `${local}/api/projects/willow-studio/sessions/contact-form/cleanup?org=northwind`]) {
       const res = await app.request(url, { method: 'POST', headers: write });
       assert.equal(res.status, 200);

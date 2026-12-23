@@ -75,20 +75,18 @@ describe('what goes up: the allowlist', () => {
   const secret = 'SECRET-text-from-the-fixture';
   const pathText = '/home/sam/clients/northwind/repo';
 
-  it('a session sends its fields, never its folder', () => {
+  it('each row kind sends only its allowlisted fields: never a folder, notes, message text or a transcript', () => {
     const p = sessionPayload({ project: pathText, id: 's1', kind: 'work', role: 'backend', feature: 'contact-form', lane: 'full', cwd: `${pathText}/.worktrees/x`, started_at: 'a', last_at: 'b', ended_at: null, ended_reason: null });
     assert.deepEqual(Object.keys(p).sort(), ['ended_at', 'ended_reason', 'feature', 'id', 'kind', 'lane', 'last_at', 'role', 'started_at']);
-    assert.ok(!JSON.stringify(p).includes(pathText));
-  });
+    assert.ok(!JSON.stringify(p).includes(pathText), 'session');
 
-  it('a feature sends its summary, never the agents\' notes', () => {
+    // A feature: its summary, never the agents' notes.
     const status = { title: 'Contact form', kind: 'feature', lane: 'full', size: 'small', stage: 'build', branch: 'feature/contact-form', agents: { backend: { status: 'working', at: 'x', note: secret } }, gates: {} };
-    const p = featurePayload({ project: pathText, slug: 'contact-form', status_json: JSON.stringify(status), updated_at: '2026-12-22T10:00:00.000Z' });
-    assert.deepEqual(Object.keys(p).sort(), ['kind', 'lane', 'size', 'slug', 'stage', 'title', 'updated_at']);
-    assert.ok(!JSON.stringify(p).includes(secret) && !JSON.stringify(p).includes('feature/contact-form'));
-  });
+    const f = featurePayload({ project: pathText, slug: 'contact-form', status_json: JSON.stringify(status), updated_at: '2026-12-22T10:00:00.000Z' });
+    assert.deepEqual(Object.keys(f).sort(), ['kind', 'lane', 'size', 'slug', 'stage', 'title', 'updated_at']);
+    assert.ok(!JSON.stringify(f).includes(secret) && !JSON.stringify(f).includes('feature/contact-form'), 'feature');
 
-  it('an event sends only the data keys of its type', () => {
+    // An event: only the data keys of its type.
     const rows: [string, Record<string, unknown>, string[]][] = [
       ['message', { kind: 'question', to: 'backend', thread: 't1', text: secret, files: [pathText], ref: secret }, ['kind', 'thread', 'to']],
       ['handoff', { from: 'a', to: 'b', status: 'done', note: secret, files: [pathText] }, ['from', 'status', 'to']],
@@ -98,13 +96,12 @@ describe('what goes up: the allowlist', () => {
       ['some.new.type', { anything: secret }, []],
     ];
     for (const [type, data, keys] of rows) {
-      const p = eventPayload({ id: 7, project: pathText, type, at: 'x', actor: 'backend', feature: null, session: null, data_json: JSON.stringify(data) });
-      assert.deepEqual(Object.keys((p.data as Record<string, unknown>) ?? {}).sort(), keys, type);
-      assert.ok(!JSON.stringify(p).includes(secret) && !JSON.stringify(p).includes(pathText), type);
+      const e = eventPayload({ id: 7, project: pathText, type, at: 'x', actor: 'backend', feature: null, session: null, data_json: JSON.stringify(data) });
+      assert.deepEqual(Object.keys((e.data as Record<string, unknown>) ?? {}).sort(), keys, type);
+      assert.ok(!JSON.stringify(e).includes(secret) && !JSON.stringify(e).includes(pathText), type);
     }
-  });
 
-  it('an approval sends its title (cut to 200), never the note or its data, except a budget\'s numbers', () => {
+    // An approval: its title (cut to 200), never the note or its data, except a budget's numbers.
     const base = { id: 'ap-123456', title: 'x'.repeat(300), requested_by: 'deir', requested_at: 'x', status: 'approved', note: secret, feature: null, ref: null, source: 'cli', decided_by: 'local', decided_at: 'y' };
     const g1 = approvalPayload({ ...base, kind: 'G1', data_json: JSON.stringify({ files: [pathText], secret }) });
     assert.equal((g1.title as string).length, 200);
@@ -112,11 +109,10 @@ describe('what goes up: the allowlist', () => {
     assert.ok(!JSON.stringify(g1).includes(secret));
     const budget = approvalPayload({ ...base, kind: 'budget', data_json: JSON.stringify({ scope: 'project', period: 'month', add_usd: 50, key: pathText, agent: secret }) });
     assert.deepEqual(budget.data, { add_usd: 50, scope: 'project', period: 'month' });
-  });
 
-  it('spend sends the numbers, never the transcript', () => {
-    const p = spendPayload({ seq: 3, day: '2026-12-22', at: 'x', company: 'northwind', project: 'willow-studio', agent: 'backend', usd: 0.5, input_tokens: 10, output_tokens: 5, source: 'claude-code-transcript', session: 's1', transcript: pathText });
-    assert.deepEqual(Object.keys(p).sort(), ['agent', 'at', 'day', 'input_tokens', 'output_tokens', 'seq', 'session', 'source', 'usd']);
+    // Spend: the numbers, never the transcript.
+    const sp = spendPayload({ seq: 3, day: '2026-12-22', at: 'x', company: 'northwind', project: 'willow-studio', agent: 'backend', usd: 0.5, input_tokens: 10, output_tokens: 5, source: 'claude-code-transcript', session: 's1', transcript: pathText });
+    assert.deepEqual(Object.keys(sp).sort(), ['agent', 'at', 'day', 'input_tokens', 'output_tokens', 'seq', 'session', 'source', 'usd']);
   });
 
   it('the heavy lock sends its holder, since when and how many wait, never the command, branch, commit, machine or file', () => {
@@ -194,12 +190,9 @@ describe('a linked laptop syncing with its server', () => {
     server.cleanup();
   });
 
-  it('writes nothing to the outbox while the laptop is not linked', () => {
+  it('the outbox stays empty until the laptop is linked; then a CLI write (service stopped) lands in it in the same transaction', async () => {
     eventStore(root, laptop.deirHome).append({ type: 'feature.created', actor: 'chief-of-staff', data: { kind: 'feature' } });
     assert.deepEqual(outboxRows(laptop.deirHome), []);
-  });
-
-  it('after linking, a write by the CLI (service stopped) lands in the outbox in the same transaction', async () => {
     await linkLaptop({ serverUrl: srv.url, code: createLinkCode(sam, server.deirHome).code, deviceName: 'willow-studio-mbp', home: laptop.deirHome });
     const r = deir(laptop, ['feature', 'new', 'Contact form'], { cwd: root });
     assert.equal(r.status, 0, r.stderr);
@@ -241,7 +234,7 @@ describe('a linked laptop syncing with its server', () => {
     assert.equal(serverDb().get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE project = 'northwind/willow-studio'")?.n, 1);
   });
 
-  it('the same batch sent twice: the second answers duplicate for all', async () => {
+  it('the server ingest is idempotent: a batch sent twice answers duplicate, an older session version does not overwrite a newer one', async () => {
     const t = new HttpSyncTransport(srv.url, () => linkToken(laptop.deirHome));
     const device = linkStatus(laptop.deirHome).device_id!;
     homeDb(laptop.deirHome).run("UPDATE sync_outbox SET status = 'pending'");
@@ -250,11 +243,8 @@ describe('a linked laptop syncing with its server', () => {
     const again = await t.push(batch.items);
     assert.deepEqual([...new Set(again.map((r) => r.status))], ['duplicate']);
     homeDb(laptop.deirHome).run("UPDATE sync_outbox SET status = 'sent'");
-  });
 
-  it('an older session version does not overwrite a newer one', async () => {
-    const t = new HttpSyncTransport(srv.url, () => linkToken(laptop.deirHome));
-    const device = linkStatus(laptop.deirHome).device_id!;
+    // An older session version does not overwrite a newer one.
     const item = (last_at: string, ended_at: string | null): PushItem => ({
       key: `${device}:session:northwind/willow-studio/s-1`, kind: 'session', project: NW,
       payload: { id: 's-1', kind: 'work', role: 'backend', feature: 'contact-form', lane: 'full', started_at: '2026-12-22T09:00:00.000Z', last_at, ended_at, ended_reason: ended_at ? 'merged' : null },
@@ -265,7 +255,7 @@ describe('a linked laptop syncing with its server', () => {
     assert.deepEqual({ ...row }, { last_at: '2026-12-22T11:00:00.000Z', ended_at: '2026-12-22T11:00:00.000Z', cwd: '' });
   });
 
-  it('a push for a project the user is not in is rejected: project_not_shared; a bad item is rejected alone', async () => {
+  it('a push for a project the user is not in is rejected: project_not_shared; a bad item is rejected alone; a batch over 500 items or 1 MB as a whole', async () => {
     const t = new HttpSyncTransport(srv.url, () => linkToken(laptop.deirHome));
     const device = linkStatus(laptop.deirHome).device_id!;
     const ev = (seq: number, project: SyncProject, extra: Record<string, unknown> = {}): PushItem => ({
@@ -273,9 +263,8 @@ describe('a linked laptop syncing with its server', () => {
     });
     const results = await t.push([ev(900001, { org: 'contoso', id: 'willow-studio' }), ev(900002, NW, { cwd: '/home/sam' }), { ...ev(900003, NW), key: 'dev-someone-else:event:900003' }, ev(900004, NW)]);
     assert.deepEqual(results.map((r) => [r.status, r.code]), [['rejected', 'project_not_shared'], ['rejected', 'payload_invalid'], ['rejected', 'key_invalid'], ['applied', undefined]]);
-  });
 
-  it('a batch over 500 items or over 1 MB is refused as a whole', async () => {
+    // A batch over 500 items or over 1 MB is refused as a whole.
     const token = linkToken(laptop.deirHome)!;
     const post = (body: string) => fetch(`${srv.url}/api/sync/push`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body });
     const many = await post(JSON.stringify({ items: Array.from({ length: 501 }, () => ({})) }));
@@ -332,7 +321,7 @@ describe('a linked laptop syncing with its server', () => {
     }
   });
 
-  it('decided differently on the laptop and on the server: the laptop\'s stays, both are kept, the decider is told', async () => {
+  it('a laptop decision closes the approval on the server; decided differently on both sides, the laptop\'s stays, both are kept, the decider is told', async () => {
     const a = request(ctx(), { kind: 'other', title: 'Use the staging database', requested_by: 'backend' });
     await runner.runOnce();
     // Offline, the laptop rejects; meanwhile the owner approves on the server.
@@ -349,14 +338,13 @@ describe('a linked laptop syncing with its server', () => {
     const notices = (await (await fetch(`${srv.url}/api/notices`, { headers: cookieOf(owner) })).json()) as { kind: string; detail: { laptop: { device: string } } }[];
     const n = notices.find((x) => x.kind === 'approval.overridden');
     assert.equal(n?.detail.laptop.device, 'willow-studio-mbp');
-  });
 
-  it('a decision made on the laptop closes the approval on the server', async () => {
-    const a = request(ctx(), { kind: 'other', title: 'Rename the contact page', requested_by: 'frontend' });
+    // Decided on the laptop only: the approval closes on the server.
+    const b = request(ctx(), { kind: 'other', title: 'Rename the contact page', requested_by: 'frontend' });
     await runner.runOnce();
-    decide(ctx(), a.id, 'approved', 'chat');
+    decide(ctx(), b.id, 'approved', 'chat');
     await runner.runOnce();
-    assert.equal(serverDb().get<{ status: string }>('SELECT status FROM approvals WHERE id = ?', a.id)!.status, 'approved');
+    assert.equal(serverDb().get<{ status: string }>('SELECT status FROM approvals WHERE id = ?', b.id)!.status, 'approved');
   });
 
   it('server down for a while: backoff steps, then everything goes up in order with nothing lost', async () => {

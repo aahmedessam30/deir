@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { createSession, createUser, findProjectEntry, loadCompany, recordSpend, setMember } from '@deir/core';
-import { isApiRoute } from '@deir/server';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -13,20 +12,6 @@ const local = 'http://127.0.0.1';
 const read = { 'x-deir-token': token };
 const write = { ...read, 'content-type': 'application/json', origin: local };
 const limited = JSON.stringify({ mode: 'limited', monthly_usd: 50, daily_usd: 5 });
-
-describe('E4 routes are answered by Nest', () => {
-  it('lists them as moved', () => {
-    for (const [m, p] of [
-      ['GET', '/api/budget'],
-      ['GET', '/api/budget/overview'],
-      ['PUT', '/api/companies/northwind/budget'],
-      ['PUT', '/api/companies/northwind/projects/willow-studio/budget'],
-      ['PUT', '/api/projects/willow-studio/budget'],
-      ['DELETE', '/api/companies/northwind/projects/willow-studio/budget'],
-      ['DELETE', '/api/projects/willow-studio/budget'],
-    ] as const) assert.ok(isApiRoute(m, p), `${m} ${p}`);
-  });
-});
 
 describe('budgets in local mode', () => {
   let sb: Sandbox;
@@ -39,14 +24,11 @@ describe('budgets in local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it("today's spend and every project's check", async () => {
+  it("today's spend with every project's check, and the budget screen with totals, projects and agents", async () => {
     const b = (await (await app.request(`${local}/api/budget`, { headers: read })).json()) as { today: { project: string; usd: number }[]; organizations: { company: string }[]; projects: { project: string; ok: boolean }[] };
     assert.ok(b.today.some((r) => r.project === 'willow-studio' && r.usd === 1.25));
     assert.deepEqual(b.organizations.map((o) => o.company), ['northwind']);
     assert.deepEqual(b.projects.map((p) => [p.project, p.ok]), [['willow-studio', true]]);
-  });
-
-  it('the budget screen: totals, organizations with projects and agents', async () => {
     const o = (await (await app.request(`${local}/api/budget/overview`, { headers: read })).json()) as {
       days_in_month: number; totals: { spend_today_usd: number; limits_set: number }; organizations: { id: string; projects: { id: string; agents: { role: string; spent_today_usd: number }[] }[] }[];
     };

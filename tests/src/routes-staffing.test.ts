@@ -50,7 +50,7 @@ describe('POST .../staff in local mode', () => {
     assert.equal(loadProject(root).departments?.marketing, undefined);
   });
 
-  it('answers 400 with the reason for an unknown department or an empty body', async () => {
+  it('answers 400 with the reason for an unknown department, an empty body or taking the chief of staff off, and 404 for a project that does not exist', async () => {
     const url = `${local}/api/companies/northwind/projects/willow-studio/staff`;
     const bad = await app.request(url, { method: 'POST', headers: json, body: JSON.stringify({ department: 'nope', on: true }) });
     assert.equal(bad.status, 400);
@@ -58,9 +58,15 @@ describe('POST .../staff in local mode', () => {
     const empty = await app.request(url, { method: 'POST', headers: json, body: '{}' });
     assert.equal(empty.status, 400);
     assert.deepEqual(await empty.json(), { error: { code: 'bad_request', message: 'department or role is required' } });
+    const chief = await app.request(url, { method: 'POST', headers: json, body: JSON.stringify({ role: 'chief-of-staff', on: false }) });
+    assert.equal(chief.status, 400);
+    assert.match(((await chief.json()) as { error: { message: string } }).error.message, /chief of staff/);
+    assert.ok((loadProject(root).agents ?? []).includes('chief-of-staff'), 'the chief of staff stays on the project');
+    const noProject = await app.request(`${local}/api/companies/northwind/projects/nope/staff`, { method: 'POST', headers: json, body: JSON.stringify({ role: 'qa-tester', on: true }) });
+    assert.equal(noProject.status, 404);
   });
 
-  it('removes an agent from the project and adds it back; it stays in the roster', async () => {
+  it('removes an agent from the project and adds it back; it stays in the roster, and the core agents (research, QA, docs) are marked', async () => {
     const url = `${local}/api/companies/northwind/projects/willow-studio/staff`;
     const role = 'devops';
     assert.ok((loadProject(root).agents ?? []).includes(role), 'the staffed project starts with devops on');
@@ -69,26 +75,9 @@ describe('POST .../staff in local mode', () => {
     const view = (await (await app.request(`${local}/api/companies/northwind/projects/willow-studio/overview`, { headers: json })).json()) as { agents: { role: string; enabled: boolean; unstaffed: boolean; core: boolean }[] };
     const off = view.agents.find((x) => x.role === role);
     assert.ok(off && !off.enabled && off.unstaffed && !off.core, 'still listed, off here, not a core agent');
+    assert.deepEqual(view.agents.filter((x) => x.core).map((x) => x.role).sort(), ['qa-tester', 'researcher', 'tech-writer'], 'the core agents the dashboard disables and restores');
     assert.equal((await app.request(url, { method: 'POST', headers: json, body: JSON.stringify({ role, on: true }) })).status, 200);
     assert.ok((loadProject(root).agents ?? []).includes(role));
-  });
-
-  it('marks the core agents (research, QA, docs) so the dashboard disables and restores them', async () => {
-    const view = (await (await app.request(`${local}/api/companies/northwind/projects/willow-studio/overview`, { headers: json })).json()) as { agents: { role: string; core: boolean }[] };
-    const core = view.agents.filter((x) => x.core).map((x) => x.role).sort();
-    assert.deepEqual(core, ['qa-tester', 'researcher', 'tech-writer']);
-  });
-
-  it('refuses to take the chief of staff off a project', async () => {
-    const res = await app.request(`${local}/api/companies/northwind/projects/willow-studio/staff`, { method: 'POST', headers: json, body: JSON.stringify({ role: 'chief-of-staff', on: false }) });
-    assert.equal(res.status, 400);
-    assert.match(((await res.json()) as { error: { message: string } }).error.message, /chief of staff/);
-    assert.ok((loadProject(root).agents ?? []).includes('chief-of-staff'));
-  });
-
-  it('answers 404 for a project that does not exist', async () => {
-    const res = await app.request(`${local}/api/companies/northwind/projects/nope/staff`, { method: 'POST', headers: json, body: JSON.stringify({ role: 'qa-tester', on: true }) });
-    assert.equal(res.status, 404);
   });
 });
 

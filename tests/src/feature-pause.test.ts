@@ -28,34 +28,25 @@ describe('a feature that waits for the human', () => {
   });
   after(() => sb.cleanup());
 
-  it('lists the Definition of Done while work is under way', () => {
+  it('the Stop hook lists the Definition of Done while work is under way, then names the G1 to request, then waits on it in one line', () => {
     assert.match(stopMessage(), /still misses/);
-  });
-
-  it('names the gate to request once the spec is written, and nothing else', () => {
     fs.writeFileSync(path.join(repo, '.deir', 'features', SLUG, 'spec.md'), '# Spec\n');
     const msg = stopMessage();
     assert.match(msg, /spec is written and waits for G1, which is not requested yet/);
     assert.match(msg, /deir approval request --kind G1 --feature contact-form/);
     assert.doesNotMatch(msg, /still misses/);
-  });
-
-  it('says it waits for the approval on G1 in one line once G1 is requested', () => {
     assert.equal(run(['approval', 'request', '--kind', 'G1', '--feature', SLUG, '--title', 'Spec for Contact form']).status, 0);
-    const msg = stopMessage();
-    assert.match(msg, /contact-form waits for the human's approval on G1 \(spec\)/);
-    assert.doesNotMatch(msg, /still misses|review\.md|qa\.md/);
+    const waiting = stopMessage();
+    assert.match(waiting, /contact-form waits for the human's approval on G1 \(spec\)/);
+    assert.doesNotMatch(waiting, /still misses|review\.md|qa\.md/);
   });
 
-  it('records a pause after a step, and refuses a handoff past it', () => {
+  it('records a pause after a step, and ends it when the human approves the gate of that step', () => {
     const r = run(['feature', 'pause', '--after', 'spec', '--feature', SLUG], { CLAUDECODE: '1' });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(loadFeature(repo, SLUG).pause_after, 'spec');
     assert.match(run(['feature', 'status', SLUG]).stdout, /paused after: spec/);
     assert.equal(run(['feature', 'pause', '--after', 'nowhere', '--feature', SLUG]).status === 0, false, 'an unknown step is refused');
-  });
-
-  it('ends the pause when the human approves the gate of that step', () => {
     const id = listApprovals(repo, { status: 'pending' }).find((a) => a.kind === 'G1')!.id;
     assert.equal(run(['approval', 'decide', id, 'approve']).status, 0);
     assert.equal(loadFeature(repo, SLUG).pause_after, undefined, 'approving the paused step\'s gate is the go-ahead');

@@ -118,7 +118,7 @@ describe('communications: office routes', () => {
     history: { total: number };
   };
 
-  it('lists the messages of every readable project, with approvals, roster and filter options', async () => {
+  it('lists the messages of every readable project, with approvals, roster and filter options, and filters by organization, project, agent, kind and time', async () => {
     const res = await local().request('http://127.0.0.1/api/communications', { headers });
     assert.equal(res.status, 200);
     const body = (await res.json()) as List;
@@ -134,9 +134,8 @@ describe('communications: office routes', () => {
     assert.deepEqual(body.projects.find((p) => p.id === 'willow-studio')?.features, [{ slug: 'contact-form', title: 'Contact form' }]);
     assert.ok(body.spans.some((s) => s.agent === 'product-manager' && s.state === 'running'));
     assert.ok(body.spans.some((s) => s.agent === 'product-manager' && s.state === 'waiting'));
-  });
 
-  it('filters by organization, project, agent, kind and time', async () => {
+    // Filters: organization, project, agent, kind and time.
     const get = async (q: string) => (await (await local().request(`http://127.0.0.1/api/communications?${q}`, { headers })).json()) as List;
     assert.ok((await get('org=sinai-soft')).messages.every((m) => m.project === 'sinai-api'));
     assert.equal((await get('org=none')).messages.length, 0);

@@ -20,7 +20,7 @@ describe('invites in core', () => {
   });
   after(() => sb.cleanup());
 
-  it('stores only a hash, works once, and a new invite voids the older one', () => {
+  it('stores only a hash, works once, a new invite voids the older one; refuses an email with an account and an expired invite', async () => {
     const first = createInvite({ email: 'Ada@Example.com', orgId: 'northwind', role: 'admin', by: 'u-sam' }, sb.deirHome);
     assert.equal(first.invite.email, 'ada@example.com');
     assert.ok(!JSON.stringify(homeDb(sb.deirHome).all('SELECT value_json FROM settings')).includes(first.token));
@@ -32,9 +32,7 @@ describe('invites in core', () => {
     assert.deepEqual([membership.orgId, membership.role], ['northwind', 'viewer']);
     assert.throws(() => acceptInvite(second.token, { name: 'Ada', password: 'ada-password-12' }, sb.deirHome), /not valid or has expired/);
     assert.deepEqual(listInvites('northwind', sb.deirHome), []);
-  });
 
-  it('refuses an email that has an account, and an expired invite', async () => {
     assert.throws(() => createInvite({ email: 'sam@example.com', orgId: 'northwind', role: 'member', by: 'u-sam' }, sb.deirHome), /has an account already/);
     const short = createInvite({ email: 'late@example.com', orgId: 'northwind', role: 'member', by: 'u-sam' }, sb.deirHome, 5);
     await sleep(20);
@@ -62,13 +60,11 @@ describe('invite-only registration through the API', () => {
     app.request(`${base}${url}`, { method, headers: { origin: base, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   const tokenOf = (link: string) => new URL(link).searchParams.get('token') ?? '';
 
-  it('lists exactly these public routes: none of them makes an account without setup or an invite', () => {
+  it('only these routes are public; setup makes the first account, then closes, and joining needs an invite', async () => {
     assert.deepEqual([...PUBLIC_ROUTES].sort(), [
       'GET /api/auth/status', 'POST /api/auth/forgot', 'POST /api/auth/invite', 'POST /api/auth/join', 'POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/auth/reset', 'POST /api/auth/setup',
     ]);
-  });
 
-  it('the first account is made by setup; then setup is closed and joining needs an invite', async () => {
     const setup = await send('/api/auth/setup', 'POST', { token: 'setup-token-0123456789abcdef', name: 'Sam Carter', email: 'sam@example.com', password: 'owner-password-1' });
     assert.equal(setup.status, 200);
     owner = cookieOf(setup);
@@ -127,7 +123,7 @@ describe('invite-only registration through the API', () => {
     assert.equal((await send('/api/companies/acme/invites', 'POST', { email: 'x@example.com', role: 'viewer' }, owner)).status, 404);
   });
 
-  it('a workspace owner makes reset links; nobody else does; a new link voids the older one', async () => {
+  it('a workspace owner makes single-use reset links; nobody else does; a newer or expired link is refused', async () => {
     const ada = findUserByEmail('ada@example.com', sb.deirHome);
     assert.ok(ada);
     const orgOwnerUser = createUser({ name: 'Olga', email: 'olga@example.com', password: 'olga-password-1' }, sb.deirHome);
@@ -143,13 +139,11 @@ describe('invite-only registration through the API', () => {
     assert.equal((await send('/api/auth/reset', 'POST', { token: tokenOf(second.link), password: 'ada-new-password' })).status, 200);
     assert.equal((await send('/api/auth/reset', 'POST', { token: tokenOf(second.link), password: 'ada-other-password' })).status, 400, 'used once');
     assert.equal((await send('/api/auth/me', 'GET', undefined, admin)).status, 401, 'the reset ended her sessions');
-  });
 
-  it('refuses an expired reset link', async () => {
-    const reset = createResetToken('olga@example.com', sb.deirHome, 5);
-    assert.ok(reset);
+    const expired = createResetToken('olga@example.com', sb.deirHome, 5);
+    assert.ok(expired);
     await sleep(20);
-    assert.equal((await send('/api/auth/reset', 'POST', { token: reset.token, password: 'olga-new-password' })).status, 400);
+    assert.equal((await send('/api/auth/reset', 'POST', { token: expired.token, password: 'olga-new-password' })).status, 400, 'an expired reset link');
   });
 
   it('local mode has no invites', async () => {

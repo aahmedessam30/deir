@@ -67,9 +67,6 @@ describe('guard: merge, commit and push by target branch', () => {
       ROOT,
     ],
   ];
-  for (const [cmd, cwd] of allowed) {
-    it(`allows on ${BRANCHES.get(cwd)}: ${cmd}`, () => assert.equal(run(cmd, cwd), null));
-  }
 
   // Real command shapes from sessions: the credential helper flags, wrappers, line variables, chains.
   const HELPER = `-c credential.helper= -c credential.helper='!gh auth git-credential'`;
@@ -92,12 +89,16 @@ describe('guard: merge, commit and push by target branch', () => {
     ['sh scripts/sync.sh; git commit -m x', WORKTREE],
     ['c() { printf \'%s\\n\' "$1" > m.txt; shift; git add -- "$@" && git commit -q -F m.txt -- "$@"; }; c "fix: a staged git rm was committed" a.php', WORKTREE],
   ];
-  for (const [cmd, cwd] of shapes) {
-    it(`allows on ${BRANCHES.get(cwd)}: ${cmd}`, () => assert.equal(run(cmd, cwd), null));
-  }
-  it('reads PowerShell variables and ; chains', () => {
+  it('allows merge, commit and push that land on a feature branch, in the command shapes sessions use', () => {
+    for (const [cmd, cwd] of [...allowed, ...shapes]) assert.equal(run(cmd, cwd), null, `on ${BRANCHES.get(cwd)}: ${cmd}`);
+  });
+  it('reads PowerShell variables, paths with backslashes and ; chains', () => {
     assert.equal(run(`$W = "${WORKTREE}"; git -C $W add -- a.php; git -C $W commit -F m.txt -- a.php`, ROOT, 'PowerShell'), null);
     assert.match(run(`$W = "${ROOT}"; git -C $W commit -F m.txt`, WORKTREE, 'PowerShell') ?? '', /committing on develop/);
+    assert.equal(run(`git -C ${WORKTREE} merge origin/develop`, ROOT, 'PowerShell'), null);
+    assert.equal(run(`Set-Location ${WORKTREE}; git add -- app\\A.php; git commit -F msg.txt -- app\\A.php`, ROOT, 'PowerShell'), null);
+    assert.equal(run(`git -C ${WORKTREE} add -- app\\A.php; git -C ${WORKTREE} commit -F msg.txt -- app\\A.php`, ROOT, 'PowerShell'), null);
+    assert.match(run(`Set-Location ${ROOT}; git commit -m x`, WORKTREE, 'PowerShell') ?? '', /committing on develop/);
   });
 
   const refused: [string, string, RegExp][] = [
@@ -130,20 +131,14 @@ describe('guard: merge, commit and push by target branch', () => {
     ['git commit -m x', path.resolve('/work/not-a-repo'), /could not be resolved/],
     [`git add -- a.php; git -C ${sh(MAIN)} commit -F m.txt -- a.php`, WORKTREE, /committing on main/],
   ];
-  for (const [cmd, cwd, why] of refused) {
-    it(`refuses on ${BRANCHES.get(cwd)}: ${cmd}`, () => {
+  it('refuses merge, commit and push into a protected branch, and commands whose target cannot be resolved', () => {
+    for (const [cmd, cwd, why] of refused) {
+      const label = `on ${BRANCHES.get(cwd)}: ${cmd}`;
       const reason = run(cmd, cwd);
-      assert.ok(reason, `expected a refusal for ${cmd}`);
-      assert.match(reason, why);
-      assert.match(reason, /pull request/, 'names the rule');
-    });
-  }
-
-  it('reads PowerShell paths with backslashes and ; between commands', () => {
-    assert.equal(run(`git -C ${WORKTREE} merge origin/develop`, ROOT, 'PowerShell'), null);
-    assert.equal(run(`Set-Location ${WORKTREE}; git add -- app\\A.php; git commit -F msg.txt -- app\\A.php`, ROOT, 'PowerShell'), null);
-    assert.equal(run(`git -C ${WORKTREE} add -- app\\A.php; git -C ${WORKTREE} commit -F msg.txt -- app\\A.php`, ROOT, 'PowerShell'), null);
-    assert.match(run(`Set-Location ${ROOT}; git commit -m x`, WORKTREE, 'PowerShell') ?? '', /committing on develop/);
+      assert.ok(reason, `expected a refusal ${label}`);
+      assert.match(reason, why, label);
+      assert.match(reason, /pull request/, `names the rule ${label}`);
+    }
   });
 
   const destructive: [string, RegExp][] = [
@@ -157,10 +152,8 @@ describe('guard: merge, commit and push by target branch', () => {
     ['git stash pop', /stash/],
     ['gh pr merge 12 --merge', /merging a pull request/],
   ];
-  for (const [cmd, why] of destructive) {
-    it(`still refuses on a feature branch: ${cmd}`, () => assert.match(run(cmd, WORKTREE) ?? '', why));
-  }
-  it('allows git stash list and git restore --staged', () => {
+  it('still refuses destructive commands on a feature branch, but allows git stash list and git restore --staged', () => {
+    for (const [cmd, why] of destructive) assert.match(run(cmd, WORKTREE) ?? '', why, cmd);
     assert.equal(run('git stash list', WORKTREE), null);
     assert.equal(run('git restore --staged src/app.ts', WORKTREE), null);
   });

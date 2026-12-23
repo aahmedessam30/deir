@@ -22,11 +22,8 @@ describe('classifier', () => {
     ['عايز تصميم جديد للهوم', 'design'],
     ['اعمل صفحة البروفايل', 'feature'],
   ];
-  for (const [text, kind] of cases) {
-    it(`"${text}" -> ${kind}`, () => assert.equal(classifyRequest(text).kind, kind));
-  }
-
-  it('an explicit override wins over keywords, in English and Arabic', () => {
+  it('classifies requests in English and Egyptian Arabic; an explicit override wins over keywords', () => {
+    for (const [text, kind] of cases) assert.equal(classifyRequest(text).kind, kind, text);
     assert.equal(parseKindOverride('make it a fix'), 'fix');
     assert.equal(parseKindOverride('no, treat it as a feature'), 'feature');
     assert.equal(parseKindOverride('خليها fix'), 'fix');
@@ -37,14 +34,11 @@ describe('classifier', () => {
     assert.deepEqual([c.kind, c.source], ['docs', 'override']);
   });
 
-  it('reads an old project.yaml with a single lane as the feature lane', () => {
+  it('reads an old project.yaml with a single lane as the feature lane; the fix lane has no G1, and G2 only for a large item', () => {
     const lanes = parseLanes(undefined, 'fast');
     assert.equal(lanes.default_for.feature, 'fast');
     assert.equal(lanes.default_for.fix, 'fix');
     assert.ok(lanes.allowed.includes('fast') && lanes.allowed.includes('release'));
-  });
-
-  it('the fix lane has no G1, and G2 only for a large item', () => {
     const fix = loadLane('fix');
     assert.deepEqual(laneApprovalGates(fix, { size: 'small' }), []);
     assert.deepEqual(laneApprovalGates(fix, { size: 'large' }), ['G2', 'GD']);
@@ -61,14 +55,19 @@ describe('work items on a project', () => {
   });
   after(() => sb.cleanup());
 
-  it('init writes lanes per item into project.yaml', () => {
+  it('init writes lanes per item into project.yaml, and the orchestration skill tells Horus to classify, say the lane, and accept overrides', () => {
     const p = loadProject(repo);
     assert.deepEqual(p.lanes.allowed, ['full', 'fix', 'docs', 'design', 'release']);
     assert.deepEqual(p.lanes.default_for, { feature: 'full', fix: 'fix', docs: 'docs', design: 'design' });
     assert.match(fs.readFileSync(path.join(repo, '.deir', 'project.yaml'), 'utf8'), /default_for:/);
+    const skill = fs.readFileSync(path.join(repo, '.claude', 'skills', 'deir-feature-flow', 'SKILL.md'), 'utf8');
+    assert.match(skill, /Classify every request, say the lane, let the human override/);
+    assert.match(skill, /### fix lane \(fix\)/);
+    assert.match(skill, /### docs lane \(docs\)/);
+    assert.match(skill, /G2 \(large items only\)/);
   });
 
-  it('feature new classifies the title and picks the lane; --kind overrides', () => {
+  it('feature new classifies the title and picks the lane; --kind overrides; a lane the project does not allow or an unknown kind is refused', () => {
     const r = deir(sb, ['feature', 'new', 'Login page crashes on submit', '--affects', 'backend'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /fix login-page-crashes-on-submit created \(lane fix/);
@@ -79,12 +78,10 @@ describe('work items on a project', () => {
     assert.equal(d.status, 0, d.stderr);
     assert.deepEqual([loadFeature(repo, 'readme-typo').kind, loadFeature(repo, 'readme-typo').lane], ['docs', 'docs']);
     assert.match(deir(sb, ['feature', 'classify', 'عايز تصميم للصفحة'], { cwd: repo }).stdout, /design.*lane design/);
-  });
 
-  it('refuses a lane the project does not allow, and an unknown kind', () => {
-    const r = deir(sb, ['feature', 'new', 'Quick change', '--lane', 'fast'], { cwd: repo });
-    assert.equal(r.status, 64);
-    assert.match(r.stderr, /lane "fast" is not allowed in project willow-studio/);
+    const notAllowed = deir(sb, ['feature', 'new', 'Quick change', '--lane', 'fast'], { cwd: repo });
+    assert.equal(notAllowed.status, 64);
+    assert.match(notAllowed.stderr, /lane "fast" is not allowed in project willow-studio/);
     assert.equal(deir(sb, ['feature', 'new', 'X', '--kind', 'chore'], { cwd: repo }).status, 64);
   });
 
@@ -98,15 +95,7 @@ describe('work items on a project', () => {
     assert.match(hint.stdout, /Treating this as a fix/);
   });
 
-  it('the orchestration skill tells Horus to classify, say the lane, and accept overrides', () => {
-    const skill = fs.readFileSync(path.join(repo, '.claude', 'skills', 'deir-feature-flow', 'SKILL.md'), 'utf8');
-    assert.match(skill, /Classify every request, say the lane, let the human override/);
-    assert.match(skill, /### fix lane \(fix\)/);
-    assert.match(skill, /### docs lane \(docs\)/);
-    assert.match(skill, /G2 \(large items only\)/);
-  });
-
-  it('fix lane: small fix builds without any gate; DoD needs review, qa (affected layer only), security, no docs', () => {
+  it('fix lane: a small fix builds without any gate and its DoD needs review, qa (affected layer only), security, no docs; a large fix needs G2 first', () => {
     const slug = 'login-page-crashes-on-submit';
     const h = deir(sb, ['handoff', '--feature', slug, '--from', 'imhotep', '--to', 'ptah'], { cwd: repo });
     assert.equal(h.status, 0, h.stderr);
@@ -118,13 +107,12 @@ describe('work items on a project', () => {
     });
     const r = deir(sb, ['gate', '--feature', slug, '--json'], { cwd: repo });
     assert.equal(r.status, 0, r.stdout);
-  });
 
-  it('fix lane: a large fix needs G2 before the build', () => {
+    // a large fix needs G2 before the build
     deir(sb, ['feature', 'new', 'Payments double charge bug', '--size', 'large', '--affects', 'backend', '--slug', 'double-charge'], { cwd: repo });
-    const h = deir(sb, ['handoff', '--feature', 'double-charge', '--from', 'imhotep', '--to', 'ptah'], { cwd: repo });
-    assert.equal(h.status, 1);
-    assert.match(h.stderr, /gate G2 for double-charge is not approved/);
+    const large = deir(sb, ['handoff', '--feature', 'double-charge', '--from', 'imhotep', '--to', 'ptah'], { cwd: repo });
+    assert.equal(large.status, 1);
+    assert.match(large.stderr, /gate G2 for double-charge is not approved/);
     const ctx = loadContext(repo);
     const a = requestApproval(repo, { kind: 'G2', feature: 'double-charge', title: 'plan', requested_by: 'chief-of-staff' });
     decide(ctx, a.id, 'approved', 'chat');

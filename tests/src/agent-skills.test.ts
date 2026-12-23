@@ -82,16 +82,14 @@ describe('agents preload their installed skills', () => {
   });
   after(() => sb.cleanup());
 
-  it('gives every agent with a tools list the Skill tool, and lists no skill before one is installed', () => {
+  it('gives every agent with a tools list the Skill tool, lists no skill before one is installed, and has Ponytail on by default and caveman off', () => {
     for (const slug of [builder, reviewer, qa]) {
       const fm = frontMatter(repo, slug);
       assert.ok(fm.tools.includes('Skill'), `${slug}: ${fm.tools.join(', ')}`);
       assert.equal(fm.tools.filter((t) => t === 'Skill').length, 1);
       assert.deepEqual(fm.skills, [], `${slug} lists no skill that is not installed`);
     }
-  });
-
-  it('has Ponytail on by default and caveman off: resolved, planned and named accordingly', () => {
+    // Ponytail is on by default and caveman off: resolved, planned and named accordingly.
     const ctx = loadContext(repo);
     const ids = resolveAll(ctx.project, ctx.company, ctx.home).map((r) => r.id);
     assert.ok(ids.includes('lean-build') && ids.includes('lean-review'), ids.join(', '));
@@ -192,12 +190,9 @@ describe('skills Deir no longer suggests', () => {
   const catalog = fs.readFileSync(path.join(root, 'templates', 'software-company', 'capabilities.yaml'), 'utf8');
   const stacks = fs.readFileSync(path.join(root, 'data', 'stacks.yaml'), 'utf8');
 
-  it('drops documentation-and-adrs but keeps the other skill of that pack', () => {
+  it('drops documentation-and-adrs (keeping the other skill of that pack) and gha-security-review from the catalog and the stack list', () => {
     assert.doesNotMatch(catalog, /documentation-and-adrs/);
     assert.match(catalog, /addyosmani-agent-skills:api-and-interface-design"/);
-  });
-
-  it('drops gha-security-review from the catalog and the stack list', () => {
     assert.doesNotMatch(catalog, /gha-security-review/);
     assert.doesNotMatch(stacks, /gha-security-review/);
     assert.match(stacks, /fallback: \{ pack: callstack, skills: github-actions, license: MIT \}/);

@@ -26,16 +26,19 @@ describe('preferences: the language and the persona', () => {
   });
   after(() => sb.cleanup());
 
-  it('default to English with the persona on', () => {
+  it('default to English with the persona on; deir prefs switches them for a human only, and the session start follows', () => {
     assert.deepEqual(readPreferences(sb.deirHome), { language: 'en', persona: true, sessions: DEFAULT_SESSION_PREFS, name: '', name_asked: false, avatar_color: 'gold' });
     assert.deepEqual(DEFAULT_SESSION_PREFS, { cleanup: 'button', connector: false });
     const lines = preferenceLines(readPreferences(sb.deirHome), { name: 'Horus', company: 'Northwind' });
     assert.equal(lines.length, 1);
     assert.match(lines[0]!, /introduce yourself once per session/);
     assert.match(lines[0]!, /Ptah · Backend builder:/);
-  });
 
-  it('deir prefs switches them, and the session start follows', () => {
+    const agent = deir(sb, ['prefs', 'language', 'ar'], { cwd: repo, env: { CLAUDECODE: '1' } });
+    assert.notEqual(agent.status, 0);
+    assert.match(agent.stderr, /human's choice/);
+    assert.equal(readPreferences(sb.deirHome).language, 'en', 'an agent session changed nothing');
+
     let r = deir(sb, ['prefs', 'language', 'ar'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     r = deir(sb, ['prefs', 'persona', 'off'], { cwd: repo });
@@ -46,12 +49,6 @@ describe('preferences: the language and the persona', () => {
     assert.doesNotMatch(text, /Persona:/);
     r = deir(sb, ['prefs', 'language', 'fr'], { cwd: repo });
     assert.notEqual(r.status, 0);
-  });
-
-  it('is the human\'s choice: an agent session is refused', () => {
-    const r = deir(sb, ['prefs', 'language', 'en'], { cwd: repo, env: { CLAUDECODE: '1' } });
-    assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /human's choice/);
   });
 
   it('the office reads and writes them (the language switch)', async () => {
@@ -138,8 +135,8 @@ describe('sessions: Horus, work sessions and direct sessions', () => {
   });
   after(() => sb.cleanup());
 
-  it('a plain session is Horus, recorded with its id', () => {
-    const text = context(hook(sb, 'session-start', { session_id: 'horus-1', source: 'startup' }, repo));
+  it('a plain session is Horus, recorded with its id; "@Ptah ..." there goes to the agent found by name, role or the role\'s first word', () => {
+    let text = context(hook(sb, 'session-start', { session_id: 'horus-1', source: 'startup' }, repo));
     assert.match(text, /this is the main session; you are Horus/);
     assert.match(text, /deir session start <feature>/);
     assert.match(text, /كمّل/);
@@ -147,9 +144,7 @@ describe('sessions: Horus, work sessions and direct sessions', () => {
     assert.equal(s?.kind, 'horus');
     assert.equal(s?.role, 'chief-of-staff');
     assert.ok(eventStore(repo).list().some((e) => e.type === 'session.started' && e.session === 'horus-1'));
-  });
 
-  it('agents are found by name, role or the role\'s first word', () => {
     const ctx = loadContext(repo);
     assert.equal(resolveAgent(ctx.company, 'ptah')?.role, 'backend-builder');
     assert.equal(resolveAgent(ctx.company, 'backend')?.role, 'backend-builder');
@@ -157,10 +152,7 @@ describe('sessions: Horus, work sessions and direct sessions', () => {
     assert.equal(resolveAgent(ctx.company, 'nobody'), undefined);
     assert.equal(parseMention(ctx.company, '@ptah add the orders endpoint')?.message, 'add the orders endpoint');
     assert.equal(parseMention(ctx.company, 'email me @ptah'), null);
-  });
-
-  it('"@Ptah ..." in Horus\'s session is passed to that subagent', () => {
-    const text = context(hook(sb, 'user-prompt-submit', { session_id: 'horus-1', prompt: '@Ptah how is the orders API going?' }, repo));
+    text = context(hook(sb, 'user-prompt-submit', { session_id: 'horus-1', prompt: '@Ptah how is the orders API going?' }, repo));
     assert.match(text, /addressed Ptah \(backend-builder\) directly/);
     assert.match(text, /Ptah · Backend builder:/);
   });
@@ -193,29 +185,16 @@ describe('sessions: Horus, work sessions and direct sessions', () => {
     assert.ok(eventStore(repo).list().some((e) => e.type === 'file.read' && e.session === 'work-1' && e.feature === 'checkout'));
   });
 
-  it('a session running as one agent is a direct session', () => {
+  it('a session running as one agent is a direct session; deir chat resolves the agent and prints the command for one', () => {
     const text = context(hook(sb, 'session-start', { session_id: 'direct-1', agent_type: 'backend-builder' }, repo));
     assert.match(text, /direct session with you, Ptah \(backend-builder\)/);
     assert.equal(listSessions(repo).find((x) => x.id === 'direct-1')?.kind, 'direct');
-  });
-
-  it('deir chat resolves the agent and prints the command for an agent session', () => {
     let r = deir(sb, ['chat', 'backend', '--print'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /Ptah · Backend builder/);
     assert.match(r.stdout, /claude --agent ptah/);
     r = deir(sb, ['chat', 'nobody'], { cwd: repo });
     assert.notEqual(r.status, 0);
-  });
-
-  it('a new work session starts at once: sessions are not limited by RAM, which is only shown', () => {
-    assert.deepEqual(machineRam(2 * 1024 ** 3, 16 * 1024 ** 3), { total_gb: 16, free_gb: 2 });
-    let r = deir(sb, ['feature', 'new', 'Search box', '--slug', 'search'], { cwd: repo });
-    assert.equal(r.status, 0, r.stderr);
-    r = deir(sb, ['session', 'start', 'search', '--no-open'], { cwd: repo });
-    assert.equal(r.status, 0, r.stderr);
-    assert.ok(listWorktrees(repo).some((w) => w.feature === 'search'));
-    assert.ok(!fs.existsSync(path.join(repo, '.deir', 'session-queue.json')), 'no queue');
   });
 
   it('the sessions board: status, PR, preview, cost and time per session, and the end at merge', () => {
@@ -260,8 +239,15 @@ describe('sessions: Horus, work sessions and direct sessions', () => {
     assert.ok(fs.existsSync(wt), 'the worktree is still there');
   });
 
-  it('cleanup takes away a finished worktree and keeps its branch; git refuses one with changes', () => {
+  it('a second work session starts at once (no RAM limit, RAM is only shown); cleanup takes its worktree away and keeps its branch; git refuses one with changes', () => {
+    assert.deepEqual(machineRam(2 * 1024 ** 3, 16 * 1024 ** 3), { total_gb: 16, free_gb: 2 });
+    let started = deir(sb, ['feature', 'new', 'Search box', '--slug', 'search'], { cwd: repo });
+    assert.equal(started.status, 0, started.stderr);
+    started = deir(sb, ['session', 'start', 'search', '--no-open'], { cwd: repo });
+    assert.equal(started.status, 0, started.stderr);
+    assert.ok(!fs.existsSync(path.join(repo, '.deir', 'session-queue.json')), 'no queue');
     const search = listWorktrees(repo).find((w) => w.feature === 'search')!;
+    assert.ok(search, 'the second worktree is there');
     fs.writeFileSync(path.join(search.path, 'wip.txt'), 'not committed\n');
     assert.throws(() => cleanupFeatureSession(repo, 'search'), /git kept the worktree/);
     assert.ok(fs.existsSync(search.path), 'nothing lost');

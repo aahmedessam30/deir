@@ -44,14 +44,11 @@ describe('skills in local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('the registry lists the project with its capabilities', async () => {
+  it("the registry lists the project with its capabilities; a project's capabilities are the same through both scopes", async () => {
     const r = (await (await app.request(`${local}/api/skills`, { headers: read })).json()) as { projects: { project: string; can_swap: boolean; capabilities: { id: string }[] }[] };
     assert.equal(r.projects[0]?.project, 'willow-studio');
     assert.equal(r.projects[0]?.can_swap, true);
     assert.ok(r.projects[0]?.capabilities.some((c) => c.id === 'docs'));
-  });
-
-  it("a project's capabilities, the same through both scopes", async () => {
     const a = await (await app.request(`${local}/api/companies/northwind/projects/willow-studio/capabilities`, { headers: read })).json();
     const b = await (await app.request(`${local}/api/projects/willow-studio/capabilities?org=northwind`, { headers: read })).json();
     assert.deepEqual(a, b);
@@ -73,7 +70,7 @@ describe('skills in local mode', () => {
     assert.ok(pending.length >= 1, 'a skill approval waits');
   });
 
-  it('sources: allow an https source, refuse another kind, remove it', async () => {
+  it('sources: allow an https source, refuse another kind, remove it; discovery needs a project; an unknown proposal is 404 to reject and 400 to accept', async () => {
     const url = 'https://github.com/example/skills';
     const ok = await app.request(`${local}/api/skills/sources`, { method: 'POST', headers: write, body: JSON.stringify({ url, note: 'ours' }) });
     assert.equal(ok.status, 200);
@@ -85,9 +82,7 @@ describe('skills in local mode', () => {
     const gone = await app.request(`${local}/api/skills/sources?url=${encodeURIComponent(url)}`, { method: 'DELETE', headers: write });
     assert.equal(gone.status, 200);
     assert.equal(((await gone.json()) as { removed: boolean }).removed, true);
-  });
 
-  it('discovery needs a project; an unknown proposal is 404 to reject and 400 to accept', async () => {
     const none = await app.request(`${local}/api/skills/discover`, { method: 'POST', headers: write, body: '{}' });
     assert.equal(none.status, 400);
     assert.deepEqual(await none.json(), { error: { code: 'bad_request', message: 'project is required' } });

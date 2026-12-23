@@ -1,11 +1,13 @@
-// The design gate: no builder starts on a work item that touches UI until the designer's work is in the
+// The design gate: no builder of the UI starts on a work item that touches UI until the designer's work is in the
 // feature folder (design.md with every required section, and a mockup per required view in design/) and the
 // design critic ended design-review.md with "Verdict: PASS". The human's design approval (GD) is a lane gate.
+// Planning and backend work go on meanwhile; the guard keeps the backend builder off UI files until then.
 // The rules live in data/dod.yaml ("design"); handoff() and the Definition of Done use them.
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, projectPaths } from './paths.js';
-import { loadLane, touchesUi } from './pipelines.js';
+import { isApproved } from './approvals.js';
+import { laneApprovalGates, loadLane, touchesUi } from './pipelines.js';
 import { readText, readYaml } from './util/fs.js';
 import { asRecord, asString, asStringList } from './util/coerce.js';
 import type { FeatureStatus, GateLine, Project } from './types.js';
@@ -20,11 +22,14 @@ export interface DesignRules {
   /** View -> words one of its mockup file names must contain (phone -> phone, mobile). */
   views: Record<string, string[]>;
   review: string;
+  /** Files that hold UI, by the end of their name, and the folders where such files are not UI (emails, docs). */
+  uiFiles: { types: string[]; except: string[] };
 }
 
 export function loadDesignRules(): DesignRules {
   const d = asRecord(asRecord(readYaml(path.join(dataDir(), 'dod.yaml'))).design);
   const m = asRecord(d.mockups);
+  const ui = asRecord(d.ui_files);
   return {
     file: asString(d.file, 'design.md'),
     sections: asStringList(d.sections).map((s) => s.split('|').map((w) => w.trim().toLowerCase()).filter(Boolean)),
@@ -32,6 +37,7 @@ export function loadDesignRules(): DesignRules {
     types: asStringList(m.types).map((t) => t.toLowerCase()),
     views: Object.fromEntries(Object.entries(asRecord(m.views)).map(([v, words]) => [v, asStringList(words).map((w) => w.toLowerCase())])),
     review: asString(d.review, 'design-review.md'),
+    uiFiles: { types: asStringList(ui.types).map((t) => t.toLowerCase()), except: asStringList(ui.except).map((t) => t.toLowerCase()) },
   };
 }
 
@@ -92,28 +98,43 @@ export function checkDesign(root: string, slug: string, rules: DesignRules = loa
   return { lines, missing };
 }
 
-/** Whether the item needs the design work before a builder starts: its lane builds code and it touches UI. */
+/** Whether the item needs the design work before a UI builder starts: its lane builds code and it touches UI. */
 export function designRequired(project: Pick<Project, 'has_ui'>, feature: Pick<FeatureStatus, 'lane' | 'affects'>): boolean {
   return loadLane(feature.lane).steps.some((s) => s.role === 'builders') && touchesUi(project, feature);
 }
 
-/** Thrown when a builder would start on a UI item before the design is done. */
+/** What the UI of an item still waits for: the design work, then the human's GD where it applies. Empty when it may be built. */
+export function designPending(project: Project, feature: FeatureStatus): string[] {
+  if (!designRequired(project, feature)) return [];
+  const { missing } = checkDesign(project.root, feature.slug);
+  const gd = laneApprovalGates(loadLane(feature.lane), feature, project).includes('GD') && !isApproved(project.root, 'GD', feature.slug);
+  return gd ? [...missing, "the human's approval of the design (GD)"] : missing;
+}
+
+/** Whether a file, given by its path inside the repo, holds UI: a page, a component, a template or a style. */
+export function isUiFile(rel: string, rules: DesignRules = loadDesignRules()): boolean {
+  const parts = rel.replace(/\\/g, '/').toLowerCase().split('/');
+  const name = parts.pop() ?? '';
+  return rules.uiFiles.types.some((t) => name.endsWith(`.${t}`)) && !parts.some((p) => rules.uiFiles.except.includes(p));
+}
+
+/** Thrown when a UI builder would start on a UI item before the design is done. */
 export class DesignNotReadyError extends Error {
   constructor(readonly feature: string, readonly missing: string[]) {
     super(
-      `${feature} changes what people see: no builder starts before the design is done, however small the change. ` +
+      `${feature} changes what people see: no UI builder starts before the design is done, however small the change. ` +
         `Missing: ${missing.join('; ')}. Hand it to the UI designer first (deir handoff --to ui-designer), then to the design critic. ` +
+        'The architect can plan and the backend builder can build the API meanwhile. ' +
         'A change with no UI: create the item with --affects naming its layers (for example --affects backend).',
     );
   }
 }
 
 /**
- * Throws DesignNotReadyError when a builder may not start on this item yet. The human's design approval (GD,
- * for a new page or section) is one of the lane's gates, which handoff() checks before this.
+ * Throws DesignNotReadyError when a UI builder may not start on this item yet. handoff() names an unapproved
+ * GD first, as one of the lane's gates.
  */
 export function assertDesignReady(project: Project, feature: FeatureStatus): void {
-  if (!designRequired(project, feature)) return;
-  const { missing } = checkDesign(project.root, feature.slug);
+  const missing = designPending(project, feature);
   if (missing.length) throw new DesignNotReadyError(feature.slug, missing);
 }

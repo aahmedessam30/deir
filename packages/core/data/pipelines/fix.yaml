@@ -2,7 +2,7 @@
 # QA needs test evidence for the affected layers only (deir feature new --affects backend); security
 # reviews only what the fix touches. Same code review and Definition of Done as every lane that ships code.
 # A fix that touches UI (--affects frontend, mobile, desktop or game; or no --affects on a project with UI) goes
-# through the designer and the design critic before the build, however small; the human's GD only for a large one.
+# through the designer and the design critic before a UI builder starts, however small; the human's GD only for a large one.
 name: fix
 description: "The issue flow: an issue or bug from report to human merge; reproduce first, a failing test then the fix, G2 only for a large fix, QA for the affected layer."
 dod:
@@ -14,7 +14,7 @@ steps:
   - { id: reproduce-plan, role: architect,         reads: [brief.md],                         writes: [plan.md], gate: G2, gate_optional: true, note: "Reproduce the bug first (steps, failing test or log), then the root cause and the smallest fix. G2 only when the fix is large." }
   - { id: design,         role: ui-designer,       reads: [brief.md, plan.md],                writes: [design.md], when: has_ui, note: "Only the changed parts: design.md with every required section (a short line where nothing changes), and a desktop and a phone mockup in design/." }
   - { id: design-review,  role: design-critic,     reads: [design.md, brief.md],              writes: [design-review.md], when: has_ui, gate: GD, gate_optional: true }
-  - { id: build,          role: builders,          reads: [brief.md, plan.md, design.md],     writes: [build-log.md], note: "Write a test that fails before the fix and passes after it." }
+  - { id: build,          role: builders,          reads: [brief.md, plan.md, design.md],     writes: [build-log.md], note: "Write a test that fails before the fix and passes after it. When the fix touches UI, only the UI builders wait for the design." }
   - { id: review,         role: code-reviewer,     reads: [brief.md, plan.md, build-log.md],  writes: [review.md] }
   - { id: qa,             role: qa-tester,         reads: [brief.md, build-log.md],           writes: [qa.md], note: "Test evidence for the affected layer(s) only, including the regression test." }
   - { id: security,       role: security-reviewer, reads: [plan.md, build-log.md],            writes: [security.md], note: "Review what the fix touches. If it touches no auth, input handling, secrets, crypto or dependencies, say so in one line and end with Verdict: PASS." }

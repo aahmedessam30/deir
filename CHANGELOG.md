@@ -18,15 +18,20 @@ Every notable change to Deir is recorded here. The format follows
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 - **Design before code.** Every change people can see, however small, goes through a design step and its
-  critique before any builder starts. Khepri, a new UI and UX designer (role `ui-designer`), writes `design.md`
+  critique before a UI builder starts. Khepri, a new UI and UX designer (role `ui-designer`), writes `design.md`
   with filled Layouts (desktop and phone per section), Type scale, Spacing, Colour, Components and states, Motion
   and RTL and Arabic text sections, plus at least one desktop and one phone mockup in the feature's `design/`
   folder (Figma frames exported, or static PNG, SVG or HTML mockups). Bastet reviews it against stated principles
-  and ends `design-review.md` with a verdict. `deir handoff` refuses a handoff to a builder until all of that
-  exists, and the Definition of Done checks it too. `deir gate --design` shows what is missing.
+  and ends `design-review.md` with a verdict. `deir handoff` refuses a handoff to a UI builder (frontend,
+  mobile, desktop, game) until all of that exists, and the Definition of Done checks it too. `deir gate --design`
+  shows what is missing.
+- The design holds only the build of the UI: the architect plans beside the designer, and the backend builder
+  works on the API once the plan allows it. Until the design is ready, the guard refuses the backend builder's
+  file edits to pages, components, templates and styles (`design.ui_files` in `packages/core/data/dod.yaml`).
 - A new gate, **GD**, for your approval of the design of a new page or section (full and design lanes, and a
   large fix or fast item). Horus requests it like G1 (`deir approval request --kind GD`) and you approve it in
-  chat ("approve the design", "موافق على التصميم"). A small fix skips GD, not the design steps.
+  chat ("approve the design", "موافق على التصميم"). A small fix skips GD, not the design steps. It holds the UI builders,
+  not the plan or the backend.
 - The fix and fast lanes have design and design review steps for an item that touches UI (`--affects` names
   frontend, mobile, desktop or game, or no `--affects` on a project with UI).
 

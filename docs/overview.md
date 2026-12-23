@@ -6,10 +6,10 @@ departments with named agents (Horus, Thoth, Ptah, Maat, ...) and projects (git 
 stack, or, for a project with no code yet, a stack the architect proposes and you approve. A project can
 also stand alone, outside any organization, and move into one later. Horus decides
 what each request is (a feature, a fix, docs or design), tells you the lane in one line, and you can
-override it. A feature goes brief → spec (G1) → design and its critique (GD, when it has UI) → plan (G2) →
+override it. A feature goes brief → spec (G1) → design and its critique (GD, when it has UI) beside the plan (G2) →
 build → code review on a different model → QA with test evidence per layer → security review → Definition of
 Done → the human merges; a fix skips the spec gate and needs G2 only when it is large. Every change people can
-see, however small, goes through the UI designer (Khepri) and the design critic (Bastet) before a builder starts. Work ships in releases; marketing runs per release
+see, however small, goes through the UI designer (Khepri) and the design critic (Bastet) before its UI is built. Work ships in releases; marketing runs per release
 when you ask for it. Budgets are optional: unlimited unless you cap them, with spend always recorded.
 
 **Status: v0.** The core, the CLI, the Claude Code hooks, the git hooks, the office API, accounts and
@@ -88,8 +88,18 @@ An item touches UI when its `--affects` names a UI layer (frontend, mobile, desk
    item): Horus runs `deir approval request --kind GD --feature <slug>`, sends you the mockups, and you answer
    in chat ("approve the design", "موافق على التصميم"). A small fix or fast item skips GD, not steps 1 and 2.
 
-`deir handoff` refuses a handoff to any builder until all of this holds, so Horus cannot send a visual change
-straight to a builder. `deir gate --design --feature <slug>` shows what is missing without recording anything,
+The design holds only the build of the UI:
+
+- **Planning goes on.** After G1 the architect writes the plan beside the designer; it waits for neither the design
+  nor GD. G2 works as before.
+- **The backend goes on.** The backend builder starts on the API and the data once the plan allows it. Until the
+  design is ready (and GD approved where it applies), the guard refuses its Write and Edit calls on UI files: pages,
+  components, templates and styles, listed in `design.ui_files` of `packages/core/data/dod.yaml`. The guard reads file
+  names, so it does not see a file written by a shell command, or UI in plain code files such as Dart or Swift.
+- **The UI waits.** `deir handoff` refuses a handoff to the frontend or mobile builder (desktop and game work is the
+  frontend builder's) until all three steps hold, so Horus cannot send a visual change straight to one.
+
+`deir feature status` says whether the design is ready, and the Stop hook says what waits for you and what goes on. `deir gate --design --feature <slug>` shows what is missing without recording anything,
 and `deir gate` checks the same in the Definition of Done. The rules are in `packages/core/data/dod.yaml`
 (`design`). Hathor is the brand and visual identity designer: on request she writes `brand.md` (palette,
 typefaces, logo direction, imagery) for Khepri to build on; she does not design pages.
@@ -140,13 +150,15 @@ blocks agents from running it or from writing the state database `deir.db`, `cap
   session), `deir budget set`, `deir stack set`, `deir guard set` and `deir project move`, reading or writing `DEIR_HOME/auth/`,
   writing `.deir/project.yaml` or the company files in `DEIR_HOME/companies/` and `DEIR_HOME/workspace/`, and
   connector (MCP) tools that send, post, pay or delete.
+- The backend builder's Write and Edit calls on UI files while the design of its item is not ready (see "Design
+  before code").
 - Each project's own guard rules (see "Guard rules per project" below). By default: a merge, commit or push
   into main or master, force push, `git reset --hard`, discarding changes (`git checkout --`, `git restore`,
   `git clean -f`) and deploys.
-- A handoff that would skip an unapproved G1, G2 or GD of the item's lane is refused (`deir handoff`), and so is
-  a handoff to a builder while a new project's stack waits for your approval, a handoff to a builder on an item
-  that touches UI before its design, mockups and the critic's PASS exist, or one past a step you paused the
-  work after.
+- A handoff that would skip an unapproved G1, G2 or GD of the item's lane is refused (`deir handoff`; GD
+  holds only the UI builders), and so is a handoff to a builder while a new project's stack waits for your
+  approval, a handoff to a UI builder on an item that touches UI before its design, mockups and the critic's
+  PASS exist, or one past a step you paused the work after.
 - `deir gate` checks the Definition of Done (`packages/core/data/dod.yaml`, which a lane can narrow): the
   lane's gates approved, the design work of an item that touches UI (as above), `review.md`, `qa.md` and
   `security.md` ending in `Verdict: PASS`, a PASS test

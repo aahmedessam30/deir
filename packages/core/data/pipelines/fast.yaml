@@ -1,12 +1,12 @@
 # Small change. Same reviews, tests and Definition of Done as the full lane, no spec or plan gates.
-# A change that touches UI still goes through the designer and the design critic first (GD only for a large item).
+# A change that touches UI still goes through the designer and the design critic before a UI builder starts (GD only for a large item).
 name: fast
 description: Small change, straight to build (through design and its review when it touches UI); same reviews and Definition of Done.
 steps:
   - { id: brief,           role: chief-of-staff,     reads: [],                                        writes: [brief.md] }
   - { id: design,          role: ui-designer,        reads: [brief.md],                                writes: [design.md], when: has_ui, note: "Only when the change touches UI: design.md and a desktop and a phone mockup in design/." }
   - { id: design-review,   role: design-critic,      reads: [design.md, brief.md],                     writes: [design-review.md], when: has_ui, gate: GD, gate_optional: true }
-  - { id: build,           role: builders,           reads: [brief.md, design.md],                     writes: [build-log.md] }
+  - { id: build,           role: builders,           reads: [brief.md, design.md],                     writes: [build-log.md], note: "When the item touches UI, only the UI builders wait for the design." }
   - { id: review,          role: code-reviewer,      reads: [brief.md, build-log.md],                  writes: [review.md] }
   - { id: qa,              role: qa-tester,          reads: [brief.md, build-log.md],                  writes: [qa.md] }
   - { id: security,        role: security-reviewer,  reads: [build-log.md],                            writes: [security.md] }

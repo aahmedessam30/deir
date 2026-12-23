@@ -1,6 +1,6 @@
 // deir feature new|status|list, deir handoff, deir gate, deir graph.
 import {
-  activeFeature, assertLaneAllowed, checkDesign, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
+  activeFeature, assertLaneAllowed, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
   laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type Layer, type ProjectContext,
 } from '@deir/core';
@@ -72,6 +72,11 @@ export function featureCommand(argv: string[]): number {
       `gates: ${Object.entries(s.gates).map(([g, v]) => `${g}=${v}`).join(', ') || 'none yet'}`,
       `agents: ${Object.entries(s.agents).map(([r, p]: [string, AgentProgress]) => `${r}=${p.status}`).join(', ') || 'none yet'}`,
       ...(previewFor(ctx.project, s) ? [`preview: ${previewFor(ctx.project, s)}`] : []),
+      ...(() => {
+        if (!designRequired(ctx.project, s)) return [];
+        const pending = designPending(ctx.project, s);
+        return [pending.length ? `design: not ready, the UI builders wait (missing: ${pending.join('; ')}); planning and backend work do not wait for it` : 'design: ready, the UI builders may start'];
+      })(),
       ...(s.pause_after ? [`paused after: ${s.pause_after}`] : []),
       ...(() => {
         const w = featureWait(ctx.project.root, s);

@@ -235,7 +235,7 @@ function evidence(a: ApprovalRow): string[] {
   } else if (a.kind === 'G1' || a.kind === 'G2') {
     out.push(a.kind === 'G1' ? t('Approve the spec before design and planning go on.') : t('Approve the plan before the builders start.'));
   } else if (a.kind === 'GD') {
-    out.push(t('Approve the design and its mockups (in the feature folder, design/) before the builders start.'));
+    out.push(t('Approve the design and its mockups (in the feature folder, design/) before the UI is built.'));
   }
   return out;
 }

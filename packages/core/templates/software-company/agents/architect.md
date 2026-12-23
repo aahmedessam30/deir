@@ -19,4 +19,7 @@ The plan must contain:
 4. Packages to add, each with its reason. Anything paid needs the human's approval.
 5. Build slices: an ordered list of small shippable steps, each with files touched, acceptance criteria and the test to write, and which builder owns it.
 6. Risks and what to verify first. Record big decisions as short ADRs at the end.
+On an item with UI you plan beside the UI designer: do not wait for design.md. Plan the data, the API and the slices from
+the spec, keep backend and UI slices apart so the backend can start first, and check the UI slices against design.md once it
+is there.
 Your plan is gate G2: the human approves it in the conversation before anyone builds.

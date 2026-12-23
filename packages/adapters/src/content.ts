@@ -1,6 +1,6 @@
 // Text shared by every runtime: agent instructions, the orchestration skill for the chief of staff,
 // and one handoff skill per agent.
-import { applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, laneFor, loadLane, preloadPlan, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
+import { applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
 import type { AgentDef } from '@deir/core';
 import type { RenderContext } from './types.js';
 
@@ -54,10 +54,13 @@ export function nextAgents(agent: AgentDef, ctx: RenderContext): AgentDef[] {
   const builders = builderRoles(ctx.project);
   const idx = steps.findIndex((s) => s.role === agent.role || (s.role === 'builders' && builders.includes(agent.role)));
   if (idx < 0) return [];
-  for (const step of steps.slice(idx + 1)) {
-    const agents = stepAgents(step, ctx.project, ctx.company).filter((a) => a.role !== agent.role);
-    if (agents.length) return agents;
-    if (step.role === 'human' || step.check) return [];
+  // The design review leads to the UI builders only: the backend builder does not wait for the design.
+  const afterDesign = steps[idx]?.gate === 'GD';
+  for (let next = nextSteps(steps, idx); next.length; next = nextSteps(steps, steps.indexOf(next[next.length - 1]!))) {
+    const agents = next.flatMap((s) => stepAgents(s, ctx.project, ctx.company)).filter((a) => a.role !== agent.role);
+    const ui = afterDesign ? agents.filter((a) => isUiBuilder(ctx.project, a.role)) : [];
+    if (agents.length) return ui.length ? ui : agents;
+    if (next.some((s) => s.role === 'human' || s.check)) return [];
   }
   return [];
 }
@@ -112,14 +115,14 @@ export function handoffSkill(agent: AgentDef, ctx: RenderContext, mark: string):
 Use this when your step on a feature is done, blocked or failed.
 
 1. Make sure you wrote ${writes} in .deir/features/<slug>/. Review files end with "Verdict: PASS" or "Verdict: FAIL".
-2. Usually the next agent is ${nextText}.
+2. Usually the next agent is ${nextText}.${next.length > 1 ? ' They work in parallel: record one handoff for each that can start now.' : ''}
 3. Record the handoff. If you can run shell commands:
    \`${d} handoff --feature <slug> --from ${agent.slug} --to ${nextSlug} --files ${agent.writes.join(',') || '<files>'} --note "<one line>"\`
    Add \`--status blocked\` or \`--status failed\` when that is the case.
    If you cannot run commands, end your final reply with one line:
    \`HANDOFF: to=${nextSlug} files=${agent.writes.join(',') || '<files>'} status=done note=<one line>\`
    Deir records that line when you stop.
-4. If deir says a gate (G1, G2 or GD) is not approved, or that the design is not done, stop. Only the human approves, in the conversation.
+4. If deir says a gate (G1, G2 or GD) is not approved, or that the design is not done, stop that handoff. Only the human approves, in the conversation.
 
 Never run "approval decide", never write the state database (deir.db) or capabilities.lock.json, never push to main or merge.
 `;
@@ -191,13 +194,16 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
   const designer = ctx.agents.find((a) => a.role === 'ui-designer');
   const designSection = p.has_ui
     ? `## Design before any build that touches UI
-- Every item that changes what people see goes to ${designer ? `${designer.name} (${designer.slug})` : 'the UI designer'} and then the design critic before any builder, however small:
-  a colour, a spacing, a new button. Never send a visual or UI change straight to a builder, and never build it yourself.
+- Every item that changes what people see goes to ${designer ? `${designer.name} (${designer.slug})` : 'the UI designer'} and then the design critic before a UI builder (frontend, mobile, desktop, game), however small:
+  a colour, a spacing, a new button. Never send a visual or UI change straight to a builder, the backend builder included, and never build it yourself.
 - The designer writes design.md (layouts per section for desktop and phone, type scale, spacing, colour use, components
   and their states, motion, RTL and Arabic text rules) and mockups in .deir/features/<slug>/design/ (at least one desktop
   and one phone image, named with the view). The critic ends design-review.md with "Verdict: PASS" or sends it back.
 - A new page or section also needs the human's GD approval. A small fix or fast item skips GD, not the design steps.
-- deir refuses a handoff to a builder until this is done. An item with no UI: create it with \`--affects\` naming its layers.
+- The design holds only the build of the UI. In the full lane, hand off to the designer and the architect together once
+  G1 is approved: the plan does not wait for the design, the critic or GD. The backend builder starts on the API and the
+  data once the plan is done (G2 approved where the lane asks for it); its writes to UI files are refused until the design is ready.
+- deir refuses a handoff to a UI builder until the design is done and, where GD applies, approved. An item with no UI: create it with \`--affects\` naming its layers.
 
 `
     : '';
@@ -324,7 +330,7 @@ ${rows.join('\n')}
 Rules for every agent:
 - Feature work lives in .deir/features/<slug>/. Use the deir-feature-flow skill to run a feature and the deir-handoff-<name> skill to hand off.
 - Gates G1 (spec), G2 (plan) and GD (design) are approved by the human in the conversation. Never record a decision yourself.
-- A change people can see goes through the UI designer and the design critic before any builder, however small.
+- A change people can see goes through the UI designer and the design critic before a UI builder starts, however small. Planning and backend work do not wait for it.
 - Never push to main or master, force push, merge, deploy, install skills, read .env files, or write the state database (deir.db) or capabilities.lock.json.
 - Record handoffs with \`${ctx.deirCommand} handoff\`.
 - Heavy steps (the full test suite, a build, Docker, Playwright) run one session at a time: \`${ctx.deirCommand} heavy run -- <command>\`. Coding, lint, typecheck and single test files need no lock.`;

@@ -26,12 +26,14 @@ export function loadLane(name: string): Lane {
     const check = optString(r.check);
     const gate = optString(r.gate);
     const when = optString(r.when);
+    const after = optString(r.after);
     const note = optString(r.note);
     if (role) step.role = role;
     if (check) step.check = check;
     if (gate) step.gate = gate;
     if (gate && asBool(r.gate_optional, false)) step.gate_optional = true;
     if (when) step.when = when;
+    if (after) step.after = after;
     if (note) step.note = note;
     return step;
   });
@@ -85,6 +87,34 @@ export function builderRoles(project: Project): string[] {
   if (has('frontend', 'desktop', 'game')) roles.push('frontend-builder');
   if (project.stack.mobile.length) roles.push('mobile-builder');
   return roles;
+}
+
+const BUILDERS: readonly string[] = ['backend-builder', 'frontend-builder', 'mobile-builder'];
+
+/** Whether a role writes the code. */
+export function isBuilder(project: Project, role: string): boolean {
+  return BUILDERS.includes(role) || builderRoles(project).includes(role);
+}
+
+/** Whether a role builds what people see (frontend, mobile, desktop, game): every builder but the backend one. */
+export function isUiBuilder(project: Project, role: string): boolean {
+  return role !== 'backend-builder' && isBuilder(project, role);
+}
+
+/** Whether an approved gate is needed before a role starts: the design approval (GD) holds only the builders of the UI. */
+export function gateHolds(gate: string, project: Project, role: string): boolean {
+  return gate !== 'GD' || isUiBuilder(project, role);
+}
+
+/**
+ * The steps that start when the step at `idx` is done: the one below it and any step marked "after" it. A step
+ * whose followers all started elsewhere (the design review, beside the plan) leads to the next step in line.
+ */
+export function nextSteps(steps: PipelineStep[], idx: number): PipelineStep[] {
+  const direct = steps.filter((s, i) => (s.after && steps.some((x) => x.id === s.after) ? s.after === steps[idx]?.id : i === idx + 1));
+  if (direct.length) return direct;
+  const next = steps.slice(idx + 1).find((s) => !s.after);
+  return next ? [next] : [];
 }
 
 /**

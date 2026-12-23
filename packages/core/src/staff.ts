@@ -46,6 +46,8 @@ export function setProjectRole(root: string, company: Company, role: string, on:
 const DEPARTMENT_WORDS: Record<string, string[]> = {
   marketing: ['marketing', 'ماركتنج', 'الماركتنج', 'ماركيتنج', 'الماركيتنج', 'تسويق', 'التسويق'],
   design: ['design team', 'الديزاين', 'التصميم'],
+  // Before operations, whose word its name holds.
+  quality: ['quality & operations', 'quality and operations', 'الجودة والتشغيل'],
   operations: ['operations', 'العمليات', 'الأوبريشنز'],
   product: ['product team', 'البرودكت'],
 };

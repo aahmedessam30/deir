@@ -387,7 +387,8 @@ export function staffedCompany(company: Company, staff: string[] | undefined, de
   if (!staff && !departments) return company;
   const on = staff ? new Set(staff) : null;
   const pick = (a: Company['departments'][number]['agents'][number]) => {
-    const dep = departments?.[a.department];
+    // Quality & Operations was part of Engineering: a project that switched Engineering keeps its choice there.
+    const dep = departments?.[a.department] ?? (a.department === 'quality' ? departments?.engineering : undefined);
     if (dep === true) return { ...a, enabled: true };
     if (dep === false) return a.enabled ? { ...a, enabled: false, unstaffed: true } : a;
     if (!on || !a.enabled) return a;

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
-  checkCommand, compareFlows, ensureLocalCert, hostsStatus, installPlan, isLocalDomain, isProtectedPath, loadContext, loadProject, parseStaffIntent,
+  checkCommand, compareFlows, ensureLocalCert, hostsStatus, installPlan, isLocalDomain, isProtectedPath, loadContext, loadProject, parseStaffIntent, staffedCompany,
   refreshRepoSkills, remoteWebUrl, repoInfo, setHostsEntry, suggestStaff, updateGitExclude, clearGitExclude,
 } from '@deir/core';
 import { officeApp } from './office-app.js';
@@ -107,6 +107,14 @@ describe('staffing: the marketing team and other departments', () => {
     assert.ok(!fs.readdirSync(path.join(repo, '.claude', 'agents')).includes('amun.md'));
   });
 
+  it('Quality & Operations follows the choice made for Engineering, until it has its own', () => {
+    const company = loadContext(repo).company;
+    const on = (departments: Record<string, boolean>) =>
+      staffedCompany(company, undefined, departments).departments.find((d) => d.id === 'quality')!.agents.filter((x) => x.enabled).map((x) => x.role);
+    assert.deepEqual(on({ engineering: false }), []);
+    assert.deepEqual(on({ engineering: false, quality: true }), ['qa-tester', 'security-reviewer', 'devops']);
+  });
+
   it("a project's own unified flow (.deir/flow.md) is read first, and only when it exists", () => {
     const skill = () => fs.readFileSync(path.join(repo, '.claude/skills/deir-feature-flow/SKILL.md'), 'utf8');
     assert.doesNotMatch(skill(), /\.deir\/flow\.md/);
@@ -122,6 +130,7 @@ describe('staffing: the marketing team and other departments', () => {
     assert.deepEqual(parseStaffIntent('شغّل الماركتنج على المشروع ده'), { department: 'marketing', on: true });
     assert.deepEqual(parseStaffIntent('enable marketing'), { department: 'marketing', on: true });
     assert.deepEqual(parseStaffIntent('اقفل الماركتنج'), { department: 'marketing', on: false });
+    assert.deepEqual(parseStaffIntent('disable quality and operations'), { department: 'quality', on: false });
     assert.equal(parseStaffIntent('نشغل الماركتنج؟'), null);
     assert.equal(parseStaffIntent('marketing looks good'), null);
     const r = hook(sb, 'user-prompt-submit', { prompt: 'شغّل الماركتنج على المشروع ده' }, repo);

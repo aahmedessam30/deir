@@ -116,7 +116,8 @@ describe('GET /api/office', () => {
     assert.equal(o.org, 'northwind');
     assert.equal(o.company?.id, 'northwind');
     assert.equal(o.cloned, true);
-    assert.deepEqual(o.departments.map((d) => d.id), ['leadership', 'product', 'design', 'engineering', 'marketing', 'operations']);
+    assert.deepEqual(o.departments.map((d) => d.id), ['leadership', 'product', 'design', 'engineering', 'quality', 'marketing', 'operations']);
+    assert.deepEqual(o.departments.find((d) => d.id === 'quality')?.agents.map((a) => a.id), ['qa-tester', 'security-reviewer', 'devops']);
     const agents = o.departments.flatMap((d) => d.agents);
     assert.equal(agents.length, 24);
     const by = Object.fromEntries(agents.map((a) => [a.id, a]));

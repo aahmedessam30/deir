@@ -1,6 +1,7 @@
 // Home (mockup: Main.dc.html): stat tiles in balanced rows on top, then what needs you (approve or reject
 // right here) and who is working now, the organizations with their projects, standalone projects, and
 // the latest activity. Refreshes when live events arrive.
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth, useUser } from '../auth/AuthProvider';
 import { ActivityList } from '../components/work/ActivityList';
@@ -14,6 +15,7 @@ import { PageHeader } from '../components/PageHeader';
 import { Badge } from '../components/ui/badge';
 import { ButtonLink } from '../components/ui/button';
 import { Card, CardHeader, CardRow } from '../components/ui/card';
+import { Input } from '../components/ui/input';
 import { ScrollBox, ShowMore, useStepped } from '../components/ui/scroll';
 import { useApi } from '../hooks/useApi';
 import { firstName, relativeTime } from '../lib/format';
@@ -74,8 +76,12 @@ export default function Home() {
   );
 }
 
+/** From this many organizations on, a search shows above them. */
+const SEARCH_FROM = 5;
+
 function HomeBody({ data, reload, live }: { data: HomeData; reload: () => void; live: string }) {
   const { phone } = useAuth();
+  const [find, setFind] = useState('');
   const s = data.stats;
   const nothing = !data.organizations.length && !data.standalone.length && !data.shared.length;
   if (nothing) {
@@ -103,6 +109,8 @@ function HomeBody({ data, reload, live }: { data: HomeData; reload: () => void; 
     .map(([k, n]) => t('{n} in {org}', { n: formatNumber(n), org: k }))
     .join(' · ');
   const orgCount = data.organizations.length;
+  const q = find.trim().toLowerCase();
+  const orgs = q && orgCount >= SEARCH_FROM ? data.organizations.filter((o) => [o.name, o.id, ...o.projects.flatMap((p) => [p.id, p.name])].some((x) => x.toLowerCase().includes(q))) : data.organizations;
   const projectCount = data.organizations.reduce((n, o) => n + o.projects.length, 0);
   return (
     <>
@@ -122,19 +130,23 @@ function HomeBody({ data, reload, live }: { data: HomeData; reload: () => void; 
 
       {orgCount ? (
         <section aria-labelledby="orgs-h" className="flex flex-col gap-3.5">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 id="orgs-h" className="m-0 font-display text-xl leading-[26px]">
               {t('Organizations')}
             </h2>
             <span className="text-[13px] text-muted">
               {t('{companies}, {projects}', { companies: tp(orgCount, '{n} company', '{n} companies'), projects: tp(projectCount, '{n} project', '{n} projects') })}
             </span>
+            {orgCount >= SEARCH_FROM ? (
+              <Input type="search" value={find} onChange={(e) => setFind(e.target.value)} aria-label={t('Find an organization or a project')} placeholder={t('Find an organization or a project')} className="w-full sm:ms-auto sm:w-72" />
+            ) : null}
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(460px,100%),1fr))] gap-5">
-            {data.organizations.map((o) => (
+            {orgs.map((o) => (
               <OrgCard key={o.id} org={o} />
             ))}
           </div>
+          {orgs.length ? null : <p className="m-0 text-[13px] text-muted">{t('No organization or project matches.')}</p>}
         </section>
       ) : null}
 
@@ -314,7 +326,7 @@ function OrgCard({ org }: { org: OrgSummary }) {
   const planned = org.projects.filter((p) => p.registry_status === 'planned' && !p.cloned);
   const projects = useStepped(listed);
   return (
-    <article className="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-surface px-[22px] py-5 shadow-card">
+    <article className="flex h-[320px] min-w-0 flex-col gap-3 rounded-card border border-line bg-surface px-[22px] py-5 shadow-card">
       <div className="flex flex-wrap items-center gap-3">
         <OrgCartouche name={org.name} />
         <span className="text-[13px] text-muted">
@@ -337,7 +349,7 @@ function OrgCard({ org }: { org: OrgSummary }) {
             <ColLabel>{t('Agents')}</ColLabel>
             <ColLabel>{t('This month')}</ColLabel>
           </div>
-          <ScrollBox size="short" label={t('Projects, scrolls')} bleed>
+          <ScrollBox size="short" label={t('Projects, scrolls')} bleed className="max-h-none flex-1">
             <ul className="m-0 list-none p-0">
               {projects.shown.map((p) => (
                 <ProjectRow key={p.id} p={p} />
@@ -357,7 +369,7 @@ function OrgCard({ org }: { org: OrgSummary }) {
         </p>
       )}
       {planned.length ? (
-        <div className="relative flex max-h-[76px] flex-wrap items-center gap-2 overflow-y-auto" tabIndex={0} data-scrollbox="" aria-label={t('Planned projects, scrolls')}>
+        <div className="relative flex max-h-[76px] flex-none flex-wrap items-center gap-2 overflow-y-auto" tabIndex={0} data-scrollbox="" aria-label={t('Planned projects, scrolls')}>
           {planned.map((p) => (
             <Link key={p.id} to={paths.project(p.org, p.id)} className="inline-flex h-[22px] items-center rounded-full border border-dashed border-faint px-2 font-mono text-[11.5px] font-semibold text-muted no-underline hover:text-ink">
               {p.id}

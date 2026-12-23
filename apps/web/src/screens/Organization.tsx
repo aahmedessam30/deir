@@ -1,22 +1,28 @@
 // One organization (mockup: Organization.dc.html): its departments and agents (who is working now, who
 // is switched off), its projects, and its budget (Unlimited unless a limit is set; owners can change it
 // here). The agents use the project page's cards: Horus alone on top, each department in its office
-// colour, and Marketing (per release) and departments that are off folded. Refreshes on live events.
+// colour, with how many projects each agent is in. Owners switch departments and single agents on and off
+// for every project here. Refreshes on live events.
 import { ScrollBox } from '../components/ui/scroll';
-import { ChevronDown, ExternalLink } from 'lucide-react';
+import { ExternalLink, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { workApi, type OrgAgent, type OrgOverviewData, type ProjectView } from '../components/work/api';
 import { BudgetDialog } from '../components/work/BudgetEditor';
 import { CustomAgentsCard } from '../components/agents/CustomAgents';
 import { AgentGrid, AgentTile, LeadCard, useDepartmentColour, type AgentStatus } from '../components/agents/AgentCard';
-import { budgetLabel, EmptyState, ErrorState, LoadingState, Meter, stageLabel, usd, usdShort, useLiveReload } from '../components/work/ui';
+import { budgetLabel, EmptyState, ErrorState, LoadingState, Meter, usd, usdShort, useLiveReload } from '../components/work/ui';
 import { PageHeader } from '../components/PageHeader';
+import { PhoneNote } from '../components/PhoneNote';
 import { Badge } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Card, CardHeader, CardRow } from '../components/ui/card';
+import { ConfirmDialog } from '../components/ui/dialog';
+import { Switch } from '../components/ui/switch';
 import { useApi } from '../hooks/useApi';
-import { cn } from '../lib/cn';
+import { departmentAnchor, useDepartmentLink } from '../hooks/useDepartmentLink';
+import { errorMessage } from '../lib/api';
+import { toast } from '../lib/toast';
 import { LEAD_DEPARTMENTS } from '../office/floor-config';
 import { formatNumber, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
@@ -63,8 +69,8 @@ export default function Organization() {
       {loading && !data ? <LoadingState label={t('Loading the organization')} /> : null}
       {data ? (
         <>
-          <Departments data={data} org={org} />
-          {phone ? null : <CustomAgentsCard org={org} />}
+          <Departments data={data} org={org} reload={reload} />
+          {phone ? null : <CustomAgentsCard org={org} rosterKey={data.enabled_agents} onChanged={reload} />}
           <CardRow>
             <ProjectsCard data={data} />
             <BudgetCard data={data} onEdit={() => setEditing(true)} />
@@ -88,76 +94,137 @@ function statusOf(a: OrgAgent): AgentStatus | null {
   return !a.enabled ? null : a.working.length ? 'working' : 'idle';
 }
 
-/** What an agent works on now, linked to each feature. */
-function WorksOn({ a, org }: { a: OrgAgent; org: string }) {
-  if (!a.working.length) return null;
-  return (
-    <p data-scrollbox="" tabIndex={a.working.length > 3 ? 0 : -1} aria-label={t('{name} works on, scrolls', { name: a.name })} className="relative m-0 max-h-[64px] overflow-y-auto overscroll-contain text-xs text-ink-2">
-      {a.working.map((w, i) => (
-        <span key={`${w.project}-${w.feature}`}>
-          {i ? t(', ') : ''}
-          <Link to={paths.feature(org, w.project, w.feature)} className="no-underline">
-            {w.title}
-          </Link>{' '}
-          <span className="text-muted">{t('({stage}, {project})', { stage: stageLabel(w.stage), project: w.project })}</span>
-        </span>
-      ))}
-    </p>
-  );
+/** How many of the organization's projects an agent works in. */
+function InProjects({ a }: { a: OrgAgent }) {
+  return <span className="text-xs text-muted">{a.projects ? tp(a.projects, 'In {n} project', 'In {n} projects') : t('In no project')}</span>;
 }
 
-function Departments({ data, org }: { data: OrgOverviewData; org: string }) {
+type Off = { agent: OrgAgent } | { department: OrgOverviewData['departments'][number]; agents: OrgAgent[] };
+
+function Departments({ data, org, reload }: { data: OrgOverviewData; org: string; reload: () => void }) {
+  const { phone } = useAuth();
+  useDepartmentLink();
   const colour = useDepartmentColour();
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [off, setOff] = useState<Off | null>(null);
+  const canManage = data.can_manage && !phone;
+
+  async function set(target: { role: string } | { department: string }, on: boolean, done: string) {
+    setBusy(true);
+    try {
+      await workApi.setOrgStaff(org, target, on);
+      toast({ kind: 'success', text: done });
+      reload();
+    } catch (e) {
+      toast({ kind: 'error', text: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const all = data.departments.flatMap((d) => d.agents);
   const lead = all.find((a) => a.role === 'chief-of-staff') ?? data.departments.find((d) => LEAD_DEPARTMENTS.includes(d.id))?.agents[0];
   const leadDep = data.departments.find((d) => lead && d.agents.includes(lead));
   const groups = data.departments
     .map((d, i) => ({ d, i, members: d.agents.filter((a) => a !== lead) }))
     .filter((g) => g.members.length);
+  const offName = off ? ('agent' in off ? off.agent.name : t(off.department.name)) : '';
   return (
     <section aria-label={t('Departments')} className="flex flex-col gap-5">
+      <p className="m-0 text-[13px] text-muted">{t('The agents the projects of this organization can use. Each project adds the ones it needs on its own page.')}</p>
+      {data.can_manage ? <PhoneNote>{t('Add and remove agents from the computer.')}</PhoneNote> : null}
       {lead ? (
         <LeadCard a={lead} colour={colour(leadDep?.id ?? 'leadership', 0)} status={statusOf(lead)} title={t('Organization lead')}>
-          <WorksOn a={lead} org={org} />
+          <InProjects a={lead} />
         </LeadCard>
       ) : null}
       {groups.map(({ d, i, members }) => {
         const c = colour(d.id, i);
         const on = members.filter((a) => a.enabled);
-        const offAll = on.length === 0;
-        // A department with no agent on has nothing to show: it starts folded.
-        const folded = offAll;
-        const expanded = !folded || open[d.id] === true;
         return (
-          <section key={d.id} aria-label={t(d.name)} className="flex flex-col gap-2.5">
+          <section key={d.id} id={departmentAnchor(d.id)} aria-label={t(d.name)} className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: c }} />
-              {folded ? (
-                <button type="button" aria-expanded={expanded} onClick={() => setOpen((o) => ({ ...o, [d.id]: !expanded }))} className="flex items-center gap-1.5 border-0 bg-transparent p-0 text-start font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">
-                  {t(d.name)}
-                  <ChevronDown size={14} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
-                </button>
-              ) : (
-                <h2 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{t(d.name)}</h2>
-              )}
+              <h2 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{t(d.name)}</h2>
               <span className="text-xs text-muted">
                 {t('{on} of {total} on', { on: formatNumber(on.length), total: formatNumber(members.length) })}
-                {offAll ? ` · ${t('off')}` : members.every((a) => a.perRelease) ? ` · ${t('works per release, when you ask')}` : ''}
+                {members.every((a) => a.perRelease) ? ` · ${t('works per release, when you ask')}` : ''}
               </span>
+              {canManage ? (
+                <span className="ms-auto">
+                  <Switch
+                    on={on.length > 0}
+                    disabled={busy}
+                    label={on.length ? t('Switch {name} off', { name: t(d.name) }) : t('Switch {name} on', { name: t(d.name) })}
+                    onChange={(v) => (v ? void set({ department: d.id }, true, t('{name} is on in the organization. Projects can add its agents now.', { name: t(d.name) })) : setOff({ department: d, agents: on }))}
+                  />
+                </span>
+              ) : null}
             </div>
-            {expanded ? (
-              <AgentGrid count={members.length}>
-                {[...on, ...members.filter((a) => !a.enabled)].map((a) => (
-                  <AgentTile key={a.role} a={a} colour={c} status={statusOf(a)} {...(!a.enabled ? { note: t('Off in the organization') } : {})}>
-                    <WorksOn a={a} org={org} />
-                  </AgentTile>
-                ))}
-              </AgentGrid>
-            ) : null}
+            <AgentGrid count={members.length}>
+              {[...on, ...members.filter((a) => !a.enabled)].map((a) => (
+                <AgentTile
+                  key={a.role}
+                  a={a}
+                  colour={c}
+                  status={statusOf(a)}
+                  action={
+                    !canManage ? undefined : a.enabled ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="size-7 flex-none p-0 text-muted hover:text-ochre"
+                        disabled={busy}
+                        aria-label={t('Remove {name} from the organization', { name: a.name })}
+                        title={t('Remove')}
+                        onClick={() => setOff({ agent: a })}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 flex-none gap-1 px-2 text-xs"
+                        disabled={busy}
+                        aria-label={t('Add {name} to the organization', { name: a.name })}
+                        onClick={() => void set({ role: a.role }, true, t('{name} is on in the organization. Projects can add it now.', { name: a.name }))}
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        {t('Add')}
+                      </Button>
+                    )
+                  }
+                >
+                  {a.enabled ? <InProjects a={a} /> : <span className="text-xs text-muted">{t('Off in the organization')}</span>}
+                </AgentTile>
+              ))}
+            </AgentGrid>
           </section>
         );
       })}
+      <ConfirmDialog
+        open={off !== null}
+        title={off && 'department' in off ? t('Switch {name} off?', { name: offName }) : t('Remove {name} from the organization?', { name: offName })}
+        confirmLabel={off && 'department' in off ? t('Switch off') : t('Remove')}
+        busy={busy}
+        onClose={() => setOff(null)}
+        onConfirm={() => {
+          if (!off) return;
+          setOff(null);
+          void set('agent' in off ? { role: off.agent.role } : { department: off.department.id }, false, t('{name} is off in the organization.', { name: offName }));
+        }}
+      >
+        {off ? (
+          <p className="m-0 text-sm text-ink-2">
+            {'agent' in off
+              ? off.agent.projects
+                ? tp(off.agent.projects, 'It leaves the {n} project it works in. Add brings it back there too.', 'It leaves the {n} projects it works in. Add brings it back there too.')
+                : t('No project uses it now. Add brings it back.')
+              : t('These agents leave every project of this organization: {names}. Switching it on again brings them back.', { names: off.agents.map((a) => a.name).join(t(', ')) })}
+          </p>
+        ) : null}
+      </ConfirmDialog>
     </section>
   );
 }

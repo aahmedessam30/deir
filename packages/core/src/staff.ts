@@ -46,6 +46,7 @@ export function setProjectRole(root: string, company: Company, role: string, on:
   const p = loadProject(root);
   const agent = allAgents(company).find((a) => a.role === role);
   if (!agent) throw new Error(`no role "${role}" in the roster`);
+  if (on && agent.scopeOff) throw new Error(`${agent.name} (${role}) is switched off for the whole ${company.standalone ? 'workspace' : 'organization: switch it on on the organization page first'}`);
   if (!on && role === LEAD_ROLE) throw new Error('the chief of staff leads every project and cannot be removed');
   if (agent.perRelease || departmentSwitch(p.departments, agent.department) !== undefined) {
     const members = staffedCompany(company, p.agents, p.departments, p.agents_off).departments.find((d) => d.id === agent.department)!.agents;

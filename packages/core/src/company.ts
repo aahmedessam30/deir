@@ -218,6 +218,7 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
         enabled: asBool(over.enabled, asBool(entry.enabled, true)),
         perRelease: asBool(entry.per_release, false),
         body: card.body,
+        ...(over.enabled === false ? { scopeOff: true } : {}),
       });
     }
     departments.push({ id: depId, name: asString(dep.name, depId), agents });
@@ -286,6 +287,7 @@ function addCustomAgents(dir: string, tdir: string, departments: Department[]): 
       perRelease: false,
       body: c.body,
       custom: true,
+      ...(c.enabled ? {} : { scopeOff: true }),
       ...(c.disallowedTools.length ? { disallowedTools: c.disallowedTools } : {}),
       ...(c.permissionMode !== 'default' ? { permissionMode: c.permissionMode } : {}),
     });

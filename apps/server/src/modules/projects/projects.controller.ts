@@ -3,7 +3,7 @@
 // feature's graph, the flow choice, a feature's preview link and, on a linked laptop, whether it syncs.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
+  allAgents, asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
   linkStatus, listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, loadScope, readRepoSkills, repoInfo, roleInProject, saveProject,
   setProjectSync, syncSkipped, updateFeature, type Principal,
 } from '@deir/core';
@@ -124,6 +124,9 @@ export class ProjectsController {
     const co = loadCompany(org, home);
     const busy = new Map<string, { project: string; feature: string; title: string; stage: string }[]>();
     for (const r of rows) for (const w of r.view.working) busy.set(w.role, [...(busy.get(w.role) ?? []), { project: r.view.id, feature: w.feature, title: w.title, stage: w.stage }]);
+    // How many projects each agent is in (those with their files on this computer).
+    const inProjects = new Map<string, number>();
+    for (const r of rows) for (const a of r.ctx ? allAgents(r.ctx.company) : []) if (a.enabled) inProjects.set(a.role, (inProjects.get(a.role) ?? 0) + 1);
     return {
       ...orgSummaryOf(home, user, org, rows, spend),
       can_manage_members: can(user, 'manage_members', org),
@@ -139,6 +142,7 @@ export class ProjectsController {
           runtime: a.runtime,
           enabled: a.enabled,
           perRelease: a.perRelease,
+          projects: inProjects.get(a.role) ?? 0,
           working: busy.get(a.role) ?? [],
           spent_month_usd: cents(rows.reduce((n, r) => n + (spend.get(`${org}/${r.view.id}/${a.role}`)?.month_usd ?? 0) + (a.slug !== a.role ? spend.get(`${org}/${r.view.id}/${a.slug}`)?.month_usd ?? 0 : 0), 0)),
         })),

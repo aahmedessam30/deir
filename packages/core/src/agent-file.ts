@@ -240,6 +240,13 @@ export function agentFileText(a: AgentFile): string {
   return `---\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n---\n${a.body.trim()}\n`;
 }
 
+/** An agent file's text with the agent switched on or off; everything else stays as it is written. */
+export function withEnabled(text: string, on: boolean): string {
+  const end = text.indexOf('\n---', 3);
+  const head = text.slice(0, end).replace(/^enabled:.*\n?/m, '').trimEnd();
+  return `${head}${on ? '' : '\nenabled: false'}${text.slice(end)}`;
+}
+
 /** The agents/ folder of a scope folder (an organization's, or the workspace's). */
 export function customAgentsDir(scopeDir: string): string {
   return path.join(scopeDir, 'agents');

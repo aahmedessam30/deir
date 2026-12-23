@@ -1,8 +1,9 @@
+// An organization's staff: which agents its projects may use (/api/companies/<org>/staff).
 // A project's staff: switch a department on or off for this project, or staff/unstaff one role. The agents
 // are rendered again. Both scopes: /api/companies/<org>/projects/<id> and /api/projects/<id> (?org=).
 import { Body, Controller, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
-import { asRecord, asString, loadScope, setProjectDepartment, setProjectRole, type Principal } from '@deir/core';
-import { needProject, projectContext } from '../../common/access.js';
+import { asRecord, asString, companyExists, loadScope, scopeProjectRoots, setOrgStaff, setProjectDepartment, setProjectRole, type Principal } from '@deir/core';
+import { need, needProject, projectContext } from '../../common/access.js';
 import { HttpError } from '../../common/errors/http-error.js';
 import { User } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
@@ -10,6 +11,28 @@ import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 @Controller('api')
 export class StaffingController {
   constructor(@Inject(SERVER_OPTIONS) private readonly options: ServerOptions) {}
+
+  /** Body { role, on } or { department, on }: off here is off in every project of the organization. */
+  @Post('companies/:org/staff')
+  @HttpCode(200)
+  organizationStaff(@User() user: Principal, @Param('org') org: string, @Body() raw: unknown): { ok: true; changed: string[] } {
+    const home = this.options.home;
+    if (!companyExists(org, home)) throw new HttpError(404, `no organization ${org}`);
+    need(user, 'manage_org', org);
+    const body = asRecord(raw);
+    const department = asString(body.department);
+    const role = asString(body.role);
+    if (!department && !role) throw new HttpError(400, 'department or role is required');
+    if (typeof body.on !== 'boolean') throw new HttpError(400, 'on must be true or false');
+    let changed: string[];
+    try {
+      changed = setOrgStaff(org, department ? { department } : { role }, body.on, home);
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : String(e));
+    }
+    if (changed.length) for (const root of scopeProjectRoots(org, home)) this.options.onProjectChanged?.(root);
+    return { ok: true, changed };
+  }
 
   @Post('companies/:org/projects/:project/staff')
   @HttpCode(200)

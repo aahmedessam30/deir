@@ -3,11 +3,13 @@
 // their own terminal, or the organization page); the guard refuses agents both the command and the files.
 import fs from 'node:fs';
 import path from 'node:path';
-import { agentFileText, agentSlug, AgentFileError, customAgentsDir, readAgentFile, type AgentFile, type AgentFileRules, type CustomAgentProblem } from './agent-file.js';
+import YAML from 'yaml';
+import { agentFileText, agentSlug, AgentFileError, customAgentsDir, readAgentFile, type AgentFile, type AgentFileRules, type CustomAgentProblem, withEnabled } from './agent-file.js';
 import { allAgents, companyExists, ensureWorkspaceScope, findAgent, loadScope, scopeCapabilityIds } from './company.js';
 import { homePaths } from './paths.js';
 import { allProjectRoots } from './project.js';
-import { writeText } from './util/fs.js';
+import { LEAD_ROLE } from './staff.js';
+import { readText, writeText } from './util/fs.js';
 import type { Company } from './types.js';
 
 /** The folder of a scope: DEIR_HOME/companies/<org>, or DEIR_HOME/workspace for org null. */
@@ -129,6 +131,38 @@ export function agentFileOf(org: string | null, key: string, home: string): stri
 export function copyAgent(org: string | null, from: string, role: string, name: string, home: string): AgentFile {
   const source = readAgentFile(agentFileOf(org, from, home));
   return addCustomAgent(org, agentFileText({ ...source, role, name, enabled: true }), home);
+}
+
+/**
+ * Switch one agent, or every agent of a department, on or off for a whole organization: the built-in ones in
+ * its roster.yaml (comments kept), the custom ones in their own file. An agent that is off is off in every
+ * project; each project keeps its own staff list for when it comes back. The chief of staff stays on.
+ * Returns the roles that changed.
+ */
+export function setOrgStaff(org: string, target: { role: string } | { department: string }, on: boolean, home: string): string[] {
+  const company = scope(org, home);
+  const all = allAgents(company);
+  if ('role' in target) {
+    if (!all.some((a) => a.role === target.role)) throw new Error(`no role "${target.role}" in the roster`);
+    if (target.role === LEAD_ROLE && !on) throw new Error('the chief of staff leads every project and cannot be switched off');
+  } else if (!company.departments.some((d) => d.id === target.department)) throw new Error(`no department "${target.department}"`);
+  const agents = all.filter((a) => a.enabled !== on && a.role !== LEAD_ROLE && ('role' in target ? a.role === target.role : a.department === target.department));
+  const builtIn = agents.filter((a) => !a.custom);
+  if (builtIn.length) {
+    const file = path.join(company.dir, 'roster.yaml');
+    const doc = YAML.parseDocument(fs.existsSync(file) ? readText(file) : '');
+    if (!YAML.isMap(doc.get('agents'))) doc.set('agents', doc.createNode({}));
+    for (const a of builtIn) {
+      if (!YAML.isMap(doc.getIn(['agents', a.role]))) doc.setIn(['agents', a.role], doc.createNode({}));
+      doc.setIn(['agents', a.role, 'enabled'], on);
+    }
+    writeText(file, doc.toString({ lineWidth: 0 }));
+  }
+  for (const a of agents.filter((x) => x.custom)) {
+    const file = fileOf(org, home, a.role);
+    writeText(file, withEnabled(readText(file), on));
+  }
+  return agents.map((a) => a.role);
 }
 
 /** Remove a custom agent of the scope (built-in agents are switched off with "deir staff", never removed). */

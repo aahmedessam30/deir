@@ -58,6 +58,7 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/companies/:org/agents',
   'GET /api/companies/:org/agents/:role/file',
   'DELETE /api/companies/:org/agents/:role',
+  'POST /api/companies/:org/staff',
   // Organizations, projects and adding a project
   'GET /api/stacks',
   'GET /api/projects',

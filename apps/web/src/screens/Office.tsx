@@ -3,7 +3,7 @@
 // Real events from /api/events drive the floor (see office/live.ts); with no activity the floor is calm.
 // "Demo" runs the prototype's simulated script on its own sample floor, clearly labelled.
 import { ScrollBox, ShowMore, STEP, useStepped } from '../components/ui/scroll';
-import { Maximize2, Minimize2, Pause, Play, Power, RotateCcw, X } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Play, Plus, RotateCcw, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth, useUser } from '../auth/AuthProvider';
@@ -20,14 +20,13 @@ import { cn } from '../lib/cn';
 import type { DeirStreamEvent } from '../lib/events';
 import { formatNumber, intlLocale, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
-import { toast } from '../lib/toast';
 import type { OfficeClosedRoom, OfficeEngine, OfficeFeedItem, OfficeNeed, OfficeSelection, OfficeState, OfficeTagRow, OfficeView } from '../office/index';
 import { agentSessions, eventToOffice, pendingAsks, sessionHolds, sessionTags, sessionWorkers, type OfficeEvent, type Roster, type SessionTag } from '../office/live';
 import { DEMO_PLAN, meLabel, planFromRoster, type OfficePlan, type OfficeStatus, type RosterDepartment } from '../office/plan';
 import { approvalKindLabel } from '../components/work/ui';
 import { Segmented } from '../components/ui/segmented';
 import { ApprovalActions } from '../components/work/ApprovalActions';
-import { workApi, type Approval, type SyncedSource } from '../components/work/api';
+import { type Approval, type SyncedSource } from '../components/work/api';
 
 /** GET /api/office (apps/server/src/modules/office). */
 interface OfficeData {
@@ -175,7 +174,6 @@ export default function Office() {
     setFlashNeed(id);
     window.setTimeout(() => setFlashNeed((f) => (f === id ? null : f)), 2400);
   }, []);
-  const [enabling, setEnabling] = useState<string | null>(null);
   const feedSeq = useRef(0);
   const pushFeed = useCallback((items: OfficeFeedItem[]) => setFeed((f) => [...items, ...f].slice(0, FEED_MAX)), []);
   const now = useRef({ theme, reduced, view, paused, speed });
@@ -497,31 +495,24 @@ export default function Office() {
             <div className={cn('relative flex-1 overflow-hidden bg-[#EEF1F4] dark:bg-bg', fs.on ? 'min-h-[420px]' : 'min-h-[max(420px,62vh)]')}>
               {/* The floor is drawn left to right in both languages. */}
               <div ref={hostRef} dir="ltr" className="absolute inset-0" />
-              {/* A closed room's button: switch its department on for this project (the floor then redraws). */}
+              {/* A closed room's button: the project page, at that department, where its agents are added one by one. */}
               {!demo && data?.can_staff && !phone
                 ? closedRooms.map((r) => {
                     const dept = data.departments.find((d) => d.id === r.id);
                     if (!dept) return null;
                     const small = r.w < 110; // zoomed out: an icon, so neighbouring closed rooms keep apart
                     return (
-                      <Button
+                      <ButtonLink
                         key={r.id}
                         size="sm"
                         variant={theme === 'light' ? 'secondary' : undefined}
                         className={cn('absolute -translate-x-1/2 -translate-y-1/2 shadow-sm', theme === 'light' && 'h-7 px-2.5 text-xs opacity-90', small && (theme === 'light' ? 'size-7 px-0' : 'size-9 px-0'))}
                         style={{ left: r.x, top: r.y }}
-                        disabled={enabling !== null}
-                        aria-label={t('Enable {team}', { team: t(dept.name) })}
-                        onClick={() => {
-                          setEnabling(r.id);
-                          workApi
-                            .setDepartment(selOrg, selProject, r.id, true)
-                            .then(() => office.reload(), (e: unknown) => toast({ kind: 'error', text: errorMessage(e) }))
-                            .finally(() => setEnabling(null));
-                        }}
+                        aria-label={t('Choose the agents of {team}', { team: t(dept.name) })}
+                        to={`${paths.project(selOrg, selProject)}#${r.id}`}
                       >
-                        {small ? <Power size={14} aria-hidden="true" /> : t('Enable the team')}
-                      </Button>
+                        {small ? <Plus size={14} aria-hidden="true" /> : t('Choose agents')}
+                      </ButtonLink>
                     );
                   })
                 : null}

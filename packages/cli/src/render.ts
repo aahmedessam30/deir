@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderRuntimes, type RenderContext, type RenderReport } from '@deir/adapters';
-import { describeGuard, enabledAgents, ensureLocalIgnored, writeDeirGitignore, projectPaths, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, readInstalled, readLock, refreshRepoSkills, resolveAll, type CliInvocation, type ProjectContext } from '@deir/core';
+import { planRuntimes, renderRuntimes, type FileChange, type RenderContext, type RenderReport } from '@deir/adapters';
+import { backupBeforeUpdate, deirGitignore, describeGuard, enabledAgents, ensureLocalIgnored, writeDeirGitignore, projectPaths, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, loadContext, orgOf, readInstalled, readLock, refreshRepoSkills, resolveAll, scanRepo, staleGitHooks, type CliInvocation, type ProjectContext } from '@deir/core';
 
 /** Absolute path of the CLI entry (dist/main.js). */
 export function cliEntry(): string {
@@ -47,8 +47,8 @@ export function deirInstallDir(): string {
   return path.resolve(path.dirname(cliEntry()), '..');
 }
 
-/** Build the render context of a project. */
-export function renderContext(ctx: ProjectContext): RenderContext {
+/** Build the render context of a project. The scan of the repo's own skills is saved, unless it is given. */
+export function renderContext(ctx: ProjectContext, repo = refreshRepoSkills(ctx.project.root)): RenderContext {
   return {
     company: ctx.company,
     project: ctx.project,
@@ -57,13 +57,33 @@ export function renderContext(ctx: ProjectContext): RenderContext {
     lock: readLock(ctx.project.root),
     cli: cliInvocation(),
     deirCommand: portableDeirCommand(),
-    repo: refreshRepoSkills(ctx.project.root),
+    repo,
     installed: Object.values(readInstalled(ctx.project.root)).map((r) => ({
       ...r,
       skills: r.skills.filter((s) => fs.existsSync(path.join(ctx.project.root, ...s.path.split('/'), 'SKILL.md'))),
     })),
     ...(fs.existsSync(path.join(projectPaths(ctx.project.root).dir, 'flow.md')) ? { projectFlow: true } : {}),
   };
+}
+
+/** What "deir sync" would change in the project's files now, without writing anything. */
+export function planSync(ctx: ProjectContext): FileChange[] {
+  const root = ctx.project.root;
+  const changes = planRuntimes(renderContext(ctx, scanRepo(root)), ctx.project.runtimes);
+  const ignore = path.join(root, '.deir', '.gitignore');
+  if (fs.existsSync(ignore) && fs.readFileSync(ignore, 'utf8').replace(/\r\n/g, '\n') !== deirGitignore()) changes.push({ path: '.deir/.gitignore', kind: 'update' });
+  changes.push(...staleGitHooks(root, cliInvocation()));
+  return changes;
+}
+
+/** Bring one project's files up to date, after copying the ones that change aside. Null: nothing to change. */
+export function updateProject(root: string, home: string): { changes: FileChange[]; backup: string } | null {
+  const ctx = loadContext(root, home);
+  const changes = planSync(ctx);
+  if (!changes.length) return null;
+  const backup = backupBeforeUpdate(home, { root: ctx.project.root, org: orgOf(ctx.company), id: ctx.project.id }, changes);
+  syncProject(ctx, { githooks: changes.some((c) => c.path.startsWith('.deir/githooks/')) });
+  return { changes, backup };
 }
 
 /** Render the project's runtimes and (optionally) install the git hooks. Returns printable lines. */

@@ -23,6 +23,13 @@ Every notable change to Deir is recorded here. The format follows
   end of the title's row: it shows the organization's name and agent count, and opens a list with a search box and the
   organizations you opened last on top. The sidebar lists the five you opened last, with "Show all" for the rest. Add
   project uses the same list.
+- **See which projects are behind, and update them together.** After Deir itself is updated, Home shows an Updates card
+  with how many projects have out-of-date agent files and how many are missing skills. Its page lists them by
+  organization, with a search and an organization filter, and says what would change in each. Pick some or all, then
+  update their agents: Deir copies the files it changes to `DEIR_HOME/backups/updates/` first, and names the projects
+  where an open session should be reopened. Installing the missing skills is a separate button that shows every source
+  and asks first. Owners and admins, at the computer; a phone shows the counts. In a terminal: `deir sync --all`,
+  `deir sync --org <id>`, and `--dry-run` to only look.
 - **Choose an organization's agents on its page.** Owners switch a department (Operations, say) or one agent on or
   off for every project there; an agent that is off in the organization is off in all its projects, and each
   project keeps its own choice for when it is back. Each agent shows how many projects it is in. On a project page,

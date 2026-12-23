@@ -10,6 +10,7 @@ export const paths = {
   office: () => '/office',
   budget: () => '/budget',
   skills: () => '/skills',
+  updates: () => '/updates',
   team: (org?: string) => (org ? `/team?org=${e(org)}` : '/team'),
   members: (org?: string) => (org ? `/members?org=${e(org)}` : '/members'),
   settings: () => '/settings',

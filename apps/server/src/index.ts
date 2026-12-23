@@ -14,6 +14,7 @@ export { encryptPayload, generateVapidKeys, sendPush, vapidAuthorization, type P
 export { addSubscription, dropPhoneSubscriptions, endpointProblem, phoneHolder, PUSH_SERVICE_HOSTS, subscriptionsOf, vapidKeys } from './modules/push/push-store.js';
 export { deliver, livePhones, notifyKindOf, payloadFor, startPushNotifier, type NotifyKind, type PushPayload } from './modules/push/push-notifier.js';
 export { isOnline, ONLINE_WINDOW_MS } from './modules/presence/presence.controller.js';
+export type { ProjectFileChange, ProjectUpdates } from './server-options.js';
 export { startShareListener, type RunningShare, type ShareBind, type ShareListenerStart } from './modules/share/share-listener.js';
 export { PAIR_ROUTES, PHONE_PUSH_ROUTES, PHONE_ROUTES, SHARE_OWNER_ROUTES } from './modules/share/phone-routes.js';
 export { startShareKeeper, type ShareKeeperOptions } from './modules/share/share-keeper.js';

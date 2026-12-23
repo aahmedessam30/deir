@@ -2,14 +2,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  companyExists, createCompany, defaultLanes, deirHome, detectStack, emptyStack, ensureWorkspaceScope, eventStore, findProjectEntry,
-  findProjectRoot, LAYER_LABELS, LAYERS, loadCompany, loadContext, loadLane, loadProject, lockCapabilities, mergeDetectedStack,
+  allProjectRoots, allScopes, companyExists, createCompany, defaultLanes, deirHome, detectStack, emptyStack, ensureWorkspaceScope, eventStore, findProjectEntry,
+  findProjectRoot, LAYER_LABELS, LAYERS, listCompanies, loadCompany, loadContext, loadLane, loadProject, lockCapabilities, mergeDetectedStack,
   mergeStack, orgOf, projectPaths, proposeStack, readLock, registerProject, resolveProjectPath, resolveStackId, RUNTIMES, saveProject,
   scopesOfProject, searchStacks, stackHasUi, stackIds, stackLine, stackPending, stackProblems, stackSkills, writeDeirGitignore,
-  writeProjectStack, clearGitExclude, loadScope, staffRoles, suggestStaff, type Layer, type Project, type RuntimeId, type Stack,
+  updateBackupsDir, writeProjectStack, clearGitExclude, loadScope, staffRoles, suggestStaff, type Layer, type Project, type RuntimeId, type Stack,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
-import { syncProject } from '../render.js';
+import { planSync, syncProject, updateProject } from '../render.js';
 
 /** Parse "frontend=react,inertia;backend=laravel". */
 export function parseStackFlag(text: string): Partial<Stack> {
@@ -141,7 +141,8 @@ export function initCommand(argv: string[]): number {
 
 /** deir sync: re-render the runtimes (after a roster, template or capability change) and the git hooks. */
 export function syncCommand(argv: string[]): number {
-  const a = parse(argv, { repo: { type: 'string' }, 'no-githooks': { type: 'boolean' }, 'force-githooks': { type: 'boolean' }, 'git-exclude': { type: 'boolean' }, 'no-git-exclude': { type: 'boolean' } });
+  const a = parse(argv, { repo: { type: 'string' }, 'no-githooks': { type: 'boolean' }, 'force-githooks': { type: 'boolean' }, 'git-exclude': { type: 'boolean' }, 'no-git-exclude': { type: 'boolean' }, all: { type: 'boolean' }, org: { type: 'string' }, 'dry-run': { type: 'boolean' } });
+  if (a.bool('all') || a.str('org') || a.bool('dry-run')) return syncMany(a.str('org'), a.bool('all') || !!a.str('org') ? null : path.resolve(a.str('repo') ?? process.cwd()), a.bool('dry-run'));
   let ctx = loadContext(path.resolve(a.str('repo') ?? process.cwd()));
   // --git-exclude: a team repo; Deir's files are listed in .git/info/exclude from now on (--no-git-exclude stops it).
   if (a.bool('git-exclude') || a.bool('no-git-exclude')) {
@@ -156,6 +157,41 @@ export function syncCommand(argv: string[]): number {
   const { lines } = syncProject(ctx, { githooks: !a.bool('no-githooks'), forceGithooks: a.bool('force-githooks') });
   out(...lines);
   return 0;
+}
+
+/**
+ * deir sync --all | --org <id> [--dry-run]: bring every project on this machine (or one organization's) up to
+ * date, copying the files that change aside first. --dry-run, also for one project, only says what would change.
+ */
+function syncMany(org: string | undefined, one: string | null, dry: boolean): number {
+  if (!dry && isAgentSession()) {
+    err('deir sync --all changes other projects: that is the human\'s to run, from their own terminal. Agents may use --dry-run.');
+    return 3;
+  }
+  const home = deirHome();
+  if (org && !companyExists(org, home)) {
+    err(`no organization ${org}`);
+    return 1;
+  }
+  const roots = one ? [one] : allProjectRoots(home, org ? [org] : allScopes(home, listCompanies(home))).map(({ entry }) => entry.local_path ?? entry.path);
+  let changed = 0;
+  let failed = 0;
+  for (const root of roots) {
+    try {
+      const ctx = loadContext(root, home);
+      const label = `${orgOf(ctx.company) ?? 'standalone'}/${ctx.project.id}`;
+      const changes = dry ? planSync(ctx) : (updateProject(root, home)?.changes ?? []);
+      if (changes.length) changed++;
+      out(changes.length ? `${label}: ${changes.length} ${changes.length === 1 ? 'file' : 'files'} ${dry ? 'would change' : 'brought up to date'}` : `${label}: up to date`);
+      if (dry) out(...changes.map((c) => `  ${c.kind.padEnd(6)} ${c.path}`));
+    } catch (e) {
+      failed++;
+      err(`${root}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  out(`${roots.length} ${roots.length === 1 ? 'project' : 'projects'}: ${changed} ${dry ? 'to update' : 'updated'}${failed ? `, ${failed} failed` : ''}`);
+  if (changed && !dry) out(`The files as they were are in ${updateBackupsDir(home)}.`, 'Close and reopen the Claude Code sessions of these projects, so they load the new agents.');
+  return failed ? 1 : 0;
 }
 
 function refuseAgents(what: string): boolean {

@@ -31,6 +31,7 @@ export const PHONE_ROUTES: readonly string[] = [
   'GET /api/companies/:org',
   'GET /api/home',
   'GET /api/activity',
+  'GET /api/updates',
   'GET /api/companies/:org/overview',
   'GET /api/companies/:org/projects/:project',
   'GET /api/projects/:project',

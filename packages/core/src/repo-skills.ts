@@ -123,13 +123,15 @@ function deirInstalledPaths(root: string): Set<string> {
 /** Scan a repo for its own skills, commands and agents (Deir's generated files and installed skills are left out). */
 export function scanRepo(root: string): RepoScan {
   const skills: RepoSkill[] = [];
-  const tracked = trackedSet(root);
+  // Asked of git only when the repo has a skill of its own.
+  let tracked: Set<string> | null | undefined;
   const installed = deirInstalledPaths(root);
   const seen = new Set<string>();
   const add = (s: RepoSkill) => {
     const key = `${s.kind}:${s.name}`;
     if (seen.has(key)) return;
     seen.add(key);
+    tracked = tracked === undefined ? trackedSet(root) : tracked;
     if (tracked) s.tracked = [...tracked].some((t) => t === s.path || t.startsWith(`${s.path}/`));
     skills.push(s);
   };

@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { createServerApp } from '../../server.js';
 import { defaultWebDir } from '../../common/http/pages.js';
 import { newToken } from '../../start-options.js';
-import type { ShareListenerOptions } from '../../server-options.js';
+import type { ProjectUpdates, ShareListenerOptions } from '../../server-options.js';
 import type { PushFetch } from '../push/web-push.js';
 
 /** One address to listen on, with the certificate it serves. */
@@ -27,6 +27,8 @@ export interface ShareListenerStart {
   port: number;
   onPair?: ShareListenerOptions['onPair'];
   webDir?: string | null;
+  /** How the phone's Home counts the projects an update would change (it cannot run one). */
+  projectUpdates?: ProjectUpdates;
   pollMs?: number;
   /** How a phone's test notification is posted (tests pass their own). */
   pushFetch?: PushFetch;
@@ -50,6 +52,7 @@ export async function startShareListener(opts: ShareListenerStart): Promise<Runn
     token: newToken(),
     webDir: opts.webDir === undefined ? defaultWebDir() : opts.webDir,
     share: { hosts, ...(opts.onPair ? { onPair: opts.onPair } : {}) },
+    ...(opts.projectUpdates ? { projectUpdates: opts.projectUpdates } : {}),
     ...(opts.pollMs ? { pollMs: opts.pollMs } : {}),
     ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
   });

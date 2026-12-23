@@ -8,6 +8,12 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- Numbered acceptance criteria: spec.md (plan.md in the fix lane) lists each one as `- AC-1: <text>`, numbered from
+  AC-1. `deir ac check` checks the format (exit 1 on a gap, a duplicate or a malformed line), `deir ac list` and
+  `deir ac status` show them. `deir evidence add ... --ac AC-1,AC-2` records a test evidence row in qa.md tagged with
+  the criteria it proves. The Definition of Done fails while a criterion has no passing tagged row
+  ("AC-2 has no passing test") or a failing one. A spec with no criteria is checked as before; a lane can set
+  `dod: { acceptance: required }`. The product manager, architect, QA and builders are told to write and tag them.
 - `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
   `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
 

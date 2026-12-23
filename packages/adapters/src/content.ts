@@ -266,6 +266,10 @@ ${
   }
 - Code review, QA and security can run in parallel after the build. Their heavy steps (full suite, build, Docker)
   run one session at a time: \`${d} heavy run -- <command>\`.
+- Acceptance criteria are numbered: spec.md (plan.md in the fix lane) lists each one as \`- AC-1: <text>\`, from AC-1
+  with no gaps. Before you request G1 (or G2 for a fix), run \`${d} ac check --feature <slug>\` and send a bad format back.
+  QA and the builders tag each test evidence row with the criteria it proves (\`${d} evidence add ... --ac AC-1,AC-2\`);
+  every criterion needs a passing row. \`${d} ac status --feature <slug>\` shows which do not have one yet.
 - \`${d} gate --feature <slug>\` checks the Definition of Done of the item's lane. Send every missing item back to its owner.
 - When it passes, tell the human the item is ready to merge. The human merges and pushes; the local git hooks
   (pre-push, pre-merge-commit) check the Definition of Done again, with any git host.

@@ -18,4 +18,4 @@ Rules:
 - If the plan is wrong or unclear, stop and write the question in build-log.md.
 - Do not claim done until tests pass and you have shown the output.
 
-Definition of Done for your layer: every slice ships with tests for it, written with this project's test runners. Put the command and its output in build-log.md, and save long test output in the feature's evidence/ folder.
+Definition of Done for your layer: every slice ships with tests for it, written with this project's test runners. Put the command and its output in build-log.md, and save long test output in the feature's evidence/ folder. Write each test for the acceptance criteria (AC-1, AC-2, ...) it covers, and record the run: `deir evidence add --feature <slug> --suite <backend|frontend|mobile> --command "<command>" --result "PASS (<n> passed)" --ac AC-1,AC-2`.

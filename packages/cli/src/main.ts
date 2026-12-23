@@ -2,6 +2,7 @@
 // deir: internal plumbing that agents and hooks call to record state and handoffs. Humans need it
 // only for init and, if they like, a terminal view; approvals happen in the conversation.
 import { err, out, UsageError } from './args.js';
+import { acCommand, evidenceCommand } from './commands/ac.js';
 import { approvalCommand } from './commands/approval.js';
 import { capCommand } from './commands/cap.js';
 import { featureCommand, gateCommand, graphCommand, handoffCommand } from './commands/feature.js';
@@ -50,6 +51,11 @@ Work (called by agents and hooks)
   deir feature resume [--feature <slug>]               go on after a pause (humans only)
   deir handoff --feature <slug> --from <agent> --to <agent> [--files a,b] [--note text] [--status done|blocked|failed]
   deir gate [--feature <slug>]      Definition of Done of the item's lane (exit 1 when it fails)
+  deir ac list|check|status [--feature <slug>] [--json] | ac check --file <path>
+                                    the item's acceptance criteria ("- AC-1: <text>" in spec.md, plan.md in the fix lane);
+                                    check: exit 1 on a bad format or none; status: exit 1 until each has a passing test
+  deir evidence add --suite <s> --command <c> --result "PASS (...)" [--ac AC-1,AC-2] [--feature <slug>] | list [--json]
+                                    a row of the qa.md test evidence table, tagged with the criteria it proves
   deir approval request --kind G1|G2|skill|budget|stack|release|marketing|other --title <text> [--feature <slug>]
   deir approval list [--pending]
   deir approval decide <id> approve|reject [--note]   humans at a terminal only
@@ -113,6 +119,8 @@ const COMMANDS: Record<string, Handler> = {
   feature: featureCommand,
   handoff: handoffCommand,
   gate: gateCommand,
+  ac: acCommand,
+  evidence: evidenceCommand,
   approval: approvalCommand,
   release: releaseCommand,
   cap: capCommand,

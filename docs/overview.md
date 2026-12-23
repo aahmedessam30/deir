@@ -59,7 +59,34 @@ lanes:
 - **docs lane**: brief → the tech writer writes the docs → the code reviewer checks them against the code →
   Definition of Done (review.md and docs.md only) → your merge.
 - **full** (features) and **design** work as before. `fast` still exists for a project that allows it.
-- A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs }`).
+- A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs, acceptance: auto|required|none }`).
+
+## Numbered acceptance criteria
+
+The product manager writes each acceptance criterion in `spec.md` as one list line, numbered from AC-1 with no
+gaps or duplicates (the fix lane has no spec: the architect writes them in `plan.md`):
+
+```
+## Acceptance criteria
+- AC-1: Given a guest, when they send the contact form, then the message reaches the inbox.
+- AC-2: Given an empty email field, when they send, then the form shows the error inline.
+```
+
+- `deir ac check [--feature <slug>]` checks the format and exits 1 on a gap, a duplicate, a line that looks like a
+  criterion but is written another way (`AC1`, `1. AC-1:`, `AC-01`), a criterion with no text, or no criteria at
+  all. `--file <path>` checks a draft anywhere. `deir ac list` prints them.
+- QA and the builders tag each test evidence row with the criteria it proves, in an `ac` column of the qa.md table:
+  `deir evidence add --suite backend --command "php artisan test" --result "PASS (118 passed)" --ac AC-1,AC-2`.
+  It creates qa.md or the table when missing, adds the column to an older three-column table, keeps a closing
+  `Verdict:` line last, and replaces the row of a re-run (same suite and command). Unknown ids are refused.
+- The Definition of Done then asks for each criterion: at least one PASS row tagged with it and no FAIL row
+  ("AC-2 has no passing test", "AC-3 has a failing test"), a right format, and no tag naming a criterion the spec
+  does not have. `deir ac status` shows the same per criterion (exit 1 until all pass). A spec with no criteria
+  (older items) is checked as before. A lane's `dod.acceptance` picks the rule: `auto` (the default: checked when
+  the spec has criteria), `required` (a spec without criteria fails) or `none`; a lane with `tests: none` defaults
+  to `none`. No shipped lane sets `required` yet.
+- A suite may now have several rows (one per command). For the suite checks the first failing row wins, then the
+  first passing one.
 
 ## New projects without code
 

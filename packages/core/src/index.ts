@@ -20,6 +20,7 @@ export * from './pipelines.js';
 export * from './handoff.js';
 export * from './feature-pause.js';
 export * from './dod.js';
+export * from './acceptance.js';
 export * from './releases.js';
 export * from './capabilities.js';
 export * from './skill-scan.js';

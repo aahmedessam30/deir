@@ -57,6 +57,10 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Changed
 
+- **Engineering is two departments.** Engineering keeps the architect, the builders, the code reviewer and the tech
+  writer; the new Quality & Operations has the QA tester, the security reviewer and devops. The team page, the office
+  floor and the agents' roster show both. Every organization gets this with the update; names, models and who is on a
+  project stay as they were, and a project that had switched Engineering on or off keeps that choice for both.
 - Only owners approve budget raises. Admins could before; they still decide every other approval.
 - A project role adds to the organization role: whatever either allows counts on that project.
 - **Design before code.** Every change people can see, however small, goes through a design step and its

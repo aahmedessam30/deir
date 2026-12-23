@@ -48,9 +48,9 @@ export const DEMO_PLAN: OfficePlan = planFromRoster(
     ['product', 'Product', [['thoth', 'Thoth', 'Researcher', 'working', 'scroll'], ['isis', 'Isis', 'Product', 'working']]],
     ['design', 'Design', [['khepri', 'Khepri', 'UI designer', 'working'], ['bastet', 'Bastet', 'Design critic', 'idle']]],
     ['engineering', 'Engineering', [['imhotep', 'Imhotep', 'Architect', 'working', 'plans'], ['ptah', 'Ptah', 'Backend', 'working'],
-      ['neith', 'Neith', 'Frontend', 'working'], ['khnum', 'Khnum', 'Mobile', 'idle'], ['shu', 'Shu', 'DevOps', 'working'], ['seshat', 'Seshat', 'Docs', 'idle']]],
-    ['qa', 'Quality and security', [['maat', 'Maat', 'Reviewer', 'idle', 'feather'], ['anubis', 'Anubis', 'QA', 'idle', 'darkNemes'],
-      ['sekhmet', 'Sekhmet', 'Security', 'working', 'sunDisk']]],
+      ['neith', 'Neith', 'Frontend', 'working'], ['khnum', 'Khnum', 'Mobile', 'idle'], ['maat', 'Maat', 'Reviewer', 'idle', 'feather'], ['seshat', 'Seshat', 'Docs', 'idle']]],
+    ['quality', 'Quality & Operations', [['anubis', 'Anubis', 'QA', 'idle', 'darkNemes'],
+      ['sekhmet', 'Sekhmet', 'Security', 'working', 'sunDisk'], ['shu', 'Shu', 'DevOps', 'working']]],
     ['marketing', 'Marketing', [['hapi', 'Hapi', 'Marketing, per release', 'idle']]],
     ['operations', 'Operations', [['khonsu', 'Khonsu', 'Finance', 'off'], ['bes', 'Bes', 'HR', 'off']]],
   ] as [string, string, [string, string, string, OfficeStatus, FigureAttr?][]][]).map(([id, name, people]) => ({

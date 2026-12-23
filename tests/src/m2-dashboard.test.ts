@@ -106,7 +106,7 @@ describe('M2 routes: local mode', () => {
 
   it('organization and project overviews (404 for an unknown one)', async () => {
     const o = await get('/api/companies/northwind/overview');
-    assert.equal(o.departments.length, 6);
+    assert.equal(o.departments.length, 7);
     const thoth = o.departments.flatMap((d: Json) => d.agents).find((a: Json) => a.name === 'Thoth');
     assert.equal(thoth.working[0].feature, 'contact-form');
     assert.equal(o.spent_month_usd, 5.3);

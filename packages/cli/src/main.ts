@@ -115,7 +115,7 @@ Open this office on your phone (humans at a terminal only)
 Accounts (server mode; humans at a terminal only)
   deir user add --email <e> [--name <n>] [--workspace-owner] | list | passwd --email <e>
   deir user reset-link <email> [--base-url https://office.example.com]   single-use link, 30 minutes
-  deir member add --org <id> --email <e> --role owner|admin|member|viewer | remove --org <id> --email <e> | list --org <id>
+  deir member add --org <id> --email <e> --role owner|admin|approver|billing|member|viewer | remove --org <id> --email <e> | list --org <id>
   deir member add --project <id> [--org <id>] --email <e> --role ... | remove --project <id> ... | list --project <id>
                                     a role on one project; the only way besides the workspace owner into a standalone one`;
 

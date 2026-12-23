@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
-  abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
+  abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, canDecideOn, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
   installPlan, installSkills, installStatus, listApprovals, missingStackTools, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
   readGitExclude, readInstalled, readLock, readProposals, readRepoSkills, readSkillsPr, rejectProposal, removeSource, resolveAll, resolveCapability, setOptionalCapability,
   startBranchInstall, installProblem, readInstallProblems, updateInstallProblems, type InstallProblem, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type Principal,
@@ -76,7 +76,7 @@ export class SkillsController {
           project: ctx.project.id,
           name: ctx.project.name,
           can_swap: canCtx(user, 'swap_capability', ctx),
-          can_decide: canCtx(user, 'decide_approval', ctx),
+          can_decide: canDecideOn(user, 'skill', orgOf(ctx.company), ctx.project.id),
           verify: verifyCapabilities(ctx.project, ctx.company, home),
           repo: (() => {
             const scan = readRepoSkills(ctx.project.root);
@@ -100,10 +100,10 @@ export class SkillsController {
                 return { ...m, ...(locked ? { sha256: locked.sha256, hash_of: locked.hash_of, scan: locked.scan, review: locked.review, approval_id: locked.approval_id ?? null, locked_at: locked.locked_at } : { review: 'unlocked' }) };
               }),
               used_by: agents.filter((a) => a.capabilities.includes(r.id)).map((a) => ({ role: a.role, name: a.name })),
-              pending: pending.filter((a) => a.ref === r.id).map((a) => ({ ...a, canDecide: canCtx(user, 'decide_approval', ctx) })),
+              pending: pending.filter((a) => a.ref === r.id).map((a) => ({ ...a, canDecide: canDecideOn(user, a.kind, orgOf(ctx.company), ctx.project.id) })),
             };
           }),
-          pending: pending.map((a) => ({ ...a, canDecide: canCtx(user, 'decide_approval', ctx) })),
+          pending: pending.map((a) => ({ ...a, canDecide: canDecideOn(user, a.kind, orgOf(ctx.company), ctx.project.id) })),
         };
       });
     return { projects };

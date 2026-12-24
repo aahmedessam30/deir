@@ -44,6 +44,8 @@ export const PHONE_ROUTES: readonly string[] = [
   'POST /api/approvals/:id/decide',
   'GET /api/budget',
   'GET /api/budget/overview',
+  'GET /api/companies/:org/projects/:project/features/:feature/cost',
+  'GET /api/projects/:project/features/:feature/cost',
   'GET /api/skills',
   'GET /api/companies/:org/projects/:project/capabilities',
   'GET /api/projects/:project/capabilities',

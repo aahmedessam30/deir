@@ -105,6 +105,10 @@ export const API_ROUTES: readonly string[] = [
   'PUT /api/projects/:project/budget',
   'DELETE /api/companies/:org/projects/:project/budget',
   'DELETE /api/projects/:project/budget',
+  'GET /api/companies/:org/projects/:project/features/:feature/cost',
+  'GET /api/projects/:project/features/:feature/cost',
+  'PUT /api/companies/:org/projects/:project/features/:feature/budget',
+  'PUT /api/projects/:project/features/:feature/budget',
   // Skills and capabilities
   'GET /api/skills',
   'GET /api/skills/discovery',

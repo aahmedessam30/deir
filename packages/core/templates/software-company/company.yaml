@@ -17,8 +17,7 @@ languages:
 # own budget too ("deir budget set --project <id> ..." or budget: in a workspace file).
 budget:
   mode: unlimited
-# USD per million tokens, used to estimate spend from Claude Code transcripts. Check current prices.
-prices:
-  opus:   { input: 5,  output: 25 }
-  sonnet: { input: 3,  output: 15 }
-  haiku:  { input: 1,  output: 5 }
+# Spend is estimated from Claude Code transcripts at Anthropic's list price of each model, which Deir knows.
+# When you pay another price, set it per model family (opus, sonnet, haiku, fable), in USD per million tokens:
+# prices:
+#   opus: { input: 3.2, output: 16 }

@@ -60,7 +60,7 @@ describe('a synced project on the server', () => {
     eventStore(root, laptop.deirHome).append({ type: 'handoff', actor: 'architect', feature: 'contact-form', session: 'sess-1', data: { from: 'architect', to: 'backend-builder', status: 'done' } });
     request(loadContext(root, laptop.deirHome), { kind: 'G1', title: 'Approve scope: contact form', feature: 'contact-form', requested_by: 'architect' });
     request(loadContext(root, laptop.deirHome), { kind: 'budget', title: 'Raise the budget', requested_by: 'chief-of-staff' });
-    recordSpend(laptop.deirHome, { company: 'northwind', project: 'willow-studio', agent: 'backend-builder', usd: 0.4, input_tokens: 100, output_tokens: 20, source: 'claude-code-transcript', session: 'sess-1' });
+    recordSpend(laptop.deirHome, { company: 'northwind', project: 'willow-studio', agent: 'backend-builder', usd: 0.4, input_tokens: 100, output_tokens: 20, source: 'claude-code-transcript', session: 'sess-1', feature: 'contact-form' });
     const r = await new SyncRunner({ home: laptop.deirHome, transport: new HttpSyncTransport(url, () => linkToken(laptop.deirHome)), stream: false }).runOnce();
     assert.equal(r.outcome, 'ok');
   });
@@ -82,6 +82,17 @@ describe('a synced project on the server', () => {
       assert.equal('agents' in payload, has, `accepts ${JSON.stringify(accepts)}`);
       assert.ok(!JSON.stringify(payload).includes('NOTE-stays-on-the-laptop'));
     }
+  });
+
+  it('sends the feature of a spend only to a server that accepts it, which shows its cost read only', async () => {
+    recordSpend(laptop.deirHome, { company: 'northwind', project: 'willow-studio', agent: 'qa', usd: 0, input_tokens: 0, output_tokens: 0, source: 'claude-code-transcript', feature: 'contact-form' });
+    for (const [accepts, has] of [[['feature.progress', 'heavy.lock'], false], [['spend.feature'], true]] as const) {
+      const payload = nextBatch(laptop.deirHome, 'dev-1', new ProjectMatcher([NW], laptop.deirHome, accepts)).items.find((i) => i.kind === 'spend')!.payload;
+      assert.equal('feature' in payload, has, `accepts ${JSON.stringify(accepts)}`);
+    }
+    const cost = (await get('owner', `${BASE}/features/contact-form/cost`)).body;
+    assert.deepEqual([cost.spent_usd, cost.agents[0].role, cost.synced, cost.can_manage_budget], [0.4, 'backend-builder', true, false]);
+    assert.equal((await get('owner', `${BASE}/features/contact-form/budget`, { method: 'PUT', body: '{"mode":"unlimited"}' })).status, 409);
   });
 
   it('shows its features, approvals, activity, flow, Office and sessions from what the laptop sent', async () => {

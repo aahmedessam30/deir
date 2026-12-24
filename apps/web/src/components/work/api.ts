@@ -207,6 +207,23 @@ export interface FeatureRow {
   gates: Record<string, string>;
   agents: Record<string, { status: string; at: string; note?: string }>;
   state: 'done' | 'blocked' | 'waiting' | 'working' | 'idle';
+  /** What it cost so far, in all. */
+  spent_usd: number;
+}
+
+/** One work item's cost, and the most it may cost. */
+export interface FeatureCost {
+  feature: string;
+  spent_usd: number;
+  input_tokens: number;
+  output_tokens: number;
+  agents: { role: string; name: string; usd: number }[];
+  days: { day: string; usd: number }[];
+  /** The limit as set, and with approved raises; null when unlimited. */
+  max_usd: number | null;
+  limit_usd: number | null;
+  synced: boolean;
+  can_manage_budget: boolean;
 }
 
 export interface Release {
@@ -250,6 +267,8 @@ export interface ProjectOverview {
   project: ProjectView;
   config: { lanes: { allowed: string[]; default_for: Record<string, string> }; has_ui: boolean; runtimes: string[]; stack_pending: boolean } | null;
   features: FeatureRow[];
+  /** The project's spend that belongs to no work item. */
+  unlinked_spend_usd: number;
   releases: Release[];
   approvals: (Approval & { canDecide: boolean })[];
   org_budget: { budget: BudgetPolicy; summary: string } | null;
@@ -602,6 +621,9 @@ export const workApi = {
     api<{ ok: true }>(`${projectBase(org, project)}/flows`, { method: 'POST', body: { flow, mode } }),
   setProjectSync: (org: string | null, project: string, on: boolean) => api<ProjectSync>(`${projectBase(org, project)}/sync`, { method: 'POST', body: { on } }),
   graph: (org: string | null, project: string, feature: string) => api<FeatureGraph>(`${projectBase(org, project)}/features/${e(feature)}/graph`),
+  featureCost: (org: string | null, project: string, feature: string) => api<FeatureCost>(`${projectBase(org, project)}/features/${e(feature)}/cost`),
+  setFeatureLimit: (org: string | null, project: string, feature: string, maxUsd: number | null) =>
+    api<{ max_usd: number | null }>(`${projectBase(org, project)}/features/${e(feature)}/budget`, { method: 'PUT', body: maxUsd === null ? { mode: 'unlimited' } : { mode: 'limited', max_usd: maxUsd } }),
   approvals: (status?: 'pending' | 'approved' | 'rejected') => api<ApprovalRow[]>(`/api/approvals${status ? `?status=${status}` : ''}`),
   decide: (id: string, decision: 'approve' | 'reject', note?: string) =>
     api<Approval>(`/api/approvals/${e(id)}/decide`, { method: 'POST', body: { decision, ...(note ? { note } : {}) } }),

@@ -105,9 +105,28 @@ export function hitSubtitle(hit: SearchHit, standalone: string, status: (s: 'wor
   }
 }
 
-/** Every shown result in order, as the arrow keys walk them. */
-export function flatHits(groups: readonly SearchGroup[]): SearchHit[] {
-  return groups.flatMap((g) => g.items);
+/** One row of the list: a result, or the way to a kind's whole list and back. */
+export type SearchRow = { type: 'hit'; hit: SearchHit } | { type: 'all'; kind: SearchKind; total: number } | { type: 'back' };
+
+/** Every row in order, as the arrow keys walk them. `only` is the kind whose whole list is shown. */
+export function searchRows(groups: readonly SearchGroup[], only: SearchKind | null): SearchRow[] {
+  const rows: SearchRow[] = only ? [{ type: 'back' }] : [];
+  for (const g of groups) {
+    for (const hit of g.items) rows.push({ type: 'hit', hit });
+    if (!only && g.total > g.items.length) rows.push({ type: 'all', kind: g.kind, total: g.total });
+  }
+  return rows;
+}
+
+/** The row chosen when results arrive: the best result; -1 when there is none. */
+export function firstHit(rows: readonly SearchRow[]): number {
+  return rows.findIndex((r) => r.type === 'hit');
+}
+
+/** A stable id for a row's option element. */
+export function rowId(base: string, row: SearchRow): string {
+  if (row.type === 'hit') return optionId(base, row.hit);
+  return row.type === 'all' ? `${base}-all-${row.kind}` : `${base}-back`;
 }
 
 /** A stable id for a result's option element. */

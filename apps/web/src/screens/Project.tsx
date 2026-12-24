@@ -375,7 +375,7 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
   return (
     <Card>
       <CardHeader
-        title={t('Features')}
+        title={t('Work')}
         note={features.length ? t('{n} in flight · each item has its own lane', { n: formatNumber(inFlight) }) : undefined}
         action={features.length ? <Link to={paths.work({ org, project })} className="text-[13px] font-semibold no-underline">{t('See all in Work')}</Link> : undefined}
       />

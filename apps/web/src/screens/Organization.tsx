@@ -9,6 +9,8 @@ import { ExternalLink, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useMatch, useParams } from 'react-router';
 import { WorkList } from '../components/features/WorkList';
+import { featuresApi } from '../components/features/api';
+import { groupOf } from '../components/features/parts';
 import { workApi, type OrgAgent, type OrgOverviewData, type ProjectView } from '../components/work/api';
 import { BudgetDialog } from '../components/work/BudgetEditor';
 import { DepartmentSwitch, useOrgStaff } from '../components/agents/OrgStaff';
@@ -95,9 +97,12 @@ export default function Organization() {
 
 /** Overview and Work: links, so each tab has its own address. */
 function OrgTabs({ org, onWork }: { org: string; onWork: boolean }) {
+  const list = useApi(() => featuresApi.list(), []);
+  useLiveReload(list.reload);
+  const waiting = (list.data?.features ?? []).filter((f) => f.org === org && groupOf(f) === 'you').length;
   const tabs = [
-    { label: t('Overview'), to: paths.org(org), current: !onWork },
-    { label: t('Work'), to: paths.orgWork(org), current: onWork },
+    { label: t('Overview'), to: paths.org(org), current: !onWork, count: 0 },
+    { label: t('Work'), to: paths.orgWork(org), current: onWork, count: waiting },
   ];
   return (
     <nav aria-label={t('Organization sections')} className="-mt-1 border-b border-line">
@@ -113,6 +118,12 @@ function OrgTabs({ org, onWork }: { org: string; onWork: boolean }) {
               )}
             >
               {tab.label}
+              {tab.count ? (
+                <span className="ms-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-xs font-semibold text-on-gold">
+                  <span aria-hidden="true">{formatNumber(tab.count)}</span>
+                  <span className="sr-only">{tp(tab.count, '{n} item waits for you', '{n} items wait for you')}</span>
+                </span>
+              ) : null}
             </Link>
           </li>
         ))}

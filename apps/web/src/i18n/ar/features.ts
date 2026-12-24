@@ -16,6 +16,13 @@ export const features: Dictionary = {
   // An organization's tabs
   Overview: 'نظرة عامة',
   'Organization sections': 'أقسام المؤسسة',
+  '{n} items wait for you': {
+    one: 'عنصر واحد ينتظرك',
+    two: 'عنصران ينتظرانك',
+    few: '{n} عناصر تنتظرك',
+    many: '{n} عنصرًا ينتظرك',
+    other: '{n} عنصر ينتظرك',
+  },
 
   // The kind of an item, one and many. Their own keys, apart from the office's department names.
   'Feature|kind': 'ميزة',

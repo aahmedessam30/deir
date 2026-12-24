@@ -9,7 +9,7 @@ export const shell: Dictionary = {
   'Deir home': 'رئيسية دير',
   Main: 'الرئيسية',
   Search: 'بحث',
-  'Search projects, features, sessions, agents': 'ابحث في المشاريع والميزات والجلسات والوكلاء',
+  'Search projects, work, sessions, agents': 'ابحث في المشاريع والعمل والجلسات والوكلاء',
   'Close search': 'إغلاق البحث',
   'Search results': 'نتائج البحث',
   'Show all {n}': 'عرض الكل ({n})',

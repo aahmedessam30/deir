@@ -135,8 +135,9 @@ export function WorkList({ fixedOrg }: { fixedOrg?: string }) {
             );
           })}
         </div>
-        {/* The search takes the room the choices leave; on a phone the choices fold behind "Filters". */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* The search takes the room the choices leave; on a phone the choices fold behind "Filters". Space above it
+            sets the status buttons apart as the page's tabs, the search as part of the list below. */}
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
           <div className="relative min-w-0 flex-[1000_1_180px]">
             <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
             <Input

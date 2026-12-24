@@ -7,7 +7,7 @@ import {
   parseApprovalPrompt, parseKindOverride, pendingLines, projectPaths, readText, reclassifyFeature, recordTranscriptSpend,
   requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
   loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
-  type SessionKind, findProjectRoot, guardPolicy, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
+  type SessionKind, findProjectRoot, projectGuard, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
   runNextLine, runStatus, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
@@ -67,9 +67,9 @@ function preToolUse(input: HookInput): number {
   const cwd = cwdOf(input);
   if (!guardInScope(cwd)) return 0;
   try {
-    // The project's own guard rules; a guard: block with a mistake throws, and the call is refused.
+    // The team's guard rules and this computer's; a guard: block with a mistake throws, and the call is refused.
     const root = findProjectRoot(cwd);
-    const policy = guardPolicy(root ? loadProject(root).guard : undefined);
+    const policy = root ? projectGuard(loadProject(root)) : undefined;
     const why = decideToolCall(input, { policy });
     if (why) {
       err(`Blocked by Deir guard: ${why}. Ask the human to do this step.`);

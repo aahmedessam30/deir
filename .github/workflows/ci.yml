@@ -26,6 +26,40 @@ jobs:
       - run: node scripts/check-public-tree.mjs
       - run: npm ci
       - run: npm test
+  databases:
+    # The store tests on Postgres and MySQL, then the whole suite on each of them.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -pci" --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      DEIR_TEST_POSTGRES_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+      DEIR_TEST_MYSQL_URL: mysql://root:ci@127.0.0.1:3306/mysql
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tests/dist/database.test.js
+      - run: node scripts/run-tests.mjs
+        env:
+          DEIR_TEST_DATABASE: postgres
+      - run: node scripts/run-tests.mjs
+        env:
+          DEIR_TEST_DATABASE: mysql
   npm-package:
     # Packs the npm package, installs it from the tarball into a temporary prefix and checks that
     # "deir --version" works and "deir office" answers /api/health.

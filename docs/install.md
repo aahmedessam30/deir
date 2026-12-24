@@ -77,6 +77,9 @@ In compose the office is reached only through Caddy and trusts its `X-Forwarded-
 `DEIR_OFFICE_PORT` (default 4417) and `DEIR_OFFICE_ORIGINS` (more origins accepted on writes, comma-separated).
 To update: `git pull`, then `docker compose up -d --build`; the data stays in the volume.
 
+**Postgres or MySQL** instead of the SQLite file: set `DEIR_DATABASE_URL` (the image has both clients). See
+[The database](database.md).
+
 ## Quick start (Claude Code)
 
 ```sh

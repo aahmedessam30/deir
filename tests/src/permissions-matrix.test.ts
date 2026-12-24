@@ -10,6 +10,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { APPROVAL_KINDS, appendDecision, canDecide, createSession, createUser, homeDb, listApprovals, requestApproval, setMember, setProjectMember, type Approval, type Role } from '@deir/core';
 import { officeApp, type OfficeTestApp } from './office-app.js';
+import { tablesOf } from './databases.js';
 import { deir, initProject, sandbox, type Sandbox } from './helpers.js';
 
 const base = 'http://office.test';
@@ -202,9 +203,8 @@ describe('permission matrix through the API', () => {
   it('a viewer changes nothing anywhere through the API', async () => {
     const snapshot = (): string => {
       const db = homeDb(sb.deirHome);
-      const tables = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
       const h = crypto.createHash('sha256');
-      for (const { name } of tables) h.update(name).update(JSON.stringify(db.all(`SELECT * FROM "${name}"`)));
+      for (const name of tablesOf(db)) h.update(name).update(JSON.stringify(db.all(`SELECT * FROM ${name}`)));
       const walk = (dir: string): void => {
         for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name))) {
           if (e.name === '.git' || e.name.startsWith('deir.db')) continue;

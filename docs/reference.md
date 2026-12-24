@@ -5,11 +5,11 @@
 `deir --version | init [--new] | sync | stack detect [--merge]|propose|set|catalog [<search>] | feature new|classify|status|preview|list | handoff |
 gate | ac list|check|status | evidence add|list | run status|next|tests|edit|resume | approval request|list|decide | release new|add|ship|list | cap list|add|swap|add-skill|verify|lock|on|off |
 budget [set] | graph | githooks install | privacy check [--all] | hook <event> | office | workspace import | project list|move|sync |
-staff [list]|enable|disable|add|remove | agent list|show|format|add|copy|remove | guard [show]|set | flow [use] |
+staff [list]|enable|disable|add|remove | agent list|show|format|add|copy|remove | guard [show]|set [--local] | flow [use] |
 user add|list|passwd|reset-link | member add|remove|list [--org <id> | --project <id>] |
 session start|list|board|close|cleanup | chat <agent> | heavy run|status|release |
 skills install|status|find|proposals|accept|reject|sources | prefs [language|persona|name] |
-service install|uninstall|start|stop|restart|status|domain | data status|import [--dry-run] |
+service install|uninstall|start|stop|restart|status|domain | data status|import [--dry-run]|connect [--copy]|disconnect |
 link <server-url> | link status | unlink | share [--lan|--keep]|stop|list|revoke|tailscale`.
 Run `deir help` for the flags.
 
@@ -39,7 +39,7 @@ keeps it on this laptop and `deir project sync on` sends what waited, each chang
 
 ## State
 
-What changes while working lives in one SQLite file, `DEIR_HOME/deir.db` (WAL, shared by the CLI, the
+What changes while working lives in one SQLite file, `DEIR_HOME/deir.db`, unless you [choose Postgres or MySQL](database.md) (WAL, shared by the CLI, the
 hooks and the server, mode 0600): events, approvals, work sessions and worktrees, feature status, the
 active feature, releases, the spend ledger, preferences, skill proposals and accounts. What Claude Code
 or a person reads in the repo stays files: feature documents, agent definitions, skills, pipelines,
@@ -53,7 +53,7 @@ is still in old files; `deir data import` moves it all now; `deir data status` s
 ## Layout
 
 ```
-packages/core       the state database (db/: migrations, one-time import), types, loaders, stacks (+ stack approval), OS paths, the work-item classifier,
+packages/core       the state database (db/: drivers, migrations, one-time import), types, loaders, stacks (+ stack approval), OS paths, the work-item classifier,
                     capabilities, pipelines, approvals + prompt parser, DoD, budgets, events, graph,
                     guard, git hooks, permissions, auth, workspace import; data/ and templates/software-company
 packages/adapters   claude-code, codex and generic renderers; settings merge

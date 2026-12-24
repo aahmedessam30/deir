@@ -88,8 +88,8 @@ Work (called by agents and hooks)
   deir agent run <agent> [--feature <slug>] [--timeout <min>] ("<task>" | --file <task.md> | stdin)
                                     one task for an agent that runs on Codex; prints its answer
   deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
-  deir guard set [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
-                                    humans at a terminal only
+  deir guard set [--local] [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
+                                    humans at a terminal only; --local adds stricter rules for this computer (.deir/local.yaml)
   deir flow | flow use <feature|fix> <deir|repo|merge>   the repo's own flows next to Deir's, and your choice
   deir skills install [--all] [--repo <path>]       the plan: every skill the staffed agents use, its source and ref
   deir skills install [--all] --yes [--allow-flagged a,b]   fetch, pin, scan, copy to .claude/skills (humans only)
@@ -103,6 +103,8 @@ Work (called by agents and hooks)
                                     humans at a terminal only; a standalone project: --project <id> (no --org)
   deir data status [--json] | import [--dry-run] [--json]   the state database, and the one-time import of the
                                     old state files (kept as <name>.migrated-<date>); import: humans only
+  deir data connect [--copy] | disconnect   keep the state in a Postgres or MySQL database instead of deir.db; the address
+                                    is asked for, never an argument; --copy brings deir.db's rows along (humans only)
   deir graph [--feature <slug>] [--json|--mermaid] | githooks install [--force]
   deir privacy check [--all] [--json]   files and paths of this machine in the staged (or all tracked) files;
                                     the pre-commit hook runs it

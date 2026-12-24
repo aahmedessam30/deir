@@ -1,56 +1,51 @@
-// The database: Node's built-in SQLite (node:sqlite), one file in DEIR_HOME (or :memory: in tests).
-// WAL mode and foreign keys on. Stores and repositories are the only code that runs SQL, always with parameters.
-//
-// The CLI, the hooks and the server all write the same file: WAL lets readers run while one writer writes,
-// and the busy timeout makes a second writer wait its turn instead of failing. node:sqlite is loaded only when
-// a database is opened, so a command that needs none does not pay for it.
+// The database: one SQLite file in DEIR_HOME by default (sqlite.ts), or a Postgres or MySQL server when one is
+// chosen (choice.ts, remote.ts). Stores and repositories are the only code that runs SQL, always with
+// parameters, and every call is synchronous. The remote drivers are loaded only when they are chosen.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { SQLInputValue } from 'node:sqlite';
+import { databaseChoice, type DatabaseAddress } from './choice.js';
+import type { Driver, DriverName, Row } from './driver.js';
 import { MIGRATIONS, type Migration } from './migrations/index.js';
+import { SqliteDriver } from './sqlite.js';
 
-let sqlite: typeof import('node:sqlite') | undefined;
+export type { Row } from './driver.js';
 
-/**
- * node:sqlite, loaded on first use. Node may print "SQLite is an experimental feature" once on load; that line
- * would land in every hook's stderr, so only that one warning is dropped.
- */
-function loadSqlite(): typeof import('node:sqlite') {
-  if (sqlite) return sqlite;
-  const emit = process.emitWarning;
-  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
-    const text = typeof warning === 'string' ? warning : warning.message;
-    if (/SQLite/i.test(text)) return;
-    (emit as (...a: unknown[]) => void).call(process, warning, ...rest);
-  }) as typeof process.emitWarning;
-  try {
-    sqlite = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
-  } finally {
-    process.emitWarning = emit;
-  }
-  return sqlite;
-}
-
-/** One row as SQLite returns it. */
-export type Row = Record<string, SQLInputValue>;
-
-/** The database file of a DEIR_HOME. */
+/** The SQLite database file of a DEIR_HOME. */
 export function databaseFile(home: string): string {
   return path.join(home, 'deir.db');
 }
 
 const open = new Map<string, Database>();
+/** Servers that did not answer: asked again after a moment, so a page or a hook with many reads fails once, not slowly each time. */
+const down = new Map<string, { until: number; error: unknown }>();
+const DOWN_MS = 2000;
 
 /** The database of a DEIR_HOME, opened once per process and shared by every store. */
 export function homeDb(home: string): Database {
   const file = path.resolve(databaseFile(home));
   let db = open.get(file);
   if (!db || !db.isOpen) {
-    db = new Database(file);
+    db = openHome(home, file);
     open.set(file, db);
   }
   return db;
+}
+
+function openHome(home: string, file: string): Database {
+  const choice = databaseChoice(home);
+  if (!choice) return new Database(file);
+  const failed = down.get(file);
+  if (failed && Date.now() < failed.until) throw failed.error;
+  try {
+    const db = new Database(choice);
+    down.delete(file);
+    return db;
+  } catch (error) {
+    down.set(file, { until: Date.now() + DOWN_MS, error });
+    throw error;
+  }
 }
 
 /** The key of a project in the database: its repo root, absolute, forward slashes (lower case on Windows). */
@@ -69,57 +64,60 @@ export function projectKey(root: string): string {
 export function closeHomeDbs(): void {
   for (const db of open.values()) db.close();
   open.clear();
+  down.clear();
 }
 
 let nextId = 0;
 
+function openDriver(at: string | DatabaseAddress): Driver {
+  if (typeof at === 'string') return new SqliteDriver(at);
+  return (createRequire(import.meta.url)('./remote.js') as typeof import('./remote.js')).openRemote(at);
+}
+
 export class Database {
-  readonly #db: DatabaseSync;
+  readonly #driver: Driver;
   #depth = 0;
   /** Unique per opened database in this process. */
   readonly id = String(++nextId);
 
-  /** Opens (and makes) the database at `file`, or an in-memory one for ':memory:', and applies the migrations. */
-  constructor(file: string, migrations: readonly Migration[] = MIGRATIONS) {
-    if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
-    this.#db = new (loadSqlite().DatabaseSync)(file);
-    // It holds password hashes and session hashes: private to the owner of the process (POSIX modes).
-    if (file !== ':memory:') {
-      try {
-        fs.chmodSync(file, 0o600);
-      } catch {
-        // some file systems (Windows, network shares) ignore modes
-      }
+  /** Opens a SQLite file (':memory:' for one in memory) or a server's database, and applies the migrations. */
+  constructor(at: string | DatabaseAddress, migrations: readonly Migration[] = MIGRATIONS) {
+    this.#driver = openDriver(at);
+    try {
+      migrate(this, migrations);
+    } catch (e) {
+      if (this.driver !== 'sqlite') this.close();
+      throw e;
     }
-    if (file !== ':memory:') this.#db.exec('PRAGMA journal_mode = WAL');
-    this.#db.exec('PRAGMA foreign_keys = ON');
-    this.#db.exec('PRAGMA busy_timeout = 5000');
-    migrate(this, migrations);
   }
 
-  /** Runs statements with no parameters and no result (migrations). */
+  get driver(): DriverName {
+    return this.#driver.name;
+  }
+
+  /** Runs statements with no parameters and no result. */
   exec(sql: string): void {
-    this.#db.exec(sql);
+    this.#driver.exec(sql);
   }
 
   /** Runs one statement and returns how many rows it changed. */
   run(sql: string, ...params: SQLInputValue[]): number {
-    return Number(this.#db.prepare(sql).run(...params).changes);
+    return this.#driver.run(sql, params);
   }
 
   /** The first row of a query, or undefined. */
   get<T extends Row = Row>(sql: string, ...params: SQLInputValue[]): T | undefined {
-    return this.#db.prepare(sql).get(...params) as T | undefined;
+    return this.#driver.get(sql, params) as T | undefined;
   }
 
   /** Every row of a query. */
   all<T extends Row = Row>(sql: string, ...params: SQLInputValue[]): T[] {
-    return this.#db.prepare(sql).all(...params) as T[];
+    return this.#driver.all(sql, params) as T[];
   }
 
   /**
    * Unit of work: runs `fn` in a transaction, committed when it returns and rolled back when it throws.
-   * Nested calls join the outer transaction.
+   * Nested calls join the outer transaction. Whatever the driver, one writer runs at a time.
    */
   transaction<T>(fn: () => T): T {
     if (this.#depth > 0) {
@@ -130,45 +128,51 @@ export class Database {
         this.#depth--;
       }
     }
-    this.#db.exec('BEGIN IMMEDIATE');
+    this.#driver.begin();
     this.#depth = 1;
     try {
       const result = fn();
-      this.#db.exec('COMMIT');
+      this.#driver.commit();
       return result;
     } catch (e) {
-      this.#db.exec('ROLLBACK');
+      this.#driver.rollback();
       throw e;
     } finally {
       this.#depth = 0;
     }
   }
 
+  /** For migrate() only. */
+  get migrator(): Driver {
+    return this.#driver;
+  }
+
   get isOpen(): boolean {
-    return this.#db.isOpen;
+    return this.#driver.isOpen;
   }
 
   close(): void {
-    if (this.#db.isOpen) this.#db.close();
+    this.#driver.close();
   }
 }
 
 /** Applies, in order and each in its own transaction, the migrations the database has not had yet. */
 export function migrate(db: Database, migrations: readonly Migration[]): string[] {
-  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)');
+  const driver = db.migrator;
+  let done = new Set(driver.appliedMigrations());
   migrations.forEach((m, i) => {
     const before = migrations[i - 1];
     if (before && m.version <= before.version) throw new Error(`migration ${m.version} (${m.name}) is out of order`);
   });
-  const done = new Set(db.all<{ version: number }>('SELECT version FROM schema_migrations').map((r) => r.version));
+  if (migrations.every((m) => done.has(m.version))) return [];
   const applied: string[] = [];
-  for (const m of migrations) {
-    if (done.has(m.version)) continue;
-    db.transaction(() => {
-      db.exec(m.sql);
-      db.run('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)', m.version, m.name, new Date().toISOString());
-    });
-    applied.push(m.name);
-  }
+  driver.migrating(() => {
+    done = new Set(driver.appliedMigrations()); // another process may have just applied them
+    for (const m of migrations) {
+      if (done.has(m.version)) continue;
+      db.transaction(() => driver.applyMigration(m, new Date().toISOString()));
+      applied.push(m.name);
+    }
+  });
   return applied;
 }

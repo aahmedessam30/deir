@@ -8,6 +8,7 @@ import { after, before, describe, it } from 'node:test';
 import { NotFoundException } from '@nestjs/common';
 import { ConflictError, HttpError, createServerApp, Database, ErrorFilter, migrate, MIGRATIONS, startServer, type ServerApp } from '@deir/server';
 import { readPreferences } from '@deir/core';
+import { SUITE_SERVER } from './databases.js';
 import { sandbox, type Sandbox } from './helpers.js';
 
 describe('server database (node:sqlite)', () => {
@@ -125,8 +126,7 @@ describe('startServer', () => {
     const office = await startServer({ home: sb.deirHome, port: 0, webDir: null });
     try {
       assert.equal((await fetch(`http://127.0.0.1:${office.port}/api/health`)).status, 200);
-      assert.ok(fs.existsSync(path.join(sb.deirHome, 'deir.db')));
-      assert.ok(fs.existsSync(path.join(sb.deirHome, 'deir.db-wal')), 'WAL mode');
+      for (const f of ['deir.db', 'deir.db-wal']) assert.equal(fs.existsSync(path.join(sb.deirHome, f)), !SUITE_SERVER, f);
       await assert.rejects(startServer({ home: sb.deirHome, port: office.port, webDir: null }), /already in use/);
     } finally {
       await office.close();

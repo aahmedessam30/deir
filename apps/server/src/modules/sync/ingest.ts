@@ -184,14 +184,14 @@ function apply(db: Database, home: string, user: Principal, device: SyncDevice, 
     }
     case 'event': {
       const n = db.run(
-        'INSERT OR IGNORE INTO events (project, at, type, actor, feature, session, data_json, user_id, device_id, origin_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO events (project, at, type, actor, feature, session, data_json, user_id, device_id, origin_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
         key, p.at as string, p.type as string, nul(p.actor), nul(p.feature), nul(p.session), p.data ? JSON.stringify(p.data) : null, user.id, device.id, p.seq as number,
       );
       return n ? 'applied' : 'duplicate';
     }
     case 'spend': {
       const n = db.run(
-        'INSERT OR IGNORE INTO ledger_entries (day, at, company, project, agent, usd, input_tokens, output_tokens, source, session, feature, user_id, device_id, origin_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO ledger_entries (day, at, company, project, agent, usd, input_tokens, output_tokens, source, session, feature, user_id, device_id, origin_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
         p.day as string, p.at as string, item.org ?? '', item.project, p.agent as string, p.usd as number, p.input_tokens as number, p.output_tokens as number,
         p.source as string, nul(p.session), nul(p.feature), user.id, device.id, p.seq as number,
       );

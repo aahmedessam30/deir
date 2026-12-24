@@ -81,6 +81,7 @@ docker logs deir            # the one-time link that creates the owner account
 - [المكتب ولوحة التحكم](docs/office.md): الخدمة في الخلفية، والوضع المحلي ووضع الخادم، والأدوار
 - [افتح المكتب على هاتفك](docs/share.md): `deir share`، اربط هاتفك عبر Tailscale أو شبكة المنزل
 - [Deir على هاتفك](docs/phone.md): ثبّت لوحة التحكم كتطبيق، والإشعارات، والأجهزة المتصلة
+- [قاعدة البيانات](docs/database.md): SQLite افتراضيًا، أو Postgres أو MySQL بدلًا منها
 - [المرجع](docs/reference.md): الأوامر، وبنية المستودع، وقاعدة بيانات الحالة، وما ليس في v0
 - [خارطة الطريق](ROADMAP.md) و[سجل التغييرات](CHANGELOG.md)
 - [المساهمة](CONTRIBUTING.md)

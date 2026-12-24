@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { decideToolCall, describeGuard, guardPolicy, loadProject, setProjectGuard } from '@deir/core';
+import { decideToolCall, describeGuard, guardPolicy, loadProject, projectGuard, saveProject, setProjectGuard } from '@deir/core';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { deir, git, hook, initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -71,7 +71,7 @@ describe('guard: a project with its own rules', () => {
     ['git stash', ON_FEATURE, /stash .*guard rule stash; set in \.deir\/project\.yaml/],
     ['gh pr merge 12 --squash', ON_FEATURE, /merging a pull request .*pr-merge/],
     ['npm publish --access public', ON_FEATURE, /publishing a package .*the project's own guard rule/],
-    ['git push --force origin feat/nav', ON_FEATURE, /force-push/],
+    ['git push --force origin feat/nav', ON_FEATURE, /force-push; Deir's default/],
   ];
   it("refuses what the project's rules block, naming .deir/project.yaml as the source", () => {
     for (const [cmd, cwd, why] of refused) assert.match(check(cmd, cwd, team) ?? '', why, cmd);
@@ -103,6 +103,35 @@ describe('guard: a project with its own rules', () => {
     assert.throws(() => guardPolicy({ extra: [{ pattern: '(', why: 'x' }] }), /not a valid pattern/);
     assert.throws(() => guardPolicy({ extra: [{ pattern: 'x', why: '' }] }), /needs a "why"/);
     assert.match(describeGuard({ block: ['rm-rf'] }).error ?? '', /unknown rule/);
+  });
+});
+
+describe("guard: this computer's rules on top of the team's", () => {
+  const publish = { pattern: String.raw`\bnpm\s+publish\b`, why: 'publishing a package' };
+  const both = guardPolicy({ protected_branches: ['main'], block: ['pr-merge'], allow: ['deploy'] }, { protected_branches: ['develop'], block: ['stash', 'pr-merge'], extra: [publish] });
+  it('adds branches, rules and refusals, and each refusal names the file that set it', () => {
+    const refused: [string, string, RegExp][] = [
+      ['git commit -m x', ON_MAIN, /main is set in \.deir\/project\.yaml/],
+      ['git commit -m x', ON_DEVELOP, /develop is set on this computer in \.deir\/local\.yaml/],
+      ['git push origin develop', ON_FEATURE, /develop is set on this computer in \.deir\/local\.yaml/],
+      ['git stash', ON_FEATURE, /rule stash; set on this computer in \.deir\/local\.yaml/],
+      ['gh pr merge 3', ON_FEATURE, /rule pr-merge; set in \.deir\/project\.yaml/],
+      ['npm publish', ON_FEATURE, /this computer's own guard rule/],
+      ['git reset --hard', ON_FEATURE, /rule reset-hard; Deir's default/],
+      ['git clean -fdx', ON_FEATURE, /files git ignores/],
+    ];
+    for (const [cmd, cwd, why] of refused) assert.match(check(cmd, cwd, both) ?? '', why, cmd);
+    assert.equal(check('npx wrangler deploy', ON_FEATURE, both), null, 'the team allowed deploys');
+  });
+  it("never loosens the team's rules or Deir's defaults", () => {
+    const local = { protected_branches: [], allow: ['stash', 'force-push', 'deploy'] };
+    for (const team of [undefined, { protected_branches: ['main'], block: ['stash'] }]) {
+      const p = guardPolicy(team, local);
+      assert.match(check('git commit -m x', ON_MAIN, p) ?? '', /committing on main/);
+      assert.match(check('git push --force origin feat/nav', ON_FEATURE, p) ?? '', /force-push/);
+      assert.match(check('npx wrangler deploy', ON_FEATURE, p) ?? '', /deploy/);
+      if (team) assert.match(check('git stash', ON_FEATURE, p) ?? '', /stash/);
+    }
   });
 });
 
@@ -180,6 +209,106 @@ describe('guard: deir guard, the hook and a worktree session', () => {
   });
 });
 
+describe("guard: a team's committed rules and this computer's file", () => {
+  let sb: Sandbox;
+  let repo: string;
+  let worktree: string;
+  let localFile: string;
+  const run = (command: string, cwd: string) => hook(sb, 'pre-tool-use', { tool_name: 'Bash', tool_input: { command } }, cwd);
+  const set = (...args: string[]) => deir(sb, ['guard', 'set', ...args], { cwd: repo });
+  before(() => {
+    sb = sandbox();
+    repo = initProject(sb);
+    localFile = path.join(repo, '.deir', 'local.yaml');
+    git(sb, repo, ['add', '.deir/project.yaml', '.deir/.gitignore']);
+    git(sb, repo, ['commit', '-q', '--no-verify', '-m', 'Deir']);
+    worktree = path.join(sb.dir, 'repo-nav');
+    git(sb, repo, ['worktree', 'add', '-q', '-b', 'feat/nav', worktree]);
+  });
+  after(() => sb.cleanup());
+
+  it('writes stricter rules for this computer only, for every worktree, and says who set each rule', () => {
+    const r = set('--local', '--protect', 'develop', '--block', 'stash');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /develop \(this computer\)/);
+    assert.match(r.stdout, /blocked {2}stash .*\[this computer\]/);
+    assert.match(r.stdout, /blocked {2}deploy .*\[Deir's default\]/);
+    assert.equal(loadProject(repo).guard, undefined, 'the shared file is untouched');
+    assert.doesNotMatch(git(sb, repo, ['status', '--porcelain', '-uall']).stdout, /local\.yaml|project\.yaml/, 'git never gets the local file');
+    assert.ok(fs.existsSync(path.join(worktree, '.deir', 'project.yaml')), 'the worktree has the committed file');
+    assert.match(run('git stash', worktree).stderr, /set on this computer/);
+    // Any command that saves the project keeps the local rules, also from a worktree.
+    saveProject(loadProject(repo));
+    saveProject(loadProject(worktree));
+    assert.equal(run('git stash', repo).status, 2);
+  });
+
+  it("refuses to loosen a rule with --local, and takes back only this computer's own", () => {
+    const cases: [string[], RegExp][] = [
+      [['--allow', 'force-push'], /force-push stays blocked \(Deir's default\).*only be stricter/],
+      [['--protect', 'none'], /main, master stay protected/],
+      [['--block', 'rm-rf'], /unknown rule "rm-rf"/],
+    ];
+    const before = fs.readFileSync(localFile, 'utf8');
+    for (const [args, why] of cases) {
+      const r = set('--local', ...args);
+      assert.notEqual(r.status, 0, args.join(' '));
+      assert.match(r.stderr, why);
+    }
+    const agent = deir(sb, ['guard', 'set', '--local', '--reset'], { cwd: repo, env: { CLAUDECODE: '1' } });
+    assert.equal(agent.status, 3);
+    assert.equal(fs.readFileSync(localFile, 'utf8'), before);
+    assert.equal(set('--local', '--allow', 'stash').status, 0);
+    assert.equal(run('git stash', repo).status, 0);
+    assert.equal(set('--local', '--reset').status, 0);
+    assert.ok(!fs.existsSync(localFile));
+  });
+
+  it('follows shared rules as soon as they are pulled', () => {
+    assert.equal(run('gh pr merge 3', worktree).status, 0);
+    assert.equal(set('--block', 'pr-merge').status, 0);
+    git(sb, repo, ['commit', '-q', '--no-verify', '-am', 'Shared guard rules']);
+    git(sb, worktree, ['merge', '-q', 'main']);
+    assert.match(run('gh pr merge 3', worktree).stderr, /pr-merge; set in \.deir\/project\.yaml/);
+  });
+
+  it('fails closed on a mistake in .deir/local.yaml, naming that file, and never drops it', () => {
+    const mistakes: [string, RegExp][] = [
+      ['guard:\n  block: [rm-rf]\n', /\.deir\/local\.yaml, guard: unknown rule "rm-rf"/],
+      ['guard:\n  block: stash\n', /\.deir\/local\.yaml, guard: block must be a list/],
+      ['guard:\n  blocks: [stash]\n', /\.deir\/local\.yaml, guard: unknown key "blocks"/],
+      ['guard: strict\n', /\.deir\/local\.yaml, guard: must be a block/],
+      ['just text\n', /\.deir\/local\.yaml is not a list of settings/],
+      ['guard: [\n', /\.deir\/local\.yaml cannot be read/],
+    ];
+    try {
+      for (const [text, why] of mistakes) {
+        fs.writeFileSync(localFile, text);
+        for (const cwd of [repo, worktree]) {
+          const r = run('git status', cwd);
+          assert.equal(r.status, 2, text);
+          assert.match(r.stderr, why);
+        }
+      }
+      assert.throws(() => projectGuard(loadProject(repo)), /local\.yaml/);
+    } finally {
+      fs.rmSync(localFile, { force: true });
+    }
+  });
+
+  it('refuses a write through a link to the file or a path relative to the session', (t) => {
+    const write = (file_path: string, cwd: string) => decideToolCall({ tool_name: 'Write', cwd, tool_input: { file_path } });
+    assert.match(write('local.yaml', path.join(repo, '.deir')) ?? '', /only deir writes/);
+    try {
+      fs.symlinkSync(path.join(repo, '.deir'), path.join(repo, 'notes'), 'junction');
+    } catch {
+      return t.skip('links are not allowed here');
+    }
+    assert.match(write(path.join(repo, 'notes', 'local.yaml'), repo) ?? '', /only deir writes/);
+    fs.rmSync(path.join(repo, 'notes'));
+  });
+});
+
 describe("guard: the project overview shows the project's rules", () => {
   const token = 'guard-token-0123456789abcdef0123';
   let sb: Sandbox;
@@ -207,5 +336,10 @@ describe("guard: the project overview shows the project's rules", () => {
     assert.equal(after.source, 'project');
     assert.deepEqual(after.protected_branches, ['develop', 'main']);
     assert.equal(after.rules.find((r) => r.id === 'stash')?.on, true);
+    fs.writeFileSync(path.join(repo, '.deir', 'local.yaml'), 'guard:\n  protected_branches: [release]\n  allow: [stash]\n');
+    const mine = await get();
+    assert.deepEqual(mine.branch_sources, { develop: 'project', main: 'project', release: 'local' });
+    assert.deepEqual(mine.rules.filter((r) => r.source !== 'default').map((r) => [r.id, r.on, r.source]), [['stash', true, 'project']]);
+    assert.deepEqual(mine.ignored, ['stash']);
   });
 });

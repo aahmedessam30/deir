@@ -14,6 +14,7 @@ import {
   request, setMember, type Approval,
 } from '@deir/core';
 import { createServerApp, ONLINE_WINDOW_MS, syncState, type ServerApp } from '@deir/server';
+import { tablesOf } from './databases.js';
 import { CLI, deir, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const PROJECT = 'northwind/willow-studio';
@@ -220,8 +221,8 @@ describe('two laptops and one server', () => {
 
     // Every value in every table of the server's database: no code, no prompt, no message text, no local path.
     const values: string[] = [];
-    for (const { name } of db().all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")) {
-      for (const row of db().all(`SELECT * FROM "${name}"`)) for (const v of Object.values(row)) if (typeof v === 'string') values.push(v);
+    for (const name of tablesOf(db())) {
+      for (const row of db().all(`SELECT * FROM ${name}`)) for (const v of Object.values(row)) if (typeof v === 'string') values.push(v);
     }
     const dump = values.join('\n');
     for (const marker of [SECRET_CODE, SECRET_PROMPT, SECRET_TEXT, SECRET_DATA]) assert.ok(!dump.includes(marker), `${marker} reached the server`);

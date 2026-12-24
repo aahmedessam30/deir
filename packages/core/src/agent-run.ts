@@ -80,7 +80,7 @@ export interface AgentRunResult {
 
 /** The files whose content decides what an agent may do, or what runs outside its sandbox. */
 function protectedFiles(dirs: string[]): Map<string, string> {
-  const files = ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.git/config', '.deir/project.yaml', '.deir/capabilities.yaml', '.deir/capabilities.lock.json', '.deir/skills.lock.json'];
+  const files = ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.git/config', '.deir/project.yaml', '.deir/local.yaml', '.deir/capabilities.yaml', '.deir/capabilities.lock.json', '.deir/skills.lock.json'];
   const out = new Map<string, string>();
   for (const dir of new Set(dirs)) {
     const hooks = projectPaths(dir).githooks;

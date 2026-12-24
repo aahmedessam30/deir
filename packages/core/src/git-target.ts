@@ -37,8 +37,8 @@ const GIT_THEN = String.raw`\bgit(?:\.exe)?["']?(?:\s+(?:-[Cc]\s*(?:'[^']*'|"[^"
 const WRITES = new RegExp(GIT_THEN + VERBS, 'i');
 /** A git write inside a substitution; `$(cat <<EOF` message bodies are not one. */
 const SUBSTITUTED_WRITE = new RegExp(String.raw`(?:\$\(|\`)(?!\s*cat\b)[^)]*?` + GIT_THEN + VERBS, 'i');
-const ENV_ASSIGNMENT = /^\w+=/;
-const PREFIX_WORDS = /^(?:\(|\{|!|if|then|else|elif|do|while|until|time)$/i;
+export const ENV_ASSIGNMENT = /^\w+=/;
+export const PREFIX_WORDS = /^(?:\(|\{|!|if|then|else|elif|do|while|until|time)$/i;
 const DIRECTORY_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'popd', 'set-location', 'sl', 'push-location', 'pop-location']);
 const RETURNS_TO_PREVIOUS = new Set(['popd', 'pop-location']);
 const GLUED_CD = /^cd[.\\/~]/i;
@@ -48,7 +48,7 @@ const TEXT_ONLY = new Set(['echo', 'printf', 'write-host', 'write-output', 'gh',
 /** A `cd` in the background or a pipeline runs in a subshell and changes nothing here. */
 const RUNS_AFTER = new Set([';', '&&', '']);
 /** Programs that run text they read as commands (`cat <<EOF | bash`): a git write anywhere on the line is unreadable. */
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'powershell', 'cmd', 'iex', 'invoke-expression']);
+export const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'powershell', 'cmd', 'iex', 'invoke-expression']);
 /** Programs that run the command after them: `timeout 120 git push`, `env A=1 git commit`. Each takes these options with a value. */
 const WRAPPERS = new Map<string, { withValue: Set<string>; positional: number }>([
   ['timeout', { withValue: new Set(['-s', '--signal', '-k', '--kill-after']), positional: 1 }],
@@ -68,7 +68,7 @@ const NEEDS_A_SHELL = /[$`*?]|^~/;
 const HEREDOC = /^<<(-?)\s*(?:(['"])([^'"\n]+)\2|([\w.-]+))/;
 const PUSH_OPTIONS_WITH_VALUE = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
 
-interface Segment {
+export interface Segment {
   words: string[];
   dynamic: boolean;
   unreadable: boolean;
@@ -79,12 +79,12 @@ interface Segment {
 const UNRESOLVED = Symbol('unresolved');
 type Dir = string | typeof UNRESOLVED;
 
-const programName = (word = ''): string => (word.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
+export const programName = (word = ''): string => (word.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 /** A word with the opener of a substitution or group stripped: `$(cd` is `cd`. */
 const bareWord = (word: string): string => programName(word.replace(/^.*[$(`=<>]/s, ''));
 
 /** Splits a command line into segments of unquoted words, the way the shell reads it. */
-function splitCommand(source: string, backslashEscapes: boolean): Segment[] {
+export function splitCommand(source: string, backslashEscapes: boolean): Segment[] {
   const text = source.replace(backslashEscapes ? /(?:\\|`)\r?\n/g : /`\r?\n/g, ' ');
   const segments: Segment[] = [];
   const heredocs: { owner: string[]; indented: boolean; quoted: boolean; delimiter: string }[] = [];
@@ -377,12 +377,12 @@ export function checkGitTarget(command: string, opts: TargetOptions): string | n
       const dst = pushTargets(rest, branch, () => (target === UNRESOLVED ? branch : (pushResolver(target) ?? branch)));
       if (dst === 'all') return `pushing every branch, protected ones included (${where}; rule: ${RULE})`;
       const hit = dst.find(isProtected);
-      if (hit) return `pushing to ${hit} (${where}; rule: ${RULE})`;
+      if (hit) return `pushing to ${hit} (${where}; rule: ${protectedRuleText(policy, hit)})`;
       continue;
     }
     if (isProtected(branch)) {
       const verb = subcommand === 'merge' || subcommand === 'pull' ? 'merging into' : subcommand === 'commit' ? 'committing on' : `${subcommand} on`;
-      return `${verb} ${branch} (${where}; rule: ${RULE})`;
+      return `${verb} ${branch} (${where}; rule: ${protectedRuleText(policy, branch)})`;
     }
   }
   // Every git write was judged by its own directory above: wrappers, substitutions and unreadable text that

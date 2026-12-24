@@ -64,6 +64,13 @@ this page wins.
   the file owns and checks is free.
 - A test must pass on its own and in any order, on Windows, macOS and Linux.
 
+## Database servers
+
+`npm test` uses SQLite and needs no server. `tests/src/database.test.ts` also runs its store tests on Postgres and MySQL when
+`DEIR_TEST_POSTGRES_URL` and `DEIR_TEST_MYSQL_URL` name a server whose user may create databases (each test gets
+its own, dropped after it). With `DEIR_TEST_DATABASE=postgres` (or `mysql`) as well, every `sandbox()` uses that
+server, so any test file runs on it. CI does both.
+
 ## Budget
 
 A new feature adds a few focused tests: usually one per behavior a user would notice, one per safety rule,

@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeHomeDbs, loadProject, recordRed, recordReview, recordTests } from '@deir/core';
+import { closeHomeDbs, loadProject, recordRed, recordReview, recordTests, saveDatabaseChoice } from '@deir/core';
+import { newDatabase, SUITE_SERVER } from './databases.js';
 
 export const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages', 'cli', 'dist', 'main.js');
 
@@ -26,6 +27,8 @@ export function sandbox(): Sandbox {
   fs.mkdirSync(home, { recursive: true });
   const gitconfig = path.join(home, '.gitconfig');
   fs.writeFileSync(gitconfig, '[user]\n\tname = Deir Test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n');
+  const database = SUITE_SERVER && newDatabase(SUITE_SERVER);
+  if (database) saveDatabaseChoice(deirHome, database.url);
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
     SYSTEMROOT: process.env.SYSTEMROOT,
@@ -44,6 +47,7 @@ export function sandbox(): Sandbox {
     env,
     cleanup() {
       closeHomeDbs(); // an open database file cannot be deleted on Windows
+      database?.drop();
       if (previous === undefined) delete process.env.DEIR_HOME;
       else process.env.DEIR_HOME = previous;
       fs.rmSync(dir, { recursive: true, force: true });

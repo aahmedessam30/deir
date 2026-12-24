@@ -74,4 +74,4 @@ export function findProjectRoot(start: string = process.cwd()): string | null {
 }
 
 /** Base names of files only deir itself (not an agent's file tools) may write. */
-export const PROTECTED_BASENAMES = ['deir.db', 'deir.db-wal', 'deir.db-shm', 'approvals.jsonl', 'ledger.jsonl', 'capabilities.lock.json', 'skills.lock.json', 'repo-skills.json'] as const;
+export const PROTECTED_BASENAMES = ['deir.db', 'deir.db-wal', 'deir.db-shm', 'deir-database.json', 'approvals.jsonl', 'ledger.jsonl', 'capabilities.lock.json', 'skills.lock.json', 'repo-skills.json'] as const;

@@ -13,7 +13,9 @@ import { allProjectRoots, allScopes } from '../project.js';
 import { deirHome } from '../paths.js';
 import { asRecord, asString } from '../util/coerce.js';
 import { heavyStatus } from '../heavy-lock.js';
-import { CHANGING_KINDS, heavyPayload, payloadOf, SYNC_EXTRAS, type SyncExtra, type SyncKind } from './allowlist.js';
+import { featureFacts } from '../feature-facts.js';
+import { loadFeature } from '../features.js';
+import { CHANGING_KINDS, heavyPayload, payloadOf, SYNC_EXTRAS, type FeatureExtra, type SyncExtra, type SyncKind } from './allowlist.js';
 
 /** A project as the server knows it: organization (null for a standalone project) and id. Never a path. */
 export interface SyncProject {
@@ -42,11 +44,14 @@ export interface OutboxRow {
 
 /** Most items in one push, as the server accepts them. */
 export const PUSH_BATCH = 500;
+/** Most bytes of items in one push: the server takes bodies up to 1 MiB. */
+export const PUSH_BYTES = 768 * 1024;
 /** Sent rows are kept this long, then deleted. */
 export const SENT_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 const HISTORY = 'sync:history';
 const SKIP = 'sync:skip';
+const SHARE_TEXT = 'sync:share-text';
 
 const db = (home: string): Database => homeDb(home);
 const label = (p: SyncProject) => `${p.org ?? '-'}/${p.id}`;
@@ -75,6 +80,32 @@ export function setProjectSync(project: SyncProject, on: boolean, home: string =
   if (on) db(home).run("UPDATE sync_outbox SET status = 'pending', last_error = NULL WHERE status = 'held'");
 }
 
+/** Projects set to share their criteria and plan text with the server ("org/id", "-/id" for standalone). Off by default. */
+export function textShared(home: string = deirHome()): Set<string> {
+  const v = readSetting(home, SHARE_TEXT);
+  return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+}
+
+/**
+ * Turns sharing a project's criteria and plan text with the server on or off. Its features are queued again
+ * either way, so the server gets the text, or drops what it had.
+ */
+export function setProjectTextSharing(project: SyncProject, on: boolean, home: string = deirHome()): void {
+  const shared = textShared(home);
+  if (on) shared.add(label(project));
+  else shared.delete(label(project));
+  writeSetting(home, SHARE_TEXT, [...shared].sort());
+  const roots = [...localProjects(home)].filter(([, p]) => label(p) === label(project)).map(([root]) => root);
+  const at = new Date().toISOString();
+  for (const root of roots) {
+    db(home).run(
+      `INSERT INTO sync_outbox (kind, project, row_key, created_at) SELECT 'feature', f.project, f.slug, ? FROM features f
+       WHERE f.project = ? AND f.device_id IS NULL AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.kind = 'feature' AND o.project = f.project AND o.row_key = f.slug AND o.status IN ('pending', 'held'))`,
+      at, root,
+    );
+  }
+}
+
 /**
  * Which server project a row belongs to, or undefined when it is not shared: the laptop's project must be on
  * the server's list (same organization and id) and not set to "do not sync".
@@ -83,6 +114,7 @@ export class ProjectMatcher {
   readonly #local: Map<string, SyncProject>;
   readonly #shared: Set<string>;
   readonly #skip: Set<string>;
+  readonly #text: Set<string>;
   /** The extra payload fields the server accepts (see SYNC_EXTRAS); none for a server that names none. */
   readonly extras: ReadonlySet<SyncExtra>;
 
@@ -90,11 +122,17 @@ export class ProjectMatcher {
     this.#local = localProjects(home);
     this.#shared = new Set(shared.map(label));
     this.#skip = syncSkipped(home);
+    this.#text = textShared(home);
     this.extras = new Set(SYNC_EXTRAS.filter((x) => accepts.includes(x)));
   }
 
   #ok(p: SyncProject): boolean {
     return this.#shared.has(label(p)) && !this.#skip.has(label(p));
+  }
+
+  /** The project shares its criteria and plan text with the server. */
+  sharesText(p: SyncProject): boolean {
+    return this.#text.has(label(p));
   }
 
   /** The laptop's shared projects, by their local key (the repo root). */
@@ -139,6 +177,17 @@ export function itemKey(deviceId: string, kind: SyncKind, project: SyncProject, 
   return CHANGING_KINDS.includes(kind) ? `${deviceId}:${kind}:${label(project)}/${rowKey}` : `${deviceId}:${kind}:${rowKey}`;
 }
 
+/** A feature's facts, read from its files (the outbox's project column is the repo root), when the server takes them. */
+function featureExtra(root: string, slug: string, project: SyncProject, matcher: ProjectMatcher): FeatureExtra | undefined {
+  if (!matcher.extras.has('feature.run') && !matcher.extras.has('feature.text')) return undefined;
+  try {
+    return { facts: featureFacts({ root }, loadFeature(root, slug)), share_text: matcher.sharesText(project) };
+  } catch {
+    // The repo is gone from this laptop: the summary fields still go up, with no facts.
+    return undefined;
+  }
+}
+
 /** The next push: up to `limit` items, oldest first, with the outbox ids they came from. */
 export interface Batch {
   items: PushItem[];
@@ -154,6 +203,8 @@ export function nextBatch(home: string, deviceId: string, matcher: ProjectMatche
   const items: PushItem[] = [];
   const ids: number[] = [];
   let after = 0;
+  let bytes = 0;
+  let full = false;
   while (items.length < limit) {
     const rows = d.all<OutboxRow & Row>("SELECT * FROM sync_outbox WHERE status = 'pending' AND id > ? ORDER BY id LIMIT ?", after, limit);
     if (!rows.length) break;
@@ -170,9 +221,19 @@ export function nextBatch(home: string, deviceId: string, matcher: ProjectMatche
         d.run("UPDATE sync_outbox SET status = 'sent', sent_at = ? WHERE id = ?", new Date().toISOString(), r.id);
         continue;
       }
-      items.push({ key: itemKey(deviceId, r.kind, project, r.row_key), kind: r.kind, project, payload: payloadOf(r.kind, row, matcher.extras) });
+      const feature = r.kind === 'feature' ? featureExtra(r.project, r.row_key, project, matcher) : undefined;
+      const item: PushItem = { key: itemKey(deviceId, r.kind, project, r.row_key), kind: r.kind, project, payload: payloadOf(r.kind, row, matcher.extras, feature) };
+      // A feature with its plan text is large: the rest waits for the next push rather than pass the body limit.
+      const size = JSON.stringify(item).length;
+      if (items.length && bytes + size > PUSH_BYTES) {
+        full = true;
+        break;
+      }
+      bytes += size;
+      items.push(item);
       ids.push(r.id);
     }
+    if (full) break;
   }
   return { items, ids };
 }

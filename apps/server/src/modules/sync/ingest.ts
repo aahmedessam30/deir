@@ -7,7 +7,10 @@
 // device_id and origin_seq. Append-only kinds (events, spend) are unique on (device, local row number), so a
 // resend is a duplicate. Changing kinds (sessions, features, approvals, the heavy lock) are kept only when the incoming
 // version is newer than or equal to the stored one, so an old resend cannot undo a newer state.
-import { AGENT_STATES, canProject, findProjectEntry, GATE_STATES, getUser, SYNC_KINDS, TITLE_MAX, type Database, type Principal, type PushResult, type SyncKind } from '@deir/core';
+import {
+  AGENT_STATES, BRIEF_MAX, canProject, CRITERIA_MAX, CRITERION_TEXT_MAX, FEATURE_ORIGINS, findProjectEntry, GATE_STATES, getUser, PLAN_MAX, ROUNDS_MAX, SYNC_KINDS, TITLE_MAX,
+  type Database, type Principal, type PushResult, type SyncKind,
+} from '@deir/core';
 import { readLocks, writeLock } from '../../common/synced.js';
 
 /** Most items in one push. */
@@ -74,6 +77,41 @@ const gateMap = (x: unknown) => x === undefined || (isObj(x) && Object.keys(x).l
 const lockHolder = (x: unknown) =>
   x === null ||
   (isObj(x) && Object.keys(x).every((k) => k === 'label' || k === 'session' || k === 'since') && typeof x.label === 'string' && LABEL.test(x.label) && optId(x.session) && iso(x.since));
+const AC = /^AC-\d{1,3}$/;
+const list = (max: number, each: (y: unknown) => boolean) => (x: unknown) => Array.isArray(x) && x.length <= max && x.every(each);
+const bool = (x: unknown) => typeof x === 'boolean';
+const optVerdict = optOneOf('PASS', 'FAIL');
+/** A feature's runner state (feature.run): criterion ids and verdicts, and the closed rounds; no text. */
+const runShape = (x: unknown) => {
+  if (x === undefined) return true;
+  if (!isObj(x)) return false;
+  try {
+    shape(x, {
+      round: count, failed_rounds: count, limit: count, stopped_at: optIso,
+      criteria: list(CRITERIA_MAX, (c) => isObj(c) && !!shape(c, { id: (v) => typeof v === 'string' && AC.test(v), red: bool, test: oneOf('pass', 'fail', 'missing'), review: optVerdict, qa: optVerdict })),
+      rounds: list(ROUNDS_MAX, (r) => isObj(r) && !!shape(r, {
+        round: count, result: oneOf('PASS', 'FAIL'), at: (v) => v === '' || iso(v),
+        fails: list(CRITERIA_MAX, (f) => isObj(f) && !!shape(f, { ac: (v) => typeof v === 'string' && AC.test(v), by: (v) => typeof v === 'string' && NAME.test(v) })),
+      })),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const textMap = (max: number, key: RegExp) => (x: unknown) => isObj(x) && Object.keys(x).length <= max && Object.entries(x).every(([k, v]) => key.test(k) && text(CRITERION_TEXT_MAX)(v));
+const optLong = (max: number) => (x: unknown) => x === null || text(max)(x);
+/** The criteria and plan text of a project that shares it (feature.text); null when it does not. */
+const textShape = (x: unknown) => {
+  if (x === undefined || x === null) return true;
+  if (!isObj(x)) return false;
+  try {
+    shape(x, { criteria: textMap(CRITERIA_MAX, AC), reasons: textMap(CRITERIA_MAX * ROUNDS_MAX, /^\d{1,4}:AC-\d{1,3}:[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/), brief: optLong(BRIEF_MAX), plan: optLong(PLAN_MAX) });
+    return true;
+  } catch {
+    return false;
+  }
+};
 const smallData = (x: unknown) => x === undefined || (isObj(x) && Object.keys(x).length <= 10 && Object.entries(x).every(([k, v]) => k.length <= 40 && plainValue(v)));
 
 const SCHEMAS: Record<SyncKind, Record<string, (x: unknown) => boolean>> = {
@@ -85,6 +123,8 @@ const SCHEMAS: Record<SyncKind, Record<string, (x: unknown) => boolean>> = {
     slug: id, title: text(TITLE_MAX), kind: optText(20), lane: optText(40), size: optOneOf('small', 'large'), stage: optText(40), updated_at: iso,
     // feature.progress (optional: older laptops do not send them)
     created_at: optIso, agents: agentMap, gates: gateMap,
+    // feature.run and feature.text (optional: older laptops do not send them)
+    origin: optOneOf(...FEATURE_ORIGINS), run: runShape, text: textShape,
   },
   event: {
     seq: seq, type: nonEmpty(80), at: iso, actor: optText(120), feature: optId, session: optId, data: smallData,
@@ -213,11 +253,15 @@ function apply(db: Database, home: string, user: Principal, device: SyncDevice, 
     case 'feature': {
       const old = db.get<{ user_id: string | null; updated_at: string; status_json: string }>('SELECT user_id, updated_at, status_json FROM features WHERE project = ? AND slug = ?', key, p.slug as string);
       // A laptop that sends no progress (an older one) leaves the stored progress as it is.
-      const kept = old ? (JSON.parse(old.status_json) as { created_at?: string; gates?: unknown; agents?: unknown }) : {};
+      const kept = old ? (JSON.parse(old.status_json) as { created_at?: string; gates?: unknown; agents?: unknown; origin?: unknown; run?: unknown; text?: unknown }) : {};
       const created = (p.created_at as string | null | undefined) ?? kept.created_at ?? null;
       const status = JSON.stringify({
         slug: p.slug, title: p.title, kind: p.kind ?? 'feature', lane: p.lane ?? 'full', size: p.size ?? 'small', stage: p.stage ?? '', updated_at: p.updated_at,
         ...(created ? { created_at: created } : {}), gates: p.gates ?? kept.gates ?? {}, agents: p.agents ?? kept.agents ?? {},
+        ...((p.origin ?? kept.origin) ? { origin: p.origin ?? kept.origin } : {}),
+        ...((p.run ?? kept.run) ? { run: p.run ?? kept.run } : {}),
+        // A laptop that stopped sharing the text sends null: what the server had is dropped.
+        ...((p.text === undefined ? kept.text : p.text) ? { text: p.text === undefined ? kept.text : p.text } : {}),
       });
       if (old && (p.updated_at as string) < old.updated_at) return 'duplicate';
       if (old && old.status_json === status) return 'duplicate';

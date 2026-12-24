@@ -301,11 +301,17 @@ export interface FeatureStatus {
   budget?: { max_usd: number; set_at: string };
   /** The runner's record of the tests-first loop (see runner.ts); absent until QA records the first tests. */
   run?: RunState;
+  /** Where the item was started: in a Claude Code session (an agent ran "deir feature new") or in a terminal. */
+  origin?: FeatureOrigin;
   created_at: string;
   updated_at: string;
   gates: Record<string, GateState>;
   agents: Record<string, AgentProgress>;
 }
+
+/** Where a work item was started. Older items have none. */
+export const FEATURE_ORIGINS = ['claude_code', 'terminal'] as const;
+export type FeatureOrigin = (typeof FEATURE_ORIGINS)[number];
 
 /** A per-criterion verdict of a reviewer: "- AC-2: FAIL: <reason>" in review.md or qa.md. */
 export interface AcVerdict {

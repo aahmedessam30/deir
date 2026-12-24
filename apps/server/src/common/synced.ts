@@ -6,7 +6,7 @@
 // not cloned here. Every caller checks read permission first.
 import {
   applicableSteps, asRecord, asString, enabledAgents, getUser, homeDb, LIVE_MS, loadLane, OPEN_WINDOW_MS, readLedger, readSetting, runningSubagents, writeSetting,
-  type Approval, type ApprovalKind, type Company, type DecisionSource, type DeirEvent, type FeatureGraph, type FeatureStatus, type GraphEdge,
+  type Approval, type ApprovalKind, type Company, type DecisionSource, type DeirEvent, type FeatureFacts, type FeatureGraph, type FeatureOrigin, type FeatureStatus, type GraphEdge,
   type GraphNode, type Project, type Release,
 } from '@deir/core';
 
@@ -124,8 +124,57 @@ export function syncedFeatures(home: string, key: string): FeatureStatus[] {
         updated_at: asString(r.updated_at),
         gates: asRecord(s.gates) as FeatureStatus['gates'],
         agents: asRecord(s.agents) as FeatureStatus['agents'],
+        ...(s.origin === 'claude_code' || s.origin === 'terminal' ? { origin: s.origin as FeatureOrigin } : {}),
       };
     });
+}
+
+/** A synced feature's facts (see featureFacts), whether its laptop shares the criteria and plan text, and the laptop. */
+export interface SyncedFacts {
+  facts: FeatureFacts;
+  text_shared: boolean;
+  device_id: string | null;
+}
+
+/**
+ * The facts of a synced project's features, from what the laptops sent (feature.run, feature.text). A criterion's
+ * text, a reason, the brief and the plan are null when the project does not share its text.
+ */
+export function syncedFactsOf(home: string, key: string): Map<string, SyncedFacts> {
+  const out = new Map<string, SyncedFacts>();
+  for (const r of homeDb(home).all<Row>('SELECT slug, status_json, device_id FROM features WHERE project = ? AND device_id IS NOT NULL', key)) {
+    const s = parse(r.status_json);
+    const run = asRecord(s.run);
+    const text = s.text && typeof s.text === 'object' ? asRecord(s.text) : null;
+    const said = (k: string, id: string): string | null => {
+      const v = text ? asRecord(text[k])[id] : undefined;
+      return typeof v === 'string' ? v : null;
+    };
+    const verdict = (v: unknown) => (v === 'PASS' || v === 'FAIL' ? v : null);
+    const list = (v: unknown) => (Array.isArray(v) ? v.map(asRecord) : []);
+    out.set(asString(r.slug), {
+      facts: {
+        criteria: list(run.criteria).map((c) => ({
+          id: asString(c.id), text: said('criteria', asString(c.id)), red: c.red === true,
+          test: c.test === 'pass' || c.test === 'fail' ? c.test : 'missing', review: verdict(c.review), qa: verdict(c.qa),
+        })),
+        round: Number(run.round) || 1,
+        failed_rounds: Number(run.failed_rounds) || 0,
+        limit: Number(run.limit) || 3,
+        stopped_at: asString(run.stopped_at) || null,
+        rounds: list(run.rounds).map((x) => ({
+          round: Number(x.round) || 0, result: x.result === 'PASS' ? 'PASS' : 'FAIL', at: asString(x.at),
+          fails: list(x.fails).map((f) => ({ ac: asString(f.ac), by: asString(f.by), reason: said('reasons', `${Number(x.round) || 0}:${asString(f.ac)}:${asString(f.by)}`) })),
+        })),
+        brief: text && typeof text.brief === 'string' ? text.brief : null,
+        plan: text && typeof text.plan === 'string' ? text.plan : null,
+        origin: s.origin === 'claude_code' || s.origin === 'terminal' ? s.origin : null,
+      },
+      text_shared: text !== null,
+      device_id: r.device_id ? asString(r.device_id) : null,
+    });
+  }
+  return out;
 }
 
 /** The synced events, oldest first (by time, then arrival), optionally of one feature. */

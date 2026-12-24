@@ -3,7 +3,7 @@
 // feature's graph, the flow choice, a feature's preview link and, on a linked laptop, whether it syncs.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  allAgents, asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, departmentView, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
+  allAgents, asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, departmentView, describeBudget, describeProjectGuard, findProjectEntry, listApprovals, listCompanies,
   linkStatus, listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, loadScope, readRepoSkills, repoInfo, roleInProject, saveProject,
   setProjectSync, syncSkipped, updateFeature, type Principal,
 } from '@deir/core';
@@ -241,7 +241,7 @@ export class ProjectsController {
       project: s.view,
       config: s.ctx ? { lanes: s.ctx.project.lanes, has_ui: s.ctx.project.has_ui, runtimes: s.ctx.project.runtimes, stack_pending: s.ctx.project.stack_proposed_by === 'architect' } : null,
       repo: s.ctx ? repoInfo(s.ctx.project.root) : null,
-      guard: s.ctx ? describeGuard(s.ctx.project.guard) : null,
+      guard: s.ctx ? describeProjectGuard(s.ctx.project) : null,
       repo_skills: s.ctx
         ? (() => {
             const scan = readRepoSkills(s.ctx.project.root);

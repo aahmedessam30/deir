@@ -5,7 +5,9 @@ import path from 'node:path';
 import { findProjectRoot, PROTECTED_BASENAMES } from './paths.js';
 import { asRecord, asString } from './util/coerce.js';
 import { checkGitTarget, type BranchResolver } from './git-target.js';
-import { DEFAULT_POLICY, GUARD_RULE_IDS, GUARD_RULES, policySource, protectedRuleText, type GuardPolicy, type GuardRuleId } from './guard-config.js';
+import { writesRuleFile } from './guard-files.js';
+import { realPath } from './ospath.js';
+import { DEFAULT_POLICY, GUARD_RULE_IDS, GUARD_RULES, sourceText, protectedRuleText, type GuardPolicy, type GuardRuleId } from './guard-config.js';
 
 const SEP = String.raw`[\s;&|()]`;
 
@@ -21,7 +23,9 @@ const GIT = String.raw`\bgit(?:\.exe)?(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\
 const git = (rest: string) => new RegExp(GIT + rest, 'i');
 const DEIR = String.raw`(?:\bdeir|main\.js)["']?(?:\s+-{1,2}[\w-]*(?:=\S+)?)*\s+`;
 
-/** The configurable rules (GUARD_RULES): each project switches them on or off in its guard: block. */
+const GUARD_SET = new RegExp(DEIR + String.raw`guard\s+set\b`, 'i');
+
+/** The configurable rules (GUARD_RULES): each project switches them on or off in its guard: block, and .deir/local.yaml switches more on. */
 export const CONFIGURABLE_RULES: Record<GuardRuleId, readonly RegExp[]> = {
   'force-push': [/git\s+push\b[^;&|\n]*?(?:\s--force(?:-with-lease)?\b|\s-f(?=\s|$)|\s\+\S)/i],
   'reset-hard': [git(String.raw`reset\b[^;&|\n]*--hard\b`)],
@@ -53,7 +57,8 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('changing a budget or setting a stack (the human decides: "deir budget set" and "deir stack set" are theirs; agents use "deir stack propose")', new RegExp(DEIR + String.raw`(?:budget|stack)\s+set\b`, 'i')),
   re('resuming paused work (the human runs "deir feature resume" in their own terminal, or approves the gate)', new RegExp(DEIR + String.raw`feature\s+resume\b`, 'i')),
   re('resuming a runner that stopped at its limit of failed rounds (the human runs "deir run resume" in their own terminal)', new RegExp(DEIR + String.raw`run\s+resume\b`, 'i')),
-  re('changing the guard rules (the human runs "deir guard set" in their own terminal)', new RegExp(DEIR + String.raw`guard\s+set\b`, 'i')),
+  // Quotes do not hide it: `deir guard "set"`.
+  { why: 'changing the guard rules (the human runs "deir guard set" in their own terminal)', test: (c) => GUARD_SET.test(c) || GUARD_SET.test(c.replace(/["'`\\]/g, '')) },
   re('changing who works on a project or which flow it follows (the human runs "deir staff" and "deir flow use", uses the dashboard, or says it in chat)', new RegExp(DEIR + String.raw`(?:staff\s+(?:enable|disable|reset|add|remove)|flow\s+use)\b`, 'i')),
   re('creating or changing custom agents (a human runs "deir agent add|copy|remove" in their own terminal, or uses the organization page)', new RegExp(DEIR + String.raw`agents?\s+(?!(?:list|ls|show|format)(?=\s|$|[|;&]))\S`, 'i')),
   re('moving a project between organizations (the human runs "deir project move" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+(?:move|mv)\b`, 'i')),
@@ -71,23 +76,31 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('changing the hook settings', /\.claude[/\\]settings(?:\.local)?\.json/i),
 ];
 
+const RULE_FILES = '.deir/project.yaml and .deir/local.yaml';
+/** `git clean -x` and `git stash --all` take ignored files with them. */
+const REMOVES_IGNORED = [git(String.raw`clean\b(?![^;&|\n]*\s(?:-[a-z]*n|--dry-run))[^;&|\n]*\s-[a-z]*x`), git(String.raw`stash\b[^;&|\n]*\s(?:-[a-z]*a|--all\b)`)];
+const hasLocalRules = (policy: GuardPolicy): boolean =>
+  [...policy.sources.branches.values(), ...policy.sources.rules.values(), ...policy.extra.map((e) => e.source)].includes('local');
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Why a shell command is blocked, or null: Deir's own rules, then the project's configurable rules, a push
  * that names a protected branch, and the project's extra rules. The git target check is checkGitTarget.
  */
-export function checkCommand(command: string, policy: GuardPolicy = DEFAULT_POLICY): string | null {
+export function checkCommand(command: string, policy: GuardPolicy = DEFAULT_POLICY, at: { cwd?: string; tool?: string } = {}): string | null {
   for (const r of COMMAND_RULES) if (r.test(command)) return r.why;
+  if (writesRuleFile(command, at)) return `changing a file that holds the guard rules (${RULE_FILES}; reading it with cat, grep or git is fine)`;
+  if (hasLocalRules(policy) && REMOVES_IGNORED.some((p) => p.test(command))) return "removing the files git ignores, this computer's guard rules (.deir/local.yaml) among them";
   for (const id of GUARD_RULE_IDS) {
-    if (policy.rules.has(id) && CONFIGURABLE_RULES[id].some((p) => p.test(command))) return `${GUARD_RULES[id].label} (guard rule ${id}; ${policySource(policy)})`;
+    if (policy.rules.has(id) && CONFIGURABLE_RULES[id].some((p) => p.test(command))) return `${GUARD_RULES[id].label} (guard rule ${id}; ${sourceText(policy.sources.rules.get(id) ?? 'default')})`;
   }
   if (policy.protectedBranches.length) {
     const names = policy.protectedBranches.map(escapeRe).join('|');
-    const named = new RegExp(String.raw`git\s+push\b[^;&|\n]*?(?:\s|:|\+|refs/heads/)(?:${names})(?=$|${SEP})`, 'i').exec(command);
-    if (named) return `pushing to a protected branch (rule: ${protectedRuleText(policy)})`;
+    const named = new RegExp(String.raw`git\s+push\b[^;&|\n]*?(?:\s|:|\+|refs/heads/)(${names})(?=$|${SEP})`, 'i').exec(command);
+    if (named) return `pushing to a protected branch (rule: ${protectedRuleText(policy, policy.protectedBranches.find((b) => b.toLowerCase() === named[1]?.toLowerCase()))})`;
   }
-  for (const e of policy.extra) if (e.pattern.test(command)) return `${e.why} (the project's own guard rule; ${policySource(policy)})`;
+  for (const e of policy.extra) if (e.pattern.test(command)) return `${e.why} (${e.source === 'local' ? "this computer's" : "the project's"} own guard rule; ${sourceText(e.source)})`;
   return null;
 }
 
@@ -102,10 +115,11 @@ export function isSecretPath(p: string): boolean {
 /** True for files only deir may write: logs, lock, project config, capability overrides, company files, hook settings, git hooks. */
 export function isProtectedPath(p: string): boolean {
   if (!p) return false;
-  const norm = p.replace(/\\/g, '/');
+  // As the disk reads it: any letter case, `x/../`, and on Windows trailing dots or spaces and `file::$DATA`.
+  const norm = path.posix.normalize(p.replace(/\\/g, '/').toLowerCase()).replace(/(?<=[^/:]):[^/]*$/, '').replace(/(?<=[^/. ])[. ]+(?=\/|$)/g, '');
   const base = path.posix.basename(norm);
   if ((PROTECTED_BASENAMES as readonly string[]).includes(base)) return true;
-  if (/(?:^|\/)\.deir\/(?:capabilities|project)\.yaml$/.test(norm)) return true;
+  if (/(?:^|\/)\.deir\/(?:capabilities|project|local)\.yaml$/.test(norm)) return true;
   // DEIR_HOME company files: budgets, roster, project registry (DEIR_HOME is ~/.deir by default).
   if (/(?:^|\/)\.deir\/companies\/[^/]+\/(?:company|projects|roster|capabilities|departments)\.yaml$/.test(norm)) return true;
   // The workspace scope of standalone projects: same files, DEIR_HOME/workspace/.
@@ -152,7 +166,7 @@ export function decideToolCall(
   const ti = asRecord(r.tool_input);
   if (COMMAND_TOOLS.has(tool)) {
     const command = asString(ti.command);
-    return checkCommand(command, policy) ?? checkGitTarget(command, { cwd: asString(r.cwd) || process.cwd(), tool, branchAt: opts.branchAt, pushBranchAt: opts.pushBranchAt, policy });
+    return checkCommand(command, policy, { cwd: asString(r.cwd), tool }) ?? checkGitTarget(command, { cwd: asString(r.cwd) || process.cwd(), tool, branchAt: opts.branchAt, pushBranchAt: opts.pushBranchAt, policy });
   }
   const fp = asString(ti.file_path) || asString(ti.notebook_path);
   if (FILE_TOOLS.has(tool) && isSecretPath(fp)) return 'reading or editing .env secrets';
@@ -160,7 +174,8 @@ export function decideToolCall(
   if ((tool === 'Grep' || tool === 'Glob') && isAuthPath(asString(ti.path))) return 'reading Deir login data (DEIR_HOME/auth)';
   if (FILE_TOOLS.has(tool) && isSharePath(fp)) return "reading or writing the phone share's keys and state (DEIR_HOME/share)";
   if ((tool === 'Grep' || tool === 'Glob') && isSharePath(asString(ti.path))) return "reading the phone share's keys and state (DEIR_HOME/share)";
-  if (WRITE_TOOLS.has(tool) && isProtectedPath(fp)) return 'writing a file only deir writes (approvals, ledger, skills lock, project config, capability overrides, company budgets, custom agent files, hook settings)';
+  // The path as given, and the file it really is (through a link or a path relative to the session).
+  if (WRITE_TOOLS.has(tool) && fp && (isProtectedPath(fp) || isProtectedPath(realPath(path.resolve(asString(r.cwd) || process.cwd(), fp))))) return 'writing a file only deir writes (approvals, ledger, skills lock, project config and guard rules, settings of this computer, capability overrides, company budgets, custom agent files, hook settings)';
   if ((tool === 'Grep' || tool === 'Glob') && isSecretPath(asString(ti.path))) return 'reading .env secrets';
   if (tool.startsWith('mcp__')) {
     const action = (tool.split('__').pop() ?? '').replace(/([a-z0-9])([A-Z])/g, '$1_$2');

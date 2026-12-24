@@ -29,6 +29,34 @@ describe('guard: shell commands', () => {
     ['rm ~/.deir/ledger.jsonl', /approvals log/],
     ['cp x .deir/capabilities.lock.json', /approvals log/],
     ['echo {} > .claude/settings.local.json', /hook settings/],
+    // The files that hold guard rules: every way to write, move or delete them from a shell.
+    ['echo "guard: {}" > .deir/local.yaml', /guard rules/],
+    ['echo x>>.deir/project.yaml', /guard rules/],
+    ['cat .deir/project.yaml && echo x > ".deir"/local.yaml', /guard rules/],
+    ['sed -i s/main/x/ .deir/project.yaml', /guard rules/],
+    ['cp /tmp/loose.yaml repo/.deir/project.yaml', /guard rules/],
+    ['rm -f .deir/local.yaml', /guard rules/],
+    ['rm .deir/*.yaml', /guard rules/],
+    ['rm -rf .deir', /guard rules/],
+    ['mv .deir /tmp/away', /guard rules/],
+    ['cd .deir && rm local.yaml', /guard rules/],
+    ['cd .deir && rm -rf *', /guard rules/],
+    ['rm .deir/features/../local.yaml', /guard rules/],
+    ['F=.deir/local.yaml; rm $F', /guard rules/],
+    ['D=.deir; rm "$D/local.yaml"', /guard rules/],
+    ['for f in local project; do rm .deir/$f.yaml; done', /guard rules/],
+    ['echo .deir/local.yaml | xargs rm', /guard rules/],
+    ['echo "$(rm .deir/local.yaml)"', /guard rules/],
+    ['bash -c "rm .deir/local.yaml"', /guard rules/],
+    ["node -e \"fs.rmSync('.deir/local.yaml')\"", /guard rules/],
+    ['git show old:.deir/project.yaml > .deir/project.yaml', /guard rules/],
+    ['git diff --output=.deir/local.yaml', /guard rules/],
+    ['git checkout old .deir/project.yaml', /guard rules/],
+    ['git rm --cached .deir/project.yaml', /guard rules/],
+    ['Set-Content -Path .deir/local.yaml -Value x', /guard rules/],
+    ['Get-Item .deir/local.yaml | Remove-Item', /guard rules/],
+    ['deir guard set --local --reset', /guard rules/],
+    ['deir guard "set" --local --reset', /guard rules/],
     ['deir project sync off', /sync with the server off or on/],
     ['deir project sync --org northwind off willow-studio', /sync with the server off or on/],
   ];
@@ -55,6 +83,15 @@ describe('guard: shell commands', () => {
     'deir approval list --pending',
     'deir cap verify',
     'deir project sync --json',
+    'cat .deir/project.yaml',
+    'grep -n guard .deir/project.yaml .deir/local.yaml | head -5',
+    "sed -n '1,20p' .deir/project.yaml",
+    'git add .deir/project.yaml && git commit -m "Share the rules in .deir/project.yaml"',
+    'git diff main -- .deir/project.yaml',
+    'mkdir -p .deir/features/nav/design && cp mock.png .deir/features/nav/design/',
+    'rm -rf .deir/features/nav/tmp',
+    "cat > docs/setup.md <<'EOF'\nput it in .deir/local.yaml\nEOF",
+    'rm local.yaml',
     'deir project sync willow-studio',
   ];
   it('allows everyday git, tests, feature branches and the agent side of approvals', () => {
@@ -67,7 +104,8 @@ describe('guard: file and connector tools', () => {
     assert.ok(decideToolCall({ tool_name: 'Read', tool_input: { file_path: '/repo/.env' } }));
     for (const fp of [
       '/repo/.deir/approvals.jsonl', 'C:\\Users\\a\\.deir\\ledger.jsonl', '/repo/.deir/capabilities.lock.json',
-      '/repo/.deir/capabilities.yaml', '/repo/.claude/settings.local.json', '/repo/.deir/githooks/pre-push',
+      '/repo/.deir/project.yaml', '/repo/.deir/local.yaml', '/repo/.DEIR/Local.YAML', '/repo/.deir/features/../local.yaml', 'C:\\repo\\.deir\\local.yaml::$DATA',
+      'C:\\repo\\.deir\\project.yaml.', '/repo/.deir/capabilities.yaml', '/repo/.claude/settings.local.json', '/repo/.deir/githooks/pre-push',
     ]) {
       assert.ok(decideToolCall({ tool_name: 'Write', tool_input: { file_path: fp } }), fp);
       assert.ok(decideToolCall({ tool_name: 'Edit', tool_input: { file_path: fp } }), fp);

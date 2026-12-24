@@ -35,6 +35,7 @@ export * from './capabilities.js';
 export * from './skill-scan.js';
 export * from './budget-policy.js';
 export * from './budget.js';
+export * from './reprice.js';
 export * from './feature-spend.js';
 export * from './graph.js';
 export * from './guard.js';

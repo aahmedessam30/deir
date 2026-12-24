@@ -46,7 +46,10 @@ Every notable change to Deir is recorded here. The format follows
 - **Spend is worked out at the right prices.** Each model has its own price (one price per tier made Opus 5.5 and
   5.6 too expensive and Fable too cheap), cache reads use the model's own rate, a cache write kept for an hour costs
   2x input instead of 1.25x, and fast mode, US-only inference and web searches count. A message whose lines arrive around
-  a hook is counted once, with its final output. Spend already recorded is not changed.
+  a hook is counted once, with its final output. To correct the spend recorded before, run `deir budget reprice`
+  once from your own terminal (`--dry-run` first shows the totals before and after): it prices each session's
+  transcripts again and keeps rows whose transcript is gone. It refuses on a laptop linked to a server, which keeps
+  the costs it was sent.
 - Agents can no longer write, move or delete `.deir/project.yaml` or `.deir/local.yaml` with a shell command
   (a redirection, `sed -i`, `cp`, `rm -rf .deir` and the like). Reading, diffing and committing them still works. The file tools also
   refuse Deir's protected files when they are named in another letter case, through a link or with `..` in the path.

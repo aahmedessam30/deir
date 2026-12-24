@@ -2,7 +2,7 @@
 import { askNameOnce } from './prefs.js';
 import {
   budgetProblems, budgetReport, checkBudget, companyExists, deirHome, describeBudget, ensureLocalCert, featureLimit, findAgent, findProjectEntry, hasFeature, installGitHooks, loadCompany, portInUse,
-  loadContext, orgOf, parseBudgetPolicy, privacyCheck, privacyLines, prePushCheck, preMergeCommitCheck, projectBudget, scopesOfProject, setCompanyBudget, setFeatureBudget, setProjectBudget, spendByFeature, tryLoadContext, workingFeature,
+  loadContext, orgOf, parseBudgetPolicy, privacyCheck, privacyLines, prePushCheck, preMergeCommitCheck, projectBudget, repriceOldSpend, RepriceError, scopesOfProject, setCompanyBudget, setFeatureBudget, setProjectBudget, spendByFeature, tryLoadContext, workingFeature,
   type BudgetPolicy, type FeatureSpend, type ProjectContext, type ScopeStatus,
 } from '@deir/core';
 import { localToken } from '@deir/server';
@@ -55,6 +55,35 @@ function featureReport(ctx: ProjectContext, slug: string, json: boolean): number
   return 0;
 }
 
+/** deir budget reprice [--dry-run] [--json]: correct, once, the spend recorded at the old prices (a human at a terminal only, but for a dry run). */
+function repriceCommand(home: string, dryRun: boolean, json: boolean): number {
+  if (!dryRun && isAgentSession()) {
+    err('deir budget reprice changes recorded costs; run it from your own terminal (an agent may run it with --dry-run).');
+    return 3;
+  }
+  let r;
+  try {
+    r = repriceOldSpend(home, { dryRun });
+  } catch (e) {
+    if (!(e instanceof RepriceError)) throw e;
+    err(`deir budget reprice: ${e.message}`);
+    return 1;
+  }
+  if (json) {
+    outJson({ dry_run: dryRun, ...r });
+    return 0;
+  }
+  if (r.done_before) {
+    out(`the old costs were already corrected on ${r.done_before.slice(0, 10)}; nothing to do`);
+    return 0;
+  }
+  out(`${dryRun ? 'would correct' : 'corrected'} ${r.rows_changed} costs recorded before ${r.since?.slice(0, 16).replace('T', ' ') ?? 'the price fix'}`);
+  out(`in all: $${r.before_usd.toFixed(2)} before, $${r.after_usd.toFixed(2)} after`);
+  if (r.rows_kept) out(`${r.rows_kept} kept as recorded ($${r.kept_usd.toFixed(2)}): their transcripts are gone or do not match`);
+  if (dryRun) out('nothing was changed; run it again without --dry-run to correct them');
+  return 0;
+}
+
 /**
  * deir budget [--json]: today's and this month's spend, and the budgets ("unlimited" unless capped).
  * deir budget --feature <slug>: what one feature of this project cost.
@@ -64,9 +93,10 @@ export function budgetCommand(argv: string[]): number {
   const a = parse(argv, {
     json: { type: 'boolean' }, org: { type: 'string' }, project: { type: 'string' }, monthly: { type: 'string' }, daily: { type: 'string' },
     'agent-daily': { type: 'string' }, 'agent-monthly': { type: 'string' }, clear: { type: 'boolean' },
-    feature: { type: 'string' }, max: { type: 'string' },
+    feature: { type: 'string' }, max: { type: 'string' }, 'dry-run': { type: 'boolean' },
   });
   const home = deirHome();
+  if (a.positionals[0] === 'reprice') return repriceCommand(home, a.bool('dry-run'), a.bool('json'));
   if (a.positionals[0] === 'set') {
     if (isAgentSession()) {
       err('deir budget set is the human\'s decision; run it from your own terminal.');
@@ -113,7 +143,7 @@ export function budgetCommand(argv: string[]): number {
     out(`${org}: budget ${describeBudget(policy)}`);
     return 0;
   }
-  if (a.positionals.length) throw new UsageError('usage: deir budget [--feature <slug>] [--json] | deir budget set ...');
+  if (a.positionals.length) throw new UsageError('usage: deir budget [--feature <slug>] [--json] | deir budget set ... | deir budget reprice [--dry-run]');
   const rows = budgetReport(home);
   const ctx = tryLoadContext();
   const slug = a.str('feature');

@@ -19,6 +19,7 @@ import { useApi } from '../hooks/useApi';
 import { formatNumber, intlLocale, t } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
 import { PhoneNote } from '../components/PhoneNote';
+import { toolName } from '../lib/labels';
 import { paths } from '../lib/paths';
 
 type Editing = { kind: 'org'; id: string; name: string; current: BudgetOverview['organizations'][number]['budget'] } | { kind: 'project'; p: BudgetProject } | null;
@@ -334,7 +335,7 @@ function AgentsCard({ projects }: { projects: BudgetProject[] }) {
                       <span className="text-xs text-muted">{roleLabel(a.role)}</span>
                     </span>
                   </th>
-                  <td className="text-[13px]">{a.runtime === 'claude-code' ? 'Claude Code' : a.runtime === 'codex' ? 'Codex' : 'AGENTS.md'}</td>
+                  <td className="text-[13px]">{toolName(a.runtime)}</td>
                   <td className="text-[13px] capitalize">{a.tier}</td>
                   <td className="text-[13px]">{usd(a.spent_today_usd)}</td>
                   <td className="text-[13px]">{usd(a.spent_month_usd)}</td>

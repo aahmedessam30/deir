@@ -1,5 +1,6 @@
 // The team of one organization: every department, the built-in ones and its own, with their agents. Owners and
-// admins add a department (names, colour, icon) and add custom agents to any department here. They
+// admins add a department (names, colour, icon), add custom agents to any department and edit any agent (the AI
+// tool and model it runs on; the whole file of a custom one) here. They
 // switch a department on and off for the organization here too; one agent, on the organization page. /team?org=<id> opens one organization.
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -7,8 +8,9 @@ import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AgentGrid, AgentTile, useDepartmentColour } from '../components/agents/AgentCard';
 import { AddAgentDialog, type AgentStart } from '../components/agents/AddAgent';
+import { EditAgentDialog } from '../components/agents/EditAgent';
 import { CustomAgentsCard } from '../components/agents/CustomAgents';
-import { agentsApi, type DepartmentInfo } from '../components/agents/custom-agents-api';
+import { agentsApi, type DepartmentInfo, type ExistingAgent } from '../components/agents/custom-agents-api';
 import { DepartmentSwitch, useOrgStaff } from '../components/agents/OrgStaff';
 import { DepartmentDialog, DepartmentMark } from '../components/agents/Department';
 import { OrgSwitcher } from '../components/OrgPicker';
@@ -73,11 +75,20 @@ function Departments({ org, data, reload }: { org: string; data: OrgOverviewData
   useDepartmentLink();
   const [editing, setEditing] = useState<{ start?: DepartmentInfo } | null>(null);
   const [adding, setAdding] = useState<AgentStart | null>(null);
+  const [choosing, setChoosing] = useState<{ agent: ExistingAgent; colour: string } | null>(null);
   const [removing, setRemoving] = useState<Department | null>(null);
   const [busy, setBusy] = useState(false);
   const changed = () => {
     agents.reload();
     reload();
+  };
+
+  /** A custom agent opens with its whole file, a built-in one with its AI tool and model. */
+  const edit = (role: string, colour: string) => {
+    const custom = manage?.agents.find((a) => a.role === role);
+    if (custom) return setAdding({ text: custom.text, replace: true });
+    const agent = manage?.existing.find((a) => a.role === role);
+    if (agent) setChoosing({ agent, colour });
   };
 
   return (
@@ -135,7 +146,20 @@ function Departments({ org, data, reload }: { org: string; data: OrgOverviewData
               {d.agents.length ? (
                 <AgentGrid count={d.agents.length}>
                   {d.agents.map((a) => (
-                    <AgentTile key={a.role} a={a} colour={c} status={null}>
+                    <AgentTile
+                      key={a.role}
+                      a={a}
+                      colour={c}
+                      status={null}
+                      ai
+                      action={
+                        manage ? (
+                          <Button size="sm" variant="ghost" className="size-8 flex-none self-start p-0" aria-label={t('Edit {name}', { name: a.name })} title={t('Edit')} onClick={() => edit(a.role, c)}>
+                            <Pencil size={14} aria-hidden="true" />
+                          </Button>
+                        ) : null
+                      }
+                    >
                       {a.enabled ? null : <span className="text-xs text-muted">{t('Off in the organization')}</span>}
                     </AgentTile>
                   ))}
@@ -163,6 +187,7 @@ function Departments({ org, data, reload }: { org: string; data: OrgOverviewData
         />
       ) : null}
       {adding && manage ? <AddAgentDialog org={org} orgName={data.name || org} data={manage} start={adding} onDepartment={changed} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); changed(); }} /> : null}
+      {choosing && manage ? <EditAgentDialog org={org} agent={choosing.agent} colour={choosing.colour} data={manage} onClose={() => setChoosing(null)} onSaved={() => { setChoosing(null); changed(); }} /> : null}
       {staff.dialog}
       <ConfirmDialog
         open={removing !== null}

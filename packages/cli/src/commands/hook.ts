@@ -7,8 +7,9 @@ import {
   parseApprovalPrompt, parseKindOverride, pendingLines, projectPaths, readText, reclassifyFeature, recordTranscriptSpend,
   requestBudgetRaise, sessionContext, StackNotApprovedError, tryLoadContext, updateFeature, type ProjectContext,
   parseStaffIntent, setProjectDepartment, realPath, recordSession, loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention,
-  roleTitle, readPreferences, heavyCommandIn, heavyPatterns, type SessionKind, findProjectRoot, guardPolicy, loadProject,
+  roleTitle, readPreferences, heavyCommandIn, heavyPatterns, type SessionKind, findProjectRoot, projectGuard, loadProject,
   noteSessionName, roleForAgentType, designPending, isUiFile, loadLane, recordReview, RunRefusedError, runNextLine, runStatus,
+  workingFeature,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -67,9 +68,9 @@ function preToolUse(input: HookInput): number {
   const cwd = cwdOf(input);
   if (!guardInScope(cwd)) return 0;
   try {
-    // The project's own guard rules; a guard: block with a mistake throws, and the call is refused.
+    // The team's guard rules and this computer's; a guard: block with a mistake throws, and the call is refused.
     const root = findProjectRoot(cwd);
-    const policy = guardPolicy(root ? loadProject(root).guard : undefined);
+    const policy = root ? projectGuard(loadProject(root)) : undefined;
     const why = decideToolCall(input, { policy });
     if (why) {
       err(`Blocked by Deir guard: ${why}. Ask the human to do this step.`);
@@ -97,7 +98,7 @@ function preToolUse(input: HookInput): number {
       }
     }
     const role = actorRole(ctx, input);
-    const check = checkBudget(ctx.home, ctx.company, ctx.project, role);
+    const check = checkBudget(ctx.home, ctx.company, ctx.project, role, workingFeature(ctx.project.root, cwd, asString(input.session_id)));
     if (!check.ok) {
       const a = requestBudgetRaise(ctx.company, ctx.project, check);
       err(`Deir budget hard stop: ${check.reason}. Approval ${a.id} asks the human to raise the budget; ask them in the conversation and wait.`);
@@ -307,7 +308,9 @@ function stopEvent(input: HookInput, subagent: boolean): number {
   const role = subagent ? actorRole(ctx, input) : 'chief-of-staff';
   const transcript = asString(subagent ? input.agent_transcript_path : input.transcript_path);
   const notes: string[] = [];
-  if (transcript) recordTranscriptSpend(ctx.home, ctx.company, ctx.project, role, transcript, asString(input.session_id) || undefined);
+  const sid = asString(input.session_id);
+  const worked = workingFeature(ctx.project.root, cwdOf(input), sid);
+  if (transcript) recordTranscriptSpend(ctx.home, ctx.company, ctx.project, role, transcript, { ...(sid ? { session: sid } : {}), ...(worked ? { feature: worked } : {}) });
   if (subagent) subagentEvent(ctx, input, 'agent.stopped');
   else if (asString(input.session_id)) noteSessionName(ctx.project.root, asString(input.session_id), asString(input.transcript_path));
   const slug = activeFeature(ctx.project.root);

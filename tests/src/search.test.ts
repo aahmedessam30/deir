@@ -146,6 +146,16 @@ describe('GET /api/search in server mode', () => {
     assert.ok(agents.length > 0 && agents.every((i) => i.org === 'northwind'), 'a member sees the agents of their organization only');
   });
 
+  it('gives the whole list of one kind when asked, still only what the person may read', async () => {
+    const list = async (who: string, q: string, kind: string) => app.request(`${base}/api/search?q=${q}&kind=${kind}`, { headers: { cookie: cookies[who]!, origin: base } });
+    const short = (await search('member', 'er')).groups.find((g) => g.kind === 'agent')!;
+    assert.ok(short.total > short.items.length, 'more agents match than the first list shows');
+    const all = (await (await list('member', 'er', 'agent')).json()) as Answer;
+    assert.deepEqual(all.groups.map((g) => [g.kind, g.items.length]), [['agent', short.total]]);
+    assert.deepEqual(((await (await list('outsider', 'er', 'agent')).json()) as Answer).groups, []);
+    assert.equal((await list('member', 'er', 'secrets')).status, 400);
+  });
+
   it('needs a signed-in person, answers an empty query with no results, and refuses one that is too long', async () => {
     assert.equal((await app.request(`${base}/api/search?q=willow`)).status, 401);
     for (const q of [null, '', '   ']) {

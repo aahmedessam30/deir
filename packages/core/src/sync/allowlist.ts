@@ -103,10 +103,10 @@ export function sessionPayload(r: Row): Record<string, unknown> {
 
 /**
  * What a server says it accepts beyond the first payloads (GET /api/sync/projects, `accepts`). A laptop sends
- * the extra fields (feature.progress) and records (heavy.lock) only to a server that lists them, so an older
+ * the extra fields (feature.progress, spend.feature) and records (heavy.lock) only to a server that lists them, so an older
  * server never sees anything it would refuse.
  */
-export const SYNC_EXTRAS = ['feature.progress', 'heavy.lock'] as const;
+export const SYNC_EXTRAS = ['feature.progress', 'heavy.lock', 'spend.feature'] as const;
 export type SyncExtra = (typeof SYNC_EXTRAS)[number];
 
 /** Agent progress states a feature sends with `feature.progress`. */
@@ -183,8 +183,8 @@ export function approvalPayload(r: Row): Record<string, unknown> {
   };
 }
 
-/** A ledger_entries row: the numbers, never the transcript they were counted from. */
-export function spendPayload(r: Row): Record<string, unknown> {
+/** A ledger_entries row: the numbers, never the transcript they were counted from. With `spend.feature`: its feature too. */
+export function spendPayload(r: Row, extras: ReadonlySet<SyncExtra> = new Set()): Record<string, unknown> {
   return {
     seq: num(r.seq),
     day: asString(r.day),
@@ -195,6 +195,7 @@ export function spendPayload(r: Row): Record<string, unknown> {
     output_tokens: num(r.output_tokens),
     source: asString(r.source),
     session: str(r.session),
+    ...(extras.has('spend.feature') ? { feature: str(r.feature) } : {}),
   };
 }
 
@@ -236,6 +237,6 @@ export function payloadOf(kind: Exclude<SyncKind, 'heavy'>, row: Row, extras: Re
     case 'approval':
       return approvalPayload(row);
     case 'spend':
-      return spendPayload(row);
+      return spendPayload(row, extras);
   }
 }

@@ -1,16 +1,18 @@
 // Custom agents of an organization (or of the workspace scope of standalone projects): add one from an agent
-// file, copy an existing agent into a new one, list and remove them. Only a human does this ("deir agent" in
+// file, copy an existing agent into a new one, list and remove them. Also what a person sets on any agent, built-in
+// or custom: on or off, and its AI tool and model. Only a human does this ("deir agent" in
 // their own terminal, or the organization page); the guard refuses agents both the command and the files.
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
-import { agentFileText, agentSlug, AgentFileError, CUSTOM_DEPARTMENT, customAgentsDir, readAgentFile, type AgentFile, type AgentFileRules, type CustomAgentProblem, withEnabled } from './agent-file.js';
+import { agentFileText, agentSlug, AgentFileError, CUSTOM_DEPARTMENT, customAgentsDir, readAgentFile, type AgentFile, type AgentFileRules, type CustomAgentProblem, withAiChoice, withEnabled } from './agent-file.js';
+import { checkAiChoice, type AiChoice } from './ai-tools.js';
 import { allAgents, companyExists, ensureWorkspaceScope, findAgent, loadScope, scopeCapabilityIds } from './company.js';
 import { homePaths } from './paths.js';
 import { allProjectRoots } from './project.js';
 import { LEAD_ROLE } from './staff.js';
 import { readText, writeText } from './util/fs.js';
-import type { Company } from './types.js';
+import type { AgentDef, Company } from './types.js';
 
 /** The folder of a scope: DEIR_HOME/companies/<org>, or DEIR_HOME/workspace for org null. */
 export function scopeDirOf(org: string | null, home: string): string {
@@ -24,6 +26,7 @@ export interface CustomAgentInfo {
   slug: string;
   department: string;
   description: string;
+  runtime: string;
   tier: string;
   tools: string[];
   disallowed_tools: string[];
@@ -68,6 +71,7 @@ export function listCustomAgents(org: string | null, home: string): { agents: Cu
       slug: a.slug,
       department: a.department,
       description: a.description,
+      runtime: a.runtime,
       tier: a.tier,
       tools: a.tools,
       disallowed_tools: a.disallowedTools ?? [],
@@ -116,6 +120,7 @@ export function agentFileOf(org: string | null, key: string, home: string): stri
     name: a.name,
     description: a.description,
     department: a.department,
+    runtime: a.runtime,
     tier: a.tier,
     tools: a.tools,
     disallowedTools: a.disallowedTools ?? [],
@@ -134,6 +139,21 @@ export function copyAgent(org: string | null, from: string, role: string, name: 
   return addCustomAgent(org, agentFileText({ ...source, role, name, enabled: true }), home);
 }
 
+/** Change a scope's roster.yaml, its comments kept. */
+function editRoster(company: Company, edit: (doc: YAML.Document) => void): void {
+  const file = path.join(company.dir, 'roster.yaml');
+  const doc = YAML.parseDocument(fs.existsSync(file) ? readText(file) : '');
+  if (!YAML.isMap(doc.get('agents'))) doc.set('agents', doc.createNode({}));
+  edit(doc);
+  writeText(file, doc.toString({ lineWidth: 0 }));
+}
+
+/** Set fields of one agent in a roster document. */
+function setInRoster(doc: YAML.Document, role: string, fields: Record<string, unknown>): void {
+  if (!YAML.isMap(doc.getIn(['agents', role]))) doc.setIn(['agents', role], doc.createNode({}));
+  for (const [key, value] of Object.entries(fields)) doc.setIn(['agents', role, key], value);
+}
+
 /**
  * Switch one agent, or every agent of a department, on or off for a whole organization: the built-in ones in
  * its roster.yaml (comments kept), the custom ones in their own file. An agent that is off is off in every
@@ -150,20 +170,42 @@ export function setOrgStaff(org: string, target: { role: string } | { department
   const agents = all.filter((a) => a.enabled !== on && a.role !== LEAD_ROLE && ('role' in target ? a.role === target.role : a.department === target.department));
   const builtIn = agents.filter((a) => !a.custom);
   if (builtIn.length) {
-    const file = path.join(company.dir, 'roster.yaml');
-    const doc = YAML.parseDocument(fs.existsSync(file) ? readText(file) : '');
-    if (!YAML.isMap(doc.get('agents'))) doc.set('agents', doc.createNode({}));
-    for (const a of builtIn) {
-      if (!YAML.isMap(doc.getIn(['agents', a.role]))) doc.setIn(['agents', a.role], doc.createNode({}));
-      doc.setIn(['agents', a.role, 'enabled'], on);
-    }
-    writeText(file, doc.toString({ lineWidth: 0 }));
+    editRoster(company, (doc) => {
+      for (const a of builtIn) setInRoster(doc, a.role, { enabled: on });
+    });
   }
   for (const a of agents.filter((x) => x.custom)) {
     const file = fileOf(org, home, a.role);
     writeText(file, withEnabled(readText(file), on));
   }
   return agents.map((a) => a.role);
+}
+
+/**
+ * Set the AI tool and model of one agent for its whole scope: a built-in one in roster.yaml, where updates of
+ * Deir leave it alone, a custom one in its own file. `null` gives a built-in agent back to Deir's own choice.
+ * Returns the agent as it is now.
+ */
+export function setAgentAi(org: string | null, key: string, choice: AiChoice | null, home: string): AgentDef {
+  if (choice) checkAiChoice(choice);
+  const a = findAgent(scope(org, home), key);
+  if (!a) throw new Error(`no agent "${key}" here`);
+  if (a.custom) {
+    if (!choice) throw new Error(`"${a.role}" is a custom agent: Deir has no choice of its own for it`);
+    const file = fileOf(org, home, a.role);
+    const text = withAiChoice(readText(file), choice);
+    readAgentFile(text);
+    writeText(file, text);
+  } else {
+    if (!org) ensureWorkspaceScope({}, home);
+    editRoster(scope(org, home), (doc) => {
+      if (choice) return setInRoster(doc, a.role, { runtime: choice.tool, tier: choice.model });
+      for (const field of ['runtime', 'tier']) if (doc.hasIn(['agents', a.role, field])) doc.deleteIn(['agents', a.role, field]);
+      const left = doc.getIn(['agents', a.role]);
+      if (YAML.isMap(left) && !left.items.length) doc.deleteIn(['agents', a.role]);
+    });
+  }
+  return findAgent(scope(org, home), a.role)!;
 }
 
 /** Remove a custom agent of the scope (built-in agents are switched off with "deir staff", never removed). */

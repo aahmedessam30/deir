@@ -3,11 +3,11 @@
 // feature's graph, the flow choice, a feature's preview link and, on a linked laptop, whether it syncs.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  allAgents, asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, departmentView, describeBudget, describeGuard, findProjectEntry, listApprovals, listCompanies,
+  allAgents, asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, departmentView, describeBudget, describeProjectGuard, findProjectEntry, listApprovals, listCompanies,
   linkStatus, listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, loadScope, readRepoSkills, repoInfo, roleInProject, saveProject,
   setProjectSync, syncSkipped, updateFeature, type Principal,
 } from '@deir/core';
-import { eventView, isSynced, latestEvents, orgSummaryOf, projectSummary, readableProjectsOf, SAFE_ID, SAFE_PROJECT_ID, spendOf, weekStart } from '../../common/views.js';
+import { eventView, isSynced, latestEvents, featureSpendOf, orgSummaryOf, projectSummary, readableProjectsOf, SAFE_ID, SAFE_PROJECT_ID, spendOf, weekStart } from '../../common/views.js';
 import { syncedApprovals, syncedFeatures, syncedGraph, syncKey } from '../../common/synced.js';
 import { need, needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError } from '../../common/errors/http-error.js';
@@ -237,11 +237,12 @@ export class ProjectsController {
     const spend = spendOf(home, this.server);
     const s = projectSummary(home, user, org, entry, spend, this.server);
     const company = s.company ?? (org ? loadCompany(org, home) : null);
+    const cost = featureSpendOf(home, org, project, !!s.synced);
     return {
       project: s.view,
       config: s.ctx ? { lanes: s.ctx.project.lanes, has_ui: s.ctx.project.has_ui, runtimes: s.ctx.project.runtimes, stack_pending: s.ctx.project.stack_proposed_by === 'architect' } : null,
       repo: s.ctx ? repoInfo(s.ctx.project.root) : null,
-      guard: s.ctx ? describeGuard(s.ctx.project.guard) : null,
+      guard: s.ctx ? describeProjectGuard(s.ctx.project) : null,
       repo_skills: s.ctx
         ? (() => {
             const scan = readRepoSkills(s.ctx.project.root);
@@ -251,7 +252,8 @@ export class ProjectsController {
       departments: company
         ? company.departments.map((d) => ({ ...departmentView(d), setting: s.ctx?.project.departments?.[d.id] ?? null, on: d.agents.some((a) => a.enabled), per_release: d.agents.length > 0 && d.agents.every((a) => a.perRelease) }))
         : [],
-      features: s.features,
+      features: s.features.map((f) => ({ ...f, spent_usd: cents(cost.features.get(f.slug)?.usd ?? 0) })),
+      unlinked_spend_usd: cents(cost.unlinked_usd),
       releases: s.releases,
       approvals: (s.ctx ? listApprovals(s.ctx.project.root) : s.synced ? syncedApprovals(home, syncKey(org, project)) : [])
         .map((a) => ({ ...a, canDecide: canDecideOn(user, a.kind, org, project) })),

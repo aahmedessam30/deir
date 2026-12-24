@@ -11,7 +11,7 @@ import { DEPARTMENT_PALETTE, DEPARTMENT_STYLES, OWNER_STYLE, ROTATION } from '..
 import { useTheme } from '../../hooks/useTheme';
 import { cn } from '../../lib/cn';
 import { t } from '../../lib/i18n';
-import { roleLabel } from '../../lib/labels';
+import { roleLabel, toolName } from '../../lib/labels';
 
 export type AgentStatus = 'working' | 'waiting' | 'idle';
 
@@ -95,7 +95,8 @@ export function StatusDot({ status }: { status: AgentStatus }) {
   );
 }
 
-export function AgentTile({ a, colour, status, action, note, children }: { a: AgentLike; colour: string; status: AgentStatus | null; action?: ReactNode; note?: string; children?: ReactNode }) {
+/** `ai`: the tool and model on a line of their own, instead of the model beside the role. */
+export function AgentTile({ a, colour, status, action, note, ai, children }: { a: AgentLike; colour: string; status: AgentStatus | null; ai?: boolean; action?: ReactNode; note?: string; children?: ReactNode }) {
   return (
     <li title={a.description || undefined} className={cn('flex min-w-0 flex-col gap-1.5 rounded-btn border border-line bg-surface p-2.5', !a.enabled && 'border-dashed bg-subtle')}>
       <span className="flex min-w-0 items-center gap-2.5">
@@ -109,8 +110,14 @@ export function AgentTile({ a, colour, status, action, note, children }: { a: Ag
             </span>
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-xs text-muted">{note ?? roleLabel(a.role)}</span>
-              <ModelBadge model={modelOf(a)} />
+              {ai ? null : <ModelBadge model={modelOf(a)} />}
             </span>
+            {ai ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-2">
+                <bdi className="truncate">{toolName(a.runtime)}</bdi>
+                <ModelBadge model={a.tier} />
+              </span>
+            ) : null}
           </span>
         </span>
         {action}

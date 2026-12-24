@@ -354,6 +354,7 @@ describe('share: the listener', () => {
       ['POST', '/api/server-link'],
       ['POST', '/api/preferences'],
       ['GET', '/api/settings'],
+      ['PUT', '/api/companies/northwind/agents/code-reviewer/ai'],
       ['POST', '/api/companies/northwind/members'],
       ['DELETE', '/api/companies/northwind/members/u-000000'],
       ['POST', '/api/projects/northwind/members'],

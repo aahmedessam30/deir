@@ -34,7 +34,7 @@ sessions board, settings and profile, plus sign-in, setup and password reset.
 - **What is this machine's stays on it.** The agent files and skills call the CLI `deir` (no paths of your
   laptop), so a team can commit `.claude/`. Paths of this machine live in files git never gets:
   `.claude/settings.local.json` (the hooks; `deir sync` lists it in `.git/info/exclude` when no rule of the repo
-  ignores it) and `.deir/local.yaml` (for example `heavy_lock`). The pre-commit hook, and `deir privacy check`
+  ignores it) and `.deir/local.yaml` (`heavy_lock`, this computer's guard rules). The pre-commit hook, and `deir privacy check`
   (`--all` for every tracked file), refuse a commit that adds one of these files or names your home folder, the
   clone's own path, `DEIR_HOME` or the Deir install. If `deir` is not on PATH, run `npm link` in the Deir folder;
   until then the session start tells the agents the full command.
@@ -214,7 +214,7 @@ blocks agents from running it or from writing the state database `deir.db`, from
   skill or plugin installs, `.env` reads, permission-bypass flags, recording approvals, re-locking
   skills, `deir user ...` (including `reset-link`) and `deir member ...` (which also refuse to run in an agent
   session), `deir budget set`, `deir stack set`, `deir guard set` and `deir project move`, reading or writing `DEIR_HOME/auth/`,
-  writing `.deir/project.yaml` or the company files in `DEIR_HOME/companies/` and `DEIR_HOME/workspace/`, and
+  writing `.deir/project.yaml` or `.deir/local.yaml` (also from a shell command) or the company files in `DEIR_HOME/companies/` and `DEIR_HOME/workspace/`, and
   connector (MCP) tools that send, post, pay or delete.
 - The backend builder's Write and Edit calls on UI files while the design of its item is not ready (see "Design
   before code").
@@ -247,9 +247,10 @@ blocks agents from running it or from writing the state database `deir.db`, from
 
 ## Guard rules per project
 
-The PreToolUse hook refuses some git and shell commands for agents. Deir's defaults are generic; a project
+The PreToolUse hook refuses some git and shell commands for agents. Deir's defaults are generic; a team
 sets its own in the `guard:` block of `.deir/project.yaml`, which only `deir guard set` writes (a human at a
-terminal; agents are refused):
+terminal; agents are refused). Commit that file and everyone has the same rules: a teammate who pulls a change
+gets it on the next tool call, with no command to run.
 
 ```yaml
 guard:
@@ -259,6 +260,13 @@ guard:
   extra:                                # the project's own refusals: a pattern on the command line
     - { pattern: '\bnpm\s+publish\b', why: 'publishing a package (the release job publishes)' }
 ```
+
+A person can add rules for one computer with `deir guard set --local`. They go in a `guard:` block of
+`.deir/local.yaml`, which git never gets, and hold in every worktree of the clone. They can only be stricter:
+more protected branches, more rules switched on, more refusals. `--local --allow` works only on a rule this
+computer switched on itself. An `allow` written there by hand, for a rule that the team or Deir's defaults keep on, has
+no effect, and `deir guard show` says so. This is also true in a project where the team set nothing: to loosen a
+default, use `deir guard set`, which writes the file the team can see.
 
 | Rule | Default | What it refuses |
 | --- | --- | --- |
@@ -273,14 +281,26 @@ A merge, commit or push into a protected branch is refused. The branch is the on
 command runs: the session's directory, a `cd <dir> &&`, `git -C <dir>`, or a variable the same line sets.
 A push goes where its refspec says, or `@{push}` when it names none. What the guard cannot read from the
 text is refused. A session started in a sibling worktree of the project follows the project's rules too.
-`deir guard show` prints the rules in effect; the project page in the dashboard shows them. A `guard:` block
-with a mistake (an unknown rule, a pattern that does not compile) makes the guard refuse every call until it
-is fixed, and `deir sync` says so.
+`deir guard show` prints the rules in effect and who set each one (Deir's default, the team, this computer); the
+project page in the dashboard shows the same, and a refusal names the file. A `guard:` block with a mistake (an
+unknown rule, a pattern that does not compile) in either file makes the guard refuse every call until it is
+fixed, and `deir sync` says so.
+
+In a project that keeps `.deir/` out of git (`deir sync --git-exclude`), the rules stay on your computer, and
+`deir guard show` says so. To share them, commit that one file: `git add -f .deir/project.yaml`. It also holds the
+project's staff, stack and lanes. A teammate who already has a `.deir/project.yaml` of their own moves it away
+before pulling.
+
+Agents may read, diff and commit the two files. Every other shell command that names one is refused, and so is
+one that removes or moves `.deir`. A script that an agent writes and then runs is not read by the guard, so review
+changes to `.deir/project.yaml` in a pull request like any other rule of the team.
 
 ```sh
 deir guard set --protect develop,main --block stash,pr-merge   # a team that merges everything by pull request
 deir guard set --allow deploy                                   # agents may deploy here
 deir guard set --reset                                          # back to Deir's defaults
+deir guard set --local --protect staging --block stash          # stricter, on this computer only
+deir guard set --local --reset                                  # remove this computer's own rules
 ```
 
 ## Budgets
@@ -305,4 +325,20 @@ budget: { mode: unlimited, per_agent: { daily_usd: 5 } }      # per-agent caps a
   (`--org <id>`, `--project <id>`, `--agent-daily <usd>`, `--agent-monthly <usd>`; `--project <id> --clear`
   removes a project's budget), a `budget:` in a workspace file, or the office (owners only). Agents cannot:
   the command refuses agent sessions and the guard blocks it and the files.
+- **Each feature's cost.** Spend is linked to the feature the session works on when the hook runs: the one of its
+  worktree or its session, else the project's active feature while that is not done; a sub-agent's spend goes to
+  the same feature. The feature's page shows the cost in all, by agent and by day, and each card on the project
+  page shows its total. `deir budget --feature <slug>` prints the same. Spend with no feature (from before Deir
+  recorded it, or from work outside one) is shown as not linked to a feature, never shared out.
+- **A limit per feature.** Unlimited by default, or the most the whole feature may cost:
+  `deir budget set limited --feature <slug> --max 10`, or **Set a limit** on its page (whoever may set the project's
+  budget). At the limit, work on that feature stops and asks for a `budget` raise like any other cap; other
+  features go on. Setting the limit again starts afresh, without the earlier raises.
+- **How the cost is worked out.** From the tokens in the transcripts, at Anthropic's
+  [list price](https://platform.claude.com/docs/en/about-claude/pricing) of each model, with cache reads, 5-minute and
+  1-hour cache writes, fast mode, US-only inference and web searches at their own rates. It is an estimate of the
+  API price, not your bill: a subscription is not charged per token. If you pay another price, set it in
+  `company.yaml` per model family, in USD per million tokens (`prices: { opus: { input: 3.2, output: 16 } }`).
+  The prices Deir itself used to write there (opus 5/25, sonnet 3/15, haiku 1/5) count as not set. Spend already
+  recorded is not worked out again.
 - The old `per_*_daily_*` keys from earlier v0 files are no longer read; `deir budget` notes them.

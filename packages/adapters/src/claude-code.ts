@@ -1,6 +1,7 @@
 // Claude Code adapter (first-class): subagents in .claude/agents, skills in .claude/skills, the /feature
 // command, and hooks for PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStart,
 // SubagentStop and Stop.
+import type { ModelTier } from '@deir/core';
 import { agentInstructions, featureFlowSkill, handoffSkill, preloadSkills } from './content.js';
 import { GENERATED_MARK, type Adapter, type FileWrite, type HookMatcherGroup, type HookSettings, type RenderContext } from './types.js';
 
@@ -15,6 +16,8 @@ export const CLAUDE_HOOK_EVENTS: Record<string, { command: string; matcher?: str
   Stop: { command: 'stop', timeout: 60 },
 };
 
+const CLAUDE_MODELS: readonly string[] = ['opus', 'sonnet', 'haiku'] satisfies ModelTier[];
+
 function agentFile(ctx: RenderContext, agentIndex: number): FileWrite {
   const agent = ctx.agents[agentIndex];
   if (!agent) throw new Error('agent index out of range');
@@ -26,7 +29,8 @@ function agentFile(ctx: RenderContext, agentIndex: number): FileWrite {
   if (agent.permissionMode && agent.permissionMode !== 'default') lines.push(`permissionMode: ${agent.permissionMode}`);
   const skills = preloadSkills(agent, ctx);
   if (skills.length) lines.push('skills:', ...skills.map((s) => `  - ${s}`));
-  lines.push(`model: ${agent.tier}`, '---', '', GENERATED_MARK, '', agentInstructions(agent, ctx), '');
+  // An agent of another tool has that tool's model; its copy here is for when that tool is not available.
+  lines.push(`model: ${CLAUDE_MODELS.includes(agent.tier) ? agent.tier : 'sonnet'}`, '---', '', GENERATED_MARK, '', agentInstructions(agent, ctx), '');
   return { path: `.claude/agents/${agent.slug}.md`, content: lines.join('\n'), mode: 'replace' };
 }
 

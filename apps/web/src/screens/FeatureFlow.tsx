@@ -1,11 +1,12 @@
 // One work item's flow (mockup: FeatureFlow.dc.html): the graph of agents, files and gates of its lane
 // (planned edges from the lane, observed ones from the hooks' events), an inspector for the selected
-// node, the gates that wait on you (approve here), and the item's events. Refreshes live.
+// node, what the item cost, the gates that wait on you (approve here), and the item's events. Refreshes live.
 import { ScrollBox } from '../components/ui/scroll';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { ActivityList } from '../components/work/ActivityList';
 import { ApprovalActions } from '../components/work/ApprovalActions';
+import { FeatureCost } from '../components/work/FeatureCost';
 import { workApi, type FeatureGraph, type GraphNode, type ProjectOverview } from '../components/work/api';
 import { approvalKindLabel, EmptyState, ErrorState, laneLabel, LoadingState, stageLabel, usd, useLiveReload } from '../components/work/ui';
 import { PageHeader, type Crumb } from '../components/PageHeader';
@@ -15,6 +16,7 @@ import { useApi } from '../hooks/useApi';
 import { cn } from '../lib/cn';
 import { relativeTime } from '../lib/format';
 import { t } from '../lib/i18n';
+import { toolName } from '../lib/labels';
 import { paths } from '../lib/paths';
 import { rich } from '../lib/rich';
 
@@ -255,11 +257,13 @@ export default function FeatureFlow() {
   const project = params.project ?? '';
   const feature = params.feature ?? '';
   const graph = useApi(() => workApi.graph(org, project, feature), [org, project, feature]);
+  const cost = useApi(() => workApi.featureCost(org, project, feature), [org, project, feature]);
   const overview = useApi(() => workApi.projectOverview(org, project), [org, project]);
   const activity = useApi(() => workApi.activity({ org, project, feature, limit: 30 }), [org, project, feature]);
   useLiveReload(
     () => {
       graph.reload();
+      cost.reload();
       overview.reload();
       activity.reload();
     },
@@ -320,6 +324,7 @@ export default function FeatureFlow() {
           }} />
         </div>
       ) : null}
+      {cost.data ? <FeatureCost cost={cost.data} save={(max) => workApi.setFeatureLimit(org, project, feature, max)} onSaved={cost.reload} /> : null}
       {gates.length ? (
         <Card>
           <CardHeader title={t('Decisions on this item')} />
@@ -338,6 +343,7 @@ export default function FeatureFlow() {
                 </span>
                 <ApprovalActions approval={a} canDecide={a.canDecide} onDone={() => {
                   graph.reload();
+                  cost.reload();
                   overview.reload();
                 }} />
               </li>
@@ -387,7 +393,7 @@ function Inspector({ node, graph, overview, feature, reload }: { node: GraphNode
       </div>
       {agent ? (
         <p className="m-0 text-[13px] text-muted">
-          {agent.runtime === 'claude-code' ? 'Claude Code' : agent.runtime === 'codex' ? 'Codex' : 'AGENTS.md'} · {agent.tier}
+          {toolName(agent.runtime)} · {agent.tier}
           {node.step ? ` · ${t('step {step}', { step: stageLabel(node.step).toLowerCase() })}` : ''}
         </p>
       ) : null}

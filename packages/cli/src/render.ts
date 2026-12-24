@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planRuntimes, renderRuntimes, type FileChange, type RenderContext, type RenderReport } from '@deir/adapters';
-import { backupBeforeUpdate, deirGitignore, describeGuard, enabledAgents, ensureLocalIgnored, writeDeirGitignore, projectPaths, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, loadContext, orgOf, readInstalled, readLock, refreshRepoSkills, resolveAll, scanRepo, staleGitHooks, type CliInvocation, type ProjectContext } from '@deir/core';
+import { backupBeforeUpdate, deirGitignore, describeProjectGuard, enabledAgents, ensureLocalIgnored, writeDeirGitignore, projectPaths, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, loadContext, orgOf, readInstalled, readLock, refreshRepoSkills, resolveAll, scanRepo, staleGitHooks, type CliInvocation, type ProjectContext } from '@deir/core';
 
 /** Absolute path of the CLI entry (dist/main.js). */
 export function cliEntry(): string {
@@ -110,7 +110,7 @@ export function syncProject(ctx: ProjectContext, opts: { githooks: boolean; forc
   if (!deirOnPath() && !process.env.DEIR_COMMAND) {
     lines.push('note: "deir" is not on PATH, and the agent files call it by that name. Run "npm link" in the Deir folder (or install it globally) so agents can run it.');
   }
-  const guard = describeGuard(ctx.project.guard);
+  const guard = describeProjectGuard(ctx.project);
   if (guard.error) lines.push(`guard: ${guard.error}. Until it is fixed the guard refuses every tool call in this project ("deir guard show").`);
   if (opts.githooks && isGitRepo(ctx.project.root)) {
     lines.push(installGitHooks(ctx.project.root, cliInvocation(), { force: opts.forceGithooks ?? false }).message);

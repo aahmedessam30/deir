@@ -220,13 +220,15 @@ function evidence(a: ApprovalRow): string[] {
     if (Array.isArray(d.changed) && d.changed.length) out.push(t('Needs review: {skills} (pinned ref, content hash and scan in Skills)', { skills: d.changed.map(asText).join(', ') }));
   } else if (a.kind === 'budget') {
     const day = asText(d.period) === 'day';
-    if (asText(d.scope)) {
+    const item = asText(d.scope) === 'feature';
+    if (item) out.push(t('Raises the limit of this item'));
+    else if (asText(d.scope)) {
       const vars = { scope: `${asText(d.scope)}${asText(d.agent) ? ` (${asText(d.agent)})` : ''}`, key: asText(d.key) };
       out.push(day ? t('Raises the daily cap of the {scope} for {key}', vars) : t('Raises the monthly cap of the {scope} for {key}', vars));
     }
     if (typeof d.add_usd === 'number') {
       const amount = usdShort(d.add_usd);
-      out.push(day ? t('Adds {amount} for that day only', { amount }) : t('Adds {amount} for that month only', { amount }));
+      out.push(item ? t('Adds {amount} to what the item may cost', { amount }) : day ? t('Adds {amount} for that day only', { amount }) : t('Adds {amount} for that month only', { amount }));
     }
   } else if (a.kind === 'stack') {
     out.push(t('Approving sets the project stack the architect proposed; builders wait for it.'));

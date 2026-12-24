@@ -12,6 +12,7 @@ import { dataDir, homePaths } from './paths.js';
 import { asArray, asRecord, asString } from './util/coerce.js';
 import { findCommand } from './util/command.js';
 import { readText, readYaml, writeText } from './util/fs.js';
+import { RUNTIMES } from './types.js';
 
 export interface AiModel {
   id: string;
@@ -56,7 +57,7 @@ export function aiTools(env: NodeJS.ProcessEnv | null = process.env): AiTool[] {
     id: asString(r.id),
     name: asString(r.name),
     command: asString(r.command),
-    works: r.status === 'works',
+    works: r.status === 'works' && (RUNTIMES as readonly string[]).includes(asString(r.id)),
     installed: env !== null && commandFile(r, env, listed) !== null,
     ...(r.site ? { site: asString(r.site) } : {}),
     models: asArray(r.models).map(asRecord).map((m) => ({ id: asString(m.id), name: asString(m.name), note: asString(m.en), note_ar: asString(m.ar), suggested: m.suggested === true })),

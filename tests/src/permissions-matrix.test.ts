@@ -72,6 +72,8 @@ const writes = (): Case[] => [
   { method: 'PUT', url: '/api/companies/northwind/budget', body: {}, allowed: ORG_BUDGET, allowedStatus: 400 },
   { method: 'POST', url: '/api/companies/northwind/members', body: { email: 'nobody@example.com', role: 'viewer' }, allowed: ORG_MANAGE, allowedStatus: 404 },
   { method: 'DELETE', url: '/api/companies/northwind/members/u-nobody', allowed: ORG_MANAGE, allowedStatus: 404 },
+  // The tool and model of an agent: owners and admins.
+  { method: 'PUT', url: '/api/companies/northwind/agents/code-reviewer/ai', body: {}, allowed: ORG_ADMIN, allowedStatus: 400 },
   // Invites: owners and admins (admins never as owner); reset links: the workspace owner.
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'viewer' }, allowed: ORG_ADMIN, allowedStatus: 400 },
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'owner' }, allowed: ORG_MANAGE, allowedStatus: 400 },

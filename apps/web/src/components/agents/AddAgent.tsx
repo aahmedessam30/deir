@@ -13,8 +13,9 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { ConfirmDialog, Dialog } from '../ui/dialog';
 import { Field, FormMessage, Input } from '../ui/input';
-import { Picker, type PickerOption } from '../ui/picker';
-import { agentFileFromDraft, allowed, answersKey, departmentOf, KINDS, readable, renameAgentFile, roleFromName, templateInstructions, withDepartment, withInstructions, withModel, type Draft, type Kind } from './agent-file-text';
+import { Picker } from '../ui/picker';
+import { AiChoiceFields, ProjectsNote, reopenText } from './AiChoice';
+import { agentFileFromDraft, allowed, answersKey, departmentOf, KINDS, readable, renameAgentFile, roleFromName, templateInstructions, withAiChoice, withDepartment, withInstructions, type Draft, type Kind } from './agent-file-text';
 import { DepartmentForm } from './Department';
 import { agentsApi, type AgentFileProblem, type AiTool, type CheckedAgent, type CustomAgentsData } from './custom-agents-api';
 
@@ -165,8 +166,8 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
     setProblems([]);
     setMessage('');
     try {
-      await agentsApi.save(org, text, { replace: start.replace, ...(guided && remember && agent?.tier === draft.model ? { remember: { tool: draft.tool, model: draft.model } } : {}) });
-      toast({ kind: 'success', text: start.replace ? t('The agent is saved.') : t('The agent is in the organization. Add it to a project from that project’s page.') });
+      await agentsApi.save(org, text, { replace: start.replace, ...(guided && remember && agent?.runtime === draft.tool && agent.tier === draft.model ? { remember: { tool: draft.tool, model: draft.model } } : {}) });
+      toast({ kind: 'success', text: start.replace ? [t('The agent is saved.'), reopenText(agent?.role ?? '', data.projects)].filter(Boolean).join(' ') : t('The agent is in the organization. Add it to a project from that project’s page.') });
       onSaved();
     } catch (e) {
       show(e);
@@ -239,7 +240,6 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
   const role = roleFromName(draft.name);
   const taken = data.existing.some((a) => a.role === role || roleFromName(a.name) === role);
   const nameError = !draft.name.trim() ? '' : !role ? t('Use English letters for the name, for example Willow.') : taken ? t('An agent here already has this name. Choose another.') : '';
-  const models: PickerOption[] = tool.models.map((m) => ({ value: m.id, label: m.name, note: currentLocale() === 'ar' ? m.note_ar : m.note, ...(m.suggested ? { tag: <Badge>{t('Suggested')}</Badge> } : {}) }));
   const steps: { title: string; ready: boolean; body: ReactNode }[] = [
     {
       title: t('The job'),
@@ -331,32 +331,7 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
       body: (
         <>
           <Question>{t('Which AI runs it?')}</Question>
-          <div className="grid items-start gap-3.5 sm:grid-cols-2">
-            <Field label={t('AI tool')}>
-              {({ id }) => (
-                <Picker
-                  id={id}
-                  label={t('AI tool')}
-                  search={t('Search AI tools')}
-                  value={draft.tool}
-                  options={toolOptions(ai.tools, ai.can_write)}
-                  onChange={(v) => {
-                    const next = ai.tools.find((x) => x.id === v)!;
-                    if (next.id !== draft.tool) set({ tool: v, model: (next.models.find((m) => m.suggested) ?? next.models[0]!).id });
-                  }}
-                />
-              )}
-            </Field>
-            <Field label={t('Model')}>{({ id }) => <Picker id={id} label={t('Model')} value={draft.model} options={models} onChange={(model) => set({ model })} />}</Field>
-          </div>
-          {!tool.installed && ai.can_write && tool.site ? (
-            <p className="m-0 text-[13px] text-muted">
-              {t('{tool} is not installed on this computer.', { tool: tool.name })}{' '}
-              <a href={tool.site} target="_blank" rel="noreferrer">
-                {t('How to install')}
-              </a>
-            </p>
-          ) : null}
+          <AiChoiceFields tools={ai.tools} local={ai.can_write} tool={draft.tool} model={draft.model} onChange={set} />
           {ai.default?.tool === draft.tool && ai.default.model === draft.model ? null : (
             <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm">
               <input type="checkbox" className="size-[18px] flex-none accent-lapis" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
@@ -571,6 +546,7 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
           text={text}
           company={orgName}
           tools={ai.tools}
+          local={ai.can_write}
           written={guided ? written : null}
           stale={guided && written !== null && written.from !== answersKey(draft)}
           busy={busy}
@@ -624,6 +600,7 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
       <Dialog open wide onClose={leave} title={start.replace ? t('Edit the agent') : t('Add an agent')} sub={screen.sub} footer={screen.footer}>
         <div ref={content} tabIndex={-1} className="flex flex-col gap-4 outline-none">
           {screen.body}
+          {view === 'review' && agent && start.replace ? <ProjectsNote role={agent.role} projects={data.projects} /> : null}
           {view === 'review' && agent ? errors : null}
         </div>
       </Dialog>
@@ -637,32 +614,6 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
 function departmentLabel(departments: CustomAgentsData['departments'], id: string): string {
   const d = departments.find((x) => x.id === id);
   return d ? departmentName(d) : id;
-}
-
-/** The tools as the list shows them: on this computer first, then the others Deir works with, then the ones to come. */
-function toolOptions(tools: AiTool[], local: boolean): PickerOption[] {
-  const option = (x: AiTool, group: string, tag: string): PickerOption => ({
-    value: x.id,
-    label: x.name,
-    group,
-    disabled: !x.works,
-    mark: <Letter name={x.name} />,
-    ...(tag ? { tag: <span className="flex-none text-xs text-muted">{tag}</span> } : {}),
-  });
-  return [
-    ...tools.filter((x) => x.works && x.installed).map((x) => option(x, t('On this computer'), '')),
-    ...tools.filter((x) => x.works && !x.installed).map((x) => option(x, t('Works with Deir'), local ? t('not installed') : '')),
-    ...tools.filter((x) => !x.works).map((x) => option(x, t('Coming soon'), x.installed ? t('found on this computer') : '')),
-  ];
-}
-
-/** A tool's mark: its first letter. Most owners allow their logo only with written permission. */
-function Letter({ name }: { name: string }) {
-  return (
-    <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-lg bg-band text-xs font-semibold text-ink-2">
-      {name[0]}
-    </span>
-  );
 }
 
 function Question({ children }: { children: ReactNode }) {
@@ -829,15 +780,14 @@ function CopyWay({ org, data, onText }: { org: string; data: CustomAgentsData; o
 }
 
 /** The agent in plain words, with what can still be changed. Nothing is saved until the button under it. */
-function Summary({ agent, text, company, tools, written, stale, busy, department, onStep, onWriteAgain, onText, onFile }: { agent: CheckedAgent; text: string; company: string; tools: AiTool[]; written: { by: 'ai' | 'template' } | null; stale: boolean; busy: boolean; department: ReactNode; onStep: ((step: number) => void) | null; onWriteAgain: () => void; onText: (text: string) => void; onFile: (text: string) => void }) {
+function Summary({ agent, text, company, tools, local, written, stale, busy, department, onStep, onWriteAgain, onText, onFile }: { agent: CheckedAgent; text: string; company: string; tools: AiTool[]; local: boolean; written: { by: 'ai' | 'template' } | null; stale: boolean; busy: boolean; department: ReactNode; onStep: ((step: number) => void) | null; onWriteAgain: () => void; onText: (text: string) => void; onFile: (text: string) => void }) {
   const id = useId();
   const [body, setBody] = useState<string | null>(null);
   const [file, setFile] = useState(text);
   const { may, not } = allowed(agent);
   const comma = currentLocale() === 'ar' ? '، ' : ', ';
-  // Only Claude Code runs agents today, so the file does not name a tool; its models are the ones listed here.
-  const tool = tools.find((x) => x.works)!;
-  const model = tool.models.find((m) => m.id === agent.tier);
+  const tool = tools.find((x) => x.id === agent.runtime);
+  const model = tool?.models.find((m) => m.id === agent.tier);
   const change = (step: number, what: string) =>
     onStep ? (
       <Button variant="link" className="text-[13px]" disabled={busy} aria-label={t('Change: {what}', { what })} onClick={() => onStep(step)}>
@@ -865,21 +815,13 @@ function Summary({ agent, text, company, tools, written, stale, busy, department
           {may.join(comma)}
           {not.length ? <span className="block text-muted">{t('Not allowed: {list}', { list: not.join(comma) })}</span> : null}
         </Row>
-        <Row label={t('AI')} action={change(4, t('AI'))}>
-          {onStep ? (
-            <bdi>{`${tool.name} · ${model?.name ?? agent.tier}`}</bdi>
-          ) : (
-            <Picker
-              id={`${id}-model`}
-              label={t('Model')}
-              value={agent.tier}
-              disabled={busy}
-              options={tool.models.map((m) => ({ value: m.id, label: `${tool.name} · ${m.name}`, note: currentLocale() === 'ar' ? m.note_ar : m.note }))}
-              onChange={(m) => onText(withModel(text, m))}
-            />
-          )}
-        </Row>
+        {onStep ? (
+          <Row label={t('AI')} action={change(4, t('AI'))}>
+            <bdi>{`${tool?.name ?? agent.runtime} · ${model?.name ?? agent.tier}`}</bdi>
+          </Row>
+        ) : null}
       </dl>
+      {onStep ? null : <AiChoiceFields tools={tools} local={local} tool={agent.runtime} model={agent.tier} disabled={busy} onChange={(c) => onText(withAiChoice(text, c.tool, c.model))} />}
       {stale ? (
         <div className="flex flex-wrap items-center gap-3 rounded-btn bg-gold-bg px-3 py-2 text-[13px] text-gold-ink">
           <span className="min-w-0 flex-auto">{t('Your answers changed after these instructions were written.')}</span>

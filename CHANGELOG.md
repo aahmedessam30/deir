@@ -8,14 +8,36 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **Change the AI tool and model of any agent.** Every agent on the Team page shows the tool and model it runs on, and owners and
+  admins edit them there, for built-in and custom agents. The window names the projects that get the change and the ones where an
+  open session should be reopened. Updates of Deir keep your choice, and "Use Deir's default" goes back. An agent file can name its
+  tool (`runtime`; Claude Code when left out). In a terminal: `deir agent edit <role> --tool <id> --model <id>`, or `--default`.
+- **"Show all" in the search.** When more organizations, projects, features, sessions or agents match than the list
+  shows, "Show all" opens the whole list of that kind (up to 100), with the mouse, the arrow keys or a tap. Escape goes back.
+- **What each feature cost.** Every spend is now linked to the feature that was worked on, sub-agents included. The
+  feature's page shows its cost in all, by agent and by day, the project page shows it on each card, and
+  `deir budget --feature <slug>` prints it. Earlier spend is shown as not linked to a feature. A linked server gets
+  the feature too, once it runs this version.
+- **A limit per feature.** Unlimited by default, or the most the whole feature may cost, set on its page or with
+  `deir budget set limited --feature <slug> --max <usd>` by whoever may set the project's budget. At the limit, work on
+  that feature stops and asks for a raise, as with every other budget.
 - **Guard rules a team shares, and stricter ones for one computer.** The `guard:` block of `.deir/project.yaml` is the
   team's: commit the file, and a teammate who pulls new rules has them on the next tool call. `deir guard set --local`
   adds rules for this computer in `.deir/local.yaml`, which git never gets and which holds in every worktree. They can
   only be stricter: more protected branches, more rules on, more refusals. `deir guard show`, the project page and each
   refusal say who set a rule: Deir's default, the team or this computer. Existing `guard:` blocks work as before.
 
+### Changed
+
+- The template's `company.yaml` no longer lists model prices: Deir knows the list price of each model. Prices you
+  edited are kept; the ones Deir wrote there itself are replaced by the list prices.
+
 ### Fixed
 
+- **Spend is worked out at the right prices.** Each model has its own price (one price per tier made Opus 5.5 and
+  5.6 too expensive and Fable too cheap), cache reads use the model's own rate, a cache write kept for an hour costs
+  2x input instead of 1.25x, and fast mode, US-only inference and web searches count. A message whose lines arrive around
+  a hook is counted once, with its final output. Spend already recorded is not changed.
 - Agents can no longer write, move or delete `.deir/project.yaml` or `.deir/local.yaml` with a shell command
   (a redirection, `sed -i`, `cp`, `rm -rf .deir` and the like). Reading, diffing and committing them still works. The file tools also
   refuse Deir's protected files when they are named in another letter case, through a link or with `..` in the path.

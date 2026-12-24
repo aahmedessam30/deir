@@ -5,18 +5,14 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { deirHome, homePaths, templatesDir } from './paths.js';
 import { parseYaml, readText, readYaml, writeText, writeYaml } from './util/fs.js';
-import { asArray, asBool, asNumber, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
+import { asArray, asBool, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
+import { aiTools } from './ai-tools.js';
 import { agentSlug, CUSTOM_DEPARTMENT, loadCustomAgentFiles, type CustomAgentProblem } from './agent-file.js';
 import { readOrgDepartments } from './org-departments.js';
 import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
-import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, PriceTable, RuntimeId } from './types.js';
+import { ownPrices } from './prices.js';
+import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, RuntimeId } from './types.js';
 import { RUNTIMES } from './types.js';
-
-export const DEFAULT_PRICES: PriceTable = {
-  opus: { input: 5, output: 25 },
-  sonnet: { input: 3, output: 15 },
-  haiku: { input: 1, output: 5 },
-};
 
 /** A parsed agent card: frontmatter fields and body. */
 export interface AgentCard {
@@ -37,6 +33,13 @@ function asTier(v: unknown, fallback: ModelTier = 'sonnet'): ModelTier {
 function asRuntime(v: unknown, fallback: RuntimeId = 'claude-code'): RuntimeId {
   const s = asString(v);
   return (RUNTIMES as readonly string[]).includes(s) ? (s as RuntimeId) : fallback;
+}
+
+/** A model of this tool; on a tool other than Claude Code, one it does not list falls back to a Claude tier. */
+function asModel(runtime: RuntimeId, v: unknown, fallback: ModelTier): string {
+  const id = asString(v);
+  if (runtime !== 'claude-code' && id && aiTools(null).some((t) => t.id === runtime && t.models.some((m) => m.id === id))) return id;
+  return asTier(v, fallback);
 }
 
 /** Parse an agent card (YAML frontmatter between --- lines, then a Markdown body). */
@@ -145,15 +148,6 @@ export function setCompanyBudget(org: string, budget: BudgetPolicy, home: string
   writeText(file, doc.toString({ lineWidth: 0 }));
 }
 
-function loadPrices(v: unknown): PriceTable {
-  const p = asRecord(v);
-  const one = (tier: ModelTier) => {
-    const t = asRecord(p[tier]);
-    return { input: asNumber(t.input, DEFAULT_PRICES[tier].input), output: asNumber(t.output, DEFAULT_PRICES[tier].output) };
-  };
-  return { opus: one('opus'), sonnet: one('sonnet'), haiku: one('haiku') };
-}
-
 /** Load a company: its company.yaml, the template's departments and cards, and roster.yaml overrides. */
 export function loadCompany(org: string, home: string = deirHome()): Company {
   const dir = homePaths(home).company(org);
@@ -204,22 +198,25 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
       const over = isRecord(roster[role]) ? roster[role] : {};
       const card = parseCard(readText(path.join(tdir, 'agents', `${role}.md`)), `${role}.md`);
       const name = asString(over.name, asString(entry.name, role));
+      const deirRuntime = asRuntime(entry.runtime);
+      const runtime = asRuntime(over.runtime, deirRuntime);
       agents.push({
         role,
         name,
         slug: agentSlug(name),
         department: depId,
         description: card.description,
-        tier: asTier(over.tier, card.tier),
+        tier: asModel(runtime, over.tier, card.tier),
         tools: card.tools,
         stackLayers: card.stackLayers,
         capabilities: card.capabilities,
         writes: card.writes,
-        runtime: asRuntime(over.runtime, asRuntime(entry.runtime)),
+        runtime,
         enabled: asBool(over.enabled, asBool(entry.enabled, true)),
         perRelease: asBool(entry.per_release, false),
         body: card.body,
         ...(over.enabled === false ? { scopeOff: true } : {}),
+        ...(over.runtime !== undefined || over.tier !== undefined ? { deirChoice: { runtime: deirRuntime, tier: card.tier } } : {}),
       });
     }
     departments.push({ id: depId, name: asString(dep.name, depId), agents });
@@ -237,7 +234,7 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
     budget: budget.policy,
     ...(budget.legacy ? { budgetLegacy: true } : {}),
     ...(opts.standalone ? { standalone: true } : {}),
-    prices: loadPrices(cfg.prices),
+    prices: ownPrices(cfg.prices),
     departments,
     ...(customProblems.length ? { customAgentProblems: customProblems } : {}),
     dir,
@@ -284,7 +281,7 @@ function addCustomAgents(dir: string, tdir: string, departments: Department[]): 
       stackLayers: c.stackLayers,
       capabilities: c.capabilities,
       writes: c.writes,
-      runtime: 'claude-code',
+      runtime: c.runtime,
       enabled: c.enabled,
       perRelease: false,
       body: c.body,

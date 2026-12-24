@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { AgentFileError, checkCustomAgent, createSession, createUser, decideToolCall, setMember } from '@deir/core';
+import { AgentFileError, checkCustomAgent, createSession, createUser, decideToolCall, setMember, withAiChoice } from '@deir/core';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { deir, initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -45,8 +45,48 @@ describe('custom agents from the CLI', () => {
     assert.ok(!fs.existsSync(path.join(root, '.claude', 'agents', 'nut.md')));
   });
 
+  it('edits the tool and model of a built-in and a custom agent, and gives a built-in one back to Deir', () => {
+    const roster = path.join(sb.deirHome, 'companies', 'northwind', 'roster.yaml');
+    const custom = path.join(sb.deirHome, 'companies', 'northwind', 'agents', 'data-analyst.md');
+    const model = (name: string) => /^model: (.*)$/m.exec(fs.readFileSync(path.join(root, '.claude', 'agents', `${name}.md`), 'utf8'))?.[1];
+    const edit = (...args: string[]) => deir(sb, ['agent', 'edit', ...args], { cwd: root });
+    fs.writeFileSync(roster, '# our team\nagents:\n  code-reviewer: { name: Maat } # keeps her name\n');
+    const was = model('maat');
+    assert.notEqual(was, 'haiku');
+
+    assert.equal(edit('code-reviewer', '--tool', 'claude-code', '--model', 'haiku').status, 0);
+    assert.equal(model('maat'), 'haiku');
+    assert.equal(fs.readFileSync(roster, 'utf8'), '# our team\nagents:\n  code-reviewer: { name: Maat, runtime: claude-code, tier: haiku } # keeps her name\n');
+    assert.equal(edit('data-analyst', '--tool', 'claude-code', '--model', 'opus').status, 0);
+    assert.equal(model('willow'), 'opus');
+    assert.equal(fs.readFileSync(custom, 'utf8'), agentFile().replace('\n---\nYou', '\ntier: opus\n---\nYou'));
+
+    for (const [args, why] of [
+      [['code-reviewer', '--tool', 'gemini-cli', '--model', 'x'], /cannot run agents on "gemini-cli" yet/],
+      [['code-reviewer', '--tool', 'claude-code', '--model', 'gpt'], /no model "gpt"/],
+      [['nobody', '--tool', 'claude-code', '--model', 'opus'], /no agent "nobody"/],
+      [['data-analyst', '--default'], /custom agent/],
+      [['code-reviewer', '--default', '--model', 'opus'], /usage/],
+    ] as [string[], RegExp][]) {
+      const r = edit(...args);
+      assert.notEqual(r.status, 0, args.join(' '));
+      assert.match(r.stderr, why);
+    }
+    assert.equal(model('maat'), 'haiku', 'a refused edit changes nothing');
+
+    assert.equal(edit('code-reviewer', '--default').status, 0);
+    assert.equal(model('maat'), was);
+    assert.equal(fs.readFileSync(roster, 'utf8'), '# our team\nagents:\n  code-reviewer: { name: Maat } # keeps her name\n');
+  });
+
+  it('writes another tool into an agent file, and takes it out again for Claude Code', () => {
+    const codex = withAiChoice(agentFile({ tier: 'haiku' }), { tool: 'codex', model: 'm-1' });
+    assert.equal(codex, agentFile({ tier: 'haiku' }).replace('tier: haiku', 'runtime: codex\ntier: m-1'));
+    assert.equal(withAiChoice(codex, { tool: 'claude-code', model: 'haiku' }), agentFile({ tier: 'haiku' }));
+  });
+
   it('refuses an agent session adding or removing an agent', () => {
-    for (const args of [['add', '--stdin'], ['remove', 'data-analyst']]) {
+    for (const args of [['add', '--stdin'], ['remove', 'data-analyst'], ['edit', 'code-reviewer', '--tool', 'claude-code', '--model', 'haiku']]) {
       const r = deir(sb, ['agent', ...args], { cwd: root, input: agentFile({ role: 'other-analyst', name: 'Other' }), env: { CLAUDECODE: '1' } });
       assert.equal(r.status, 64, args.join(' '));
       assert.match(r.stderr, /only a human adds/);
@@ -63,6 +103,7 @@ describe('custom agents from the CLI', () => {
       { text: bad({ description: '' }), field: 'description', message: /required/ },
       { text: bad({ colour: 'blue' }), field: 'colour', message: /unknown field/ },
       { text: bad({ tier: 'gpt' }), field: 'tier', message: /opus, sonnet, haiku/ },
+      { text: bad({ runtime: 'gemini-cli' }), field: 'runtime', message: /claude-code/ },
       { text: bad({ permission_mode: 'bypassPermissions' }), field: 'permission_mode', message: /not allowed/ },
       { text: bad({ department: 'finance-team' }), field: 'department', message: /no department/ },
       { text: bad({ department: '' }), field: 'department', message: /required \(departments: .*product/ },
@@ -84,6 +125,7 @@ describe('custom agents from the CLI', () => {
     const cases: { input: Record<string, unknown>; blocked: boolean }[] = [
       { input: { tool_name: 'Bash', tool_input: { command: 'deir agent add --file willow.md' } }, blocked: true },
       { input: { tool_name: 'PowerShell', tool_input: { command: 'node main.js agents copy code-reviewer x --name X' } }, blocked: true },
+      { input: { tool_name: 'Bash', tool_input: { command: 'deir agent edit code-reviewer --tool claude-code --model haiku' } }, blocked: true },
       { input: { tool_name: 'Bash', tool_input: { command: 'deir agent list --json' } }, blocked: false },
       { input: { tool_name: 'Bash', tool_input: { command: `cp evil.md ${agentsDir.replace(/\\/g, '/')}/evil.md` } }, blocked: true },
       { input: { tool_name: 'Write', tool_input: { file_path: path.join(agentsDir, 'data-analyst.md') } }, blocked: true },
@@ -131,6 +173,28 @@ describe('custom agents on the organization page', () => {
 
     assert.equal((await app.request(`${local}/api/companies/northwind/agents/data-analyst`, { method: 'DELETE', headers: json })).status, 200);
     assert.equal((await app.request(`${local}/api/companies/northwind/agents/code-reviewer`, { method: 'DELETE', headers: json })).status, 400, 'built-in agents are not removed');
+  });
+
+  it('sets the tool and model of an agent, says which projects it is in, and gives it back to Deir', async () => {
+    const url = `${local}/api/companies/northwind/agents`;
+    const put = (role: string, body: unknown) => app.request(`${local}/api/companies/northwind/agents/${role}/ai`, { method: 'PUT', headers: json, body: JSON.stringify(body) });
+    type Row = { role: string; runtime: string; tier: string; deir_choice: { runtime: string; tier: string } | null };
+    const read = async () => {
+      const r = (await (await app.request(url, { headers: json })).json()) as { existing: Row[]; projects: { id: string; agents: string[]; open_sessions: number }[] };
+      return { maat: r.existing.find((a) => a.role === 'code-reviewer')!, projects: r.projects };
+    };
+    const { maat, projects } = await read();
+    assert.deepEqual([maat.runtime, maat.deir_choice], ['claude-code', null]);
+    assert.deepEqual(projects.map((p) => [p.id, p.agents.includes('code-reviewer'), p.agents.includes('finance'), p.open_sessions]), [['willow-studio', true, false, 0]]);
+
+    const renders = changed.length;
+    assert.equal((await put('code-reviewer', { tool: 'claude-code', model: 'haiku' })).status, 200);
+    assert.equal(changed.length, renders + 1, 'its project is rendered again');
+    assert.deepEqual((await read()).maat, { ...maat, tier: 'haiku', deir_choice: { runtime: 'claude-code', tier: maat.tier } });
+    for (const [role, body, status] of [['code-reviewer', { tool: 'gemini-cli', model: 'x' }, 400], ['code-reviewer', {}, 400], ['nobody', { default: true }, 404]] as const) assert.equal((await put(role, body)).status, status, role);
+    assert.equal(changed.length, renders + 1, 'a refused change renders nothing');
+    assert.equal((await put('code-reviewer', { default: true })).status, 200);
+    assert.deepEqual((await read()).maat, maat);
   });
 
   it('adds a department, puts an agent in it on every page, changes it, and removes it once it is empty', async () => {

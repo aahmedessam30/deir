@@ -72,6 +72,8 @@ const writes = (): Case[] => [
   { method: 'PUT', url: '/api/companies/northwind/budget', body: {}, allowed: ORG_BUDGET, allowedStatus: 400 },
   { method: 'POST', url: '/api/companies/northwind/members', body: { email: 'nobody@example.com', role: 'viewer' }, allowed: ORG_MANAGE, allowedStatus: 404 },
   { method: 'DELETE', url: '/api/companies/northwind/members/u-nobody', allowed: ORG_MANAGE, allowedStatus: 404 },
+  // The tool and model of an agent: owners and admins.
+  { method: 'PUT', url: '/api/companies/northwind/agents/code-reviewer/ai', body: {}, allowed: ORG_ADMIN, allowedStatus: 400 },
   // Invites: owners and admins (admins never as owner); reset links: the workspace owner.
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'viewer' }, allowed: ORG_ADMIN, allowedStatus: 400 },
   { method: 'POST', url: '/api/companies/northwind/invites', body: { email: 'not-an-email', role: 'owner' }, allowed: ORG_MANAGE, allowedStatus: 400 },
@@ -92,6 +94,7 @@ const writes = (): Case[] => [
       { method: 'POST', url: `${p}/heavy/release${q}`, allowed: PROJECT_MANAGE },
       { method: 'PUT', url: `${p}/budget${q}`, body: {}, allowed: PROJECT_BUDGET, allowedStatus: 400 },
       { method: 'DELETE', url: `${p}/budget${q}`, allowed: PROJECT_BUDGET },
+      { method: 'PUT', url: `${p}/features/contact-form/budget${q}`, body: {}, allowed: PROJECT_BUDGET, allowedStatus: 400 },
       { method: 'POST', url: `${p}/members${q}`, body: { email: 'nobody@example.com', role: 'viewer' }, allowed: PROJECT_MANAGE, allowedStatus: 404 },
       { method: 'DELETE', url: `${p}/members/u-nobody${q}`, allowed: PROJECT_MANAGE, allowedStatus: 404 },
       { method: 'POST', url: `${p}/capabilities/docs/swap${q}`, body: {}, allowed: PROJECT_SWAP, allowedStatus: 400 },
@@ -112,6 +115,7 @@ const reads: Case[] = [
   { method: 'GET', url: P, allowed: PROJECT_READ },
   { method: 'GET', url: `${P}/members`, allowed: PROJECT_READ },
   { method: 'GET', url: `${P}/capabilities`, allowed: PROJECT_READ },
+  { method: 'GET', url: `${P}/features/contact-form/cost`, allowed: PROJECT_READ },
   { method: 'GET', url: `${S}/members${Q}`, allowed: PROJECT_READ },
 ];
 

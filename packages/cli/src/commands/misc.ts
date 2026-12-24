@@ -1,9 +1,9 @@
 // deir budget, deir githooks install, deir githook <name> (run by git), deir office.
 import { askNameOnce } from './prefs.js';
 import {
-  budgetProblems, budgetReport, checkBudget, companyExists, deirHome, describeBudget, ensureLocalCert, findProjectEntry, installGitHooks, loadCompany, portInUse,
-  loadContext, orgOf, parseBudgetPolicy, privacyCheck, privacyLines, prePushCheck, preMergeCommitCheck, projectBudget, scopesOfProject, setCompanyBudget, setProjectBudget, tryLoadContext,
-  type BudgetPolicy, type ScopeStatus,
+  budgetProblems, budgetReport, checkBudget, companyExists, deirHome, describeBudget, ensureLocalCert, featureLimit, findAgent, findProjectEntry, hasFeature, installGitHooks, loadCompany, portInUse,
+  loadContext, orgOf, parseBudgetPolicy, privacyCheck, privacyLines, prePushCheck, preMergeCommitCheck, projectBudget, scopesOfProject, setCompanyBudget, setFeatureBudget, setProjectBudget, spendByFeature, tryLoadContext, workingFeature,
+  type BudgetPolicy, type FeatureSpend, type ProjectContext, type ScopeStatus,
 } from '@deir/core';
 import { localToken } from '@deir/server';
 import { activeDomain, openBrowser, readOfficeConfig } from './service.js';
@@ -34,14 +34,37 @@ function policyFromFlags(a: { positionals: string[]; str(n: string): string | un
   return parseBudgetPolicy(raw).policy;
 }
 
+/** "feature checkout: $4.10 in all; limit $10 with approved raises". */
+function featureLine(root: string, slug: string, spend: FeatureSpend | undefined): string {
+  const limit = featureLimit(root, slug);
+  return `feature ${slug}: $${(spend?.usd ?? 0).toFixed(2)} in all; ${limit ? `limit $${limit.limitUsd} with approved raises` : 'unlimited'}`;
+}
+
+/** deir budget --feature <slug> [--json]: one feature's cost in all, by agent and by day. */
+function featureReport(ctx: ProjectContext, slug: string, json: boolean): number {
+  const { root } = ctx.project;
+  if (!hasFeature(root, slug)) throw new UsageError(`no feature "${slug}"`);
+  const spend = spendByFeature(ctx.home, ctx.company.id, ctx.project.id).features.get(slug);
+  if (json) {
+    outJson({ feature: slug, usd: 0, input_tokens: 0, output_tokens: 0, agents: [], days: [], ...spend, limit_usd: featureLimit(root, slug)?.limitUsd ?? null });
+    return 0;
+  }
+  out(featureLine(root, slug, spend));
+  for (const a of spend?.agents ?? []) out(`  ${findAgent(ctx.company, a.agent)?.name ?? a.agent}: $${a.usd.toFixed(2)}`);
+  for (const d of spend?.days ?? []) out(`  ${d.day}: $${d.usd.toFixed(2)}`);
+  return 0;
+}
+
 /**
  * deir budget [--json]: today's and this month's spend, and the budgets ("unlimited" unless capped).
- * deir budget set ...: set an organization's or a project's budget (a human at a terminal only).
+ * deir budget --feature <slug>: what one feature of this project cost.
+ * deir budget set ...: set an organization's, a project's or a feature's budget (a human at a terminal only).
  */
 export function budgetCommand(argv: string[]): number {
   const a = parse(argv, {
     json: { type: 'boolean' }, org: { type: 'string' }, project: { type: 'string' }, monthly: { type: 'string' }, daily: { type: 'string' },
     'agent-daily': { type: 'string' }, 'agent-monthly': { type: 'string' }, clear: { type: 'boolean' },
+    feature: { type: 'string' }, max: { type: 'string' },
   });
   const home = deirHome();
   if (a.positionals[0] === 'set') {
@@ -50,6 +73,17 @@ export function budgetCommand(argv: string[]): number {
       return 3;
     }
     const ctx = tryLoadContext();
+    const feature = a.str('feature');
+    if (feature) {
+      if (!ctx) throw new UsageError('run deir budget set --feature inside the project');
+      if (!hasFeature(ctx.project.root, feature)) throw new UsageError(`no feature "${feature}"`);
+      const word = a.positionals[1];
+      const max = Number(a.str('max'));
+      if (word !== 'unlimited' && !(word === 'limited' && Number.isFinite(max) && max > 0)) throw new UsageError('usage: deir budget set --feature <slug> unlimited | limited --max <usd>');
+      setFeatureBudget(ctx.project.root, feature, word === 'limited' ? max : undefined);
+      out(`feature ${feature}: ${word === 'limited' ? `limit $${max} in all` : 'unlimited'}`);
+      return 0;
+    }
     const projectId = a.str('project');
     // The scope: --org; else the current project's (null when it is standalone); else, for --project,
     // wherever that project is registered.
@@ -79,13 +113,21 @@ export function budgetCommand(argv: string[]): number {
     out(`${org}: budget ${describeBudget(policy)}`);
     return 0;
   }
-  if (a.positionals.length) throw new UsageError('usage: deir budget [--json] | deir budget set ...');
+  if (a.positionals.length) throw new UsageError('usage: deir budget [--feature <slug>] [--json] | deir budget set ...');
   const rows = budgetReport(home);
   const ctx = tryLoadContext();
-  const check = ctx ? checkBudget(home, ctx.company, ctx.project) : null;
+  const slug = a.str('feature');
+  if (slug) {
+    if (!ctx) throw new UsageError('run deir budget --feature inside the project');
+    return featureReport(ctx, slug, a.bool('json'));
+  }
+  const active = ctx ? workingFeature(ctx.project.root, process.cwd()) : undefined;
+  const check = ctx ? checkBudget(home, ctx.company, ctx.project, undefined, active) : null;
+  const byFeature = ctx ? spendByFeature(home, ctx.company.id, ctx.project.id) : null;
   if (a.bool('json')) {
     outJson({
       today: rows,
+      ...(byFeature ? { features: Object.fromEntries(byFeature.features), unlinked_usd: byFeature.unlinked_usd } : {}),
       ...(ctx && check ? { organization: ctx.company.standalone ? null : { id: ctx.company.id, budget: ctx.company.budget }, project: { id: ctx.project.id, budget: projectBudget(home, ctx.company, ctx.project) }, check } : {}),
     });
     return check && !check.ok ? 1 : 0;
@@ -94,6 +136,8 @@ export function budgetCommand(argv: string[]): number {
   if (ctx && check) {
     if (ctx.company.standalone) out('standalone project: no organization budget', scopeLine(`project ${ctx.project.id}`, check.project));
     else out(scopeLine(`organization ${ctx.company.id}`, check.organization), scopeLine(`project ${ctx.project.id}`, check.project));
+    if (active) out(featureLine(ctx.project.root, active, byFeature?.features.get(active)));
+    if (byFeature && byFeature.unlinked_usd >= 0.005) out(`not linked to a feature: $${byFeature.unlinked_usd.toFixed(2)} in all`);
     const caps = { ...(ctx.company.budget.per_agent ?? {}), ...(projectBudget(home, ctx.company, ctx.project).per_agent ?? {}) };
     if (caps.daily_usd !== undefined || caps.monthly_usd !== undefined) out(`per agent: ${describeBudget({ mode: 'unlimited', per_agent: caps }).replace(/^unlimited; /, '')}`);
     if (ctx.company.budgetLegacy || ctx.project.budgetLegacy) {

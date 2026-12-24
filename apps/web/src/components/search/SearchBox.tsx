@@ -1,16 +1,16 @@
 // The header search: type to find organizations, projects, features, sessions and agents you can see, grouped by kind.
 // Ctrl+K (Cmd+K) or "/" focuses it, the arrow keys move through the results, Enter opens one, Escape closes
 // the list. On a phone it is a button that opens the search over the whole screen.
-import { Search, X } from 'lucide-react';
+import { ArrowLeft, Search, X } from 'lucide-react';
 import { flushSync } from 'react-dom';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useDebounced } from '../../hooks/useDebounced';
 import { api, ApiError } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { intlLocale, t, tp } from '../../lib/i18n';
 import { Button } from '../ui/button';
-import { flatHits, GROUP_LABEL, hitPath, hitSubtitle, hitTitle, MAX_QUERY, moveActive, opensSearch, optionId, type SearchAnswer, type SearchHit } from './search-logic';
+import { firstHit, GROUP_LABEL, hitPath, hitSubtitle, hitTitle, MAX_QUERY, moveActive, opensSearch, rowId, searchRows, type SearchAnswer, type SearchHit, type SearchKind, type SearchRow } from './search-logic';
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 // Below Tailwind's sm breakpoint the search opens over the whole screen.
@@ -26,12 +26,15 @@ export function SearchBox() {
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   // Phones: the search covers the screen while open.
   const [overlay, setOverlay] = useState(false);
   const [active, setActive] = useState(-1);
   const [state, setState] = useState<State>({ status: 'idle' });
+  // The kind whose whole list is shown ("Show all"); null shows the best few of each.
+  const [only, setOnly] = useState<SearchKind | null>(null);
   const q = useDebounced(query.trim(), 150);
 
   useEffect(() => {
@@ -41,20 +44,22 @@ export function SearchBox() {
     }
     const ctl = new AbortController();
     setState({ status: 'loading' });
-    api<SearchAnswer>(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctl.signal })
+    api<SearchAnswer>(`/api/search?q=${encodeURIComponent(q)}${only ? `&kind=${only}` : ''}`, { signal: ctl.signal })
       .then((answer) => {
         setState({ status: 'done', answer });
-        setActive(answer.groups.length ? 0 : -1);
+        setActive(firstHit(searchRows(answer.groups, only)));
+        list.current?.scrollTo(0, 0);
       })
       .catch((e: unknown) => {
         if (ctl.signal.aborted) return;
         setState({ status: 'error', message: e instanceof ApiError && e.status === 429 ? t('Too many searches. Wait a moment and try again.') : t('Search is not available right now.') });
       });
     return () => ctl.abort();
-  }, [q]);
+  }, [q, only]);
 
   const groups = state.status === 'done' ? state.answer.groups : [];
-  const hits = useMemo(() => flatHits(groups), [groups]);
+  const rows = useMemo(() => (state.status === 'done' ? searchRows(groups, only) : []), [groups, only, state.status]);
+  const found = groups.reduce((n, g) => n + g.items.length, 0);
 
   // Ctrl+K / Cmd+K anywhere, "/" outside a field.
   useEffect(() => {
@@ -103,26 +108,36 @@ export function SearchBox() {
 
   function go(hit: SearchHit) {
     setQuery('');
+    setOnly(null);
     setOpen(false);
     setOverlay(false);
     input.current?.blur();
     navigate(hitPath(hit));
   }
 
+  function choose(row: SearchRow) {
+    if (row.type === 'hit') go(row.hit);
+    else setOnly(row.type === 'all' ? row.kind : null);
+  }
+
   function onKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       setOpen(true);
-      setActive((i) => moveActive(i, e.key, hits.length));
+      const next = moveActive(active, e.key, rows.length);
+      setActive(next);
+      const row = rows[next];
+      if (row) document.getElementById(rowId(base, row))?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
-      const hit = hits[active] ?? hits[0];
-      if (hit) {
+      const row = rows[active] ?? rows[0];
+      if (row) {
         e.preventDefault();
-        go(hit);
+        choose(row);
       }
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      if (overlay) close(true);
+      if (only && open) setOnly(null);
+      else if (overlay) close(true);
       else if (open && query) setOpen(false);
       else if (query) setQuery('');
       else input.current?.blur();
@@ -131,14 +146,33 @@ export function SearchBox() {
 
   const tooLong = query.trim().length > MAX_QUERY;
   const showList = open && query.trim().length > 0;
-  const activeHit = showList ? hits[active] : undefined;
+  const activeRow = showList ? rows[active] : undefined;
   const standalone = t('Standalone');
   const sessionState = (s: 'working' | 'idle') => (s === 'working' ? t('Working') : t('Idle'));
   let status = '';
   if (tooLong) status = t('Use at most {n} characters.', { n: MAX_QUERY });
   else if (state.status === 'loading' || (query.trim() && query.trim() !== q)) status = t('Searching…');
   else if (state.status === 'error') status = state.message;
-  else if (state.status === 'done' && !hits.length) status = t('No matches for “{query}”.', { query: state.answer.query });
+  else if (state.status === 'done' && !found) status = t('No matches for “{query}”.', { query: state.answer.query });
+
+  /** "Show all" and the way back: rows of the list like the results, so the arrow keys reach them. */
+  const actionRow = (row: SearchRow, label: ReactNode) => {
+    const id = rowId(base, row);
+    const index = rows.findIndex((r) => rowId(base, r) === id);
+    return (
+      <div
+        id={id}
+        role="option"
+        aria-selected={index === active}
+        onMouseDown={(e) => e.preventDefault()}
+        onMouseMove={() => setActive(index)}
+        onClick={() => choose(row)}
+        className={cn('flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium max-sm:py-2.5', index === active ? 'bg-band text-ink' : 'text-ink-2')}
+      >
+        {label}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -170,7 +204,7 @@ export function SearchBox() {
               aria-expanded={showList}
               aria-controls={listId}
               aria-autocomplete="list"
-              aria-activedescendant={activeHit ? optionId(base, activeHit) : undefined}
+              aria-activedescendant={activeRow ? rowId(base, activeRow) : undefined}
               autoComplete="off"
               spellCheck={false}
               enterKeyHint="go"
@@ -179,6 +213,7 @@ export function SearchBox() {
               placeholder={t('Search projects, features, sessions, agents')}
               onChange={(e) => {
                 setQuery(e.target.value);
+                setOnly(null);
                 setOpen(true);
               }}
               onFocus={() => setOpen(true)}
@@ -196,6 +231,7 @@ export function SearchBox() {
           ) : null}
         </div>
         <div
+          ref={list}
           className={cn(
             'z-30 overflow-y-auto rounded-[10px] border border-line bg-surface p-1.5 shadow-card',
             'sm:absolute sm:inset-x-0 sm:top-[calc(100%+6px)] sm:max-h-[min(70vh,520px)]',
@@ -204,9 +240,10 @@ export function SearchBox() {
           )}
         >
           <p role="status" aria-live="polite" className={cn('m-0 px-2.5 py-2 text-[13px] text-muted', status ? '' : 'sr-only')}>
-            {status || (hits.length ? tp(hits.length, '{n} result', '{n} results') : '')}
+            {status || (found ? tp(found, '{n} result', '{n} results') : '')}
           </p>
-          <div id={listId} role="listbox" aria-label={t('Search results')} className={cn('flex flex-col gap-1', status && !hits.length ? 'hidden' : '')}>
+          <div id={listId} role="listbox" aria-label={t('Search results')} className={cn('flex flex-col gap-1', status && !found ? 'hidden' : '')}>
+            {only && !tooLong && found ? actionRow({ type: 'back' }, <><ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />{t('All results')}</>) : null}
             {tooLong
               ? null
               : groups.map((g) => {
@@ -218,12 +255,12 @@ export function SearchBox() {
                         {g.total > g.items.length ? <span className="font-normal normal-case tracking-normal">{t('{shown} of {total}', { shown: g.items.length, total: g.total })}</span> : null}
                       </div>
                       {g.items.map((hit) => {
-                        const index = hits.indexOf(hit);
+                        const index = rows.findIndex((r) => r.type === 'hit' && r.hit === hit);
                         const selected = index === active;
                         return (
                           <div
-                            key={optionId(base, hit)}
-                            id={optionId(base, hit)}
+                            key={rowId(base, { type: 'hit', hit })}
+                            id={rowId(base, { type: 'hit', hit })}
                             role="option"
                             aria-selected={selected}
                             onMouseDown={(e) => e.preventDefault()}
@@ -240,6 +277,8 @@ export function SearchBox() {
                           </div>
                         );
                       })}
+                      {!only && g.total > g.items.length ? actionRow({ type: 'all', kind: g.kind, total: g.total }, t('Show all {n}', { n: g.total })) : null}
+                      {only && g.total > g.items.length ? <p className="m-0 px-2.5 py-2 text-[12px] text-muted">{t('Type more to narrow the list.')}</p> : null}
                     </div>
                   );
                 })}

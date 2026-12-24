@@ -324,4 +324,20 @@ budget: { mode: unlimited, per_agent: { daily_usd: 5 } }      # per-agent caps a
   (`--org <id>`, `--project <id>`, `--agent-daily <usd>`, `--agent-monthly <usd>`; `--project <id> --clear`
   removes a project's budget), a `budget:` in a workspace file, or the office (owners only). Agents cannot:
   the command refuses agent sessions and the guard blocks it and the files.
+- **Each feature's cost.** Spend is linked to the feature the session works on when the hook runs: the one of its
+  worktree or its session, else the project's active feature while that is not done; a sub-agent's spend goes to
+  the same feature. The feature's page shows the cost in all, by agent and by day, and each card on the project
+  page shows its total. `deir budget --feature <slug>` prints the same. Spend with no feature (from before Deir
+  recorded it, or from work outside one) is shown as not linked to a feature, never shared out.
+- **A limit per feature.** Unlimited by default, or the most the whole feature may cost:
+  `deir budget set limited --feature <slug> --max 10`, or **Set a limit** on its page (whoever may set the project's
+  budget). At the limit, work on that feature stops and asks for a `budget` raise like any other cap; other
+  features go on. Setting the limit again starts afresh, without the earlier raises.
+- **How the cost is worked out.** From the tokens in the transcripts, at Anthropic's
+  [list price](https://platform.claude.com/docs/en/about-claude/pricing) of each model, with cache reads, 5-minute and
+  1-hour cache writes, fast mode, US-only inference and web searches at their own rates. It is an estimate of the
+  API price, not your bill: a subscription is not charged per token. If you pay another price, set it in
+  `company.yaml` per model family, in USD per million tokens (`prices: { opus: { input: 3.2, output: 16 } }`).
+  The prices Deir itself used to write there (opus 5/25, sonnet 3/15, haiku 1/5) count as not set. Spend already
+  recorded is not worked out again.
 - The old `per_*_daily_*` keys from earlier v0 files are no longer read; `deir budget` notes them.

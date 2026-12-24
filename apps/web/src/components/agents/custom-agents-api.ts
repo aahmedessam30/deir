@@ -13,6 +13,7 @@ export interface CustomAgent {
   slug: string;
   department: string;
   description: string;
+  runtime: string;
   tier: string;
   tools: string[];
   disallowed_tools: string[];
@@ -29,12 +30,34 @@ export interface AgentFileProblem {
   message: string;
 }
 
+/** Any agent of the organization, built-in or custom, with the AI tool (runtime) and model (tier) it runs on. */
+export interface ExistingAgent {
+  role: string;
+  name: string;
+  department: string;
+  description: string;
+  custom: boolean;
+  runtime: string;
+  tier: string;
+  /** What Deir itself would use, when a person chose the tool or model of this built-in agent. */
+  deir_choice: { runtime: string; tier: string } | null;
+}
+
+/** A project of the organization on this computer: the roles that work in it, and how many sessions may be open. */
+export interface AgentProject {
+  id: string;
+  name: string;
+  agents: string[];
+  open_sessions: number;
+}
+
 export interface CustomAgentsData {
   can_manage: boolean;
   format: string;
   agents: CustomAgent[];
   problems: { file: string; problems: AgentFileProblem[] }[];
-  existing: { role: string; name: string; department: string; description: string; custom: boolean }[];
+  existing: ExistingAgent[];
+  projects: AgentProject[];
   departments: DepartmentInfo[];
   /** The colours and icons a new department can have. */
   colours: string[];
@@ -69,6 +92,7 @@ export interface CheckedAgent {
   name: string;
   description: string;
   department: string;
+  runtime: string;
   tier: string;
   tools: string[];
   disallowedTools: string[];
@@ -84,6 +108,9 @@ export const agentsApi = {
   write: (org: string, body: { answers: Pick<Draft, 'name' | 'job' | 'reads' | 'gives' | 'never' | 'may'>; tool: string; model: string }, signal: AbortSignal) =>
     api<{ text: string }>(`/api/companies/${e(org)}/agents/write`, { method: 'POST', body, signal }),
   fileOf: (org: string, role: string) => api<{ text: string }>(`/api/companies/${e(org)}/agents/${e(role)}/file`),
+  /** The AI tool and model of an agent; null gives a built-in one back to Deir's own choice. */
+  setAi: (org: string, role: string, choice: { tool: string; model: string } | null) =>
+    api<{ agent: Pick<ExistingAgent, 'role' | 'name' | 'runtime' | 'tier' | 'deir_choice'> }>(`/api/companies/${e(org)}/agents/${e(role)}/ai`, { method: 'PUT', body: choice ?? { default: true } }),
   remove: (org: string, role: string) => api<{ ok: true; role: string }>(`/api/companies/${e(org)}/agents/${e(role)}`, { method: 'DELETE' }),
   saveDepartment: (org: string, d: { id?: string; name: string; name_ar: string; colour: string; icon: string }) =>
     api<{ department: DepartmentInfo }>(`/api/companies/${e(org)}/departments`, { method: 'POST', body: d }),

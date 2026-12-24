@@ -296,6 +296,21 @@ export const work: Dictionary = {
   'What should change (optional)': 'ما الذي يجب تغييره (اختياري)',
   'Recorded with the decision; Horus passes it on in chat.': 'يُسجَّل مع القرار، وينقله Horus في المحادثة.',
 
+  // What a work item cost, and its limit
+  'Cost of this item': 'تكلفة هذا العنصر',
+  'Everything the agents spent on this item, estimated from the tokens they used.': 'كل ما أنفقه الوكلاء على هذا العنصر، مقدَّرًا من الرموز التي استخدموها.',
+  '{limit} was set, and raises you approved added {extra}.': 'الحد المحدد {limit}، وأضافت الزيادات المعتمدة {extra}.',
+  'By agent': 'حسب الوكيل',
+  'By day': 'حسب اليوم',
+  'No spend is linked to this item yet. Spend from before Deir linked it to items stays on the project only.': 'لا إنفاق مرتبطًا بهذا العنصر بعد. الإنفاق السابق لربطه بالعناصر يبقى على المشروع فقط.',
+  'Enter a limit above 0.': 'أدخل حدًا أكبر من 0.',
+  'Limit of this item': 'حد هذا العنصر',
+  'Most this item may cost (USD)': 'أقصى تكلفة لهذا العنصر (بالدولار)',
+  'For the whole item, whatever the day or month. The project and organization budgets still apply.': 'للعنصر كله، أيًّا كان اليوم أو الشهر. وتبقى ميزانيتا المشروع والمؤسسة ساريتين.',
+  '{amount} of this project’s spend is not linked to an item: it is from before Deir linked spend to items, or from work outside one.': '{amount} من إنفاق هذا المشروع غير مرتبط بأي عنصر: إما سابق لربط الإنفاق بالعناصر، أو من عمل خارجها.',
+  'Raises the limit of this item': 'يرفع حد هذا العنصر',
+  'Adds {amount} to what the item may cost': 'يضيف {amount} إلى أقصى تكلفة للعنصر',
+
   // Budget editor
   'The daily cap must be a number above 0, or empty.': 'السقف اليومي يجب أن يكون رقمًا أكبر من 0، أو فارغًا.',
   'The daily cap cannot be more than the monthly limit.': 'لا يمكن أن يتجاوز السقف اليومي الحد الشهري.',

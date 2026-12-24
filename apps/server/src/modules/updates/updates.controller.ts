@@ -6,18 +6,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import {
-  allAgents, allProjectRoots, allScopes, asRecord, asString, canProject, installStatus, listCompanies, listSessions, loadContext, orgOf, parseGithubSource, readInstallProblems, readSkillsPr, type Principal, type ProjectContext,
+  allAgents, allProjectRoots, allScopes, asRecord, asString, canProject, installStatus, listCompanies, loadContext, orgOf, parseGithubSource, readInstallProblems, readSkillsPr, type Principal, type ProjectContext,
 } from '@deir/core';
 import { needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
 import { User, type DeirRequest } from '../../common/http/request.js';
+import { openSessions } from '../../common/open-sessions.js';
 import { hasSyncedData, syncKey } from '../../common/synced.js';
 import { SERVER_OPTIONS, type ProjectFileChange, type ServerOptions } from '../../server-options.js';
 
 /** How long one project's comparison is reused: Home asks on every visit and event. The Updates page compares again. */
 const FRESH_MS = 5 * 60_000;
-/** A session with no end and a sign of life this recent may still be open. */
-const SESSION_MS = 12 * 3_600_000;
 
 interface MissingSkill {
   id: string;
@@ -61,7 +60,7 @@ export class UpdatesController {
         org,
         id: entry.id,
         ...this.compare(root, org, entry.id, fresh === '1'),
-        open_sessions: listSessions(root).filter((s) => !s.ended_at && Date.now() - Date.parse(s.last_at) < SESSION_MS).length,
+        open_sessions: openSessions(root),
         can_update: !!this.options.projectUpdates && !req.phone && canProject(user, 'manage_org', org, entry.id),
         can_install: !req.phone && canProject(user, 'swap_capability', org, entry.id),
       });

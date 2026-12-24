@@ -397,6 +397,11 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
                             {laneLabel(f.lane)}
                           </Badge>
                           {f.release ? <Badge className="h-5 text-[11px]">{f.release}</Badge> : null}
+                          {f.spent_usd > 0 ? (
+                            <span className="text-[11px] font-semibold leading-5 tabular-nums text-muted" title={t('Cost of this item')}>
+                              {usd(f.spent_usd)}
+                            </span>
+                          ) : null}
                         </span>
                         {gate ? (
                           <Badge tone="waiting" className="h-5 self-start text-[11px]">
@@ -429,6 +434,9 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
       ) : (
         <EmptyState title={t('No features yet')}>{t('Tell Horus what you need in your Claude Code session. It picks the lane (fix, feature, docs or design) and the work shows up here.')}</EmptyState>
       )}
+      {data.unlinked_spend_usd > 0 ? (
+        <p className="m-0 text-xs text-muted">{t('{amount} of this project’s spend is not linked to an item: it is from before Deir linked spend to items, or from work outside one.', { amount: usd(data.unlinked_spend_usd) })}</p>
+      ) : null}
       <Releases data={data} org={org} project={project} />
     </Card>
   );

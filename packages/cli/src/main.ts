@@ -83,6 +83,7 @@ Work (called by agents and hooks)
   deir staff [list] | enable|disable <department> | add|remove <role>   who works here (humans only to change)
   deir agent list | show <role> | format [--org <id> | --none]   custom agents of the organization (or standalone projects)
   deir agent add --file <agent.md> | --stdin [--replace] | copy <existing> <role> --name <Name> | remove <role>
+  deir agent edit <role> --tool <id> --model <id> | --default   the AI tool and model of any agent (built-in or custom)
                                     humans at a terminal only
   deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
   deir guard set [--local] [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
@@ -94,6 +95,8 @@ Work (called by agents and hooks)
   deir skills find [--query a,b] | proposals [--all] search registries for this project's stack and roles
   deir skills accept <id> --cap <c> --skill <s> | reject <id> | sources [list|add <url>|remove <url>]   humans only
   deir budget [--json]              spend today and this month; budgets ("unlimited" unless capped)
+  deir budget --feature <slug>      what one feature cost: in all, by agent and by day
+  deir budget set --feature <slug> unlimited | limited --max <usd>
   deir budget set unlimited | limited --monthly <usd> [--daily <usd>] [--org <id>] [--project <id>] [--agent-daily <usd>]
                                     humans at a terminal only; a standalone project: --project <id> (no --org)
   deir data status [--json] | import [--dry-run] [--json]   the state database, and the one-time import of the

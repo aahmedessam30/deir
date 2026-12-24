@@ -60,6 +60,7 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/companies/:org/agents',
   'POST /api/companies/:org/agents/write',
   'GET /api/companies/:org/agents/:role/file',
+  'PUT /api/companies/:org/agents/:role/ai',
   'DELETE /api/companies/:org/agents/:role',
   'POST /api/companies/:org/staff',
   // Projects whose agent files or skills are behind (the Updates page)
@@ -104,6 +105,10 @@ export const API_ROUTES: readonly string[] = [
   'PUT /api/projects/:project/budget',
   'DELETE /api/companies/:org/projects/:project/budget',
   'DELETE /api/projects/:project/budget',
+  'GET /api/companies/:org/projects/:project/features/:feature/cost',
+  'GET /api/projects/:project/features/:feature/cost',
+  'PUT /api/companies/:org/projects/:project/features/:feature/budget',
+  'PUT /api/projects/:project/features/:feature/budget',
   // Skills and capabilities
   'GET /api/skills',
   'GET /api/skills/discovery',

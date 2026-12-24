@@ -14,7 +14,6 @@ export const features: Dictionary = {
   'Read the plan': 'قراءة الخطة',
   'See all in Work': 'عرض الكل في العمل',
   // An organization's tabs
-  Overview: 'نظرة عامة',
   'Organization sections': 'أقسام المؤسسة',
   '{n} items wait for you': {
     one: 'عنصر واحد ينتظرك',

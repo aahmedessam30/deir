@@ -73,7 +73,12 @@ describe('the repo has its own skills and flows', () => {
     const human = deir(sb, ['flow', 'use', 'feature', 'repo'], { cwd: repo });
     assert.equal(human.status, 0, human.stderr);
     assert.equal(loadProject(repo).flows?.feature, 'repo');
-    assert.match(deir(sb, ['flow'], { cwd: repo }).stdout, /Feature flow: repo feature, feature-workflow {2}now: repo/);
+    assert.match(human.stdout, /is now This repo's flow only \(repo\)/);
+    // The terminal names the modes as the dashboard does; the old "Merge" wording is gone.
+    const flowOut = deir(sb, ['flow'], { cwd: repo }).stdout;
+    assert.match(flowOut, /Feature flow: repo feature, feature-workflow {2}now: This repo's flow only \(repo\)/);
+    assert.match(flowOut, /merge {2}Both together:/);
+    assert.doesNotMatch(flowOut, /\bMerge\b/);
     assert.ok(isProtectedPath(path.join(repo, '.deir/repo-skills.json')));
   });
 });

@@ -1,8 +1,9 @@
-// On the project page: the clone (remote, branches, last commit), the repo's own flows next to Deir's
-// lanes with the human's choice, and who works here (departments switched on or off for this project).
-import { ExternalLink } from 'lucide-react';
+// On the project's Settings tab: the clone (remote, branches, last commit), and the repo's own flows next to
+// Deir's lanes with the human's choice.
+import { Check, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
-import { workApi, type FlowMode, type ProjectOverview } from '../work/api';
+import { workApi, type FlowComparison, type FlowMode, type ProjectOverview } from '../work/api';
+import { cn } from '../../lib/cn';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardHeader } from '../ui/card';
@@ -76,10 +77,11 @@ export function RepoCard({ data }: { data: ProjectOverview }) {
   );
 }
 
+/** Both first: it is in use until the human chooses, and the usual recommendation for a repo with real rules. */
 const MODES: { mode: FlowMode; label: string; hint: string }[] = [
-  { mode: 'merge', label: 'Merge', hint: "Deir's steps and approvals, done with this repo's tools and rules" },
-  { mode: 'repo', label: "This repo's", hint: 'the repo flow as it is; Deir records it' },
-  { mode: 'deir', label: "Deir's", hint: "Deir's lane only" },
+  { mode: 'merge', label: 'Both together', hint: "Deir's steps and approvals, each step done with this repo's own tools, commands and branch rules." },
+  { mode: 'repo', label: "This repo's flow only", hint: "The agents run the repo's flow from start to end. Deir only records it: the steps, its approvals as gates, the cost." },
+  { mode: 'deir', label: "Deir's lane only", hint: "The agents follow Deir's lane and skip the repo's flow. The repo's other skills still apply." },
 ];
 
 function modeLabel(mode: string): string {
@@ -87,44 +89,124 @@ function modeLabel(mode: string): string {
   return m ? t(m.label) : mode;
 }
 
+/**
+ * The flows choice. One radio group of cards per flow (a native radio group: Tab lands on it, the arrow keys
+ * move the choice), a check on the chosen card. Choosing only marks the change: Save writes it, because
+ * saving renders the agents' files again; Cancel goes back to what is saved.
+ */
 export function FlowsCard({ data, org, project, reload }: { data: ProjectOverview; org: string | null; project: string; reload: () => void }) {
   const flows = data.repo_skills?.flows ?? [];
   const { phone } = useAuth();
-  const [busy, setBusy] = useState<string | null>(null);
   if (!flows.length) return null;
-  async function choose(flow: 'feature' | 'fix', mode: FlowMode) {
-    setBusy(`${flow}:${mode}`);
-    try {
-      await workApi.setFlow(org, project, flow, mode);
-      const label = modeLabel(mode);
-      toast({
-        kind: 'success',
-        text:
-          flow === 'feature'
-            ? t('The agents now follow one feature flow: {mode}. Their files were rendered again.', { mode: label })
-            : t('The agents now follow one issue flow: {mode}. Their files were rendered again.', { mode: label }),
-      });
-      reload();
-    } catch (e) {
-      toast({ kind: 'error', text: errorMessage(e) });
-    } finally {
-      setBusy(null);
-    }
-  }
+  const canChoose = data.can.manage && !phone;
   return (
     <Card>
       <CardHeader title={t('Flows')} note={t('This repo has its own flows. The agents follow one per kind of work, never two: you choose.')} />
       {data.can.manage ? <PhoneNote>{t('Choose the flows from the computer.')}</PhoneNote> : null}
       {flows.map((f) => (
-        <section key={f.flow} className="flex flex-col gap-2.5 border-t border-line pt-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold">{f.flow === 'feature' ? t('Feature flow') : t('Issue flow (fix lane)')}</span>
-            <span className="font-mono text-xs text-muted">{f.repo.join(', ')}</span>
-            <Badge tone={f.decided ? 'done' : 'waiting'}>{f.decided ? t('chosen: {mode}', { mode: modeLabel(f.mode) }) : t('default: {mode}, not chosen yet', { mode: modeLabel(f.mode) })}</Badge>
-            <span className="text-xs text-muted">{t('recommended: {mode}', { mode: modeLabel(f.recommended) })}</span>
-          </div>
-          <div className="grid gap-3 text-[13px] sm:grid-cols-2">
-            <div>
+        <FlowSection key={f.flow} f={f} canChoose={canChoose} org={org} project={project} reload={reload} />
+      ))}
+    </Card>
+  );
+}
+
+function FlowSection({ f, canChoose, org, project, reload }: { f: FlowComparison; canChoose: boolean; org: string | null; project: string; reload: () => void }) {
+  const [pending, setPending] = useState<FlowMode | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Open while nothing is chosen yet, so the comparison is read before the first choice.
+  const [compareOpen, setCompareOpen] = useState(!f.decided);
+  const saved = f.decided ? f.mode : null;
+  const changed = pending !== null && pending !== saved;
+  const checked = changed ? pending : saved;
+  const legend = f.flow === 'feature' ? t('Choose the feature flow') : t('Choose the issue flow');
+  async function save() {
+    if (!pending) return;
+    setBusy(true);
+    try {
+      await workApi.setFlow(org, project, f.flow, pending);
+      const label = modeLabel(pending);
+      toast({
+        kind: 'success',
+        text:
+          f.flow === 'feature'
+            ? t('The agents now follow one feature flow: {mode}. Their files were rendered again.', { mode: label })
+            : t('The agents now follow one issue flow: {mode}. Their files were rendered again.', { mode: label }),
+      });
+      setPending(null);
+      reload();
+    } catch (e) {
+      toast({ kind: 'error', text: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="flex flex-col gap-3 border-t border-line pt-3.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="m-0 font-sans text-[15px] font-semibold">{f.flow === 'feature' ? t('Feature flow') : t('Issue flow (fix lane)')}</h3>
+        <span dir="ltr" className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{f.repo.join(', ')}</span>
+        {f.decided ? null : <Badge tone="waiting">{t('Not chosen yet')}</Badge>}
+      </div>
+      <fieldset className="m-0 min-w-0 border-0 p-0">
+        <legend className="sr-only">{legend}</legend>
+        <div className="grid gap-2 md:grid-cols-3">
+          {MODES.map((o) => {
+            const on = checked === o.mode;
+            const disabled = !canChoose || busy;
+            return (
+              <label
+                key={o.mode}
+                className={cn(
+                  'relative flex min-w-0 flex-col gap-1.5 rounded-btn border p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-lapis',
+                  on ? 'border-lapis bg-lapis-bg shadow-[inset_0_0_0_1px_var(--lapis)]' : 'border-line bg-surface',
+                  disabled ? 'cursor-default' : !on && 'cursor-pointer hover:border-line-strong',
+                )}
+              >
+                <input type="radio" name={`flow-${f.flow}`} value={o.mode} checked={on} disabled={disabled} onChange={() => setPending(o.mode)} className="sr-only" />
+                <span className="flex items-start gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className={cn('mt-px flex size-[18px] flex-none items-center justify-center rounded-full border', on ? 'border-lapis bg-lapis text-on-lapis' : 'border-line-strong bg-surface')}
+                  >
+                    {on ? <Check size={12} strokeWidth={3} /> : null}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={cn('text-sm font-semibold', on ? 'text-lapis-ink' : 'text-ink')}>{t(o.label)}</span>
+                    {o.mode === f.recommended ? (
+                      <Badge tone="done" className="h-5 text-[11px]">
+                        {t('Recommended')}
+                      </Badge>
+                    ) : null}
+                  </span>
+                </span>
+                <span className="ps-[28px] text-xs leading-[18px] text-muted">{t(o.hint)}</span>
+                {!f.decided && f.mode === o.mode ? <span className="ps-[28px] text-xs font-semibold text-gold-ink">{t('In use until you choose')}</span> : null}
+                {changed && saved === o.mode ? <span className="ps-[28px] text-xs font-semibold text-muted">{t('In use until you save')}</span> : null}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      {changed ? (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-btn bg-gold-bg px-3 py-2.5 text-[13px] text-gold-ink">
+          <span className="min-w-0 flex-[1_1_240px]">
+            <b className="font-semibold">{t('Not saved yet: {mode}.', { mode: modeLabel(pending) })}</b> {t("Saving renders the agents' files again.")}
+          </span>
+          <span className="flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void save()}>
+              {busy ? t('Saving…') : t('Save')}
+            </Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setPending(null)}>
+              {t('Cancel')}
+            </Button>
+          </span>
+        </div>
+      ) : null}
+      <details open={compareOpen} onToggle={(e) => setCompareOpen(e.currentTarget.open)} className="text-[13px]">
+        <summary className="cursor-pointer select-none font-semibold text-ink-2">{t('Compare the two flows')}</summary>
+        <div className="mt-2.5 flex flex-col gap-2.5">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
               <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{t('This repo')}</div>
               <ul className="m-0 flex list-disc flex-col gap-0.5 ps-4">
                 {f.repo_strengths.map((x) => (
@@ -132,7 +214,7 @@ export function FlowsCard({ data, org, project, reload }: { data: ProjectOvervie
                 ))}
               </ul>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("Deir's lane")}</div>
               <ul className="m-0 flex list-disc flex-col gap-0.5 ps-4">
                 {f.deir_strengths.map((x) => (
@@ -141,27 +223,9 @@ export function FlowsCard({ data, org, project, reload }: { data: ProjectOvervie
               </ul>
             </div>
           </div>
-          <p className="m-0 text-[13px] text-muted">{f.reason}</p>
-          {data.can.manage && !phone ? (
-            <div className="flex flex-wrap gap-2" role="group" aria-label={f.flow === 'feature' ? t('Choose the feature flow') : t('Choose the issue flow')}>
-              {MODES.map((m) => (
-                <Button
-                  key={m.mode}
-                  size="sm"
-                  variant={f.decided && f.mode === m.mode ? 'primary' : 'secondary'}
-                  title={t(m.hint)}
-                  aria-pressed={f.decided && f.mode === m.mode}
-                  disabled={busy !== null}
-                  onClick={() => void choose(f.flow, m.mode)}
-                >
-                  {t(m.label)}
-                  {m.mode === f.recommended ? ` (${t('recommended')})` : ''}
-                </Button>
-              ))}
-            </div>
-          ) : null}
-        </section>
-      ))}
-    </Card>
+          <p className="m-0 text-muted">{f.reason}</p>
+        </div>
+      </details>
+    </section>
   );
 }

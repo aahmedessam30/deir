@@ -116,9 +116,12 @@ export function createRouter() {
             { path: '/orgs/:org', element: page(Organization) },
             { path: '/orgs/:org/work', element: page(Organization) },
             { path: '/orgs/:org/projects/:project', element: page(Project) },
+            // The project's Team and Settings tabs; any other last segment shows its Overview.
+            { path: '/orgs/:org/projects/:project/:tab', element: page(Project) },
             { path: '/orgs/:org/projects/:project/features/:feature', element: page(FeatureFlow) },
             { path: '/projects/new', element: <ComputerOnly>{page(AddProject)}</ComputerOnly> },
             { path: '/projects/:project', element: page(Project) },
+            { path: '/projects/:project/:tab', element: page(Project) },
             { path: '/projects/:project/features/:feature', element: page(FeatureFlow) },
             { path: '/work', element: page(Work) },
             { path: '/work/:org/:project/:feature', element: page(FeaturePage) },

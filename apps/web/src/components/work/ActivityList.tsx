@@ -43,7 +43,8 @@ export function ActivityList({ events, showWhere = true, byDay = false }: { even
           <time dateTime={e.at} title={relativeTime(e.at)} className="font-mono text-xs text-muted">
             {clock(e.at)}
           </time>
-          <span className="min-w-0">
+          {/* A long file path breaks anywhere rather than run past the card on a phone. */}
+          <span className="min-w-0 [overflow-wrap:anywhere]">
             <b className="font-semibold">{eventActor(e)}</b> {eventText(e)}
           </span>
           {showWhere ? (

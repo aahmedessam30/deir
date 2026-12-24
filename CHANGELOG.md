@@ -6,6 +6,28 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **What each feature cost.** Every spend is now linked to the feature that was worked on, sub-agents included. The
+  feature's page shows its cost in all, by agent and by day, the project page shows it on each card, and
+  `deir budget --feature <slug>` prints it. Earlier spend is shown as not linked to a feature. A linked server gets
+  the feature too, once it runs this version.
+- **A limit per feature.** Unlimited by default, or the most the whole feature may cost, set on its page or with
+  `deir budget set limited --feature <slug> --max <usd>` by whoever may set the project's budget. At the limit, work on
+  that feature stops and asks for a raise, as with every other budget.
+
+### Changed
+
+- The template's `company.yaml` no longer lists model prices: Deir knows the list price of each model. Prices you
+  edited are kept; the ones Deir wrote there itself are replaced by the list prices.
+
+### Fixed
+
+- **Spend is worked out at the right prices.** Each model has its own price (one price per tier made Opus 5.5 and
+  5.6 too expensive and Fable too cheap), cache reads use the model's own rate, a cache write kept for an hour costs
+  2x input instead of 1.25x, and fast mode, US-only inference and web searches count. A message whose lines arrive around
+  a hook is counted once, with its final output. Spend already recorded is not changed.
+
 ## 0.2.0 - 2026-12-24
 
 After updating, open the dashboard's Updates page (or run `deir sync --all`) to bring the agent files of your projects

@@ -182,7 +182,8 @@ gate states (never the agents' notes) when the server lists `feature.progress` i
 `GET /api/sync/projects`; an older server gets the summary fields only. In the same way, a server that lists `heavy.lock` gets each project's heavy lock: the holder's label (the feature, or a
 fixed word such as `terminal`), its session, since when, and how many wait; never the command, branch, commit or
 lock file. A lock in use is sent again every minute, so after three minutes without news the board marks it as
-the last known state. The first link also sends the laptop's earlier
+the last known state. A server that lists `spend.feature` also gets the feature each spend belongs to; spend sent before that
+stays not linked to a feature there. A feature's limit stays on the laptop. The first link also sends the laptop's earlier
 history. Revoking the laptop on the server stops sync at once; the laptop keeps what was waiting, so linking
 it again sends nothing twice. API: `POST /api/sync/push`, `GET /api/sync/pull?cursor=`, `GET /api/sync/stream`
 (device token only) on the server; `GET /api/sync/status` on the laptop.
@@ -217,7 +218,8 @@ Only owners approve budget raises.
 
 The rules are one table in `packages/core/src/permissions.ts` (`can`, `canProject`, `canDecide`, `roleAllows`); the Members
 page draws the same table, sent with `GET /api/companies/<org>/members` as `roleTable`. Setting budgets is
-`PUT /api/companies/<org>/budget` and `PUT|DELETE /api/companies/<org>/projects/<id>/budget`.
+`PUT /api/companies/<org>/budget`, `PUT|DELETE /api/companies/<org>/projects/<id>/budget` and
+`PUT .../projects/<id>/features/<slug>/budget` (`{ "mode": "limited", "max_usd": 10 }`); `GET .../features/<slug>/cost` reads a feature's cost.
 
 - **Rank.** The order above is the rank. Nobody sees or revokes the devices of someone ranked above them.
 - **Invites.** Owners invite with any role. Admins invite with any role but owner.

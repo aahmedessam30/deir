@@ -7,7 +7,7 @@ import { homeDb, projectKey, type Database } from './db/database.js';
 import { importOnce } from './db/legacy-import.js';
 import { deirHome, projectPaths } from './paths.js';
 import { ensureDir, nowIso, readJson, slugify, writeText } from './util/fs.js';
-import { asArray, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
+import { asArray, asNumber, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { eventStore } from './events.js';
 import { setActiveFeature } from './project.js';
 import type { AcVerdict, AgentProgress, FeatureStatus, GateState, Layer, RunState, WorkKind } from './types.js';
@@ -53,6 +53,8 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if (preview && /^https?:\/\//.test(preview)) s.preview_url = preview;
   const pause = optString(r.pause_after);
   if (pause) s.pause_after = pause;
+  const max = asNumber(asRecord(r.budget).max_usd);
+  if (max > 0) s.budget = { max_usd: max, set_at: asString(asRecord(r.budget).set_at) };
   if (isRecord(r.run)) s.run = parseRun(r.run);
   return s;
 }
@@ -170,6 +172,15 @@ export function updateFeature(root: string, slug: string, change: (s: FeatureSta
     change(s);
     saveFeature(root, s);
     return s;
+  });
+}
+
+/** Set the most a feature may cost in all (undefined: unlimited). Raises approved before this no longer count. */
+export function setFeatureBudget(root: string, slug: string, maxUsd: number | undefined): FeatureStatus {
+  if (maxUsd !== undefined && !(Number.isFinite(maxUsd) && maxUsd > 0)) throw new Error('the limit must be a number above 0');
+  return updateFeature(root, slug, (s) => {
+    if (maxUsd === undefined) delete s.budget;
+    else s.budget = { max_usd: maxUsd, set_at: nowIso() };
   });
 }
 

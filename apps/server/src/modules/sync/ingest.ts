@@ -97,6 +97,8 @@ const SCHEMAS: Record<SyncKind, Record<string, (x: unknown) => boolean>> = {
   spend: {
     seq: seq, day: (x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x), at: iso, agent: nonEmpty(80), usd: money,
     input_tokens: count, output_tokens: count, source: nonEmpty(80), session: optId,
+    // spend.feature (optional: older laptops do not send it)
+    feature: optId,
   },
   // heavy.lock: the laptop's heavy lock of a project, never its command
   heavy: { at: iso, holder: lockHolder, waiting: count },
@@ -189,9 +191,9 @@ function apply(db: Database, home: string, user: Principal, device: SyncDevice, 
     }
     case 'spend': {
       const n = db.run(
-        'INSERT OR IGNORE INTO ledger_entries (day, at, company, project, agent, usd, input_tokens, output_tokens, source, session, user_id, device_id, origin_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO ledger_entries (day, at, company, project, agent, usd, input_tokens, output_tokens, source, session, feature, user_id, device_id, origin_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         p.day as string, p.at as string, item.org ?? '', item.project, p.agent as string, p.usd as number, p.input_tokens as number, p.output_tokens as number,
-        p.source as string, nul(p.session), user.id, device.id, p.seq as number,
+        p.source as string, nul(p.session), nul(p.feature), user.id, device.id, p.seq as number,
       );
       return n ? 'applied' : 'duplicate';
     }

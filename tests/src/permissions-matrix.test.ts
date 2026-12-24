@@ -92,6 +92,7 @@ const writes = (): Case[] => [
       { method: 'POST', url: `${p}/heavy/release${q}`, allowed: PROJECT_MANAGE },
       { method: 'PUT', url: `${p}/budget${q}`, body: {}, allowed: PROJECT_BUDGET, allowedStatus: 400 },
       { method: 'DELETE', url: `${p}/budget${q}`, allowed: PROJECT_BUDGET },
+      { method: 'PUT', url: `${p}/features/contact-form/budget${q}`, body: {}, allowed: PROJECT_BUDGET, allowedStatus: 400 },
       { method: 'POST', url: `${p}/members${q}`, body: { email: 'nobody@example.com', role: 'viewer' }, allowed: PROJECT_MANAGE, allowedStatus: 404 },
       { method: 'DELETE', url: `${p}/members/u-nobody${q}`, allowed: PROJECT_MANAGE, allowedStatus: 404 },
       { method: 'POST', url: `${p}/capabilities/docs/swap${q}`, body: {}, allowed: PROJECT_SWAP, allowedStatus: 400 },
@@ -112,6 +113,7 @@ const reads: Case[] = [
   { method: 'GET', url: P, allowed: PROJECT_READ },
   { method: 'GET', url: `${P}/members`, allowed: PROJECT_READ },
   { method: 'GET', url: `${P}/capabilities`, allowed: PROJECT_READ },
+  { method: 'GET', url: `${P}/features/contact-form/cost`, allowed: PROJECT_READ },
   { method: 'GET', url: `${S}/members${Q}`, allowed: PROJECT_READ },
 ];
 

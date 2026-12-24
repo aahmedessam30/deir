@@ -121,8 +121,10 @@ export interface BudgetPolicy {
   per_agent?: AgentCaps;
 }
 
-/** USD per million tokens, per model tier. Used to estimate spend from transcripts. */
-export type PriceTable = Record<ModelTier, { input: number; output: number }>;
+/** A model family with its own price. */
+export type PriceFamily = ModelTier | 'fable';
+/** The organization's own prices (USD per million tokens). A family that is not here has Anthropic's list price of each model. */
+export type PriceTable = Partial<Record<PriceFamily, { input: number; output: number }>>;
 
 export interface Company {
   /** Organization id; "" for the workspace scope of standalone projects (see `standalone`). */
@@ -291,6 +293,8 @@ export interface FeatureStatus {
   preview_url?: string;
   /** The step after which the work stops until the human says to go on ("deir feature pause --after spec"). */
   pause_after?: string;
+  /** The most this item may cost in all, and when the human set it; absent = unlimited. */
+  budget?: { max_usd: number; set_at: string };
   /** The runner's record of the tests-first loop (see runner.ts); absent until QA records the first tests. */
   run?: RunState;
   created_at: string;

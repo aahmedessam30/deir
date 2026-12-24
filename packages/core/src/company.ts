@@ -5,18 +5,13 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { deirHome, homePaths, templatesDir } from './paths.js';
 import { parseYaml, readText, readYaml, writeText, writeYaml } from './util/fs.js';
-import { asArray, asBool, asNumber, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
+import { asArray, asBool, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
 import { agentSlug, CUSTOM_DEPARTMENT, loadCustomAgentFiles, type CustomAgentProblem } from './agent-file.js';
 import { readOrgDepartments } from './org-departments.js';
 import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
-import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, PriceTable, RuntimeId } from './types.js';
+import { ownPrices } from './prices.js';
+import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, RuntimeId } from './types.js';
 import { RUNTIMES } from './types.js';
-
-export const DEFAULT_PRICES: PriceTable = {
-  opus: { input: 5, output: 25 },
-  sonnet: { input: 3, output: 15 },
-  haiku: { input: 1, output: 5 },
-};
 
 /** A parsed agent card: frontmatter fields and body. */
 export interface AgentCard {
@@ -145,15 +140,6 @@ export function setCompanyBudget(org: string, budget: BudgetPolicy, home: string
   writeText(file, doc.toString({ lineWidth: 0 }));
 }
 
-function loadPrices(v: unknown): PriceTable {
-  const p = asRecord(v);
-  const one = (tier: ModelTier) => {
-    const t = asRecord(p[tier]);
-    return { input: asNumber(t.input, DEFAULT_PRICES[tier].input), output: asNumber(t.output, DEFAULT_PRICES[tier].output) };
-  };
-  return { opus: one('opus'), sonnet: one('sonnet'), haiku: one('haiku') };
-}
-
 /** Load a company: its company.yaml, the template's departments and cards, and roster.yaml overrides. */
 export function loadCompany(org: string, home: string = deirHome()): Company {
   const dir = homePaths(home).company(org);
@@ -237,7 +223,7 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
     budget: budget.policy,
     ...(budget.legacy ? { budgetLegacy: true } : {}),
     ...(opts.standalone ? { standalone: true } : {}),
-    prices: loadPrices(cfg.prices),
+    prices: ownPrices(cfg.prices),
     departments,
     ...(customProblems.length ? { customAgentProblems: customProblems } : {}),
     dir,

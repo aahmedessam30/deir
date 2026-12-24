@@ -7,7 +7,7 @@ import {
   stackCard,
   allAgents, allScopes, can, canProject, cents, checkBudget, describeBudget, doneTimes, featureState, findAgent, forecastStopDay, gitOwnerOf, listApprovals,
   listCompanies, listFeatures, listProjects, listReleases, loadCompany, loadContext, listSessions, loadFeature, loadRelease, projectPaths, recentEvents, remoteWebUrl, roleIn,
-  roleInProject, shippedFeatures, spendIndex, workSpansOf, UNLIMITED, loadScope, type Company, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry,
+  roleInProject, shippedFeatures, spendByFeature, spendIndex, workSpansOf, UNLIMITED, loadScope, type Company, type DeirEvent, type Principal, type ProjectContext, type ProjectEntry, type ProjectFeatureSpend,
 } from '@deir/core';
 
 import { hasSyncedData, recentSyncedEvents, syncedApprovals, syncedFeatures, syncedReleases, syncedEvents, syncedSessions, syncedSource, syncKey, type SyncedSource } from './synced.js';
@@ -49,6 +49,11 @@ export function spendOf(home: string, server: boolean): SpendMap {
     if (!synced.has(key)) synced.set(key, hasSyncedData(home, key));
     return synced.get(key)!;
   });
+}
+
+/** A project's spend by feature. Of a synced project on a server, what its laptops sent. */
+export function featureSpendOf(home: string, org: string | null, project: string, synced: boolean): ProjectFeatureSpend {
+  return spendByFeature(home, org ?? '', project, synced ? (e) => !!e.device_id : undefined);
 }
 
 function agentName(company: Company | null, role: string): string {

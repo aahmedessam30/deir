@@ -210,6 +210,18 @@ for (const server of ['sqlite', ...SERVERS] as const) {
       assert.deepEqual([readSetting(sb.deirHome, 'after'), readSetting(sb.deirHome, 'cut')], [1, undefined]);
     });
 
+    it('a connection dropped while a statement runs fails that statement at once', { skip: server === 'sqlite' }, () => {
+      const d = db();
+      const started = Date.now();
+      assert.throws(() => d.transaction(() => {
+        const drop = `import { dropConnections } from ${JSON.stringify(new URL('./databases.js', import.meta.url).href)}; setTimeout(() => dropConnections('${server}', '${made!.name}'), 500);`;
+        spawn(process.execPath, ['--input-type=module', '-e', drop], { stdio: 'ignore' });
+        d.get(server === 'mysql' ? 'SELECT SLEEP(25) AS x' : 'SELECT CAST(pg_sleep(25) AS TEXT) AS x');
+      }), /lost/);
+      assert.ok(Date.now() - started < 20_000);
+      assert.equal(readSetting(sb.deirHome, 'after'), 1);
+    });
+
     it('deir data connect --copy brings a SQLite database along: every row, ids go on where they were, the file untouched; a full database is refused', { skip: server === 'sqlite' }, () => {
       const from = sandbox();
       const own = newDatabase(server as 'postgres');
@@ -256,5 +268,20 @@ it('a server that takes the connection and never answers fails in seconds, not f
     assert.ok(Date.now() - started < 15_000);
   } finally {
     silent.close();
+  }
+});
+
+it('a server that takes the connection and closes it, as one does while it restarts, fails at once', async () => {
+  // In a process of its own: this one waits for the answer.
+  const closing = spawn(process.execPath, ['-e', "require('net').createServer((s) => s.end()).listen(0, '127.0.0.1', function () { console.log(this.address().port); })"], { stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    const port = await new Promise<string>((resolve) => closing.stdout.once('data', (d) => resolve(String(d).trim())));
+    for (const [driver, title] of [['postgres', 'Postgres'], ['mysql', 'MySQL']]) {
+      const started = Date.now();
+      assert.throws(() => new Database(parseDatabaseUrl(`${driver}://sam:${SECRET}@127.0.0.1:${port}/deir`)), new RegExp(`cannot open the ${title} database on 127\\.0\\.0\\.1`));
+      assert.ok(Date.now() - started < 15_000, driver);
+    }
+  } finally {
+    closing.kill();
   }
 });

@@ -60,9 +60,13 @@ let connection: Connection | undefined;
 let inTransaction = false;
 let refused: { until: number; error: Failure } | undefined;
 
-function drop(c: Connection | undefined): void {
+function forget(c: Connection | undefined): void {
   if (c && c === connection) connection = undefined;
   if (!connection) inTransaction = false;
+}
+
+function drop(c: Connection | undefined): void {
+  forget(c);
   c?.destroy();
 }
 
@@ -165,8 +169,9 @@ async function connectMysql(): Promise<Connection> {
     end: () => new Promise<void>((resolve) => client.end(() => resolve())),
     destroy: () => client.destroy(),
   };
-  client.on('error', () => drop(c));
-  client.on('end', () => drop(c));
+  // Not destroyed here: mysql2 then never fails the statement that is waiting for its answer.
+  client.on('error', () => forget(c));
+  client.on('end', () => forget(c));
   try {
     await new Promise<void>((resolve, reject) => client.connect((e) => (e ? reject(e) : resolve())));
     // Text compares by its characters (case counts), || joins text, a value that does not fit is an error, and a

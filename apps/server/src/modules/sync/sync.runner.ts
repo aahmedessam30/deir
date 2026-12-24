@@ -205,8 +205,13 @@ export class SyncRunner {
   async #streamLoop(): Promise<void> {
     let drops = 0;
     while (!this.#stopped) {
-      const link = linkStatus(this.#home);
-      if (!link.linked) {
+      let link: ReturnType<typeof linkStatus> | undefined;
+      try {
+        link = linkStatus(this.#home);
+      } catch {
+        // the database does not answer now: look again later
+      }
+      if (!link?.linked) {
         await this.#pause(CYCLE_MS);
         continue;
       }
@@ -219,7 +224,11 @@ export class SyncRunner {
         drops = 0;
       } catch (e) {
         if (e instanceof TransportError && e.status === 401 && isTokenRefusal(e.code)) {
-          this.#failed(e);
+          try {
+            this.#failed(e);
+          } catch {
+            // not recorded now; the next cycle gets the same refusal and records it
+          }
           continue;
         }
         drops++;

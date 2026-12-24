@@ -35,7 +35,7 @@ export function acknowledge(db: Database, deviceId: string, cursor: number, now 
   db.transaction(() => {
     db.run(
       `INSERT INTO sync_cursors (device_id, stream, cursor, updated_at) VALUES (?, 'down', ?, ?)
-       ON CONFLICT (device_id, stream) DO UPDATE SET cursor = MAX(cursor, excluded.cursor), updated_at = excluded.updated_at`,
+       ON CONFLICT (device_id, stream) DO UPDATE SET cursor = CASE WHEN excluded.cursor > sync_cursors.cursor THEN excluded.cursor ELSE sync_cursors.cursor END, updated_at = excluded.updated_at`,
       deviceId, cursor, new Date(now).toISOString(),
     );
     cleanDown(db);

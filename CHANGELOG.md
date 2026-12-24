@@ -26,6 +26,10 @@ Every notable change to Deir is recorded here. The format follows
   adds rules for this computer in `.deir/local.yaml`, which git never gets and which holds in every worktree. They can
   only be stricter: more protected branches, more rules on, more refusals. `deir guard show`, the project page and each
   refusal say who set a rule: Deir's default, the team or this computer. Existing `guard:` blocks work as before.
+- **Postgres or MySQL instead of SQLite, if you want one.** SQLite stays the default and nothing changes for it. For a
+  team server, `deir data connect` (or `DEIR_DATABASE_URL` in a container) keeps Deir's state in a Postgres or MySQL
+  database, and `deir data connect --copy` brings the rows of `deir.db` along, leaving the file as it was. The address
+  is asked for, kept private to you, and out of the agents' reach. See [The database](docs/database.md).
 
 ### Changed
 

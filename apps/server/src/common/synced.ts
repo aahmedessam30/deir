@@ -97,7 +97,7 @@ export function syncedSource(home: string, key: string, serverCopy: boolean): Sy
        SELECT user_id, device_id, at FROM events WHERE project = ? AND device_id IS NOT NULL
        UNION ALL SELECT user_id, device_id, last_at FROM work_sessions WHERE project = ? AND device_id IS NOT NULL
        UNION ALL SELECT user_id, device_id, updated_at FROM features WHERE project = ? AND device_id IS NOT NULL
-     ) GROUP BY user_id, device_id`,
+     ) sent GROUP BY user_id, device_id`,
     key, key, key,
   );
   const people = [...new Set(rows.map((r) => r.user_id))].map((id) => getUser(id, home)?.name ?? id).sort();

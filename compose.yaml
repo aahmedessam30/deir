@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     environment:
       DEIR_TRUST_PROXY: "1"   # trust Caddy's X-Forwarded-* headers (secure cookies, the client's address)
+      # Postgres or MySQL instead of /data/deir.db (docs/database.md):
+      # DEIR_DATABASE_URL: ${DEIR_DATABASE_URL}
     volumes:
       - deir-data:/data       # deir.db, avatars and logs
     read_only: true

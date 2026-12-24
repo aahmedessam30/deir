@@ -508,6 +508,9 @@ export function allProjectRoots(home: string, scopes: (string | null)[]): { org:
   return out;
 }
 
+const PUT_ACTIVE = `INSERT INTO active_features (project, feature, updated_at) VALUES (?, ?, ?)
+  ON CONFLICT (project) DO UPDATE SET feature = excluded.feature, updated_at = excluded.updated_at`;
+
 /** The active feature's database and key, with the old .deir/local/active.json imported once. */
 function activeScope(root: string): { db: Database; project: string } {
   const db = homeDb(deirHome());
@@ -515,7 +518,7 @@ function activeScope(root: string): { db: Database; project: string } {
   importOnce(db, 'active_feature', project, projectPaths(root).active, (file) => {
     const feature = optString(asRecord(readJson(file, {})).feature);
     if (!feature) return 0;
-    db.run('INSERT OR REPLACE INTO active_features (project, feature, updated_at) VALUES (?, ?, ?)', project, feature, new Date().toISOString());
+    db.run(PUT_ACTIVE, project, feature, new Date().toISOString());
     return 1;
   });
   return { db, project };
@@ -530,7 +533,7 @@ export function activeFeature(root: string): string | undefined {
 /** Set the active feature. */
 export function setActiveFeature(root: string, slug: string): void {
   const { db, project } = activeScope(root);
-  db.run('INSERT OR REPLACE INTO active_features (project, feature, updated_at) VALUES (?, ?, ?)', project, slug, new Date().toISOString());
+  db.run(PUT_ACTIVE, project, slug, new Date().toISOString());
 }
 
 /** Write the .deir/.gitignore that keeps machine-local files out of git. */

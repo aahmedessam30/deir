@@ -29,6 +29,40 @@ const appendOnly = (table: string, kind: string, rowKey: string, project: string
       INSERT INTO sync_outbox (kind, project, row_key, created_at) VALUES ('${kind}', ${project}, ${rowKey}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;`;
 
+// The same triggers for Postgres and MySQL. [table, kind, project, row key, replaces a waiting row]
+const TRIGGERS: [string, string, string, string, boolean][] = [
+  ['work_sessions', 'session', 'NEW.project', 'NEW.id', true],
+  ['features', 'feature', 'NEW.project', 'NEW.slug', true],
+  ['approvals', 'approval', 'NEW.project', 'NEW.id', true],
+  ['events', 'event', 'NEW.project', 'CAST(NEW.id AS CHAR(20))', false],
+  ['ledger_entries', 'spend', "CONCAT(NEW.company, '/', NEW.project)", 'CAST(NEW.seq AS CHAR(20))', false],
+];
+
+const postgresTriggers = TRIGGERS.flatMap(([table, kind, project, rowKey, changes]) => {
+  const key = rowKey.replace('CHAR(20)', 'TEXT');
+  return [
+    `CREATE FUNCTION sync_${table}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.device_id IS NULL AND ${SYNCED} THEN
+        ${changes ? `DELETE FROM sync_outbox WHERE kind = '${kind}' AND project = ${project} AND row_key = ${key} AND status IN ('pending', 'held');` : ''}
+        INSERT INTO sync_outbox (kind, project, row_key, created_at)
+          VALUES ('${kind}', ${project}, ${key}, to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
+      END IF;
+      RETURN NULL;
+    END $$`,
+    `CREATE TRIGGER sync_${table} AFTER INSERT${changes ? ' OR UPDATE' : ''} ON ${table} FOR EACH ROW EXECUTE FUNCTION sync_${table}()`,
+  ];
+});
+
+const mysqlTriggers = TRIGGERS.flatMap(([table, kind, project, rowKey, changes]) =>
+  (changes ? ['insert', 'update'] : ['insert']).map((when) => `CREATE TRIGGER sync_${table}_${when} AFTER ${when.toUpperCase()} ON ${table} FOR EACH ROW BEGIN
+      IF NEW.device_id IS NULL AND ${SYNCED.replace('key =', '`key` =')} THEN
+        ${changes ? `DELETE FROM sync_outbox WHERE kind = '${kind}' AND project = ${project} AND row_key = ${rowKey} AND status IN ('pending', 'held');` : ''}
+        INSERT INTO sync_outbox (kind, project, row_key, created_at)
+          VALUES ('${kind}', ${project}, ${rowKey}, CONCAT(LEFT(DATE_FORMAT(UTC_TIMESTAMP(3), '%Y-%m-%dT%H:%i:%s.%f'), 23), 'Z'));
+      END IF;
+    END`),
+);
+
 const originColumns = (table: string) => `
     ALTER TABLE ${table} ADD COLUMN user_id TEXT;
     ALTER TABLE ${table} ADD COLUMN device_id TEXT;
@@ -99,4 +133,5 @@ export const m0008Sync: Migration = {
     ) STRICT;
     CREATE INDEX sync_audit_notify ON sync_audit (notify_user_id, at);
   `,
+  triggers: { postgres: postgresTriggers, mysql: mysqlTriggers },
 };

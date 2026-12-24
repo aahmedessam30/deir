@@ -1,7 +1,7 @@
 // Installs the packed npm package into a throwaway prefix and checks that it runs: "deir --version",
 // "deir --help", and "deir office" answering /api/health. Nothing outside a temporary folder is touched.
 //   node scripts/smoke-npm.mjs [<tarball>] [--port 4590]
-import { execSync, spawn } from 'node:child_process';
+import { execSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,6 +40,11 @@ try {
   console.log(`deir --version: ${shown}`);
   if (!run(`${q(bin)} --help`, { env, cwd: tmp }).includes('deir init')) throw new Error('deir --help does not list "deir init"');
   console.log('deir --help: ok');
+
+  // The package runs without the database clients, and says how to install the one that is missing.
+  const missing = spawnSync(`${q(bin)} data status`, { env: { ...env, DEIR_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/deir' }, cwd: tmp, shell: true, encoding: 'utf8' });
+  if (!missing.stderr.includes('npm install -g pg')) throw new Error(`a missing database client is not explained: ${missing.stderr}`);
+  console.log('missing database client: explained');
 
   office = spawn(`${q(bin)} office --port ${port} --no-open`, { env, cwd: tmp, shell: true, stdio: ['ignore', 'inherit', 'inherit'], detached: !win });
   const url = `http://127.0.0.1:${port}/api/health`;

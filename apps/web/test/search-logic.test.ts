@@ -2,7 +2,7 @@
 // key presses open the search.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { flatHits, hitPath, hitSubtitle, hitTitle, isTypingTarget, moveActive, opensSearch, optionId, type SearchHit } from '../src/components/search/search-logic.js';
+import { firstHit, hitPath, hitSubtitle, hitTitle, isTypingTarget, moveActive, opensSearch, optionId, rowId, searchRows, type SearchGroup, type SearchHit } from '../src/components/search/search-logic.js';
 
 const project: SearchHit = { kind: 'project', id: 'willow-studio', name: 'Willow Studio', org: 'northwind', org_name: 'Northwind', project: 'willow-studio', project_name: 'Willow Studio' };
 const standalone: SearchHit = { ...project, org: null, org_name: null };
@@ -50,12 +50,20 @@ describe('search results', () => {
     for (const id of ids) assert.match(id, /^[A-Za-z0-9_-]+$/);
   });
 
-  it('are walked in group order', () => {
-    const hits = flatHits([
+  it('are walked in group order, with the way to a longer list after its group and the way back first', () => {
+    const groups: SearchGroup[] = [
       { kind: 'org', total: 1, items: [org] },
       { kind: 'project', total: 9, items: [project, standalone] },
-    ]);
-    assert.deepEqual(hits, [org, project, standalone]);
+    ];
+    const walk = (only: 'project' | null, shown = groups) => searchRows(shown, only).map((r) => (r.type === 'hit' ? r.hit.name : r.type));
+    assert.deepEqual(walk(null), ['Northwind', 'Willow Studio', 'Willow Studio', 'all']);
+    // The whole list of one kind, even when it is cut at the server's limit, has only the way back.
+    const all = searchRows(groups.slice(1), 'project');
+    assert.deepEqual(walk('project', groups.slice(1)), ['back', 'Willow Studio', 'Willow Studio']);
+    assert.equal(firstHit(all), 1, 'Enter opens the best result, not the way back');
+    assert.equal(firstHit([]), -1);
+    const ids = [...searchRows(groups, null), { type: 'back' as const }].map((r) => rowId('s1', r));
+    assert.equal(new Set(ids).size, ids.length);
   });
 });
 

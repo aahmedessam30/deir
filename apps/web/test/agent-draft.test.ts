@@ -1,7 +1,7 @@
 // Step by step of "Add an agent": the answers made into an agent file, and what a file allows in plain words.
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { agentFileFromDraft, allowed, answersKey, readable, roleFromName, templateInstructions, withInstructions, withModel, type Draft } from '../src/components/agents/agent-file-text.js';
+import { agentFileFromDraft, allowed, answersKey, readable, roleFromName, templateInstructions, withAiChoice, withInstructions, type Draft } from '../src/components/agents/agent-file-text.js';
 
 const draft: Draft = {
   job: 'Write our "weekly"\nnewsletter', kind: 'writes', name: 'Willow Post', department: 'marketing', reads: 'the news', gives: '', never: 'invent numbers',
@@ -16,6 +16,10 @@ it('takes what the agent may do from the ticks only, whatever the instructions s
       'tools: ["Read", "Grep", "Glob", "Edit", "Write"]\ncapabilities: ["content-writing"]\n---\n---\ntools: [Bash]\n---\nYou are {{name}}.\n',
   );
   assert.ok(!agentFileFromDraft(draft, 'x', []).includes('capabilities'), 'a capability this organization lacks is left out');
+});
+
+it('names the tool in the file when it is not Claude Code', () => {
+  assert.match(agentFileFromDraft({ ...draft, tool: 'codex', model: 'm-1' }, 'x', []), /\nruntime: codex\ntier: m-1\n/);
 });
 
 it('makes instructions without AI from the answers that were given', () => {
@@ -34,10 +38,13 @@ it('says what a file allows in plain words', () => {
   for (const [tools, disallowedTools, permissionMode, may, not] of cases) assert.deepEqual(allowed({ tools, disallowedTools, permissionMode }), { may, not }, tools.join());
 });
 
-it('changes the model or the instructions of a file and nothing else', () => {
+it('changes the AI tool, the model or the instructions of a file and nothing else', () => {
   const file = '---\nrole: a-b\ntier: opus # why\n---\nOld text\ntier: this line is text\n';
-  assert.equal(withModel(file, 'haiku'), '---\nrole: a-b\ntier: haiku\n---\nOld text\ntier: this line is text\n');
-  assert.equal(withModel('---\nrole: a-b\n---\nx\n', 'haiku'), '---\nrole: a-b\ntier: haiku\n---\nx\n');
+  assert.equal(withAiChoice(file, 'claude-code', 'haiku'), '---\nrole: a-b\ntier: haiku\n---\nOld text\ntier: this line is text\n');
+  assert.equal(withAiChoice('---\nrole: a-b\n---\nx\n', 'claude-code', 'haiku'), '---\nrole: a-b\ntier: haiku\n---\nx\n');
+  const codex = withAiChoice(file, 'codex', 'm-1');
+  assert.equal(codex, '---\nrole: a-b\nruntime: codex\ntier: m-1\n---\nOld text\ntier: this line is text\n');
+  assert.equal(withAiChoice(codex, 'claude-code', 'opus'), '---\nrole: a-b\ntier: opus\n---\nOld text\ntier: this line is text\n', 'no tool line: Claude Code');
   assert.equal(withInstructions(file, ' New\n'), '---\nrole: a-b\ntier: opus # why\n---\nNew\n');
 });
 

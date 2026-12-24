@@ -83,6 +83,7 @@ Work (called by agents and hooks)
   deir staff [list] | enable|disable <department> | add|remove <role>   who works here (humans only to change)
   deir agent list | show <role> | format [--org <id> | --none]   custom agents of the organization (or standalone projects)
   deir agent add --file <agent.md> | --stdin [--replace] | copy <existing> <role> --name <Name> | remove <role>
+  deir agent edit <role> --tool <id> --model <id> | --default   the AI tool and model of any agent (built-in or custom)
                                     humans at a terminal only
   deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
   deir guard set [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]

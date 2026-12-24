@@ -8,6 +8,12 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **Change the AI tool and model of any agent.** Every agent on the Team page shows the tool and model it runs on, and owners and
+  admins edit them there, for built-in and custom agents. The window names the projects that get the change and the ones where an
+  open session should be reopened. Updates of Deir keep your choice, and "Use Deir's default" goes back. An agent file can name its
+  tool (`runtime`; Claude Code when left out). In a terminal: `deir agent edit <role> --tool <id> --model <id>`, or `--default`.
+- **"Show all" in the search.** When more organizations, projects, features, sessions or agents match than the list
+  shows, "Show all" opens the whole list of that kind (up to 100), with the mouse, the arrow keys or a tap. Escape goes back.
 - **What each feature cost.** Every spend is now linked to the feature that was worked on, sub-agents included. The
   feature's page shows its cost in all, by agent and by day, the project page shows it on each card, and
   `deir budget --feature <slug>` prints it. Earlier spend is shown as not linked to a feature. A linked server gets

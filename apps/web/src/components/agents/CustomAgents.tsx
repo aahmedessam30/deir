@@ -5,6 +5,7 @@ import { t, tp } from '../../lib/i18n';
 import { toast } from '../../lib/toast';
 import type { useApi } from '../../hooks/useApi';
 import { departmentName } from '../../lib/department-name';
+import { toolName } from '../../lib/labels';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardHeader } from '../ui/card';
@@ -21,6 +22,7 @@ function fieldRows(): [string, string][] {
     ['name', t('Required. The name you and the agents call it by.')],
     ['description', t('Required. One line: what it does.')],
     ['department', t('Required. The id of a department of this organization.')],
+    ['runtime', t('Optional. The AI tool it runs on: claude-code (default).')],
     ['tier', t('Optional. The model: opus, sonnet (default) or haiku.')],
     ['tools', t('Optional. The only tools it may use. Empty means every tool.')],
     ['disallowed_tools', t('Optional. Tools it may never use.')],
@@ -76,7 +78,9 @@ export function CustomAgentsCard({ org, list, onAdd, onChanged }: { org: string;
                     <div className="flex flex-wrap items-baseline gap-2">
                       <span className="font-semibold text-ink">{a.name}</span>
                       <span className="font-mono text-xs text-muted">{a.role}</span>
-                      <Badge>{a.tier}</Badge>
+                      <Badge>
+                        <bdi>{`${toolName(a.runtime)} · ${a.tier}`}</bdi>
+                      </Badge>
                       <span className="text-xs text-muted">{t('Department: {name}', { name: inDepartment(a.department) })}</span>
                       {!a.enabled ? <Badge tone="waiting">{t('off')}</Badge> : null}
                     </div>

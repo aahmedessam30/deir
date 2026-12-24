@@ -6,7 +6,7 @@
 import { Controller, Get, Inject, Query } from '@nestjs/common';
 import {
   allScopes, can, canProject, hitRateLimit, listCompanies, listFeatures, listProjects, listSessions, LIVE_MS, loadCompany, loadFeature,
-  OPEN_WINDOW_MS, rankSearch, SEARCH_MAX_QUERY, sessionNames, type Principal, type SearchCandidate, type SearchKind,
+  OPEN_WINDOW_MS, rankSearch, SEARCH_ALL_MAX, SEARCH_KINDS, SEARCH_MAX_QUERY, sessionNames, type Principal, type SearchCandidate, type SearchKind,
 } from '@deir/core';
 import { AppError, RateLimitedError } from '../../common/errors/app-error.js';
 import { contextOf, isSynced } from '../../common/views.js';
@@ -40,12 +40,16 @@ export class SearchController {
   constructor(@Inject(SERVER_OPTIONS) private readonly options: ServerOptions) {}
 
   @Get('search')
-  search(@User() user: Principal, @Query('q') raw?: string | string[]): unknown {
+  search(@User() user: Principal, @Query('q') raw?: string | string[], @Query('kind') only?: string | string[]): unknown {
     const q = typeof raw === 'string' ? raw.trim() : '';
     if (q.length > SEARCH_MAX_QUERY) throw new AppError(400, 'query_too_long', `the search text is at most ${SEARCH_MAX_QUERY} characters`, { max: SEARCH_MAX_QUERY });
+    const kind = SEARCH_KINDS.find((k) => k === only);
+    if (only !== undefined && !kind) throw new AppError(400, 'validation_failed', `kind must be one of ${SEARCH_KINDS.join(', ')}`);
     if (!q) return { query: '', groups: [] };
     if (hitRateLimit(`search:${user.id}`, SEARCH_LIMIT.max, SEARCH_LIMIT.windowMs, this.options.home)) throw new RateLimitedError('too many searches; try again in a minute');
-    return { query: q, groups: rankSearch(this.candidates(user), q) };
+    // One kind: its whole list ("Show all"), else the best few of each.
+    const groups = kind ? rankSearch(this.candidates(user), q, SEARCH_ALL_MAX).filter((g) => g.kind === kind) : rankSearch(this.candidates(user), q);
+    return { query: q, groups };
   }
 
   /** Everything the person may read, lazily, organization by organization. */

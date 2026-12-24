@@ -45,7 +45,8 @@ export interface AgentDef {
   slug: string;
   department: string;
   description: string;
-  tier: ModelTier;
+  /** The model: a ModelTier on Claude Code, else one of its tool's models (data/ai-tools.yaml). */
+  tier: string;
   /** Tool names for runtimes that take a tool list (Claude Code). Empty = inherit all. */
   tools: string[];
   /** Stack layers this agent works on ("all" = every layer). */
@@ -54,7 +55,10 @@ export interface AgentDef {
   capabilities: string[];
   /** Files this agent writes in a feature folder. */
   writes: string[];
+  /** The AI tool it runs on. */
   runtime: RuntimeId;
+  /** What Deir itself would use, when a person chose this built-in agent's tool or model (roster.yaml). */
+  deirChoice?: { runtime: RuntimeId; tier: string };
   enabled: boolean;
   /** Runs once per release (marketing), not per feature. */
   perRelease: boolean;

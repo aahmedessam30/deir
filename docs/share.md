@@ -107,7 +107,7 @@ This certificate authority can only vouch for private network addresses (`10.x`,
 A paired phone sees the dashboard: organizations, projects, the office, approvals, communications,
 budgets and skills, live. It can also:
 
-- search from the top bar;
+- search from the top bar, with "Show all" for a longer list;
 - read who is a member of an organization or a project;
 - see the runtimes your agents run in (Settings, Runtimes, and Profile, Where your agents run);
 - switch the dashboard's language (English or Arabic), which the agents follow too, and the theme,

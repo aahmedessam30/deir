@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "composite": false, "declaration": false, "rootDir": ".", "outDir": "dist/node-test" },
-  "include": ["src/lib/session-token.ts", "src/lib/toast.ts", "src/lib/org-list.ts", "src/lib/updates.ts", "src/components/agents/agent-file-text.ts", "src/office/plan.ts", "src/office/live.ts", "src/office/engine.ts", "src/components/search/search-logic.ts", "src/components/project/project-tabs.ts", "test"]
+  "include": ["src/lib/session-token.ts", "src/lib/toast.ts", "src/lib/org-list.ts", "src/lib/updates.ts", "src/components/agents/agent-file-text.ts", "src/office/plan.ts", "src/office/live.ts", "src/office/engine.ts", "src/components/search/search-logic.ts", "src/components/project/project-tabs.ts", "src/components/project/done-column.ts", "test"]
 }

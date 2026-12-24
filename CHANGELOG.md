@@ -12,6 +12,8 @@ Every notable change to Deir is recorded here. The format follows
   admins edit them there, for built-in and custom agents. The window names the projects that get the change and the ones where an
   open session should be reopened. Updates of Deir keep your choice, and "Use Deir's default" goes back. An agent file can name its
   tool (`runtime`; Claude Code when left out). In a terminal: `deir agent edit <role> --tool <id> --model <id>`, or `--default`.
+- **"Show all" in the search.** When more organizations, projects, features, sessions or agents match than the list
+  shows, "Show all" opens the whole list of that kind (up to 100), with the mouse, the arrow keys or a tap. Escape goes back.
 
 ## 0.2.0 - 2026-12-24
 

@@ -134,9 +134,10 @@ for (const server of ['sqlite', ...SERVERS] as const) {
         assert.equal(old.run("UPDATE approvals SET status = 'withdrawn' WHERE id = ?", 'ap-000002'), 1);
         assert.throws(() => old.run("UPDATE approvals SET status = 'gone' WHERE id = ?", 'ap-000001'));
         add('ap-000004', 'pending');
-        assert.deepEqual(old.all('SELECT seq, id, status FROM approvals ORDER BY seq').map((r) => ({ ...r })), [
-          { seq: 1, id: 'ap-000001', status: 'approved' }, { seq: 2, id: 'ap-000002', status: 'withdrawn' }, { seq: 3, id: 'ap-000004', status: 'pending' },
-        ]);
+        // Postgres spends a row number on the insert the older check refused, so the new row only has to come after the kept ones.
+        const rows = old.all<{ seq: number; id: string; status: string }>('SELECT seq, id, status FROM approvals ORDER BY seq').map((r) => ({ ...r }));
+        assert.deepEqual(rows.slice(0, 2), [{ seq: 1, id: 'ap-000001', status: 'approved' }, { seq: 2, id: 'ap-000002', status: 'withdrawn' }]);
+        assert.deepEqual([rows.length, rows[2]?.id, rows[2]?.status, (rows[2]?.seq ?? 0) > 2], [3, 'ap-000004', 'pending', true]);
         if (server === 'sqlite') {
           const kept = old.all<{ name: string }>("SELECT name FROM sqlite_master WHERE tbl_name = 'approvals' AND type IN ('index', 'trigger') AND name NOT LIKE 'sqlite_%' ORDER BY name").map((r) => r.name);
           assert.deepEqual(kept, ['approvals_project_status', 'sync_approvals_insert', 'sync_approvals_update']);

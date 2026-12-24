@@ -1,6 +1,6 @@
 // Every route and the sidebar navigation, in one place. Screens live one per file in src/screens/ and
 // are self-contained: a screen can be replaced without touching this one.
-import { createBrowserRouter, Outlet } from 'react-router';
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router';
 import { currentLocale, subscribeLocale } from './lib/i18n';
 import { AuthProvider } from './auth/AuthProvider';
 import { PublicOnly, RequireUser, ServerOnly } from './auth/guards';
@@ -21,7 +21,6 @@ const Budget = lazy(() => import('./screens/Budget'));
 const Communications = lazy(() => import('./screens/Communications'));
 const FeatureFlow = lazy(() => import('./screens/FeatureFlow'));
 const FeaturePage = lazy(() => import('./screens/FeaturePage'));
-const Features = lazy(() => import('./screens/Features'));
 const ForgotPassword = lazy(() => import('./screens/ForgotPassword'));
 const Join = lazy(() => import('./screens/Join'));
 const Login = lazy(() => import('./screens/Login'));
@@ -38,6 +37,7 @@ const Setup = lazy(() => import('./screens/Setup'));
 const Skills = lazy(() => import('./screens/Skills'));
 const Team = lazy(() => import('./screens/Team'));
 const Updates = lazy(() => import('./screens/Updates'));
+const Work = lazy(() => import('./screens/Work'));
 
 /** A lazy screen with a loading line while its code arrives. */
 function page(Screen: LazyExoticComponent<ComponentType>) {
@@ -54,7 +54,7 @@ function page(Screen: LazyExoticComponent<ComponentType>) {
  */
 export const NAV: NavItem[] = [
   { to: '/', label: 'Organizations', icon: 'organizations', match: (p) => p === '/' || /^\/(orgs|projects)\/(?!new$)/.test(p), tree: true },
-  { to: '/features', label: 'Features', icon: 'features' },
+  { to: '/work', label: 'Work', icon: 'features' },
   { to: '/approvals', label: 'Approvals', icon: 'approvals', count: 'approvals' },
   { to: '/communications', label: 'Communications', icon: 'communications' },
   { to: '/office', label: 'Office', icon: 'office' },
@@ -64,6 +64,12 @@ export const NAV: NavItem[] = [
   { to: '/members', label: 'Members', icon: 'members', serverOnly: true },
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
+
+/** The Work page was called Features: its old addresses lead to the same place, so shared links keep working. */
+function FromFeatures() {
+  const { pathname, search } = useLocation();
+  return <Navigate replace to={`${pathname.replace(/^\/features/, '/work')}${search}`} />;
+}
 
 /**
  * The session survives a language switch: only the pages under it are drawn again in the new language
@@ -108,6 +114,7 @@ export function createRouter() {
             { path: '/', element: <Home /> },
             { path: '/orgs/new', element: <ComputerOnly>{page(AddOrganization)}</ComputerOnly> },
             { path: '/orgs/:org', element: page(Organization) },
+            { path: '/orgs/:org/work', element: page(Organization) },
             { path: '/orgs/:org/projects/:project', element: page(Project) },
             // The project's Team and Settings tabs; any other last segment shows its Overview.
             { path: '/orgs/:org/projects/:project/:tab', element: page(Project) },
@@ -116,9 +123,11 @@ export function createRouter() {
             { path: '/projects/:project', element: page(Project) },
             { path: '/projects/:project/:tab', element: page(Project) },
             { path: '/projects/:project/features/:feature', element: page(FeatureFlow) },
-            { path: '/features', element: page(Features) },
-            { path: '/features/:org/:project/:feature', element: page(FeaturePage) },
-            { path: '/features/:project/:feature', element: page(FeaturePage) },
+            { path: '/work', element: page(Work) },
+            { path: '/work/:org/:project/:feature', element: page(FeaturePage) },
+            { path: '/work/:project/:feature', element: page(FeaturePage) },
+            { path: '/features', element: <FromFeatures /> },
+            { path: '/features/*', element: <FromFeatures /> },
             { path: '/approvals', element: page(Approvals) },
             { path: '/communications', element: page(Communications) },
             { path: '/communications/:thread', element: page(Communications) },

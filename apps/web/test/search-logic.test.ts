@@ -21,7 +21,7 @@ describe('search results', () => {
     assert.equal(hitPath(org), '/orgs/northwind');
     assert.equal(hitPath(project), '/orgs/northwind/projects/willow-studio');
     assert.equal(hitPath(standalone), '/projects/willow-studio');
-    assert.equal(hitPath(feature), '/orgs/northwind/projects/willow-studio/features/contact-form');
+    assert.equal(hitPath(feature), '/work/northwind/willow-studio/contact-form');
     assert.equal(hitPath(session), '/office?org=northwind&project=willow-studio&session=s-invoice');
     assert.equal(hitPath({ ...session, org: null, org_name: null }), '/office?project=willow-studio&session=s-invoice');
     assert.equal(hitPath(agentHere), '/office?org=northwind&project=willow-studio&agent=backend-builder');

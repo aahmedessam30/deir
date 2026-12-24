@@ -246,7 +246,9 @@ function OrgTree({ data, recent, pathname, onShowAll }: { data: ShellData; recen
         return (
           <div key={c.id} className="flex flex-col">
             <NavLink to={orgPath} end className={({ isActive }) => cn(sub, 'ps-10 text-[13px]', isActive ? 'font-semibold text-ink' : 'text-muted hover:text-ink')}>
-              <span className="truncate">{c.name || c.id}</span>
+              <span dir="auto" className="truncate">
+                {c.name || c.id}
+              </span>
               {!inside && c.projects.length ? <span className="ms-auto text-xs text-muted">{c.projects.length}</span> : null}
             </NavLink>
             {inside

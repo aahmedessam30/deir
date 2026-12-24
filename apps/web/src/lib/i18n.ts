@@ -6,6 +6,8 @@
 //   t('Approvals')                              -> "الموافقات"
 //   t('{name} is waiting on you', { name })    -> placeholders in braces
 //   tp(n, '{n} agent', '{n} agents')            -> plural, with Arabic's six forms in the dictionary
+//   t('Fix|kind')                               -> "Fix" in English; the "|kind" keeps it apart from another
+//                                                  "Fix" that Arabic words differently
 //
 // In Arabic every Latin run of a sentence (a name, "PR #7", "$0.42", a command in quotes) is wrapped in a
 // first-strong isolate (U+2068 ... U+2069), so its punctuation and numbers stay with it and it cannot break
@@ -108,9 +110,15 @@ export function setDictionary(d: Dictionary): void {
 
 /** Translate an English text (with {placeholders}) into the current language. */
 export function t(en: string, vars?: Record<string, string | number>): string {
-  if (locale === 'en') return fill(en, vars);
+  if (locale === 'en') return fill(shown(en), vars);
   const hit = dict[en];
-  return isolateLatin(fill(typeof hit === 'string' ? hit : en, vars));
+  return isolateLatin(fill(typeof hit === 'string' ? hit : shown(en), vars));
+}
+
+/** The English text without its "|context" part. */
+function shown(en: string): string {
+  const bar = en.indexOf('|');
+  return bar < 0 ? en : en.slice(0, bar);
 }
 
 /** A count with its noun: English one/other, Arabic's plural forms from the dictionary (keyed by `other`). */

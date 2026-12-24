@@ -238,16 +238,22 @@ page draws the same table, sent with `GET /api/companies/<org>/members` as `role
 Roles apply to the office only: in a terminal or in Claude Code you act as the local owner, as before.
 `deir member add --role` takes any of the six.
 
-## The Features page
+## The Work page
 
-**Features** in the sidebar lists every work item you can read, across organizations and projects, in three
-groups: what waits for you (a draft to approve, a design, a run that stopped), what is being built (its step,
-who works on it, its criteria passed so far, what it waits for, its cost), and what is done. Filter by
-organization and project, or search; the filters stay in the address. An item started in a Claude Code session
-says so.
+**Work** in the sidebar lists every work item you can read, of every kind (feature, fix, docs change and
+design), across organizations and projects, in three groups: what waits for you (a draft to approve, a fix plan,
+a design, a run that stopped), what is being built (its step, who works on it, its criteria passed so far, what it
+waits for, its cost), and what is done. Choose a kind (with how many items of each), an organization and a
+project, or search; the filters stay in the address (`/work?kind=fix&show=you`), so a filtered list can be
+shared. Where kinds are mixed, each row starts its grey line with its kind, and the Done table has a Kind
+column. An item started in a Claude Code session says so. An organization's page has the same list on its
+**Work** tab (`/orgs/<org>/work`), with that organization fixed, and a project's Features card links to the list
+filtered to that project. The old `/features` addresses lead to the same places.
 
-An item's page (`/features/<org>/<project>/<item>`, or `/features/<project>/<item>` for a standalone project)
-shows its acceptance criteria with, for each, whether QA wrote a failing test, whether it passes, and the code
+An item's page (`/work/<org>/<project>/<item>`, or `/work/<project>/<item>` for a standalone project) shows its
+kind, its steps in its lane's words (a fix goes Reproduce, Failing test, Fix, Review, Final checks, Your merge; a
+docs change Brief, Writing, Review, Final checks, Your merge; a design Brief, Research, Spec, Design, Critique),
+its acceptance criteria with, for each, whether QA wrote a failing test, whether it passes, and the code
 reviewer's and QA's verdicts; the reason a criterion was sent back; each round; the brief and the plan; who
 works on it now; and its cost. **Open the flow** opens the item's graph of agents and gates.
 

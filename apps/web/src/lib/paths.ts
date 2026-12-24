@@ -6,9 +6,17 @@ const e = encodeURIComponent;
 export const paths = {
   home: () => '/',
   approvals: () => '/approvals',
-  features: () => '/features',
-  /** One item on the Features page: /features/<org>/<project>/<slug>, or /features/<project>/<slug> standalone. */
-  featurePage: (org: string | null, project: string, feature: string) => (org ? `/features/${e(org)}/${e(project)}/${e(feature)}` : `/features/${e(project)}/${e(feature)}`),
+  /** The Work page, filtered to a kind, an organization or a project (a standalone project has org null). */
+  work: (filter: { kind?: string; org?: string | null; project?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (filter.kind) q.set('kind', filter.kind);
+    if (filter.org !== undefined) q.set('org', filter.org ?? '-');
+    if (filter.project) q.set('project', `${filter.org ?? '-'}/${filter.project}`);
+    const s = q.toString();
+    return s ? `/work?${s}` : '/work';
+  },
+  /** One item on the Work page: /work/<org>/<project>/<slug>, or /work/<project>/<slug> standalone. */
+  workItem: (org: string | null, project: string, item: string) => (org ? `/work/${e(org)}/${e(project)}/${e(item)}` : `/work/${e(project)}/${e(item)}`),
   communications: (thread?: string) => (thread ? `/communications/${e(thread)}` : '/communications'),
   office: () => '/office',
   budget: () => '/budget',
@@ -21,6 +29,8 @@ export const paths = {
   addOrganization: () => '/orgs/new',
   addProject: (org?: string) => (org ? `/projects/new?org=${e(org)}` : '/projects/new'),
   org: (org: string) => `/orgs/${e(org)}`,
+  /** An organization's Work tab: the Work list with the organization fixed. */
+  orgWork: (org: string) => `/orgs/${e(org)}/work`,
   /** A project of an organization, or a standalone project (org null). */
   project: (org: string | null, project: string) => (org ? `/orgs/${e(org)}/projects/${e(project)}` : `/projects/${e(project)}`),
   feature: (org: string | null, project: string, feature: string) => `${paths.project(org, project)}/features/${e(feature)}`,

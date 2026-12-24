@@ -40,7 +40,7 @@ export const MAX_QUERY = 100;
 export const GROUP_LABEL: Record<SearchKind, string> = {
   org: 'Organizations',
   project: 'Projects',
-  feature: 'Features',
+  feature: 'Work',
   session: 'Sessions',
   agent: 'Agents',
 };
@@ -63,7 +63,7 @@ export function hitPath(hit: SearchHit): string {
     case 'project':
       return paths.project(hit.org, hit.project ?? hit.id);
     case 'feature':
-      return paths.feature(hit.org, hit.project ?? '', hit.feature ?? hit.id);
+      return paths.workItem(hit.org, hit.project ?? '', hit.feature ?? hit.id);
     case 'session':
       return officePath(hit.org, hit.project, { session: hit.id });
     case 'agent':

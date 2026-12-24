@@ -161,8 +161,8 @@ role: data-analyst            # required; lowercase id, not a built-in role
 name: Willow                  # required; the file is .claude/agents/willow.md
 description: "Reads the product data and writes a short analysis."   # required, one line
 department: product           # required; the id of a department of the organization
-runtime: claude-code          # optional; the AI tool it runs on (claude-code when left out)
-tier: sonnet                  # optional; the model: opus | sonnet | haiku
+runtime: claude-code          # optional; the AI tool it runs on: claude-code (when left out) | codex
+tier: sonnet                  # optional; a model of that tool: opus | sonnet | haiku
 tools: [Read, Grep, Glob, Write]   # optional; the only tools it may use (empty: every tool)
 disallowed_tools: [WebFetch]  # optional; tools it may never use
 permission_mode: plan         # optional; default | plan (modes that skip your questions are refused)
@@ -188,7 +188,7 @@ the AI tool and model. Every way ends on a summary in plain words, where you cha
   ready template does. The AI way runs the tool on your computer: it sends your answers to it and uses a little of your plan. It
   writes the instructions only; what the agent may do comes from your own ticks. When the tool is missing, signed out
   or too slow, the window says so and your answers stay. A Deir server never runs it: there, the template writes them.
-- **AI tools.** Claude Code runs agents today. The list also names the tools to come, and which of them are on your
+- **AI tools.** Claude Code and Codex run agents today (see [Agents on Codex](#agents-on-codex)). The list also names the tools to come, and which of them are on your
   computer. The tools, their models and the descriptions are in `packages/core/data/ai-tools.yaml`.
 - **The organization's default.** Tick **Use this tool and model by default in this organization** and the next new agent
   starts with them (`agent_default` in the organization's `company.yaml`).
@@ -200,6 +200,50 @@ it. A built-in agent's choice is kept in the organization's `roster.yaml` (`runt
 leaves it alone; **Use Deir's default** takes it out again. A custom agent's is in its own file. The chief of staff's
 main session keeps the model you pick in it. In a terminal: `deir agent edit code-reviewer --tool claude-code --model opus`, or
 `deir agent edit code-reviewer --default`. A phone shows the tool and model but cannot change them.
+
+### Agents on Codex
+
+Any agent except the chief of staff can run on [Codex](https://learn.chatgpt.com/docs/codex/cli), OpenAI's coding agent.
+Install it, run `codex login` once in your own terminal, and choose Codex and a model for the agent on the Team page (or
+`deir agent edit code-reviewer --tool codex --model gpt-6.2-sol`). Nothing changes for the other agents.
+
+The chief of staff stays in Claude Code. When it is that agent's turn he runs this, and you can too:
+
+```
+deir agent run code-reviewer --feature contact-form "Review the contact form"
+```
+
+Deir starts `codex exec` for that one task, in the feature's worktree when it has one, with the agent's instructions and
+model, and prints its answer. The run shows in the office like any other: started and stopped, its handoff, and its tokens
+and cost on the feature. A limit of the organization, project, feature or agent that is used up stops it before it starts
+and asks for the same budget raise. `--timeout <minutes>` changes how long it may take (30 minutes by default, at most
+120); after that Deir stops it and everything it started. When Codex is missing or signed out, or the run fails, you are
+told so: the work is never given to Claude instead.
+
+**What protects your project there.** Deir's guard checks each step of a Claude Code session. It does not see the steps
+of an agent on Codex. These hold instead:
+
+- Codex's own sandbox, set by Deir for every run: the agent writes only in the folder it works in and its feature folder (an
+  agent whose tools have no Write or Edit writes nothing), has no network, and never asks to go beyond that. `.git`,
+  `.claude`, `.codex`, `.agents` and `.deir` are read-only; `.env` files (up to four folders deep) and Deir's own data
+  cannot be read. Your Codex settings, MCP servers and command rules are not loaded.
+- Deir's gates, pauses and budgets, checked before the run; and the human-only commands, which refuse it.
+- After the run Deir names any hook, settings or project file that changed while it worked.
+
+What does **not** hold on Codex: your project's own guard rules, the lock on heavy steps, the rule that the backend builder does
+not touch UI files before the design, and any check of a single command. The agent can delete or overwrite files in its
+folder and read other files on your computer, and it can run commands even when its tools leave out Bash. So keep the
+work committed, and read its changes before you commit them. An agent whose limits Codex cannot keep (`Bash` or `Read` not allowed, or a
+rule in brackets such as `Bash(git *)`) cannot be set to Codex.
+
+Also good to know:
+
+- It cannot commit, use the network or run `deir`: it lists such steps, and the chief of staff does them.
+- The cost is OpenAI's list price of the tokens, also when you use a ChatGPT plan. Codex reports no tokens for a run that
+  failed or was stopped, so that cost is not known and is not in your totals. Fees for web searches are not counted.
+- Limits are checked before a run, not during it.
+- On Windows, Codex needs its sandbox set up once: `codex sandbox setup --elevated`, which asks for an administrator.
+- Codex's permission profiles, which Deir uses, are a beta feature of Codex.
 
 The department comes from the list, or is made there with **New department**. An agent saved before departments were asked for keeps working, in a group of its own at the
 end of the Team page, until you choose one.

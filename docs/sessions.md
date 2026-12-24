@@ -21,6 +21,7 @@ deir chat ptah                           # talk to one agent directly (also: dei
   and every session share one state. Use them for features that should move in parallel.
 - **Direct sessions** (`deir chat <agent>`) start Claude Code with that agent as the main thread
   (`claude --agent <name>`). The agent stays in its role and files; approvals still go through Horus.
+  An agent that runs on Codex has no direct session: give it one task with `deir agent run <agent> "<task>"`.
 - **"@Name ..."** inside Horus's session (for example "@Ptah how is the orders API?") is passed to that
   agent as a subagent, and its answer comes back signed.
 - Every session is recorded in `.deir/sessions/` with its kind, role and feature, and hook events carry the

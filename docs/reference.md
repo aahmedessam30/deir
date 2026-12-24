@@ -73,7 +73,6 @@ Editing lanes and stacks from the dashboard (they are read-only there; a project
 be changed on its page), replying to an
 agent's question from the dashboard (answer in chat), pausing a feature or an agent, sending email
 (reset links are printed by `deir user reset-link`; plug in a `Mailer` to send them), uploading a picture
-as an avatar (the avatar is your initials in a color you pick), sending invites by email (an invite is a link you pass on), removing users, a persistent login rate limit, running non-Claude agents from Deir (Codex reviews run in Codex with
-its own instructions), evals and retros from the JS prototype, departments beyond the software-company
+as an avatar (the avatar is your initials in a color you pick), sending invites by email (an invite is a link you pass on), removing users, a persistent login rate limit, running agents from Deir on a tool other than Claude Code and Codex, evals and retros from the JS prototype, departments beyond the software-company
 template, and verifying hook payload fields against every Claude Code version (`agent_type` and
 `agent_transcript_path` are used when present).

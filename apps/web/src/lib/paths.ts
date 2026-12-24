@@ -6,6 +6,9 @@ const e = encodeURIComponent;
 export const paths = {
   home: () => '/',
   approvals: () => '/approvals',
+  features: () => '/features',
+  /** One item on the Features page: /features/<org>/<project>/<slug>, or /features/<project>/<slug> standalone. */
+  featurePage: (org: string | null, project: string, feature: string) => (org ? `/features/${e(org)}/${e(project)}/${e(feature)}` : `/features/${e(project)}/${e(feature)}`),
   communications: (thread?: string) => (thread ? `/communications/${e(thread)}` : '/communications'),
   office: () => '/office',
   budget: () => '/budget',

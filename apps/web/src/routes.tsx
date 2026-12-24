@@ -20,6 +20,8 @@ const Approvals = lazy(() => import('./screens/Approvals'));
 const Budget = lazy(() => import('./screens/Budget'));
 const Communications = lazy(() => import('./screens/Communications'));
 const FeatureFlow = lazy(() => import('./screens/FeatureFlow'));
+const FeaturePage = lazy(() => import('./screens/FeaturePage'));
+const Features = lazy(() => import('./screens/Features'));
 const ForgotPassword = lazy(() => import('./screens/ForgotPassword'));
 const Join = lazy(() => import('./screens/Join'));
 const Login = lazy(() => import('./screens/Login'));
@@ -52,6 +54,7 @@ function page(Screen: LazyExoticComponent<ComponentType>) {
  */
 export const NAV: NavItem[] = [
   { to: '/', label: 'Organizations', icon: 'organizations', match: (p) => p === '/' || /^\/(orgs|projects)\/(?!new$)/.test(p), tree: true },
+  { to: '/features', label: 'Features', icon: 'features' },
   { to: '/approvals', label: 'Approvals', icon: 'approvals', count: 'approvals' },
   { to: '/communications', label: 'Communications', icon: 'communications' },
   { to: '/office', label: 'Office', icon: 'office' },
@@ -110,6 +113,9 @@ export function createRouter() {
             { path: '/projects/new', element: <ComputerOnly>{page(AddProject)}</ComputerOnly> },
             { path: '/projects/:project', element: page(Project) },
             { path: '/projects/:project/features/:feature', element: page(FeatureFlow) },
+            { path: '/features', element: page(Features) },
+            { path: '/features/:org/:project/:feature', element: page(FeaturePage) },
+            { path: '/features/:project/:feature', element: page(FeaturePage) },
             { path: '/approvals', element: page(Approvals) },
             { path: '/communications', element: page(Communications) },
             { path: '/communications/:thread', element: page(Communications) },

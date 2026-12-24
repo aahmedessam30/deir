@@ -4,12 +4,13 @@
 // server that says it accepts them, and a clone the server has too is not what the pages show.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import {
   createFeature, createLinkCode, createSession, createUser, eventStore, heavyItems, joinHeavyLine, leaveHeavyLine, linkLaptop, linkToken, loadContext, nextBatch, ProjectMatcher,
-  readHeavyLock, recordSession, recordSpend, releaseHeavyLock, request, setMember, tryTakeHeavyLock, updateFeature, type SyncProject,
+  readHeavyLock, recordSession, recordSpend, releaseHeavyLock, request, setMember, setProjectTextSharing, tryTakeHeavyLock, updateFeature, type SyncProject,
 } from '@deir/core';
 import { createServerApp, HttpSyncTransport, SyncRunner, syncedLocks, type ServerApp } from '@deir/server';
 import { initProject, sandbox, type Sandbox } from './helpers.js';
@@ -203,6 +204,32 @@ describe('a synced project on the server', () => {
     };
     assert.equal(await seen('viewer'), true);
     assert.equal(await seen('outsider'), false);
+  });
+
+  it("shows a feature's criteria on the Features page, their text only while the project shares it, and decides its draft", async () => {
+    fs.writeFileSync(path.join(root, '.deir/features/contact-form/spec.md'), '# Spec\n- AC-1: TEXT-of-a-criterion\n');
+    updateFeature(root, 'contact-form', () => {});
+    const sync = async () => assert.equal((await new SyncRunner({ home: laptop.deirHome, transport: new HttpSyncTransport(url, () => linkToken(laptop.deirHome)), stream: false }).runOnce()).outcome, 'ok');
+    await sync();
+    const row = (await get('member', '/api/features')).body.features.find((f: { slug: string }) => f.slug === 'contact-form');
+    assert.deepEqual([row.criteria.total, row.laptop.name, row.waiting.map((w: { kind: string }) => w.kind)], [1, 'willow-studio-mbp', ['G1']]);
+    const item = async () => (await get('member', `${BASE}/features/contact-form`)).body;
+    let f = await item();
+    assert.deepEqual([f.synced, f.text_shared, f.facts.criteria[0].id, f.facts.criteria[0].text], [true, false, 'AC-1', null]);
+    assert.ok(!JSON.stringify(f).includes('TEXT-of-a-criterion'));
+    setProjectTextSharing(NW, true, laptop.deirHome);
+    await sync();
+    f = await item();
+    assert.deepEqual([f.text_shared, f.facts.criteria[0].text], [true, 'TEXT-of-a-criterion']);
+    setProjectTextSharing(NW, false, laptop.deirHome);
+    await sync();
+    assert.equal((await item()).facts.criteria[0].text, null, 'turned off: the server forgets the text');
+
+    // The criteria and the rounds are changed on the laptop; the one approval goes down to it like any other.
+    for (const route of ['criteria', 'resume']) assert.equal((await get('owner', `${BASE}/features/contact-form/${route}`, { method: 'POST', body: '{"id":"AC-1","text":"x"}' })).status, 409, route);
+    assert.equal((await get('member', `${BASE}/features/contact-form/approve`, { method: 'POST', body: '{"decision":"approve"}' })).status, 403);
+    const decided = await get('approver', `${BASE}/features/contact-form/approve`, { method: 'POST', body: '{"decision":"approve"}' });
+    assert.deepEqual([decided.status, decided.body.decided.map((a: { kind: string }) => a.kind)], [200, ['G1']]);
   });
 
   it("keeps showing the laptops' data when the server has its own clone, says so, and changes nothing in it", async () => {

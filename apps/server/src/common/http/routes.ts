@@ -93,6 +93,16 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/projects/:project/flows',
   'POST /api/companies/:org/projects/:project/features/:feature/preview',
   'POST /api/projects/:project/features/:feature/preview',
+  // The Features page: every item, one item, its one approval of criteria and plan, a criterion, more rounds
+  'GET /api/features',
+  'GET /api/companies/:org/projects/:project/features/:feature',
+  'GET /api/projects/:project/features/:feature',
+  'POST /api/companies/:org/projects/:project/features/:feature/approve',
+  'POST /api/projects/:project/features/:feature/approve',
+  'POST /api/companies/:org/projects/:project/features/:feature/criteria',
+  'POST /api/projects/:project/features/:feature/criteria',
+  'POST /api/companies/:org/projects/:project/features/:feature/resume',
+  'POST /api/projects/:project/features/:feature/resume',
   // Approvals and notices
   'GET /api/approvals',
   'GET /api/notices',

@@ -100,6 +100,10 @@ const writes = (): Case[] => [
       { method: 'DELETE', url: `${p}/members/u-nobody${q}`, allowed: PROJECT_MANAGE, allowedStatus: 404 },
       { method: 'POST', url: `${p}/capabilities/docs/swap${q}`, body: {}, allowed: PROJECT_SWAP, allowedStatus: 400 },
       { method: 'POST', url: `${p}/capabilities/docs/skills${q}`, body: {}, allowed: PROJECT_SWAP, allowedStatus: 400 },
+      // The Features page: its one approval of a draft (nothing waits: 409), a criterion (no spec), more rounds (not stopped).
+      { method: 'POST', url: `${p}/features/contact-form/approve${q}`, body: { decision: 'approve' }, allowed: DECIDE_GATE, allowedStatus: 409 },
+      { method: 'POST', url: `${p}/features/contact-form/criteria${q}`, body: { text: 'x' }, allowed: DECIDE_GATE, allowedStatus: 409 },
+      { method: 'POST', url: `${p}/features/contact-form/resume${q}`, allowed: DECIDE_GATE, allowedStatus: 409 },
     ];
   }),
   // Deciding approvals: gates, approvers and up; budget raises, owners; every other kind, and choosing skills: admins and up.
@@ -118,6 +122,8 @@ const reads: Case[] = [
   { method: 'GET', url: `${P}/capabilities`, allowed: PROJECT_READ },
   { method: 'GET', url: `${P}/features/contact-form/cost`, allowed: PROJECT_READ },
   { method: 'GET', url: `${S}/members${Q}`, allowed: PROJECT_READ },
+  { method: 'GET', url: `${P}/features/contact-form`, allowed: PROJECT_READ },
+  { method: 'GET', url: `${S}/features/contact-form${Q}`, allowed: PROJECT_READ },
 ];
 
 describe('permission matrix through the API', () => {

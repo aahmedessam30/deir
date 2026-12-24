@@ -8,6 +8,12 @@ const paths = {
       <path d="M9 20v-5h6v5M4 20h16" />
     </>
   ),
+  features: (
+    <>
+      <path d="M4 6.5l1.5 1.5L8.5 5M4 13l1.5 1.5 3-3M4 19.5L5.5 21l3-3" />
+      <path d="M12 7h8M12 13h8M12 19h8" />
+    </>
+  ),
   approvals: (
     <>
       <circle cx="12" cy="12" r="9" />

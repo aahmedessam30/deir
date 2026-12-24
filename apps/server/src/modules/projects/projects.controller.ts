@@ -5,7 +5,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@ne
 import {
   allAgents, asRecord, asString, buildGraph, CORE_ROLES, can, canDecideOn, canProject, cents, companyExists, compareFlows, departmentView, describeBudget, describeProjectGuard, findProjectEntry, listApprovals, listCompanies,
   linkStatus, listFeatures, listLanes, listReleases, loadCompany, loadFeature, loadLane, loadScope, readRepoSkills, repoInfo, roleInProject, saveProject,
-  setProjectSync, syncSkipped, updateFeature, type Principal,
+  setProjectSync, setProjectTextSharing, syncSkipped, textShared, updateFeature, type Principal,
 } from '@deir/core';
 import { eventView, isSynced, latestEvents, featureSpendOf, orgSummaryOf, projectSummary, readableProjectsOf, SAFE_ID, SAFE_PROJECT_ID, spendOf, weekStart } from '../../common/views.js';
 import { syncedApprovals, syncedFeatures, syncedGraph, syncKey } from '../../common/synced.js';
@@ -23,6 +23,7 @@ const canSync = (user: Principal, org: string | null, project: string): boolean 
 const syncView = (home: string, org: string | null, project: string) => ({
   linked: linkStatus(home).linked,
   on: !syncSkipped(home).has(`${org ?? '-'}/${project}`),
+  share_text: textShared(home).has(`${org ?? '-'}/${project}`),
 });
 const ONE = 'projects/:project';
 
@@ -326,15 +327,20 @@ export class ProjectsController {
 
   // Local mode, a project's owners and admins: send this project to the linked server, or keep it on this laptop.
   // Off holds what waits and what comes next; on again sends the held rows (each item once, by its key).
+  // share_text: whether its features' criteria and plan text go up too (off by default).
   private sync(user: Principal, org: string | null, project: string, raw: unknown): unknown {
     if ((org !== null && !SAFE_ID.test(org)) || !SAFE_PROJECT_ID.test(project)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
     needProject(user, 'read', org, project);
     if (!canSync(user, org, project)) throw new HttpError(403, `not allowed: only the project's owners and admins change sync of ${projectLabel(org, project)}`);
     if (this.options.mode !== 'local') throw new HttpError(409, 'sync is set on the laptop that sends the project', undefined, undefined, 'local_mode_only');
     if (!findProjectEntry(org, project, this.home)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
-    const on = asRecord(raw).on;
-    if (typeof on !== 'boolean') throw new HttpError(400, 'on (true or false) is required');
-    setProjectSync({ org, id: project }, on, this.home);
+    const body = asRecord(raw);
+    const { on, share_text: shareText } = body;
+    if ((on !== undefined && typeof on !== 'boolean') || (shareText !== undefined && typeof shareText !== 'boolean') || (on === undefined && shareText === undefined)) {
+      throw new HttpError(400, 'on and share_text (true or false): at least one is required');
+    }
+    if (typeof on === 'boolean') setProjectSync({ org, id: project }, on, this.home);
+    if (typeof shareText === 'boolean') setProjectTextSharing({ org, id: project }, shareText, this.home);
     return syncView(this.home, org, project);
   }
 

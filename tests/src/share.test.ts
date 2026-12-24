@@ -359,6 +359,8 @@ describe('share: the listener', () => {
       ['DELETE', '/api/companies/northwind/members/u-000000'],
       ['POST', '/api/projects/northwind/members'],
       ['POST', '/api/devices/link'],
+      ['POST', '/api/companies/northwind/projects/willow-studio/features/contact-form/criteria'],
+      ['POST', '/api/companies/northwind/projects/willow-studio/features/contact-form/resume'],
     ];
     for (const [method, path] of kept) {
       const r = await call(port, method, path, { headers: { cookie, origin: origin() }, body: method === 'GET' ? undefined : {} });
@@ -367,7 +369,7 @@ describe('share: the listener', () => {
     // The phone's route list names real routes only, and none of the owner routes.
     for (const r of [...PHONE_ROUTES, ...PAIR_ROUTES, ...SHARE_OWNER_ROUTES]) assert.ok(API_ROUTES.includes(r), r);
     for (const r of SHARE_OWNER_ROUTES) assert.ok(!PHONE_ROUTES.includes(r), r);
-    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || r === 'POST /api/preferences/language' || r.endsWith('/skills/install') || PHONE_PUSH_ROUTES.includes(r)));
+    assert.ok(PHONE_ROUTES.every((r) => r.startsWith('GET ') || r === 'POST /api/approvals/:id/decide' || r.endsWith('/features/:feature/approve') || r === 'POST /api/preferences/language' || r.endsWith('/skills/install') || PHONE_PUSH_ROUTES.includes(r)));
   });
 
   it('shuts a revoked phone out on its next request', async () => {

@@ -193,7 +193,7 @@ function messageOf(e: DeirEvent, requesters: Map<string, string>): Omit<CommMess
     case 'agent.started':
       return { ...base, kind: 'status', from: 'chief-of-staff', to: partyOf(e.actor), text: 'Started a task' };
     case 'agent.stopped':
-      return { ...base, kind: 'status', from: partyOf(e.actor), to: 'chief-of-staff', text: 'Stopped and reported back' };
+      return { ...base, kind: 'status', from: partyOf(e.actor), to: 'chief-of-staff', text: d.status === 'failed' ? 'Stopped before it finished' : 'Stopped and reported back' };
     case 'release.created':
     case 'release.shipped':
     case 'release.feature_added':

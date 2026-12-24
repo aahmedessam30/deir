@@ -3,14 +3,14 @@
 //
 // The tool writes text only: it runs with every tool of its own switched off, in an empty folder, and its answer
 // is never read as settings. What the agent may do comes from the person's answers, in the file Deir builds.
-import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
-import { dataDir, homePaths } from './paths.js';
+import { agentTool, toolEnv, type AgentTool } from './agent-tools.js';
+import { dataDir, deirHome, homePaths } from './paths.js';
 import { asArray, asRecord, asString } from './util/coerce.js';
-import { findCommand } from './util/command.js';
+import { findCommand, startCommand, stopTree } from './util/command.js';
 import { readText, readYaml, writeText } from './util/fs.js';
 import { RUNTIMES } from './types.js';
 
@@ -48,6 +48,12 @@ function commandFile(row: Record<string, unknown>, env: NodeJS.ProcessEnv, liste
   const home = env.USERPROFILE ?? env.HOME;
   // An office started before the tool was installed keeps the old PATH, so the usual folder is looked at too.
   return findCommand(asString(row.command), env, home ? [path.join(home, '.local', 'bin')] : [], listed);
+}
+
+/** The program of a listed tool on this computer, or null when it is not installed. */
+export function aiToolFile(id: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  const row = rows().find((r) => r.id === id);
+  return row ? commandFile(row, env) : null;
 }
 
 /** Every listed tool. `env` null: say nothing about this computer (a server's own programs are not the reader's). */
@@ -124,24 +130,18 @@ ${JSON.stringify(answers, null, 2)}
 }
 
 /** Runs a tool's command with `input` on stdin and gives back what it printed. */
-export type AiRunner = (file: string, args: string[], input: string, signal: AbortSignal) => Promise<{ code: number | null; stdout: string; stderr: string }>;
+export type AiRunner = (file: string, args: string[], input: string, signal: AbortSignal, env?: NodeJS.ProcessEnv) => Promise<{ code: number | null; stdout: string; stderr: string }>;
 
 const MAX_OUTPUT = 256 * 1024;
 
 /** The real runner: an empty temporary folder, no window, killed with its children when `signal` aborts. */
-export const runAiCommand: AiRunner = (file, args, input, signal) =>
+export const runAiCommand: AiRunner = (file, args, input, signal, env) =>
   new Promise((resolve, reject) => {
-    // A .cmd (Windows) goes through the shell, so every argument is plain and quoted.
-    const viaShell = /\.(?:cmd|bat)$/i.test(file);
-    if (viaShell && [file, ...args].some((a) => /["%!^&|<>]/.test(a))) return reject(new Error('unsafe argument'));
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'deir-write-'));
-    const child = spawn(viaShell ? `"${file}"` : file, viaShell ? args.map((a) => `"${a}"`) : args, { cwd, shell: viaShell, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = startCommand(file, args, { cwd, ...(env ? { env } : {}) });
     let stdout = '';
     let stderr = '';
-    const stop = () => {
-      if (process.platform === 'win32' && child.pid) execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, () => undefined);
-      else child.kill();
-    };
+    const stop = () => stopTree(child);
     const done = () => {
       signal.removeEventListener('abort', stop);
       fs.rm(cwd, { recursive: true, force: true, maxRetries: 3 }, () => undefined);
@@ -188,8 +188,9 @@ export function cleanInstructions(raw: string): string {
 }
 
 /**
- * An agent's instructions, written by the chosen tool from the person's answers. Only Claude Code works today:
- * print mode, no tools, none of the person's own settings, hooks, skills or MCP servers, and no saved session.
+ * An agent's instructions, written by the chosen tool from the person's answers. Claude Code runs in print mode, with no
+ * tools, none of the person's own settings, hooks, skills or MCP servers, and no saved session; another tool runs
+ * with the same limits, as its own adapter sets them (agent-tools.ts).
  */
 export async function writeInstructions(
   answers: AgentAnswers,
@@ -197,34 +198,47 @@ export async function writeInstructions(
   opts: { env?: NodeJS.ProcessEnv; run?: AiRunner; signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<string> {
   const tool = checkAiChoice(choice);
-  const row = rows().find((r) => r.id === choice.tool);
-  const file = row ? commandFile(row, opts.env ?? process.env) : null;
+  const file = aiToolFile(choice.tool, opts.env);
   if (!file) throw new WriteError('not_installed', `${tool.name} is not installed on this computer`);
-  const args = ['-p', '--model', choice.model, '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'json', '--system-prompt', 'You write clear instructions for AI agents.'];
+  const other = agentTool(choice.tool);
+  const args = other
+    ? other.args({ model: choice.model, write: false, web: false, commands: false, git: false, writable: [], secret: [deirHome(opts.env)] })
+    : ['-p', '--model', choice.model, '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'json', '--system-prompt', 'You write clear instructions for AI agents.'];
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? WRITE_TIMEOUT_MS);
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
   let out: Awaited<ReturnType<AiRunner>>;
   try {
-    out = await (opts.run ?? runAiCommand)(file, args, instructionsPrompt(answers), signal);
+    out = await (opts.run ?? runAiCommand)(file, args, instructionsPrompt(answers), signal, other ? toolEnv(other, 'writer', opts.env) : undefined);
   } catch (e) {
     if (!signal.aborted) throw new WriteError('failed', `${tool.name} could not be started: ${e instanceof Error ? e.message : String(e)}`);
     out = { code: null, stdout: '', stderr: '' };
   }
   if (opts.signal?.aborted) throw new WriteError('cancelled', 'stopped');
   if (timeout.aborted) throw new WriteError('timeout', `${tool.name} took too long to answer`);
-  let answer: Record<string, unknown> = {};
-  try {
-    answer = asRecord(JSON.parse(out.stdout));
-  } catch {
-    // not JSON: an error text, handled below
-  }
-  const text = asString(answer.result);
-  if (out.code !== 0 || answer.is_error === true || !text) {
-    const why = (text || out.stderr || out.stdout).trim().split('\n')[0]?.slice(0, 300) ?? '';
-    if (/authenticat|log ?in|logged out|oauth|api key/i.test(why)) throw new WriteError('signed_out', `${tool.name} is signed out on this computer`);
+  const { text, failed } = other ? toolAnswer(other, out.stdout) : claudeAnswer(out.stdout);
+  if (out.code !== 0 || failed !== undefined || !text) {
+    const why = (failed || text || out.stderr || out.stdout).trim().split('\n')[0]?.slice(0, 300) ?? '';
+    if (other ? other.signedOut(why) : /authenticat|log ?in|logged out|oauth|api key/i.test(why)) throw new WriteError('signed_out', `${tool.name} is signed out on this computer`);
     throw new WriteError('failed', why ? `${tool.name}: ${why}` : `${tool.name} gave no answer`);
   }
   const instructions = cleanInstructions(text);
   if (!instructions) throw new WriteError('failed', `${tool.name} gave no instructions`);
   return instructions;
+}
+
+function toolAnswer(tool: AgentTool, stdout: string): { text: string; failed?: string } {
+  const reader = tool.reader();
+  for (const line of stdout.split('\n')) reader.line(line);
+  return reader.answer();
+}
+
+/** What Claude Code answered in print mode; `failed` when it says the answer is an error. */
+function claudeAnswer(stdout: string): { text: string; failed?: string } {
+  try {
+    const answer = asRecord(JSON.parse(stdout));
+    const text = asString(answer.result);
+    return answer.is_error === true ? { text: '', failed: text || 'it gave an error' } : { text };
+  } catch {
+    return { text: '' }; // not JSON: an error text
+  }
 }

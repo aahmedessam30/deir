@@ -55,8 +55,10 @@ export function eventText(e: ActivityEvent): string {
       return t('shipped release {version}', { version: asText(d.version) });
     case 'release.marketing_requested':
       return t('asked for launch notes for {version}', { version: asText(d.version) });
+    case 'agent.started':
+      return t('started on {item}', { item });
     case 'agent.stopped':
-      return t('finished a turn on {item}', { item });
+      return d.status === 'failed' ? t('stopped before finishing {item}', { item }) : t('finished a turn on {item}', { item });
     case 'stack.detected':
       return t('detected the stack from the code');
     case 'stack.proposed':

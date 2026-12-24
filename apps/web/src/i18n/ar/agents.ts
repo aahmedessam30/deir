@@ -201,6 +201,8 @@ export const agents: Dictionary = {
   'Saving updates this agent in: {projects}.': 'الحفظ يحدّث هذا الوكيل في: {projects}.',
   'No project on this computer uses this agent now.': 'لا يستخدم هذا الوكيل الآن أي مشروع على هذا الحاسوب.',
   'Search AI tools': 'ابحث في أدوات الذكاء الاصطناعي',
+  '{tool} works in its own sandbox: no network, no commits. It can always run commands there, and Deir’s safety rules do not check each one, so read its changes.': 'يعمل {tool} داخل بيئته المعزولة: بلا شبكة وبلا commits. يمكنه دائمًا تشغيل الأوامر داخلها، وقواعد الأمان في Deir لا تفحص كل أمر، فراجع تغييراته.',
+  'It cannot approve work, commit or push.': 'لا يمكنه اعتماد العمل ولا عمل commit ولا push.',
   'How to install': 'طريقة التثبيت',
   'Use this tool and model by default in this organization': 'استخدم هذه الأداة وهذا النموذج افتراضيًا في هذه المؤسسة',
   'Who writes the instructions?': 'من يكتب التعليمات؟',

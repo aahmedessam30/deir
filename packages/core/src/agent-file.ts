@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
+import { agentTool, toolRefuses } from './agent-tools.js';
 import { aiTools, type AiChoice } from './ai-tools.js';
 import type { RuntimeId } from './types.js';
 
@@ -95,8 +96,8 @@ role: data-analyst            # required. Lowercase id: letters, digits, dashes 
 name: Willow                  # required. The display name; the file is .claude/agents/willow.md.
 description: "Reads the product data and writes a short analysis with charts."   # required, one line.
 department: product           # required. The id of a department of the organization.
-runtime: claude-code          # optional. The AI tool it runs on (default claude-code).
-tier: sonnet                  # optional. The model: opus | sonnet | haiku (default sonnet).
+runtime: claude-code          # optional. The AI tool it runs on: claude-code (default) | codex.
+tier: sonnet                  # optional. The model of that tool: opus | sonnet | haiku (default sonnet).
 tools: [Read, Grep, Glob, Write]   # optional. The only tools it may use. Empty: every tool.
 disallowed_tools: [WebFetch]  # optional. Tools it may never use.
 permission_mode: default      # optional. default (asks you as usual) | plan (reads and plans only).
@@ -200,6 +201,9 @@ export function parseAgentFile(raw: string, rules: AgentFileRules = {}): { agent
   const tools = list(meta, 'tools', problems, TOOL, 'Read, Grep, Glob');
   const disallowedTools = list(meta, 'disallowed_tools', problems, TOOL, 'WebFetch');
   for (const t of tools) if (disallowedTools.includes(t)) problems.push({ field: 'disallowed_tools', message: `"${t}" is in tools and disallowed_tools` });
+  const starts = agentTool(runtime);
+  const refused = starts && toolRefuses(starts, { role, tools, disallowedTools });
+  if (refused) problems.push({ field: 'runtime', message: refused });
   const capabilities = list(meta, 'capabilities', problems, ID, 'research');
   if (rules.capabilities) {
     for (const c of capabilities) if (!rules.capabilities.includes(c)) problems.push({ field: 'capabilities', message: `no capability "${c}" (see "deir cap list")` });

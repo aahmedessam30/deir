@@ -20,6 +20,11 @@ Every notable change to Deir is recorded here. The format follows
 - **Share criteria and plan text with the server.** A per-project switch, off by default. When it is on, a linked laptop
   also sends the text of each feature's criteria, brief and plan, and the reviewers' reasons; when it is off, the server
   gets the criteria ids, verdicts and rounds only, and says the text stays on the laptop.
+- **An agent can run on Codex.** Choose Codex and one of its models for any agent except the chief of staff, on the Team page or with
+  `deir agent edit <role> --tool codex --model <id>`. The chief of staff, or you with `deir agent run <agent> "<task>"`, gives it one
+  task at a time; its events, handoff, tokens and cost are recorded like any other agent's, and your limits stop it before
+  it starts. It works in Codex's own sandbox, with no network and no commits. Deir's guard does not check its steps there:
+  see "Agents on Codex" in docs/projects.md. Agents you do not change stay on Claude Code.
 - **Change the AI tool and model of any agent.** Every agent on the Team page shows the tool and model it runs on, and owners and
   admins edit them there, for built-in and custom agents. The window names the projects that get the change and the ones where an
   open session should be reopened. Updates of Deir keep your choice, and "Use Deir's default" goes back. An agent file can name its

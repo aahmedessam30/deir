@@ -346,6 +346,8 @@ export const work: Dictionary = {
   'added {item} to release {version}': 'أضاف {item} إلى الإصدار {version}',
   'shipped release {version}': 'أطلق الإصدار {version}',
   'asked for launch notes for {version}': 'طلب ملاحظات الإطلاق لـ {version}',
+  'started on {item}': 'بدأ العمل على {item}',
+  'stopped before finishing {item}': 'توقّف قبل إنهاء {item}',
   'finished a turn on {item}': 'أنهى دورة على {item}',
   'detected the stack from the code': 'اكتشف الـ stack من الكود',
   'proposed a stack for your approval': 'اقترح stack لموافقتك',

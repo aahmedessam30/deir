@@ -51,8 +51,9 @@ export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   'run.test_edit': [],
   // A criterion changed on the Features page: its id and add, edit or remove; never its text.
   'criteria.edited': ['id', 'action'],
+  'agent.stopped': ['status'],
   // Types that send no data: the type, time and actor only.
-  'agent.stopped': [],
+  'agent.started': [],
   // A session's title is free text the person typed: it stays on the laptop.
   'session.named': [],
   'guard.set': [],

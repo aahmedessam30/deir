@@ -56,8 +56,8 @@ export const work: Dictionary = {
   'This server also has its own copy of the project. It is not what you see here: these pages show what the linked laptops sent.':
     'لدى هذا الخادم أيضًا نسخة خاصة به من المشروع، لكنها ليست ما تراه هنا: تعرض هذه الصفحات ما أرسلته الحواسيب المرتبطة.',
   'Last change {time}': 'آخر تغيير {time}',
-  'Read only here: sessions, features, events and spend from {laptops} ({people}). Code, prompts and messages stay on the laptops.':
-    'للقراءة فقط هنا: الجلسات والميزات والأحداث والإنفاق من {laptops} ({people}). تبقى الشيفرة والتعليمات والرسائل على الحواسيب.',
+  'Read only here: sessions, features, events and spend from {laptops} ({people}). Code, prompts and messages stay on the laptops; criteria and plan text too, unless the project shares it.':
+    'للقراءة فقط هنا: الجلسات والميزات والأحداث والإنفاق من {laptops} ({people}). تبقى الشيفرة والتعليمات والرسائل على الحواسيب، وكذلك نص المعايير والخطط ما لم يشاركه المشروع.',
   '{n} laptops': { zero: 'لا حواسيب', one: 'حاسوب واحد', two: 'حاسوبين', few: '{n} حواسيب', many: '{n} حاسوبًا', other: '{n} حاسوب' },
   'No laptop has synced this project yet. Link a laptop with deir link; its sessions, features and events show up here.':
     'لم يُزامن أي حاسوب هذا المشروع بعد. اربط حاسوبًا بالأمر deir link، فتظهر هنا جلساته وميزاته وأحداثه.',

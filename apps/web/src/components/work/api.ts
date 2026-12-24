@@ -296,6 +296,8 @@ export interface SyncedSource {
 export interface ProjectSync {
   linked: boolean;
   on: boolean;
+  /** The text of its features' criteria and plan goes up too (off by default). */
+  share_text: boolean;
 }
 
 /** Who set a guard rule: Deir's default, the team (.deir/project.yaml) or this computer (.deir/local.yaml). */
@@ -625,7 +627,8 @@ export const workApi = {
     api<{ ok: true }>(`${projectBase(org, project)}/staff`, { method: 'POST', body: { role, on } }),
   setFlow: (org: string | null, project: string, flow: 'feature' | 'fix', mode: FlowMode) =>
     api<{ ok: true }>(`${projectBase(org, project)}/flows`, { method: 'POST', body: { flow, mode } }),
-  setProjectSync: (org: string | null, project: string, on: boolean) => api<ProjectSync>(`${projectBase(org, project)}/sync`, { method: 'POST', body: { on } }),
+  setProjectSync: (org: string | null, project: string, change: { on?: boolean; share_text?: boolean }) =>
+    api<ProjectSync>(`${projectBase(org, project)}/sync`, { method: 'POST', body: change }),
   graph: (org: string | null, project: string, feature: string) => api<FeatureGraph>(`${projectBase(org, project)}/features/${e(feature)}/graph`),
   featureCost: (org: string | null, project: string, feature: string) => api<FeatureCost>(`${projectBase(org, project)}/features/${e(feature)}/cost`),
   setFeatureLimit: (org: string | null, project: string, feature: string, maxUsd: number | null) =>

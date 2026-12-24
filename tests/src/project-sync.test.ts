@@ -40,6 +40,9 @@ describe('a project set not to sync, on the laptop', () => {
 
   it('needs on as true or false, and a known project', async () => {
     assert.equal((await post(`${P}/sync`, { on: 'no' })).status, 400);
+    assert.equal((await post(`${P}/sync`, {})).status, 400);
+    assert.deepEqual(await (await post(`${P}/sync`, { share_text: true })).json(), { linked: false, on: true, share_text: true }, 'the text of criteria and plans: off until turned on');
+    assert.deepEqual(await (await post(`${P}/sync`, { share_text: false })).json(), { linked: false, on: true, share_text: false });
     assert.equal((await post('/api/companies/northwind/projects/no-such/sync', { on: false })).status, 404);
     assert.equal((await post('/api/projects/no-such/sync', { on: false })).status, 404);
   });
@@ -47,10 +50,10 @@ describe('a project set not to sync, on the laptop', () => {
   it('the project page shows it on until turned off; off holds what comes next; on again puts it back in line, each row once', async () => {
     const res = await app.request(`${BASE}${P}/overview`, { headers: { 'x-deir-token': TOKEN } });
     const body = (await res.json()) as { sync: { linked: boolean; on: boolean }; can: { sync: boolean } };
-    assert.deepEqual(body.sync, { linked: false, on: true });
+    assert.deepEqual(body.sync, { linked: false, on: true, share_text: false });
     assert.equal(body.can.sync, true);
     const off = await post(`${P}/sync`, { on: false });
-    assert.deepEqual(await off.json(), { linked: false, on: false });
+    assert.deepEqual(await off.json(), { linked: false, on: false, share_text: false });
     assert.ok(syncSkipped(sb.deirHome).has('northwind/willow-studio'));
     // The outbox fills only on a linked laptop: a stand-in link row for the append, gone again after.
     writeSetting(sb.deirHome, 'sync:link', {});
@@ -60,7 +63,7 @@ describe('a project set not to sync, on the laptop', () => {
     const held = outboxStatus(sb.deirHome).held;
     assert.ok(held > 0);
     const on = await post(`${P}/sync`, { on: true });
-    assert.deepEqual(await on.json(), { linked: false, on: true });
+    assert.deepEqual(await on.json(), { linked: false, on: true, share_text: false });
     assert.equal(outboxStatus(sb.deirHome).held, 0);
     const batch = nextBatch(sb.deirHome, 'dev-1', new ProjectMatcher([NW], sb.deirHome));
     assert.equal(batch.items.length, held);

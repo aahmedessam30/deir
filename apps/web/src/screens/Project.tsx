@@ -185,7 +185,7 @@ function SyncedCard({ synced }: { synced: NonNullable<ProjectOverview['project']
       <CardHeader title={t('Synced from linked laptops')} note={synced.last_at ? t('Last change {time}', { time: relativeTime(synced.last_at) }) : undefined} />
       <p className="m-0 text-[13px] text-muted">
         {synced.devices
-          ? t('Read only here: sessions, features, events and spend from {laptops} ({people}). Code, prompts and messages stay on the laptops.', {
+          ? t('Read only here: sessions, features, events and spend from {laptops} ({people}). Code, prompts and messages stay on the laptops; criteria and plan text too, unless the project shares it.', {
               laptops: tp(synced.devices, '{n} laptop', '{n} laptops'),
               people: synced.people.join(t(', ')),
             })

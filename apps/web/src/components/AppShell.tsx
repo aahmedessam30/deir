@@ -139,7 +139,7 @@ export function AppShell({ nav }: { nav: NavItem[] }) {
 
 function TopBar({ onMenu, menuRef }: { onMenu: () => void; menuRef: RefObject<HTMLButtonElement | null> }) {
   return (
-    <div className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-bg/95 px-4 backdrop-blur sm:px-6 lg:px-10">
+    <div className="sticky top-0 z-20 flex h-14 items-center gap-1.5 border-b border-line bg-bg/95 px-4 backdrop-blur sm:gap-3 sm:px-6 lg:px-10">
       <Button ref={menuRef} variant="ghost" size="icon" className="lg:hidden" onClick={onMenu} aria-label={t('Open navigation')}>
         <Menu size={20} aria-hidden="true" />
       </Button>

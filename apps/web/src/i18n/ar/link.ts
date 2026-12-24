@@ -36,7 +36,8 @@ export const link: Dictionary = {
 
   // Devices (the server)
   Devices: 'الأجهزة',
-  'Laptops linked to this server. A laptop sends only metadata (sessions, approvals, spend), never code or prompts.': 'الحواسيب المرتبطة بهذا الخادم. لا يرسل الحاسوب إلا البيانات الوصفية (الجلسات والموافقات والإنفاق)، ولا يرسل الشيفرة أو الأوامر النصية أبدًا.',
+  'Laptops linked to this server. A laptop sends only metadata (sessions, approvals, spend), never code or prompts; the text of criteria and plans only for the projects that share it.':
+    'الحواسيب المرتبطة بهذا الخادم. لا يرسل الحاسوب إلا البيانات الوصفية (الجلسات والموافقات والإنفاق)، ولا يرسل الشيفرة أو الأوامر النصية أبدًا، ولا يرسل نص المعايير والخطط إلا للمشاريع التي تشاركه.',
   'Link a laptop': 'ربط حاسوب',
   'Makes a one-time code for your account. Type it on the laptop within 10 minutes.': 'يُنشئ رمزًا لمرة واحدة لحسابك. اكتبه على الحاسوب خلال 10 دقائق.',
   'Your link code': 'رمز الربط الخاص بك',

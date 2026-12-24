@@ -30,6 +30,7 @@ export * from './privacy.js';
 export * from './dod.js';
 export * from './acceptance.js';
 export * from './runner.js';
+export * from './feature-facts.js';
 export * from './releases.js';
 export * from './capabilities.js';
 export * from './skill-scan.js';

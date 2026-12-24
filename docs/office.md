@@ -153,9 +153,11 @@ office keeps it in step with the server, both ways:
 
 - **Up.** Work sessions, features (title, kind, lane, size, stage), events, approvals and spend go to the
   server, for the projects that exist there (same organization and project id as `.deir/project.yaml`) and
-  that you are a member of. Only metadata is sent: never code, diffs, file names, prompts, transcripts, the
+  that you are a member of. By default only metadata is sent: never code, diffs, file names, prompts, transcripts, the
   text of agent messages or notes, commands, or where the repo is on your disk. An approval's title is sent
-  (cut to 200 characters) so it can be decided on the server; its note is not.
+  (cut to 200 characters) so it can be decided on the server; its note is not. A feature's acceptance criteria
+  go up as ids with their verdicts and rounds; their text goes up only for a project whose owner turned on
+  **Share criteria and plan text with the server** (see below).
 - **Down.** When someone whose role allows it (see Roles) decides one of your approvals on the server, the decision reaches your
   laptop within seconds while its office runs, and counts like any other (source `server`).
 - **Offline.** Changes are queued in `deir.db` even when the office is stopped (a hook or the CLI writing is
@@ -187,6 +189,13 @@ stays not linked to a feature there. A feature's limit stays on the laptop. The 
 history. Revoking the laptop on the server stops sync at once; the laptop keeps what was waiting, so linking
 it again sends nothing twice. API: `POST /api/sync/push`, `GET /api/sync/pull?cursor=`, `GET /api/sync/stream`
 (device token only) on the server; `GET /api/sync/status` on the laptop.
+
+**Share criteria and plan text with the server** (on the project's page, owners and admins of the project,
+off by default) also sends, for each feature, the text of its acceptance criteria, its brief and its plan
+(the plan cut to 20,000 characters), and the reason a reviewer gave for sending a criterion back. Nothing
+else changes: code, prompts, transcripts and messages still stay on the laptops. Turning it off sends each
+feature again without the text, and the server forgets the text it had. The text goes up when the feature
+next changes, so an edit to `spec.md` alone shows on the server after the feature's next step.
 
 To keep one project on the laptop, turn on **Don't sync this project** on its page (owners and admins of the
 project; the switch shows once the laptop is linked), or run `deir project sync off`. Its changes then stay
@@ -228,6 +237,33 @@ page draws the same table, sent with `GET /api/companies/<org>/members` as `role
 
 Roles apply to the office only: in a terminal or in Claude Code you act as the local owner, as before.
 `deir member add --role` takes any of the six.
+
+## The Features page
+
+**Features** in the sidebar lists every work item you can read, across organizations and projects, in three
+groups: what waits for you (a draft to approve, a design, a run that stopped), what is being built (its step,
+who works on it, its criteria passed so far, what it waits for, its cost), and what is done. Filter by
+organization and project, or search; the filters stay in the address. An item started in a Claude Code session
+says so.
+
+An item's page (`/features/<org>/<project>/<item>`, or `/features/<project>/<item>` for a standalone project)
+shows its acceptance criteria with, for each, whether QA wrote a failing test, whether it passes, and the code
+reviewer's and QA's verdicts; the reason a criterion was sent back; each round; the brief and the plan; who
+works on it now; and its cost. **Open the flow** opens the item's graph of agents and gates.
+
+- **Approve and start** decides the criteria (G1) and the plan (G2) together: each pending one is recorded as
+  its own approval, with its own event, exactly as if decided one by one. The design gate (GD) is decided
+  apart. **Ask for a change** sends them back with an optional note.
+- **Before that approval**, the criteria can be changed in place: edit one, add one, or remove one (the next
+  ones are numbered again). The change is written to the item's `spec.md` (or `plan.md` in the fix lane).
+- **After 3 failed rounds** the item stops; **Try 3 more rounds** does what `deir run resume` does.
+
+Changing a criterion and trying more rounds change files, so they work in the office of the laptop that has the
+project. On a server they are read only and say where to do them. A paired phone sees the list and the pages and
+can give the one approval, nothing else. API: `GET /api/features`; `GET .../features/:feature`, and
+`POST .../features/:feature/approve` (`{ decision: "approve" | "reject", note? }`), `.../criteria`
+(`{ id?, text }`, `text: null` removes it) and `.../resume`, under `/api/companies/:org/projects/:project` or
+`/api/projects/:project`.
 
 ## Updates
 

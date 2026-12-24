@@ -237,7 +237,7 @@ export function DevicesSection({ me }: { me: string }) {
 
   const rows = list.data?.devices ?? [];
   return (
-    <Section title={t('Devices')} note={t('Laptops linked to this server. A laptop sends only metadata (sessions, approvals, spend), never code or prompts.')}>
+    <Section title={t('Devices')} note={t('Laptops linked to this server. A laptop sends only metadata (sessions, approvals, spend), never code or prompts; the text of criteria and plans only for the projects that share it.')}>
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <Button variant="primary" onClick={() => void makeCode()} disabled={busy}>
           <Laptop size={16} aria-hidden="true" />

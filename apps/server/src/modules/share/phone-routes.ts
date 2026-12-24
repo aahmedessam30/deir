@@ -1,5 +1,6 @@
 // What a paired phone may reach on the share listener ("deir share"): the dashboard's screens (their reads,
-// the header search, member lists, the runtimes, and the event stream), deciding an approval, switching the
+// the header search, member lists, the runtimes, and the event stream), deciding an approval (also the one
+// approval of a feature's criteria and plan, which decides the same approvals), switching the
 // dashboard's language, installing a project's skills on a branch with a pull request (never in place: the
 // route refuses that from a phone), and turning push notifications on and off for itself. Everything else is refused,
 // including every route added later until it is listed here: changing what the office runs (skills, staff,
@@ -42,6 +43,11 @@ export const PHONE_ROUTES: readonly string[] = [
   'GET /api/approvals',
   'GET /api/notices',
   'POST /api/approvals/:id/decide',
+  'GET /api/features',
+  'GET /api/companies/:org/projects/:project/features/:feature',
+  'GET /api/projects/:project/features/:feature',
+  'POST /api/companies/:org/projects/:project/features/:feature/approve',
+  'POST /api/projects/:project/features/:feature/approve',
   'GET /api/budget',
   'GET /api/budget/overview',
   'GET /api/companies/:org/projects/:project/features/:feature/cost',

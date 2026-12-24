@@ -8,6 +8,18 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **The Features page.** One list of every feature across your organizations and projects: what waits for you, what is
+  being built (its step, who works on it, its criteria passed so far, what it waits for, its cost) and what is done,
+  with filters and a search. Each feature has its own page: the acceptance criteria with the test and reviewer verdicts,
+  why a criterion was sent back, each round, the brief and the plan, and its cost. The flow page stays, one click away.
+- **One approval for the criteria and the plan.** "Approve and start" on a draft records its pending G1 and G2, each as its
+  own approval; the design gate stays apart. Before that, change, add or remove a criterion in place: it is written to
+  the spec. A run that stopped after three failed rounds gets three more with one button. Both work in the laptop's office;
+  a server shows them read only.
+- **Where a feature was started.** A feature asked for in a Claude Code session says so on its page and in the list.
+- **Share criteria and plan text with the server.** A per-project switch, off by default. When it is on, a linked laptop
+  also sends the text of each feature's criteria, brief and plan, and the reviewers' reasons; when it is off, the server
+  gets the criteria ids, verdicts and rounds only, and says the text stays on the laptop.
 - **An agent can run on Codex.** Choose Codex and one of its models for any agent except the chief of staff, on the Team page or with
   `deir agent edit <role> --tool codex --model <id>`. The chief of staff, or you with `deir agent run <agent> "<task>"`, gives it one
   task at a time; its events, handoff, tokens and cost are recorded like any other agent's, and your limits stop it before

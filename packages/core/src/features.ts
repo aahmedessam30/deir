@@ -10,8 +10,8 @@ import { ensureDir, nowIso, readJson, slugify, writeText } from './util/fs.js';
 import { asArray, asNumber, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { eventStore } from './events.js';
 import { setActiveFeature } from './project.js';
-import type { AcVerdict, AgentProgress, FeatureStatus, GateState, Layer, RunState, WorkKind } from './types.js';
-import { LAYERS, WORK_KINDS } from './types.js';
+import type { AcVerdict, AgentProgress, FeatureOrigin, FeatureStatus, GateState, Layer, RunState, WorkKind } from './types.js';
+import { FEATURE_ORIGINS, LAYERS, WORK_KINDS } from './types.js';
 
 const GATE_STATES: readonly GateState[] = ['pending', 'approved', 'rejected', 'pass', 'fail'];
 const AGENT_STATES: readonly AgentProgress['status'][] = ['ready', 'working', 'done', 'blocked', 'failed', 'stopped'];
@@ -56,6 +56,8 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   const max = asNumber(asRecord(r.budget).max_usd);
   if (max > 0) s.budget = { max_usd: max, set_at: asString(asRecord(r.budget).set_at) };
   if (isRecord(r.run)) s.run = parseRun(r.run);
+  const origin = asString(r.origin);
+  if ((FEATURE_ORIGINS as readonly string[]).includes(origin)) s.origin = origin as FeatureOrigin;
   return s;
 }
 
@@ -195,6 +197,7 @@ export interface NewFeature {
   affects?: Layer[];
   brief?: string;
   actor?: string;
+  origin?: FeatureOrigin;
 }
 
 /** Create a feature (its status, and a folder with brief.md and evidence/), and make it the active feature. */
@@ -223,10 +226,11 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
     updated_at: at,
     gates: {},
     agents: {},
+    ...(opts.origin ? { origin: opts.origin } : {}),
   };
   saveFeature(root, status);
   setActiveFeature(root, slug);
-  eventStore(root).append({ type: 'feature.created', feature: slug, actor: opts.actor ?? 'chief-of-staff', data: { title: opts.title, kind: status.kind, lane: opts.lane, size: status.size } });
+  eventStore(root).append({ type: 'feature.created', feature: slug, actor: opts.actor ?? 'chief-of-staff', data: { title: opts.title, kind: status.kind, lane: opts.lane, size: status.size, ...(opts.origin ? { origin: opts.origin } : {}) } });
   return status;
 }
 

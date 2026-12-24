@@ -2,7 +2,7 @@
 import {
   activeFeature, assertLaneAllowed, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
   laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
-  type AgentProgress, type Layer, type ProjectContext,
+  type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 
@@ -11,6 +11,12 @@ export function featureOrActive(ctx: ProjectContext, given: string | undefined):
   if (!slug) throw new UsageError('no feature given and no active feature (use --feature <slug>)');
   if (!listFeatures(ctx.project.root).includes(slug)) throw new UsageError(`no feature "${slug}"`);
   return slug;
+}
+
+/** Where "deir feature new" runs: a Claude Code session, or a person's terminal (another agent tool: not said). */
+function originOf(): { origin?: FeatureOrigin } {
+  if (process.env.CLAUDECODE) return { origin: 'claude_code' };
+  return isAgentSession() ? {} : { origin: 'terminal' };
 }
 
 /** deir feature new|status|list */
@@ -40,7 +46,7 @@ export function featureCommand(argv: string[]): number {
     const affects = a.list('affects');
     for (const l of affects) if (!(LAYERS as readonly string[]).includes(l)) throw new UsageError(`--affects: unknown layer "${l}" (layers: ${LAYERS.join(', ')})`);
     const s = createFeature(ctx.project.root, {
-      title, kind: c.kind, lane, size, affects: affects as Layer[],
+      title, kind: c.kind, lane, size, affects: affects as Layer[], ...originOf(),
       ...(a.str('slug') ? { slug: a.str('slug') } : {}), ...(a.str('brief') ? { brief: a.str('brief') } : {}),
     });
     if (a.bool('json')) outJson(s);

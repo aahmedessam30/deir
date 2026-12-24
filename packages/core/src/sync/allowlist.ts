@@ -1,7 +1,11 @@
 // What a linked laptop sends to its server: an allowlist per record type. A field that is not listed here is
 // never sent. Never sent at all: source code, diffs, file contents or names, prompts, transcripts, message
 // and note text, commands, environment variables and local paths (a session's folder, the repo root, which
-// is also the local project key). Pure functions: a database row in, the payload out.
+// is also the local project key). One exception, per project and off by default: a project set to share its
+// criteria and plan text (setProjectTextSharing) sends, with each feature, the text of its acceptance criteria,
+// the reviewers' reasons for sending one back, its brief and its plan (feature.text). Pure functions: a
+// database row (and a feature's facts, read from its files by the outbox) in, the payload out.
+import type { FeatureFacts } from '../feature-facts.js';
 import type { HeavyStatus } from '../heavy-lock.js';
 import { asRecord, asString } from '../util/coerce.js';
 
@@ -28,7 +32,7 @@ export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   'approval.decided': ['id', 'kind', 'decision'],
   'heavy.taken': ['kind', 'auto', 'waited_since', 'shared'],
   'heavy.released': ['kind', 'auto', 'waited_since', 'shared'],
-  'feature.created': ['kind', 'lane', 'size', 'from', 'to'],
+  'feature.created': ['kind', 'lane', 'size', 'from', 'to', 'origin'],
   'feature.reclassified': ['kind', 'lane', 'size', 'from', 'to'],
   'release.created': ['version', 'features'],
   'release.feature_added': ['version', 'features'],
@@ -45,6 +49,8 @@ export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   'run.resumed': ['limit'],
   'run.tests': [],
   'run.test_edit': [],
+  // A criterion changed on the Features page: its id and add, edit or remove; never its text.
+  'criteria.edited': ['id', 'action'],
   'agent.stopped': ['status'],
   // Types that send no data: the type, time and actor only.
   'agent.started': [],
@@ -107,7 +113,7 @@ export function sessionPayload(r: Row): Record<string, unknown> {
  * the extra fields (feature.progress, spend.feature) and records (heavy.lock) only to a server that lists them, so an older
  * server never sees anything it would refuse.
  */
-export const SYNC_EXTRAS = ['feature.progress', 'heavy.lock', 'spend.feature'] as const;
+export const SYNC_EXTRAS = ['feature.progress', 'heavy.lock', 'spend.feature', 'feature.run', 'feature.text'] as const;
 export type SyncExtra = (typeof SYNC_EXTRAS)[number];
 
 /** Agent progress states a feature sends with `feature.progress`. */
@@ -118,11 +124,51 @@ export const GATE_STATES = ['pending', 'approved', 'rejected', 'pass', 'fail'] a
 /** A role or gate name as a key: short, plain. */
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 
+/** Most criteria and closed rounds a feature sends. */
+export const CRITERIA_MAX = 60;
+export const ROUNDS_MAX = 20;
+const AC_ID = /^AC-\d{1,3}$/;
+
+/** A feature's runner state with no text in it (feature.run): criterion ids and verdicts, rounds, where it was started. */
+function runPart(f: FeatureFacts): Record<string, unknown> {
+  return {
+    origin: f.origin,
+    run: {
+      round: f.round,
+      failed_rounds: f.failed_rounds,
+      limit: f.limit,
+      stopped_at: f.stopped_at,
+      criteria: f.criteria.filter((c) => AC_ID.test(c.id)).slice(0, CRITERIA_MAX).map((c) => ({ id: c.id, red: c.red, test: c.test, review: c.review, qa: c.qa })),
+      rounds: f.rounds.slice(-ROUNDS_MAX).map((r) => ({ round: r.round, result: r.result, at: r.at, fails: r.fails.filter((x) => AC_ID.test(x.ac) && NAME.test(x.by)).slice(0, CRITERIA_MAX).map((x) => ({ ac: x.ac, by: x.by })) })),
+    },
+  };
+}
+
+/** The longest criterion text or reason sent. */
+export const CRITERION_TEXT_MAX = 500;
+
+/** The text a project shares when it is set to (feature.text): the criteria, the reasons a round failed, the brief and the plan. */
+function textPart(f: FeatureFacts): Record<string, unknown> {
+  const criteria: Record<string, string> = {};
+  for (const c of f.criteria.slice(0, CRITERIA_MAX)) if (AC_ID.test(c.id) && c.text) criteria[c.id] = c.text.slice(0, CRITERION_TEXT_MAX);
+  const reasons: Record<string, string> = {};
+  for (const r of f.rounds.slice(-ROUNDS_MAX)) for (const x of r.fails) if (AC_ID.test(x.ac) && NAME.test(x.by) && x.reason) reasons[`${r.round}:${x.ac}:${x.by}`] = x.reason.slice(0, CRITERION_TEXT_MAX);
+  return { criteria, reasons, brief: f.brief, plan: f.plan };
+}
+
+/** A feature's facts for its payload, and whether its project shares its criteria and plan text. */
+export interface FeatureExtra {
+  facts: FeatureFacts;
+  share_text: boolean;
+}
+
 /**
  * A features row: the summary fields of its status, never the agents' notes, its branch or any feature
  * document. With `feature.progress`: also when it was opened, each agent's state and time, and each gate's state.
+ * With `feature.run`: the runner's state (criterion ids and verdicts, rounds) and where it was started. With
+ * `feature.text`: `text`, which is null unless the project shares its criteria and plan text.
  */
-export function featurePayload(r: Row, extras: ReadonlySet<SyncExtra> = new Set()): Record<string, unknown> {
+export function featurePayload(r: Row, extras: ReadonlySet<SyncExtra> = new Set(), extra?: FeatureExtra): Record<string, unknown> {
   const s = json(r.status_json);
   const out: Record<string, unknown> = {
     slug: asString(r.slug),
@@ -146,6 +192,8 @@ export function featurePayload(r: Row, extras: ReadonlySet<SyncExtra> = new Set(
     }
     Object.assign(out, { created_at: str(r.created_at), agents, gates });
   }
+  if (extras.has('feature.run') && extra) Object.assign(out, runPart(extra.facts));
+  if (extras.has('feature.text') && extra) out.text = extra.share_text ? textPart(extra.facts) : null;
   return out;
 }
 
@@ -227,12 +275,12 @@ export function heavyPayload(status: HeavyStatus, at: string): Record<string, un
 }
 
 /** The payload of a row of `kind`, with the extra fields the server accepts. */
-export function payloadOf(kind: Exclude<SyncKind, 'heavy'>, row: Row, extras: ReadonlySet<SyncExtra> = new Set()): Record<string, unknown> {
+export function payloadOf(kind: Exclude<SyncKind, 'heavy'>, row: Row, extras: ReadonlySet<SyncExtra> = new Set(), feature?: FeatureExtra): Record<string, unknown> {
   switch (kind) {
     case 'session':
       return sessionPayload(row);
     case 'feature':
-      return featurePayload(row, extras);
+      return featurePayload(row, extras, feature);
     case 'event':
       return eventPayload(row);
     case 'approval':

@@ -8,6 +8,7 @@ import { AgentsController } from './modules/agents/agents.controller.js';
 import { OrganizationsController } from './modules/organizations/organizations.controller.js';
 import { ProjectSetupController } from './modules/project-setup/project-setup.controller.js';
 import { ProjectsController } from './modules/projects/projects.controller.js';
+import { FeaturesController } from './modules/features/features.controller.js';
 import { ApprovalsController } from './modules/approvals/approvals.controller.js';
 import { BudgetController } from './modules/budget/budget.controller.js';
 import { SkillsController } from './modules/skills/skills.controller.js';
@@ -34,7 +35,7 @@ export class AppModule {
   static forRoot(options: ServerOptions, db: Database): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, SettingsController, StaffingController, UpdatesController, AgentsController, OrganizationsController, ProjectSetupController, ProjectsController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, SyncController, SearchController, EventsController, PushController, PresenceController, ShareController],
+      controllers: [HealthController, SettingsController, StaffingController, UpdatesController, AgentsController, OrganizationsController, ProjectSetupController, ProjectsController, FeaturesController, ApprovalsController, BudgetController, SkillsController, OfficeController, CommunicationsController, AuthController, AccountController, MembersController, InvitesController, DevicesController, ServerLinkController, SyncController, SearchController, EventsController, PushController, PresenceController, ShareController],
       providers: [
         { provide: SERVER_OPTIONS, useValue: options },
         { provide: Database, useValue: db },

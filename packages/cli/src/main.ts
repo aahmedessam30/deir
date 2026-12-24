@@ -98,6 +98,8 @@ Work (called by agents and hooks)
                                     humans at a terminal only; a standalone project: --project <id> (no --org)
   deir data status [--json] | import [--dry-run] [--json]   the state database, and the one-time import of the
                                     old state files (kept as <name>.migrated-<date>); import: humans only
+  deir data connect [--copy] | disconnect   keep the state in a Postgres or MySQL database instead of deir.db; the address
+                                    is asked for, never an argument; --copy brings deir.db's rows along (humans only)
   deir graph [--feature <slug>] [--json|--mermaid] | githooks install [--force]
   deir privacy check [--all] [--json]   files and paths of this machine in the staged (or all tracked) files;
                                     the pre-commit hook runs it

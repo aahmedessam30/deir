@@ -100,10 +100,9 @@ export function createPairingCode(home: string = deirHome(), now = Date.now()): 
   const d = db(home);
   return d.transaction(() => {
     d.run('DELETE FROM share_pairing_codes WHERE expires_at <= ? OR used_at IS NOT NULL', iso(now));
-    d.run(
-      'DELETE FROM share_pairing_codes WHERE code_hash IN (SELECT code_hash FROM share_pairing_codes ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)',
-      MAX_OPEN_PAIRING_CODES - 1,
-    );
+    // Codes of the same millisecond: SQLite knows which came last, the others go by the hash.
+    const newest = d.all<{ code_hash: string }>(`SELECT code_hash FROM share_pairing_codes ORDER BY created_at DESC, ${d.driver === 'sqlite' ? 'rowid' : 'code_hash'} DESC`);
+    for (const old of newest.slice(MAX_OPEN_PAIRING_CODES - 1)) d.run('DELETE FROM share_pairing_codes WHERE code_hash = ?', old.code_hash);
     const code = newPairingCode();
     const expires_at = iso(now + PAIRING_TTL_MS);
     d.run('INSERT INTO share_pairing_codes (code_hash, created_at, expires_at) VALUES (?, ?, ?)', sha256(code), iso(now), expires_at);

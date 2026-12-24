@@ -1,5 +1,13 @@
 // The database migrations, applied in order. A migration is never edited after it is merged: a change to the
 // schema is a new migration with the next version.
+//
+// Write a migration once, in SQLite's SQL: dialect.ts turns it into Postgres's and MySQL's. That covers
+// CREATE TABLE ... STRICT, ALTER TABLE ... ADD COLUMN, CREATE [UNIQUE] INDEX, INSERT, UPDATE and DELETE with
+// keywords in upper case, names in lower case and the types TEXT, INTEGER and REAL. Three things need care:
+// - Triggers differ too much: write them for each database in `triggers` (see 0008-sync.ts).
+// - MySQL indexes only a TEXT column that is indexed by the migration that adds it (it becomes a VARCHAR).
+// - A name MySQL reserves (such as "key") goes in RESERVED in dialect.ts.
+// The database test compares the tables and columns of all three.
 import { m0001Init } from './0001-init.js';
 import { m0002Events } from './0002-events.js';
 import { m0003Approvals } from './0003-approvals.js';
@@ -15,6 +23,8 @@ export interface Migration {
   version: number;
   name: string;
   sql: string;
+  /** What replaces the CREATE TRIGGER statements of `sql` on Postgres and MySQL, one statement each. */
+  triggers?: { postgres: string[]; mysql: string[] };
 }
 
 export const MIGRATIONS: readonly Migration[] = [m0001Init, m0002Events, m0003Approvals, m0004Sessions, m0005Features, m0006Ledger, m0007Devices, m0008Sync, m0009Share];

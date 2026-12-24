@@ -80,6 +80,9 @@ function insertEntry(db: Database, e: LedgerEntry): void {
   );
 }
 
+const PUT_CURSOR = `INSERT INTO transcript_cursors (key, transcript, lines, updated_at) VALUES (?, ?, ?, ?)
+  ON CONFLICT (key) DO UPDATE SET transcript = excluded.transcript, lines = excluded.lines, updated_at = excluded.updated_at`;
+
 /** The DEIR_HOME database, with the old ledger and transcript counters imported once. */
 function ledgerDb(home: string): Database {
   const db = homeDb(home);
@@ -94,7 +97,7 @@ function ledgerDb(home: string): Database {
       const r = asRecord(readJson(path.join(dir, name), {}));
       const transcript = asString(r.transcript);
       if (!transcript) continue;
-      db.run('INSERT OR REPLACE INTO transcript_cursors (key, transcript, lines, updated_at) VALUES (?, ?, ?, ?)', name.slice(0, -5), transcript, Math.round(asNumber(r.lines)), nowIso());
+      db.run(PUT_CURSOR, name.slice(0, -5), transcript, Math.round(asNumber(r.lines)), nowIso());
       n++;
     }
     return n;
@@ -346,7 +349,7 @@ export function recordTranscriptSpend(home: string, company: Company, project: P
   const usage = db.transaction(() => {
     const from = Number((db.get('SELECT lines FROM transcript_cursors WHERE key = ?', key) as { lines: number } | undefined)?.lines ?? 0);
     const counted = usageFromTranscript(text, company.prices, from);
-    db.run('INSERT OR REPLACE INTO transcript_cursors (key, transcript, lines, updated_at) VALUES (?, ?, ?, ?)', key, transcriptPath, counted.lines, nowIso());
+    db.run(PUT_CURSOR, key, transcriptPath, counted.lines, nowIso());
     return counted.usage;
   });
   if (!usage.input_tokens && !usage.output_tokens) return null;

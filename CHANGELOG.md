@@ -50,11 +50,25 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Changed
 
+- **The project page is in three tabs, each with its own address.** Overview keeps the project's address (what waits on
+  you, the features board with the releases, the budget, the activity), Team adds `/team` (staffing and skills) and
+  Settings adds `/settings` (stack, lanes, flows, repository, guard rules, server sync). Old links land on Overview, and the
+  back button moves between tabs. The tabs show how many approvals wait on you, budget raises included, how many agents
+  are on, and a dot when a choice waits in Settings.
+- **The features board has wider stage columns** and scrolls inside its card both ways, with the stage names kept in
+  view. What waits on you and the releases scroll inside their cards too, up to a most height, and fade at the edge
+  while more is hidden. On a phone the lists run in the page and the board swipes a column at a time.
+- **One clear choice per flow.** The flows are now a group of cards with a check on the chosen one and the recommended
+  one marked: "Both together", "This repo's flow only" and "Deir's lane only" (still `merge`, `repo` and `deir` in
+  `deir flow use`). A choice waits for Save, since saving renders the agents' files again, and Cancel goes back. The
+  comparison of the two flows is open until a flow is chosen. `deir flow` and its explanation use the same names.
 - The template's `company.yaml` no longer lists model prices: Deir knows the list price of each model. Prices you
   edited are kept; the ones Deir wrote there itself are replaced by the list prices.
 
 ### Fixed
 
+- A long file path in a project's activity, a long project name and a long budget pause reason no longer run past the
+  card on a phone.
 - **Spend is worked out at the right prices.** Each model has its own price (one price per tier made Opus 5.5 and
   5.6 too expensive and Fable too cheap), cache reads use the model's own rate, a cache write kept for an hour costs
   2x input instead of 1.25x, and fast mode, US-only inference and web searches count. A message whose lines arrive around

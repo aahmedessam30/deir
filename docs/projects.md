@@ -133,9 +133,12 @@ anyway. Deir never overwrites a file it did not make: when a name is taken (the 
 `.claude/commands/feature.md`), Deir writes its copy as `deir-feature.md` and says so.
 
 **One flow per kind of work.** When the repo has its own feature flow or issue flow, `deir flow` (and the
-project page) puts it next to Deir's lane, with what each does better and a recommendation. You choose per
-flow: `deir flow use feature merge|repo|deir` (merge, the default: Deir's steps and approvals, done with the
-repo's tools, branches and PR rules). The agents follow that one only. The fix lane is Deir's issue flow.
+project's Settings tab) puts it next to Deir's lane, with what each does better and a recommendation. You
+choose per flow: `deir flow use feature merge|repo|deir`. `merge` is "Both together", the default: Deir's
+steps and approvals, done with the repo's tools, branches and PR rules. `repo` is "This repo's flow only":
+the repo's flow from start to end, recorded by Deir. `deir` is "Deir's lane only". On the dashboard the
+choice waits for Save, since saving renders the agents' files again. The agents follow that one only. The
+fix lane is Deir's issue flow.
 
 **Who works here.** `deir staff` lists it. Departments that work per release (marketing: a lead, Hapi, and
 six specialists) stay off in a project until you switch them on: `deir staff enable marketing`, the project

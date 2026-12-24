@@ -21,6 +21,11 @@ Every notable change to Deir is recorded here. The format follows
   own approval; the design gate stays apart. Before that, change, add or remove a criterion in place: it is written to
   the spec. A run that stopped after three failed rounds gets three more with one button. Both work in the laptop's office;
   a server shows them read only.
+- **Change an item's kind before its build.** "Change" beside the kind on an item's page, or
+  `deir feature kind <slug> <kind>` in a terminal, turns a feature into a fix (or docs, or a design) until the build
+  starts. The item starts again from the first step of the new kind's lane: its pending approvals are withdrawn, earlier
+  approvals no longer count, and the drafts are set aside in the item's folder; the request, cost and history stay. The
+  page says who set the kind. Saying "make it a fix" in chat does the same. Laptop only; agents cannot do it.
 - **Where a feature was started.** A feature asked for in a Claude Code session says so on its page and in the list.
 - **Share criteria and plan text with the server.** A per-project switch, off by default. When it is on, a linked laptop
   also sends the text of each feature's criteria, brief and plan, and the reviewers' reasons; when it is off, the server

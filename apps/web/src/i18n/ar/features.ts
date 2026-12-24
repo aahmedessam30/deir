@@ -135,7 +135,38 @@ export const features: Dictionary = {
   'Before the build': 'قبل البناء',
   'approved {what}': 'وافق على {what}',
   'sent back {what}': 'أعاد {what}',
-  'Change criteria and give more rounds from the computer.': 'عدّل المعايير وامنح جولات أخرى من الحاسوب.',
+  'Change criteria and the kind, and give more rounds, from the computer.': 'عدّل المعايير والنوع، وامنح جولات أخرى، من الحاسوب.',
+
+  // Changing the kind of an item before its build
+  'Kind set by {name}': 'حدّد النوع {name}',
+  'Kind chosen by {name}': 'اختار النوع {name}',
+  'Change the kind': 'تغيير النوع',
+  'Each kind runs its own steps. You can change it until the build starts.': 'لكل نوع خطواته. يمكنك تغييره حتى يبدأ البناء.',
+  '(now)': '(الحالي)',
+  'This project does not allow the {lane} lane.': 'لا يسمح هذا المشروع بمسار {lane}.',
+  'Research, criteria and a plan you approve, a design when it has screens, then tests, the build, reviews and your merge.':
+    'بحث، ثم معايير وخطة توافق عليهما، وتصميم إن كانت فيه شاشات، ثم الاختبارات والبناء والمراجعات ودمجك.',
+  'Straight to the build (a design first when it has screens), then reviews and your merge.': 'إلى البناء مباشرةً (بعد تصميم إن كانت فيه شاشات)، ثم المراجعات ودمجك.',
+  'Reproduce the bug and plan the fix, a test that fails on it, the fix, reviews and your merge.':
+    'إعادة إنتاج الخلل وتخطيط الإصلاح، ثم اختبار يفشل بسببه، ثم الإصلاح والمراجعات ودمجك.',
+  'The tech writer changes the docs, a reviewer checks them against the code, then your merge.': 'يعدّل الكاتب التقني الوثائق، ويطابقها مراجع مع الكود، ثم دمجك.',
+  'Research, a spec you approve, the design and its critique. No code.': 'بحث، ثم مواصفات توافق عليها، ثم التصميم ونقده. بلا كود.',
+  'Runs on the {lane} lane.': 'يسير في مسار {lane}.',
+  'Change to {kind} and start again?': 'التغيير إلى {kind} والبدء من جديد؟',
+  '{title} starts again from its first step and goes through the steps of {kind}, as a new item would. Horus picks it up from there.':
+    'يبدأ «{title}» من جديد من خطوته الأولى ويمر بخطوات {kind}، كأي عنصر جديد. ويتابعه حورس من هناك.',
+  'Set aside': 'ما يُستبعد',
+  'The approvals that wait for you are withdrawn: {list}.': 'تُسحب الموافقات التي تنتظرك: {list}.',
+  'The criteria, the plan and the other documents written so far. They stay in the item’s folder, under previous/, and no longer count.':
+    'المعايير والخطة وسائر المستندات المكتوبة حتى الآن. تبقى في مجلد العنصر داخل previous/، ولا تُحتسب بعد ذلك.',
+  'Approvals given before the change no longer count.': 'لا تُحتسب الموافقات التي سبقت التغيير.',
+  Kept: 'ما يبقى',
+  'Your request as you wrote it, the item’s name and address, its cost so far and what happened to it.': 'طلبك كما كتبته، واسم العنصر وعنوانه، وتكلفته حتى الآن، وما حدث له.',
+  'Change and start again': 'التغيير والبدء من جديد',
+  'Starting again…': 'جارٍ البدء من جديد…',
+  'Kind changed to {kind}. {title} starts again.': 'تغيّر النوع إلى {kind}. يبدأ «{title}» من جديد.',
+  'changed the kind to {kind}; the item started again': 'غيّر النوع إلى {kind}، وبدأ العنصر من جديد',
+  '{what} withdrawn with the change of kind': 'سُحبت {what} مع تغيير النوع',
 
   // The project's sync card
   'Share criteria and plan text with the server': 'مشاركة نص المعايير والخطة مع الخادم',

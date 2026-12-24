@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { agentFileText, agentSlug, AgentFileError, CUSTOM_DEPARTMENT, customAgentsDir, readAgentFile, type AgentFile, type AgentFileRules, type CustomAgentProblem, withAiChoice, withEnabled } from './agent-file.js';
+import { agentTool, toolRefuses } from './agent-tools.js';
 import { checkAiChoice, type AiChoice } from './ai-tools.js';
 import { allAgents, companyExists, ensureWorkspaceScope, findAgent, loadScope, scopeCapabilityIds } from './company.js';
 import { homePaths } from './paths.js';
@@ -190,6 +191,9 @@ export function setAgentAi(org: string | null, key: string, choice: AiChoice | n
   if (choice) checkAiChoice(choice);
   const a = findAgent(scope(org, home), key);
   if (!a) throw new Error(`no agent "${key}" here`);
+  const tool = choice && agentTool(choice.tool);
+  const refused = tool && toolRefuses(tool, a);
+  if (refused) throw new Error(refused);
   if (a.custom) {
     if (!choice) throw new Error(`"${a.role}" is a custom agent: Deir has no choice of its own for it`);
     const file = fileOf(org, home, a.role);

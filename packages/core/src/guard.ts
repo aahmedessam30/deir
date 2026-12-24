@@ -55,7 +55,7 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('resuming a runner that stopped at its limit of failed rounds (the human runs "deir run resume" in their own terminal)', new RegExp(DEIR + String.raw`run\s+resume\b`, 'i')),
   re('changing the guard rules (the human runs "deir guard set" in their own terminal)', new RegExp(DEIR + String.raw`guard\s+set\b`, 'i')),
   re('changing who works on a project or which flow it follows (the human runs "deir staff" and "deir flow use", uses the dashboard, or says it in chat)', new RegExp(DEIR + String.raw`(?:staff\s+(?:enable|disable|reset|add|remove)|flow\s+use)\b`, 'i')),
-  re('creating or changing custom agents (a human runs "deir agent add|copy|edit|remove" in their own terminal, or uses the organization page)', new RegExp(DEIR + String.raw`agents?\s+(?!(?:list|ls|show|format)(?=\s|$|[|;&]))\S`, 'i')),
+  re('creating or changing custom agents (a human runs "deir agent add|copy|edit|remove" in their own terminal, or uses the organization page)', new RegExp(DEIR + String.raw`agents?\s+(?!(?:list|ls|show|format|run)(?=\s|$|[|;&]))\S`, 'i')),
   re('moving a project between organizations (the human runs "deir project move" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+(?:move|mv)\b`, 'i')),
   re('turning a project\'s sync with the server off or on (the human runs "deir project sync" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+sync\b[^|;&\n]*\s(?:on|off)(?=\s|$|[|;&])`, 'i')),
   re('linking this laptop to a server or unlinking it (the human runs "deir link" and "deir unlink" in their own terminal)', new RegExp(DEIR + String.raw`(?:link\s+(?!status\b)\S|unlink\b)`, 'i')),
@@ -65,11 +65,15 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('touching the custom agent files (DEIR_HOME/.../agents; a human runs "deir agent")', /(?:\.deir|DEIR_HOME\}?)[/\\](?:companies[/\\][^/\\\s"']+|workspace)[/\\]agents(?:[/\\]|\b)/i),
   re('touching Deir login data (DEIR_HOME/auth)', /(?:\.deir|DEIR_HOME\}?)[/\\]auth\b|(?:^|[\s"'=/\\])auth[/\\](?:users|sessions|members|resets)\.json\b/i),
   { why: 'reading .env secrets', test: (c) => /(?:^|[\s"'=<>/\\:(])\.env(?:\.(?!example\b)[\w-]+)?(?=$|[\s"';|&)>])/i.test(c) },
-  re('skipping permission checks', /--dangerously-skip-permissions\b|\bbypassPermissions\b/),
+  re('skipping permission checks', /--dangerously-(?:skip-permissions|bypass-[\w-]+)\b|\bbypassPermissions\b|\bcodex\b[^;&|\n]*\s--(?:yolo|sandbox[\s=]+danger-full-access)\b/),
   re('touching the approvals log, the spend ledger or the skills lock (use the deir CLI)', /\b(?:approvals\.jsonl|ledger\.jsonl|capabilities\.lock\.json|skills\.lock\.json)\b/i),
   re("touching Deir's database (DEIR_HOME/deir.db: approvals, spend, events; use the deir CLI)", /\bdeir\.db\b/i),
   re('changing the hook settings', /\.claude[/\\]settings(?:\.local)?\.json/i),
 ];
+
+/** Starting an agent that runs on another AI tool: the chief of staff's step, like starting a subagent. */
+const AGENT_RUN = new RegExp(DEIR + String.raw`agents?\s+run\b`, 'i');
+export const startsAgent = (command: string): boolean => AGENT_RUN.test(command);
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

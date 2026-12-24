@@ -1,5 +1,5 @@
 // deir agent list|show|format | add --file <f> | add --stdin | copy <existing> <role> --name <n>
-// | edit <role> --tool <id> --model <id> | edit <role> --default | remove <role>
+// | edit <role> --tool <id> --model <id> | edit <role> --default | remove <role> | run <agent> (agent-run.ts)
 // Custom agents of an organization (--org <id>) or of the workspace of standalone projects (--none); with
 // neither, the scope of the project in this folder; edit also takes a built-in agent. Only a human adds, copies, edits or removes one:
 // agents are refused here and by the guard.
@@ -10,8 +10,9 @@ import {
 } from '@deir/core';
 import { isAgentSession, out, outJson, parse, readStdin, UsageError } from '../args.js';
 import { syncProject } from '../render.js';
+import { agentRunCommand } from './agent-run.js';
 
-const USAGE = 'usage: deir agent list [--json] | show <role> | format | add --file <agent.md> | add --stdin | copy <existing> <new-role> --name <Name> | edit <role> --tool <id> --model <id> | edit <role> --default | remove <role>   [--org <id> | --none] [--replace]';
+const USAGE = 'usage: deir agent list [--json] | show <role> | format | add --file <agent.md> | add --stdin | copy <existing> <new-role> --name <Name> | edit <role> --tool <id> --model <id> | edit <role> --default | remove <role> | run <agent>   [--org <id> | --none] [--replace]';
 
 function humanOnly(): void {
   if (isAgentSession()) throw new UsageError('only a human adds, copies, edits or removes agents: run it in your own terminal or use the Team page');
@@ -51,6 +52,7 @@ function problemLines(e: unknown): never {
 
 export async function agentCommand(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
+  if (sub === 'run') return agentRunCommand(rest);
   const a = parse(rest, { org: { type: 'string' }, none: { type: 'boolean' }, file: { type: 'string' }, stdin: { type: 'boolean' }, name: { type: 'string' }, tool: { type: 'string' }, model: { type: 'string' }, default: { type: 'boolean' }, replace: { type: 'boolean' }, json: { type: 'boolean' } });
   const home = deirHome();
   if (sub === 'format') {

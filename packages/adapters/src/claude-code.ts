@@ -1,7 +1,7 @@
 // Claude Code adapter (first-class): subagents in .claude/agents, skills in .claude/skills, the /feature
 // command, and hooks for PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStart,
 // SubagentStop and Stop.
-import type { ModelTier } from '@deir/core';
+import { agentTool, type AgentDef, type ModelTier } from '@deir/core';
 import { agentInstructions, featureFlowSkill, handoffSkill, preloadSkills } from './content.js';
 import { GENERATED_MARK, type Adapter, type FileWrite, type HookMatcherGroup, type HookSettings, type RenderContext } from './types.js';
 
@@ -18,9 +18,7 @@ export const CLAUDE_HOOK_EVENTS: Record<string, { command: string; matcher?: str
 
 const CLAUDE_MODELS: readonly string[] = ['opus', 'sonnet', 'haiku'] satisfies ModelTier[];
 
-function agentFile(ctx: RenderContext, agentIndex: number): FileWrite {
-  const agent = ctx.agents[agentIndex];
-  if (!agent) throw new Error('agent index out of range');
+function agentFile(ctx: RenderContext, agent: AgentDef): FileWrite {
   const lines = ['---', `name: ${agent.slug}`, `description: ${JSON.stringify(`${agent.name}, ${agent.role} at ${ctx.company.name}. ${agent.description}`)}`];
   // No tools line means every tool, Skill included. A tools line gets Skill, so the agent can run its skills.
   if (agent.tools.length) lines.push(`tools: ${[...agent.tools, ...(agent.tools.includes('Skill') ? [] : ['Skill'])].join(', ')}`);
@@ -29,7 +27,6 @@ function agentFile(ctx: RenderContext, agentIndex: number): FileWrite {
   if (agent.permissionMode && agent.permissionMode !== 'default') lines.push(`permissionMode: ${agent.permissionMode}`);
   const skills = preloadSkills(agent, ctx);
   if (skills.length) lines.push('skills:', ...skills.map((s) => `  - ${s}`));
-  // An agent of another tool has that tool's model; its copy here is for when that tool is not available.
   lines.push(`model: ${CLAUDE_MODELS.includes(agent.tier) ? agent.tier : 'sonnet'}`, '---', '', GENERATED_MARK, '', agentInstructions(agent, ctx), '');
   return { path: `.claude/agents/${agent.slug}.md`, content: lines.join('\n'), mode: 'replace' };
 }
@@ -47,9 +44,11 @@ export const claudeCodeAdapter: Adapter = {
   id: 'claude-code',
 
   render(ctx: RenderContext): FileWrite[] {
-    const files: FileWrite[] = ctx.agents.map((_, i) => agentFile(ctx, i));
+    // An agent that Deir starts on another tool has no subagent here: its work is never done on Claude unasked.
+    const agents = ctx.agents.filter((a) => !agentTool(a.runtime));
+    const files: FileWrite[] = agents.map((a) => agentFile(ctx, a));
     files.push({ path: '.claude/skills/deir-feature-flow/SKILL.md', content: featureFlowSkill(ctx, GENERATED_MARK), mode: 'replace' });
-    for (const agent of ctx.agents) {
+    for (const agent of agents) {
       files.push({ path: `.claude/skills/deir-handoff-${agent.slug}/SKILL.md`, content: handoffSkill(agent, ctx, GENERATED_MARK), mode: 'replace' });
     }
     files.push({ path: '.claude/commands/feature.md', content: FEATURE_COMMAND, mode: 'replace' });

@@ -3,13 +3,12 @@
 import path from 'node:path';
 import {
   activeFeature, asRecord, asString, checkBudget, checkDod, classifyRequest, decide, describeClassification, eventStore, findAgent,
-  FeaturePausedError, featureWait, featureWaitLine, GateNotApprovedError, guardInScope, decideToolCall, handoff, laneFor, listApprovals, listFeatures, loadContext, loadFeature,
+  featureWait, featureWaitLine, guardInScope, decideToolCall, laneFor, listApprovals, listFeatures, loadContext, loadFeature,
   parseApprovalPrompt, parseKindOverride, pendingLines, projectPaths, readText, reclassifyFeature, recordTranscriptSpend,
-  requestBudgetRaise, sessionContext, StackNotApprovedError, tryLoadContext, updateFeature, type ProjectContext,
-  parseStaffIntent, setProjectDepartment, realPath, recordSession, loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention,
-  roleTitle, readPreferences, heavyCommandIn, heavyPatterns, type SessionKind, findProjectRoot, guardPolicy, loadProject,
-  noteSessionName, roleForAgentType, designPending, isUiFile, loadLane, recordReview, RunRefusedError, runNextLine, runStatus,
-  workingFeature,
+  requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
+  loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
+  type SessionKind, findProjectRoot, guardPolicy, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
+  runNextLine, runStatus, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -98,6 +97,10 @@ function preToolUse(input: HookInput): number {
       }
     }
     const role = actorRole(ctx, input);
+    if ((tool === 'Bash' || tool === 'PowerShell') && role !== 'chief-of-staff' && startsAgent(asString(asRecord(input.tool_input).command))) {
+      err('Blocked by Deir guard: only the chief of staff starts other agents ("deir agent run"). Say in your answer which agent should do what.');
+      return 2;
+    }
     const check = checkBudget(ctx.home, ctx.company, ctx.project, role, workingFeature(ctx.project.root, cwd, asString(input.session_id)));
     if (!check.ok) {
       const a = requestBudgetRaise(ctx.company, ctx.project, check);
@@ -181,9 +184,11 @@ function userPromptSubmit(input: HookInput): number {
   if (mention && actorRole(ctx, input) === 'chief-of-staff' && mention.agent.role !== 'chief-of-staff') {
     const sign = readPreferences(ctx.home).persona ? ` Start the relayed answer with "${mention.agent.name} · ${roleTitle(mention.agent.role)}:".` : '';
     notes.push(
-      mention.agent.enabled
-        ? `The human addressed ${mention.agent.name} (${mention.agent.role}) directly. Pass the message after the mention to the ${mention.agent.slug} subagent as it is, with the active feature's context, and relay its answer without rewriting it.${sign}`
-        : `The human addressed ${mention.agent.name} (${mention.agent.role}), who is not staffed on this project. Tell the human in one line and how to add the role ("deir staff add ${mention.agent.role}").`,
+      !mention.agent.enabled
+        ? `The human addressed ${mention.agent.name} (${mention.agent.role}), who is not staffed on this project. Tell the human in one line and how to add the role ("deir staff add ${mention.agent.role}").`
+        : agentTool(mention.agent.runtime)
+          ? `The human addressed ${mention.agent.name} (${mention.agent.role}) directly, who runs on another AI tool. Pass the message after the mention, as it is, on stdin to "deir agent run ${mention.agent.slug}" (see the deir-feature-flow skill), and relay the answer without rewriting it.${sign}`
+          : `The human addressed ${mention.agent.name} (${mention.agent.role}) directly. Pass the message after the mention to the ${mention.agent.slug} subagent as it is, with the active feature's context, and relay its answer without rewriting it.${sign}`,
     );
   }
   const override = kindOverride(ctx, prompt);
@@ -259,13 +264,7 @@ export function lastHandoffLine(transcript: string): Record<string, string> | nu
     } catch {
       continue;
     }
-    const m = text.match(/HANDOFF:\s*(.+)$/m);
-    if (!m?.[1]) continue;
-    const fields: Record<string, string> = {};
-    for (const part of m[1].matchAll(/(\w+)=("[^"]*"|.*?)(?=\s+\w+=|$)/g)) {
-      if (part[1]) fields[part[1]] = (part[2] ?? '').replace(/^"|"$/g, '').trim();
-    }
-    return fields.to ? fields : null;
+    if (/HANDOFF:\s*\S/.test(text)) return handoffLine(text);
   }
   return null;
 }
@@ -317,33 +316,7 @@ function stopEvent(input: HookInput, subagent: boolean): number {
   if (!slug || !listFeatures(ctx.project.root).includes(slug)) return 0;
 
   if (subagent) {
-    const fields = transcript ? lastHandoffLine(readText(transcript)) : null;
-    if (fields?.to) {
-      const status = fields.status === 'blocked' || fields.status === 'failed' ? fields.status : 'done';
-      try {
-        handoff(ctx, {
-          feature: slug,
-          from: role,
-          to: fields.to,
-          status,
-          ...(fields.files ? { files: fields.files.split(',').map((f) => f.trim()).filter(Boolean) } : {}),
-          ...(fields.note ? { note: fields.note } : {}),
-        });
-        notes.push(`handoff recorded: ${role} -> ${fields.to}`);
-      } catch (e) {
-        notes.push(e instanceof GateNotApprovedError || e instanceof StackNotApprovedError || e instanceof FeaturePausedError || e instanceof RunRefusedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    } else {
-      updateFeature(ctx.project.root, slug, (s) => {
-        if (s.agents[role]?.status !== 'done') s.agents[role] = { status: 'stopped', at: new Date().toISOString() };
-      });
-      // A reviewer that stopped without a handoff line: its per-criterion verdicts still count for the round.
-      try {
-        recordReview(ctx.project, slug, role);
-      } catch (e) {
-        if (e instanceof RunRefusedError) notes.push(e.message);
-      }
-    }
+    notes.push(...recordAgentEnd(ctx, slug, role, transcript ? lastHandoffLine(readText(transcript)) : null));
   }
 
   // Waiting on purpose (a gate, or a pause the human asked for): say that, not the whole Definition of Done.

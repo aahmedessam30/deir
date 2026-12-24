@@ -45,8 +45,9 @@ export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   'run.resumed': ['limit'],
   'run.tests': [],
   'run.test_edit': [],
+  'agent.stopped': ['status'],
   // Types that send no data: the type, time and actor only.
-  'agent.stopped': [],
+  'agent.started': [],
   // A session's title is free text the person typed: it stays on the laptop.
   'session.named': [],
   'guard.set': [],

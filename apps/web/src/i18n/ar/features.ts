@@ -96,7 +96,6 @@ export const features: Dictionary = {
   'Round {n}': 'الجولة {n}',
   passed: 'نجحت',
   'sent back': 'أُعيدت',
-  'sent {id} back: {reason}': 'أعاد {id}: {reason}',
   'sent {id} back': 'أعاد {id}',
   'Every criterion passed the review.': 'نجح كل معيار في المراجعة.',
   'Before the build': 'قبل البناء',

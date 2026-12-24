@@ -81,7 +81,8 @@ export function featureFacts(project: Pick<Project, 'root'>, status: FeatureStat
   const failed = run ? run.rounds.filter((r) => r.result === 'FAIL').length : 0;
   return {
     criteria: ac.coverage.map((c) => ({ id: c.id, text: c.text, red: !!run?.red[c.id], test: c.status, review: latest('code-reviewer', c.id), qa: latest('qa-tester', c.id) })),
-    round: run ? run.rounds.length + (last?.result === 'PASS' ? 0 : 1) : 1,
+    // A stopped run stays at its last round; otherwise the next one is under way after a failed one.
+    round: run ? run.rounds.length + (last?.result === 'PASS' || run.stopped || !last ? 0 : 1) || 1 : 1,
     failed_rounds: failed,
     limit: run?.limit ?? 3,
     stopped_at: run?.stopped?.at ?? null,

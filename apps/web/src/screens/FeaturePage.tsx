@@ -16,7 +16,7 @@ import { Button, ButtonLink } from '../components/ui/button';
 import { Card, CardHeader } from '../components/ui/card';
 import { CopyLine } from '../components/ui/copy-line';
 import { Dialog } from '../components/ui/dialog';
-import { Field, FormMessage, Input } from '../components/ui/input';
+import { Field, FormMessage } from '../components/ui/input';
 import { Segmented } from '../components/ui/segmented';
 import { ApprovalActions } from '../components/work/ApprovalActions';
 import { workApi } from '../components/work/api';
@@ -366,10 +366,10 @@ function CriterionRow({ f, c, editing, onEdit }: { f: FeatureDetail; c: Criterio
   const sentBack = c.test === 'fail' || c.review === 'FAIL' || c.qa === 'FAIL';
   const text = (
     <span className="flex min-w-0 flex-col gap-1">
-      <span>{c.text ?? <span className="text-muted">{t('Criterion {id}', { id: c.id })}</span>}</span>
+      <span>{c.text !== null ? <bdi>{c.text}</bdi> : <span className="text-muted">{t('Criterion {id}', { id: c.id })}</span>}</span>
       {why && sentBack ? (
         <span className="text-[13px] text-ochre">
-          {nameOf(f, why.by)}: {why.reason}
+          {nameOf(f, why.by)}: <bdi>{why.reason}</bdi>
         </span>
       ) : null}
     </span>
@@ -387,7 +387,7 @@ function CriterionRow({ f, c, editing, onEdit }: { f: FeatureDetail; c: Criterio
           <span />
         )
       ) : (
-        <span className="col-start-2 flex gap-4 text-[13px] sm:contents">
+        <span className="col-start-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] sm:contents">
           {(
             [
               [t('Test written'), c.red ? 'yes' : 'none'],
@@ -396,7 +396,7 @@ function CriterionRow({ f, c, editing, onEdit }: { f: FeatureDetail; c: Criterio
               [t('QA'), verdict(c.qa)],
             ] as [string, Mark][]
           ).map(([label, m]) => (
-            <span key={label} className="flex items-center gap-1.5 sm:justify-center">
+            <span key={label} className="flex items-center gap-1.5 whitespace-nowrap sm:justify-center">
               <span className="text-muted sm:hidden">{label}</span>
               <MarkIcon m={m} />
             </span>
@@ -435,7 +435,21 @@ function CriterionForm({ f, c, onClose, onChanged }: { f: FeatureDetail; c?: Cri
       >
         <label className="flex flex-col gap-1.5">
           <ColLabel>{c ? t('Criterion {id}', { id: c.id }) : t('Add a criterion')}</ColLabel>
-          <Input autoFocus value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />
+          <textarea
+            autoFocus
+            dir="auto"
+            rows={2}
+            value={text}
+            maxLength={500}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+            className="w-full rounded-btn border border-line-strong bg-surface px-3 py-2 text-sm text-ink"
+          />
         </label>
         <span className="text-[13px] text-muted">{t('Saved to the spec on this laptop.')}</span>
         <div className="flex flex-wrap gap-2">
@@ -589,7 +603,13 @@ function Happened({ f }: { f: FeatureDetail }) {
             {r.fails.length ? (
               r.fails.map((x, i) => (
                 <Line key={i} at={r.at}>
-                  <b className="font-semibold">{nameOf(f, x.by)}</b> {x.reason ? t('sent {id} back: {reason}', { id: x.ac, reason: x.reason }) : t('sent {id} back', { id: x.ac })}
+                  <b className="font-semibold">{nameOf(f, x.by)}</b> {t('sent {id} back', { id: x.ac })}
+                  {x.reason ? (
+                    <>
+                      {': '}
+                      <bdi>{x.reason}</bdi>
+                    </>
+                  ) : null}
                 </Line>
               ))
             ) : (

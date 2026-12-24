@@ -33,7 +33,9 @@ function blocksOf(md: string): Block[] {
     } else if (last && last.kind === 'p' && last.text) last.text += ` ${clean(line)}`;
     else out.push({ kind: 'p', text: clean(line) });
   }
-  return out.filter((b) => b.kind !== 'p' || b.text);
+  const blocks = out.filter((b) => b.kind !== 'p' || b.text);
+  // The file's own title ("# Plan") is the card's already.
+  return md.trimStart().startsWith('# ') && blocks[0]?.kind === 'h' ? blocks.slice(1) : blocks;
 }
 
 export function PlanText({ text }: { text: string }) {
@@ -49,5 +51,9 @@ export function PlanText({ text }: { text: string }) {
       </List>
     );
   });
-  return <div className="flex flex-col gap-2">{nodes}</div>;
+  return (
+    <div dir="auto" className="flex flex-col gap-2">
+      {nodes}
+    </div>
+  );
 }

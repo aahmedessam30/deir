@@ -208,7 +208,7 @@ function WaitingForYou({ list }: { list: FeatureListRow[] }) {
   return (
     <Card>
       <CardHeader title={t('Waiting for you')} note={tp(list.length, '{n} feature', '{n} features')} />
-      <ScrollBox label={t('Waiting for you, scrolls')} bleed>
+      <ScrollBox size="feed" label={t('Waiting for you, scrolls')} bleed>
         <ul className="m-0 list-none p-0">
           {list.map((f) => {
             const draft = !f.stopped && f.waiting.some((w) => w.kind === 'G1' || w.kind === 'G2');

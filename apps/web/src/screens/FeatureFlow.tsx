@@ -297,7 +297,7 @@ export default function FeatureFlow() {
                 </Badge>
               ))}
               <span className="text-[13px] text-muted">
-                {rich(t('Branch {branch} · opened {time}'), { branch: <code>{f.branch}</code>, time: relativeTime(f.created_at) })}
+                {f.branch ? rich(t('Branch {branch} · opened {time}'), { branch: <code>{f.branch}</code>, time: relativeTime(f.created_at) }) : t('Opened {time}', { time: relativeTime(f.created_at) })}
               </span>
             </span>
           ) : (
@@ -336,7 +336,7 @@ export default function FeatureFlow() {
                     {a.status === 'pending' ? t('asked {time}', { time: relativeTime(a.requested_at) }) : decidedLine(a)}
                   </span>
                 </span>
-                <ApprovalActions approval={a} canDecide={overview.data?.can.decide ?? false} onDone={() => {
+                <ApprovalActions approval={a} canDecide={a.canDecide} onDone={() => {
                   graph.reload();
                   overview.reload();
                 }} />
@@ -415,7 +415,7 @@ function Inspector({ node, graph, overview, feature, reload }: { node: GraphNode
           <span className="text-xs text-muted">
             {a.status === 'pending' ? t('waits on you since {time}', { time: relativeTime(a.requested_at) }) : decidedLine({ status: a.status, decided_at: a.decided_at })}
           </span>
-          <ApprovalActions approval={a} canDecide={overview?.can.decide ?? false} onDone={reload} />
+          <ApprovalActions approval={a} canDecide={a.canDecide} onDone={reload} />
         </div>
       ))}
       {node.type === 'gate' && !gateApprovals.length ? <p className="m-0 text-[13px] text-muted">{t('No request at this gate yet.')}</p> : null}

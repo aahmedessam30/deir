@@ -8,6 +8,7 @@ import {
   setShareKeep, SHARE_PORT, shareAddresses, shareKeep, shareStillWanted, writeShareState, findTailscale, type ShareAddress, type ShareState,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
+import { planSync, updateProject } from '../render.js';
 
 const USAGE = 'usage: deir share [--lan] [--keep] [--port <n>] [--address <ip>] [--no-tailscale] | deir share stop | deir share list [--json] | deir share revoke <id> | deir share tailscale [status|reset]';
 
@@ -197,6 +198,7 @@ async function start(argv: string[]): Promise<number> {
     home,
     binds: addresses.map((x) => (x.bind && ts ? { address: x.bind, host: x.host, cert: ts.cert, key: ts.key } : { address: x.host, cert: cert.cert, key: cert.key })),
     port,
+    projectUpdates: { plan: (ctx) => planSync(ctx), apply: (root) => updateProject(root, home) },
     onPair: (p) => out('', `A phone paired: ${p.name} (${p.id}) from ${p.ip}. Not yours? deir share revoke ${p.id}`),
   });
   writeShareState({ pid: process.pid, port: listener.port, addresses, started_at: new Date().toISOString(), fingerprint: cert.fingerprint }, home);

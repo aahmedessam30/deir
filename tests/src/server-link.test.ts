@@ -106,7 +106,9 @@ describe('a laptop linked to a server', () => {
   const code = () => createLinkCode(sam, server.deirHome).code;
   const syncProjects = (token: string) => fetch(`${srv.url}/api/sync/projects`, { headers: { authorization: `Bearer ${token}` } });
 
-  it('links with a one-time code and keeps the token encrypted in deir.db', async () => {
+  it('refuses a wrong code storing nothing; links with a one-time code and keeps the token encrypted in deir.db; a changed key file makes it unreadable, not wrong', async () => {
+    await assert.rejects(linkLaptop({ serverUrl: srv.url, code: 'deir_lc_AAAA-AAAA-AAAA-AAAA', home: laptop.deirHome }), (e: unknown) => e instanceof LinkError && e.code === 'link_code_invalid');
+    assert.equal(linkStatus(laptop.deirHome).state, 'unlinked');
     const s = await linkLaptop({ serverUrl: srv.url, code: code(), deviceName: 'willow-studio-mbp', home: laptop.deirHome });
     assert.equal(s.linked, true);
     assert.equal(s.user?.name, 'Sam Carter');
@@ -123,10 +125,6 @@ describe('a laptop linked to a server', () => {
     assert.equal(res.status, 200);
     assert.deepEqual(((await res.json()) as { projects: { id: string }[] }).projects.map((p) => p.id), ['willow-studio']);
     await assert.rejects(linkLaptop({ serverUrl: srv.url, code: code(), home: laptop.deirHome }), (e: unknown) => e instanceof LinkError && e.code === 'already_linked');
-  });
-
-  it('a changed key file makes the stored token unreadable, not wrong', () => {
-    const key = path.join(laptop.deirHome, 'link.key');
     const saved = fs.readFileSync(key, 'utf8');
     fs.writeFileSync(key, Buffer.alloc(32, 7).toString('base64'));
     try {
@@ -136,7 +134,7 @@ describe('a laptop linked to a server', () => {
     }
   });
 
-  it('rotates the token when it is due, and the new token works', async () => {
+  it('rotates the token when it is due, and the new token works; the service checks rotation on its own', async () => {
     assert.equal(await rotateIfDue({ home: laptop.deirHome }), 'not_due');
     const before = linkToken(laptop.deirHome)!;
     const due = Date.parse(linkStatus(laptop.deirHome).rotate_after!) + 1000;
@@ -146,20 +144,17 @@ describe('a laptop linked to a server', () => {
     assert.equal((await syncProjects(after)).status, 200);
     assert.equal((await syncProjects(before)).status, 401, 'the new token was used: the old one stopped');
     assert.ok(Date.parse(linkStatus(laptop.deirHome).rotate_after!) > Date.now() + 29 * 86400_000);
-  });
-
-  it('the service checks rotation on its own', async () => {
+    // The service checks rotation on its own.
     const db = homeDb(laptop.deirHome);
     const stored = JSON.parse(db.get<{ value_json: string }>("SELECT value_json FROM settings WHERE key = 'sync:link'")!.value_json) as Record<string, unknown>;
     db.run("UPDATE settings SET value_json = ? WHERE key = 'sync:link'", JSON.stringify({ ...stored, rotate_after: new Date(Date.now() - 1000).toISOString() }));
-    const before = linkToken(laptop.deirHome);
     const stop = startLinkRotation(laptop.deirHome, { firstMs: 1, everyMs: 60_000 });
     try {
-      for (let i = 0; i < 100 && linkToken(laptop.deirHome) === before; i++) await sleep(20);
+      for (let i = 0; i < 100 && linkToken(laptop.deirHome) === after; i++) await sleep(20);
     } finally {
       stop();
     }
-    assert.notEqual(linkToken(laptop.deirHome), before);
+    assert.notEqual(linkToken(laptop.deirHome), after);
   });
 
   it('a device revoked on the server shows "unlinked by the server" and forgets the token', async () => {
@@ -187,12 +182,7 @@ describe('a laptop linked to a server', () => {
     assert.equal(linkStatus(laptop.deirHome).state, 'unlinked');
   });
 
-  it('a wrong code is refused and nothing is stored', async () => {
-    await assert.rejects(linkLaptop({ serverUrl: srv.url, code: 'deir_lc_AAAA-AAAA-AAAA-AAAA', home: laptop.deirHome }), (e: unknown) => e instanceof LinkError && e.code === 'link_code_invalid');
-    assert.equal(linkStatus(laptop.deirHome).state, 'unlinked');
-  });
-
-  it('the local Settings routes link, show and unlink, and never send the token', async () => {
+  it('the local Settings routes link, show and unlink, and never send the token; the server has no server link of its own', async () => {
     const token = 'local-token-0123456789abcdef';
     const office = officeApp({ home: laptop.deirHome, token });
     const call = (method: string, body?: unknown) =>
@@ -211,16 +201,16 @@ describe('a laptop linked to a server', () => {
     const unlinked = await call('DELETE');
     assert.equal(unlinked.status, 200);
     assert.equal(((await unlinked.json()) as { told_server: boolean }).told_server, true);
-  });
-
-  it('the server has no server link of its own', async () => {
     const cookie = `deir_session=${createSession(sam, server.deirHome).token}`;
     const res = await fetch(`${srv.url}/api/server-link`, { headers: { cookie } });
     assert.equal(res.status, 409);
     assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'local_mode_only');
   });
 
-  it('deir link reads the code from stdin, never from its arguments; status and unlink', async () => {
+  it('deir link reads the code from stdin, never from its arguments; status and unlink; link and unlink refuse an agent session, status is fine', async () => {
+    const env = { DEIR_AGENT: '1' };
+    assert.equal((await deirAsync(laptop, ['link', srv.url], 'deir_lc_AAAA-AAAA-AAAA-AAAA\n', env)).status, 3);
+    assert.equal((await deirAsync(laptop, ['link', 'status'], '', env)).status, 0);
     const asArg = await deirAsync(laptop, ['link', srv.url, code()], '');
     assert.equal(asArg.status, 64);
     assert.match(asArg.stderr, /not taken as an argument/);
@@ -233,16 +223,11 @@ describe('a laptop linked to a server', () => {
     assert.ok(!linked.stdout.includes('deir_dt_'));
     const status = await deirAsync(laptop, ['link', 'status', '--json'], '');
     assert.equal((JSON.parse(status.stdout) as { state: string; device_name: string }).state, 'linked');
+    assert.equal((await deirAsync(laptop, ['unlink'], '', env)).status, 3, 'an agent cannot unlink');
+    assert.equal((JSON.parse((await deirAsync(laptop, ['link', 'status', '--json'], '')).stdout) as { state: string }).state, 'linked', 'still linked');
     const unlinked = await deirAsync(laptop, ['unlink'], '');
     assert.equal(unlinked.status, 0);
     assert.match(unlinked.stdout, /the server revoked this device/);
     assert.match((await deirAsync(laptop, ['link', 'status'], '')).stdout, /not linked/);
-  });
-
-  it('deir link and unlink refuse an agent session; status is fine', async () => {
-    const env = { DEIR_AGENT: '1' };
-    assert.equal((await deirAsync(laptop, ['link', srv.url], `${code()}\n`, env)).status, 3);
-    assert.equal((await deirAsync(laptop, ['unlink'], '', env)).status, 3);
-    assert.equal((await deirAsync(laptop, ['link', 'status'], '', env)).status, 0);
   });
 });

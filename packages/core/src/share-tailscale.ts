@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readSetting, writeSetting } from './db/settings.js';
 import { shareDir } from './share.js';
+import { findCommand } from './util/command.js';
 
 const CONSENT_KEY = 'share:tailscale_cert';
 const RUN_TIMEOUT_MS = 60_000;
@@ -34,19 +35,7 @@ export function findTailscale(env: NodeJS.ProcessEnv = process.env): string | nu
       : process.platform === 'darwin' && env.HOME !== undefined
         ? ['/Applications/Tailscale.app/Contents/MacOS']
         : [];
-  const dirs = [...(env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean), ...installed];
-  const exts = process.platform === 'win32' ? (env.PATHEXT ?? env.Pathext ?? '.EXE;.CMD').split(';').filter(Boolean).map((e) => e.toLowerCase()) : [''];
-  for (const dir of dirs) {
-    for (const ext of exts) {
-      const file = path.join(dir, `tailscale${ext}`);
-      try {
-        if (fs.statSync(file).isFile()) return file;
-      } catch {
-        // not here
-      }
-    }
-  }
-  return null;
+  return findCommand('tailscale', env, installed);
 }
 
 /** Runs the tailscale command. A .cmd (Windows) goes through the shell, so every argument is plain and quoted. */

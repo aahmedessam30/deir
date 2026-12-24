@@ -9,7 +9,7 @@ import { readText, readYaml, today, writeText } from './util/fs.js';
 import { asArray, asBool, asRecord, asString } from './util/coerce.js';
 import { companyExists, createCompany, listTemplates, setCompanyBudget, templateDir } from './company.js';
 import { budgetProblems, parseBudgetPolicy } from './budget-policy.js';
-import { readLedger, thisMonth } from './budget.js';
+import { readLedger, thisMonth, type LedgerEntry } from './budget.js';
 import { eventStore } from './events.js';
 import type { BudgetPolicy, DeirEvent, FeatureStatus, Release } from './types.js';
 
@@ -129,8 +129,8 @@ export interface SpendTotals {
   month_usd: number;
 }
 
-/** Spend totals keyed by "company", "company/project" and "company/project/agent" for today and this month. */
-export function spendIndex(home: string = deirHome(), day = today()): Map<string, SpendTotals> {
+/** Spend totals keyed by "company", "company/project" and "company/project/agent" for today and this month. Entries that `skip` names count for the organization only. */
+export function spendIndex(home: string = deirHome(), day = today(), skip?: (e: LedgerEntry) => boolean): Map<string, SpendTotals> {
   const month = thisMonth(day);
   const out = new Map<string, SpendTotals>();
   const add = (key: string, usd: number, isToday: boolean) => {
@@ -143,6 +143,7 @@ export function spendIndex(home: string = deirHome(), day = today()): Map<string
     if (!e.day.startsWith(month)) continue;
     const isToday = e.day === day;
     add(e.company, e.usd, isToday);
+    if (skip?.(e)) continue;
     add(`${e.company}/${e.project}`, e.usd, isToday);
     add(`${e.company}/${e.project}/${e.agent}`, e.usd, isToday);
   }

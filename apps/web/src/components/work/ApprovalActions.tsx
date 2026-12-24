@@ -1,5 +1,5 @@
 // Approve and reject buttons for one approval, used on Home, Approvals, Project, Budget and Skills.
-// The office checks the role again (decide_approval); people who may not decide see why instead of
+// The office checks the role again for the approval's kind; people who may not decide see why instead of
 // buttons. Rejecting asks for an optional note, which Horus reads back in chat.
 import { Fragment, useState } from 'react';
 import { Button } from '../ui/button';
@@ -7,6 +7,7 @@ import { Dialog } from '../ui/dialog';
 import { Field, FormMessage } from '../ui/input';
 import { errorMessage } from '../../lib/api';
 import { t } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 import { workApi, type Approval } from './api';
 
 export function ApprovalActions({
@@ -30,7 +31,7 @@ export function ApprovalActions({
   const [note, setNote] = useState('');
 
   if (approval.status !== 'pending') return null;
-  if (!canDecide) return <span className="text-[13px] text-muted">{t('An owner or admin decides this one.')}</span>;
+  if (!canDecide) return <span className="text-[13px] text-muted">{t('Your role does not decide this kind of approval.')}</span>;
 
   async function decide(decision: 'approve' | 'reject', n?: string) {
     setBusy(decision);
@@ -39,9 +40,12 @@ export function ApprovalActions({
       const a = await workApi.decide(approval.id, decision, n);
       setAsking(false);
       setNote('');
+      toast({ kind: 'success', text: decision === 'approve' ? t('Approved: {title}', { title: approval.title }) : t('Sent back: {title}', { title: approval.title }) });
       onDone(a);
     } catch (e) {
-      setError(errorMessage(e));
+      // The note's dialog says it beside its button; the buttons on the page have no such place.
+      if (asking) setError(errorMessage(e));
+      else toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(null);
     }
@@ -55,11 +59,6 @@ export function ApprovalActions({
       <Button size={size} disabled={busy !== null} onClick={() => setAsking(true)} aria-label={`${rejectLabel}: ${approval.title}`}>
         {rejectLabel}
       </Button>
-      {error && !asking ? (
-        <span role="alert" className="basis-full text-xs text-ochre">
-          {error}
-        </span>
-      ) : null}
       <Dialog
         open={asking}
         onClose={() => setAsking(false)}

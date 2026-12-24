@@ -17,6 +17,8 @@ import { Card, CardHeader } from '../components/ui/card';
 import { Field, Select } from '../components/ui/input';
 import { useApi } from '../hooks/useApi';
 import { formatNumber, intlLocale, t } from '../lib/i18n';
+import { useAuth } from '../auth/AuthProvider';
+import { PhoneNote } from '../components/PhoneNote';
 import { paths } from '../lib/paths';
 
 type Editing = { kind: 'org'; id: string; name: string; current: BudgetOverview['organizations'][number]['budget'] } | { kind: 'project'; p: BudgetProject } | null;
@@ -35,6 +37,7 @@ function stopText(day: string, stop: number | null): string {
 export default function Budget() {
   const { data, error, loading, reload } = useApi(() => workApi.budget(), []);
   useLiveReload(reload, (e) => e.type.startsWith('approval.') || e.type === 'agent.stopped');
+  const { phone } = useAuth();
   const [editing, setEditing] = useState<Editing>(null);
 
   const all = useMemo(() => (data ? [...data.organizations.flatMap((o) => o.projects), ...data.standalone, ...data.shared] : []), [data]);
@@ -71,6 +74,7 @@ export default function Budget() {
       {loading && !data ? <LoadingState label={t('Loading spend')} /> : null}
       {data && totals ? (
         <>
+          <PhoneNote>{t('Change budgets from the computer.')}</PhoneNote>
           <StatGrid label={t('Spend at a glance')}>
             <StatTile label={t('Spend today')} value={usd(totals.spend_today_usd)} note={t('Every project you can read')} />
             <StatTile label={t('This month')} value={usd(totals.spend_month_usd)} note={monthName(data.today)} />
@@ -96,7 +100,7 @@ export default function Budget() {
                 <span className="text-[13px] text-muted">
                   {t('Organization budget:')} <b className="font-semibold text-ink-2">{budgetLabel(o.budget)}</b>
                 </span>
-                {o.can_manage ? (
+                {o.can_manage && !phone ? (
                   <Button size="sm" className="ms-auto" onClick={() => setEditing({ kind: 'org', id: o.id, name: o.name, current: o.budget })}>
                     {o.budget.mode === 'limited' ? t('Edit limit') : t('Set a limit')}
                   </Button>
@@ -171,6 +175,7 @@ function ProjectTable({
   onDecided: () => void;
   today: string;
 }) {
+  const { phone } = useAuth();
   if (!projects.length) return <p className="m-0 text-[13px] text-muted">{t('No projects yet.')}</p>;
   return (
     <ScrollBox size="table" table className="-mx-5">
@@ -199,7 +204,7 @@ function ProjectTable({
                   <Link to={paths.project(p.org, p.id)} className="font-mono text-[13px] font-semibold text-ink no-underline hover:text-lapis">
                     <bdi dir="ltr">{p.id}</bdi>
                   </Link>
-                  {!p.initialized ? <span className="text-xs text-muted">{p.cloned ? t('Not initialized') : t('Not cloned yet')}</span> : null}
+                  {!p.initialized && !p.synced?.devices ? <span className="text-xs text-muted">{p.cloned ? t('Not initialized') : t('Not cloned yet')}</span> : null}
                   {p.blocked_by_budget ? (
                     <Badge tone="danger" dot className="self-start">
                       {t('Paused: {reason}', { reason: p.blocked_by_budget })}
@@ -219,7 +224,7 @@ function ProjectTable({
                       <ApprovalActions approval={r} canDecide={r.canDecide} onDone={onDecided} approveLabel={t('Approve raise')} rejectLabel={t('Reject')} />
                     </span>
                   ))}
-                  {p.can_manage_budget ? (
+                  {p.can_manage_budget && !phone ? (
                     <Button variant="link" onClick={() => onEdit(p)} className="text-xs">
                       {p.budget.mode === 'limited' ? t('Edit limit') : t('Set a limit')}
                     </Button>

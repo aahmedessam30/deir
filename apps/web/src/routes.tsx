@@ -5,6 +5,8 @@ import { currentLocale, subscribeLocale } from './lib/i18n';
 import { AuthProvider } from './auth/AuthProvider';
 import { PublicOnly, RequireUser, ServerOnly } from './auth/guards';
 import { AppShell, type NavItem } from './components/AppShell';
+import { ComputerOnly } from './components/PhoneNote';
+import { Toaster } from './components/ui/toaster';
 import { lazy, Suspense, useSyncExternalStore, type ComponentType, type LazyExoticComponent } from 'react';
 import Home from './screens/Home';
 import NotFound from './screens/NotFound';
@@ -21,6 +23,7 @@ const FeatureFlow = lazy(() => import('./screens/FeatureFlow'));
 const ForgotPassword = lazy(() => import('./screens/ForgotPassword'));
 const Join = lazy(() => import('./screens/Join'));
 const Login = lazy(() => import('./screens/Login'));
+const Members = lazy(() => import('./screens/Members'));
 const Office = lazy(() => import('./screens/Office'));
 const Organization = lazy(() => import('./screens/Organization'));
 const Profile = lazy(() => import('./screens/Profile'));
@@ -32,6 +35,7 @@ const SharePair = lazy(() => import('./screens/SharePair'));
 const Setup = lazy(() => import('./screens/Setup'));
 const Skills = lazy(() => import('./screens/Skills'));
 const Team = lazy(() => import('./screens/Team'));
+const Updates = lazy(() => import('./screens/Updates'));
 
 /** A lazy screen with a loading line while its code arrives. */
 function page(Screen: LazyExoticComponent<ComponentType>) {
@@ -52,8 +56,9 @@ export const NAV: NavItem[] = [
   { to: '/communications', label: 'Communications', icon: 'communications' },
   { to: '/office', label: 'Office', icon: 'office' },
   { to: '/budget', label: 'Budget', icon: 'budget' },
+  { to: '/team', label: 'Team', icon: 'team' },
   { to: '/skills', label: 'Skills', icon: 'skills' },
-  { to: '/team', label: 'Team', icon: 'team', serverOnly: true },
+  { to: '/members', label: 'Members', icon: 'members', serverOnly: true },
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
 
@@ -66,6 +71,7 @@ function Root() {
   return (
     <AuthProvider>
       <Outlet key={locale} />
+      <Toaster />
     </AuthProvider>
   );
 }
@@ -97,11 +103,11 @@ export function createRouter() {
               errorElement: <RouteError />,
               children: [
             { path: '/', element: <Home /> },
-            { path: '/orgs/new', element: page(AddOrganization) },
+            { path: '/orgs/new', element: <ComputerOnly>{page(AddOrganization)}</ComputerOnly> },
             { path: '/orgs/:org', element: page(Organization) },
             { path: '/orgs/:org/projects/:project', element: page(Project) },
             { path: '/orgs/:org/projects/:project/features/:feature', element: page(FeatureFlow) },
-            { path: '/projects/new', element: page(AddProject) },
+            { path: '/projects/new', element: <ComputerOnly>{page(AddProject)}</ComputerOnly> },
             { path: '/projects/:project', element: page(Project) },
             { path: '/projects/:project/features/:feature', element: page(FeatureFlow) },
             { path: '/approvals', element: page(Approvals) },
@@ -110,7 +116,9 @@ export function createRouter() {
             { path: '/office', element: page(Office) },
             { path: '/budget', element: page(Budget) },
             { path: '/skills', element: page(Skills) },
-            { path: '/team', element: <ServerOnly>{page(Team)}</ServerOnly> },
+            { path: '/team', element: page(Team) },
+            { path: '/updates', element: <ComputerOnly>{page(Updates)}</ComputerOnly> },
+            { path: '/members', element: <ServerOnly>{page(Members)}</ServerOnly> },
             { path: '/settings', element: page(Settings) },
             { path: '/share', element: page(Share) },
             { path: '/profile', element: page(Profile) },

@@ -54,16 +54,20 @@ describe('M2 routes: local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('every M2 route needs the token, and the Host check holds', async () => {
+  it('every M2 route and the placeholder index need the token, and the Host check holds', async () => {
     for (const p of ['/api/home', '/api/activity', '/api/templates', '/api/budget/overview', '/api/skills', '/api/settings', '/api/companies/northwind/overview', '/api/companies/northwind/projects/willow-studio/overview']) {
       assert.equal((await app.request(`${local}${p}`)).status, 403, p);
       assert.equal((await app.request(`http://evil.example${p}`, { headers })).status, 403, `${p} host`);
     }
     const viaQuery = await app.request(`${local}/api/companies?token=${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', name: 'X' }) });
     assert.equal(viaQuery.status, 403, 'writes need the header');
+    // Without a dashboard build, the placeholder index needs the token too.
+    const bare = officeApp({ home: sb.deirHome, token, webDir: null });
+    assert.equal((await bare.request(`${local}/`)).status, 403);
+    assert.equal((await bare.request(`${local}/?token=${token}`)).status, 200);
   });
 
-  it('home: stat counts, what needs you, who works, organizations with projects, activity', async () => {
+  it('home: stat counts, what needs you, who works, organizations with projects, activity filtered by project and feature', async () => {
     const h = await get('/api/home');
     assert.equal(h.mode, 'local');
     assert.equal(h.stats.in_progress, 2);
@@ -91,9 +95,8 @@ describe('M2 routes: local mode', () => {
     assert.ok(h.activity.length > 0);
     assert.ok(h.activity.every((e: Json, i: number, all: Json[]) => i === 0 || all[i - 1].at >= e.at), 'newest first');
     assert.equal(h.can_add_org, true);
-  });
 
-  it('activity filters by project and feature', async () => {
+    // Activity filters by project and feature.
     const all = await get('/api/activity?project=willow-studio&limit=100');
     assert.ok(all.events.length >= 4);
     const one = await get('/api/activity?project=willow-studio&feature=project-gallery');
@@ -103,7 +106,7 @@ describe('M2 routes: local mode', () => {
 
   it('organization and project overviews (404 for an unknown one)', async () => {
     const o = await get('/api/companies/northwind/overview');
-    assert.equal(o.departments.length, 6);
+    assert.equal(o.departments.length, 7);
     const thoth = o.departments.flatMap((d: Json) => d.agents).find((a: Json) => a.name === 'Thoth');
     assert.equal(thoth.working[0].feature, 'contact-form');
     assert.equal(o.spent_month_usd, 5.3);
@@ -111,7 +114,7 @@ describe('M2 routes: local mode', () => {
     assert.equal(p.project.id, 'willow-studio');
     assert.ok(p.config.lanes.allowed.includes('fix'));
     assert.equal(p.features.length, 2);
-    assert.deepEqual(p.can, { decide: true, swap: true, edit: true, manage_budget: true, sync: true });
+    assert.deepEqual(p.can, { swap: true, edit: true, manage: true, manage_budget: true, sync: true });
     assert.ok(p.agents.find((a: Json) => a.role === 'backend-builder').spent_today_usd === 4.1);
     const planned = await get('/api/companies/northwind/projects/northwind-web/overview');
     assert.equal(planned.project.initialized, false);
@@ -187,7 +190,7 @@ describe('M2 routes: local mode', () => {
     assert.equal((await send('POST', '/api/companies/northwind/projects/willow-studio/capabilities/docs/skills', { skill: 'no-source' })).status, 400);
   });
 
-  it('settings and templates', async () => {
+  it('settings list the runtimes (no agent on Codex by default) and skill sources; templates name the default', async () => {
     const st = await get('/api/settings');
     assert.equal(st.mode, 'local');
     assert.deepEqual(st.runtimes.map((r: Json) => r.id), ['claude-code', 'codex', 'generic']);
@@ -196,10 +199,10 @@ describe('M2 routes: local mode', () => {
     assert.ok(st.sources.some((x: Json) => x.source === 'deir/skills'));
     const t = await get('/api/templates');
     assert.equal(t.default, 'software-company');
-    assert.equal(t.templates[0].agents, 23);
+    assert.equal(t.templates[0].agents, 24);
   });
 
-  it('creates an organization (Unlimited unless a limit is given), refuses duplicates and bad input', async () => {
+  it('creates an organization (Unlimited unless a limit is given), refuses duplicates and bad input; a standalone project gets its overview and budget', async () => {
     const res = await send('POST', '/api/companies', { id: 'sinai-soft', name: 'Sinai Soft', git_owner: 'sinai-team', git_owner_kind: 'org' });
     assert.equal(res.status, 201);
     const body = (await res.json()) as Json;
@@ -215,9 +218,8 @@ describe('M2 routes: local mode', () => {
     assert.deepEqual(loadCompany('capped', sb.deirHome).budget, { mode: 'limited', monthly_usd: 150, daily_usd: 10 });
     const home = await get('/api/home');
     assert.ok(home.organizations.some((o: Json) => o.id === 'sinai-soft' && o.projects.length === 0));
-  });
 
-  it('standalone project: overview, budget, activity scope', async () => {
+    // A standalone project: its overview, its own budget, and its place on home.
     const dir = path.join(sb.dir, 'side');
     fs.mkdirSync(dir);
     writeFiles(dir, { 'package.json': '{"dependencies":{"next":"^15"}}' });
@@ -228,8 +230,7 @@ describe('M2 routes: local mode', () => {
     assert.equal((await send('PUT', '/api/projects/side-tool/budget', { mode: 'limited', monthly_usd: 15 })).status, 200);
     const b = await get('/api/budget/overview');
     assert.equal(b.standalone.find((x: Json) => x.id === 'side-tool').monthly_limit_usd, 15);
-    const home = await get('/api/home');
-    assert.ok(home.standalone.some((x: Json) => x.id === 'side-tool'));
+    assert.ok((await get('/api/home')).standalone.some((x: Json) => x.id === 'side-tool'));
   });
 });
 
@@ -264,12 +265,9 @@ describe('M2 routes: server mode roles', () => {
   });
   after(() => sb.cleanup());
 
-  it('needs a session and the Origin on writes', async () => {
+  it('needs a session and the Origin on writes; only the workspace owner creates organizations', async () => {
     assert.equal((await app.request(`${base}/api/home`)).status, 401);
     assert.equal((await as('owner', 'POST', '/api/companies', { id: 'x1', name: 'X' }, { origin: 'http://evil.example' })).status, 403);
-  });
-
-  it('only the workspace owner creates organizations', async () => {
     assert.equal((await as('admin', 'POST', '/api/companies', { id: 'x2', name: 'X' })).status, 403);
     assert.equal((await as('owner', 'POST', '/api/companies', { id: 'x3', name: 'X' })).status, 201);
   });
@@ -289,7 +287,7 @@ describe('M2 routes: server mode roles', () => {
     assert.deepEqual(guest.shared.map((p: Json) => p.id), ['willow-studio']);
     assert.equal(guest.needs_you.approvals[0].canDecide, false);
     const p = (await (await as('guest', 'GET', '/api/companies/northwind/projects/willow-studio/overview')).json()) as Json;
-    assert.deepEqual(p.can, { decide: false, swap: false, edit: false, manage_budget: false, sync: false });
+    assert.deepEqual(p.can, { swap: false, edit: false, manage: false, manage_budget: false, sync: false });
   });
 
   it('role checks on budgets, swaps and decisions', async () => {
@@ -311,19 +309,5 @@ describe('M2 routes: server mode roles', () => {
     const skill = pending.find((a) => a.kind === 'skill');
     assert.ok(skill);
     assert.equal((await as('admin', 'POST', `/api/approvals/${skill.id}/decide`, { decision: 'approve' })).status, 200);
-  });
-});
-
-describe('M2: local mode without a dashboard build still guards the placeholder pages', () => {
-  let sb: Sandbox;
-  before(() => {
-    sb = sandbox();
-  });
-  after(() => sb.cleanup());
-
-  it('needs the token for the placeholder index', async () => {
-    const app = officeApp({ home: sb.deirHome, token, webDir: null });
-    assert.equal((await app.request(`${local}/`)).status, 403);
-    assert.equal((await app.request(`${local}/?token=${token}`)).status, 200);
   });
 });

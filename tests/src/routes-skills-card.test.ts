@@ -62,7 +62,7 @@ describe('GET .../skills and POST .../optional-skills/:cap in local mode', () =>
   });
   after(() => sb.cleanup());
 
-  it('shows each enabled agent with at most three skills, installed or loading after install', async () => {
+  it('shows each enabled agent with at most three skills, installed or loading after install, with Ponytail on by default and caveman off', async () => {
     const c = await card();
     const ctx = loadContext(root, sb.deirHome);
     const enabled = ctx.company.departments.flatMap((d) => d.agents).filter((a) => a.enabled).map((a) => a.role).sort();
@@ -78,10 +78,8 @@ describe('GET .../skills and POST .../optional-skills/:cap in local mode', () =>
     assert.equal(c.installed_count, 2);
     assert.ok(c.last_installed_at);
     assert.equal(c.can_switch, true);
-  });
 
-  it('has Ponytail on by default and caveman off', async () => {
-    const opt = Object.fromEntries((await card()).optional.map((o) => [o.id, o]));
+    const opt = Object.fromEntries(c.optional.map((o) => [o.id, o]));
     assert.deepEqual([opt['lean-build']?.on, opt['lean-build']?.on_by_default], [true, true]);
     assert.deepEqual([opt['lean-review']?.on, opt['lean-review']?.on_by_default], [true, true]);
     assert.deepEqual([opt['terse-output']?.on, opt['terse-output']?.on_by_default], [false, false]);
@@ -89,7 +87,7 @@ describe('GET .../skills and POST .../optional-skills/:cap in local mode', () =>
     assert.ok(opt['lean-review']?.used_by.some((a) => a.role === 'code-reviewer'));
   });
 
-  it('switches an optional skill off and keeps it off, and one on, through both scopes', async () => {
+  it('switches an optional skill off and keeps it off, and one on, through both scopes; 400 for a capability that is not optional or a missing on', async () => {
     const off = await app.request(`${local}/api/companies/northwind/projects/willow-studio/optional-skills/lean-build`, { method: 'POST', headers: json, body: JSON.stringify({ on: false }) });
     assert.equal(off.status, 200);
     assert.deepEqual(await off.json(), { ok: true, capability: 'lean-build', on: false });
@@ -102,9 +100,7 @@ describe('GET .../skills and POST .../optional-skills/:cap in local mode', () =>
     assert.deepEqual(opt, { 'lean-build': false, 'lean-review': true, 'terse-output': true });
     const c = await card();
     assert.ok(!c.agents.flatMap((a) => a.skills).some((s) => s.name === 'ponytail'), 'lean-build off: not loaded');
-  });
 
-  it('answers 400 for a capability that is not optional or a missing on', async () => {
     const url = `${local}/api/companies/northwind/projects/willow-studio/optional-skills`;
     const notOptional = await app.request(`${url}/code-review`, { method: 'POST', headers: json, body: JSON.stringify({ on: true }) });
     assert.equal(notOptional.status, 400);

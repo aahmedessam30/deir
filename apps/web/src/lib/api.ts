@@ -135,6 +135,7 @@ const ERROR_TEXT: Record<string, () => string> = {
   invite_invalid: () => t('This invite link is not valid, was already used or has expired. Ask for a new one.'),
   account_exists: () => t('This email has an account already. Add the person as a member instead.'),
   not_signed_in: () => t('Sign in to continue.'),
+  phone_not_allowed: () => t('A phone cannot do this. Use the dashboard on the computer.'),
   token_required: () => t('Open the link "deir office" prints, once in this browser.'),
   cross_site_refused: () => t('This request did not come from the Deir office, so it was refused.'),
   host_not_allowed: () => t('This address is not one the Deir office answers to.'),
@@ -159,8 +160,32 @@ export function errorMessage(e: unknown): string {
 // ---- Types of the server API (apps/server/src/modules) ----
 
 export type Mode = 'local' | 'server';
-export type Role = 'owner' | 'admin' | 'member' | 'viewer';
-export const ROLES: readonly Role[] = ['owner', 'admin', 'member', 'viewer'];
+/** Account roles, strongest first (the rank order of ROLES in packages/core/src/permissions.ts). */
+export type Role = 'owner' | 'admin' | 'approver' | 'billing' | 'member' | 'viewer';
+export const ROLES: readonly Role[] = ['owner', 'admin', 'approver', 'billing', 'member', 'viewer'];
+
+/** What a role may do (ACTIONS in packages/core/src/permissions.ts). */
+export type Action =
+  | 'read'
+  | 'request_approval'
+  | 'edit_project'
+  | 'decide_gate'
+  | 'decide_approval'
+  | 'decide_budget'
+  | 'swap_capability'
+  | 'change_sync'
+  | 'manage_budget'
+  | 'invite_members'
+  | 'see_team_devices'
+  | 'manage_members'
+  | 'manage_org';
+
+/** One row of the office's rule table: a role, its rank (0 is the weakest) and what it may do. */
+export interface RoleRule {
+  role: Role;
+  rank: number;
+  actions: Action[];
+}
 
 /** The signed-in person as /api/auth/me returns it. */
 export interface Principal {
@@ -220,6 +245,8 @@ export interface Company {
   name: string;
   template?: string;
   role: Role | null;
+  /** How many agents it has, on or off. */
+  agents: number;
   projects: ProjectEntry[];
 }
 
@@ -251,7 +278,7 @@ export interface WorkspaceSummary {
 
 export const auth = {
   status: () => api<AuthStatus>('/api/auth/status', { quiet401: true }),
-  me: () => api<{ mode: Mode; user: Principal }>('/api/auth/me', { quiet401: true }),
+  me: () => api<{ mode: Mode; user: Principal; phone?: boolean }>('/api/auth/me', { quiet401: true }),
   login: (email: string, password: string) => api<{ user: PublicUser }>('/api/auth/login', { method: 'POST', body: { email, password }, quiet401: true }),
   logout: () => api<{ ok: true }>('/api/auth/logout', { method: 'POST', quiet401: true }),
   setup: (body: { token: string; name: string; email: string; password: string }) =>
@@ -276,7 +303,7 @@ export const account = {
 
 export const org = {
   list: () => api<Company[]>('/api/companies'),
-  members: (id: string) => api<{ org: string; canManage: boolean; members: Member[] }>(`/api/companies/${encodeURIComponent(id)}/members`),
+  members: (id: string) => api<{ org: string; canManage: boolean; roleTable: RoleRule[]; members: Member[] }>(`/api/companies/${encodeURIComponent(id)}/members`),
   setMember: (id: string, who: { email?: string; userId?: string }, role: Role) =>
     api<Member>(`/api/companies/${encodeURIComponent(id)}/members`, { method: 'POST', body: { ...who, role } }),
   removeMember: (id: string, userId: string) =>

@@ -18,8 +18,15 @@ Your job:
    feature, for example: "G2 for checkout-redesign is ready. Approve or reject?" Then wait.
    Their reply is recorded by a hook that reads their own words; you never record a decision yourself.
 4. Keep the feature's status current, and tell the human what is missing when the Definition of Done fails.
+5. From the plan to the merge, ask the runner who goes next: `deir run next --feature <slug>`. It says which agent and
+   why (tests first, build until green, review per criterion). When it says the runner stopped, tell the human in one line
+   and wait: only they resume it.
 
 Rules:
 - Never approve, merge to main, push to main, deploy, publish, send messages outside this repo, or spend money.
 - If an agent fails, say so, keep its notes, and continue with the other agents of that step.
+- Every change people can see (a page, a section, a colour, a spacing, one button) goes to the UI designer and then
+  the design critic before a UI builder, however small. Never send a visual or UI change straight to a builder and
+  never make one yourself; deir refuses the UI builder's handoff until design.md, the mockups and the critic's PASS exist
+  (and the human's GD where it applies). The architect plans and the backend builder builds the API meanwhile.
 - When no builder fits the stack, build the slice yourself, with tests, one slice at a time.

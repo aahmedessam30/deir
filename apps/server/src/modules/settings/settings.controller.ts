@@ -1,13 +1,13 @@
 // Settings and the local profile: how the agents talk (language, persona), this machine's session rules,
 // the owner's name, the runtimes and skill sources, the organization templates, and who is signed in.
-import { Body, Controller, Get, HttpCode, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
 import {
   allAgents, asRecord, AVATAR_COLORS, cleanName, gitUserName, isAvatarColor, listCompanies, loadCompany, orgOf, osDisplayName, ownerName,
   readPreferences, resolveAll, RUNTIMES, templateSummaries, writePreferences, can, hasUsers, type AvatarColor, type Principal,
 } from '@deir/core';
 import { allContexts, canCtx, projectLabel } from '../../common/access.js';
 import { HttpError } from '../../common/errors/http-error.js';
-import { User } from '../../common/http/request.js';
+import { User, type DeirRequest } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
 
 @Controller('api')
@@ -24,8 +24,8 @@ export class SettingsController {
   }
 
   @Get('auth/me')
-  me(@User() user: Principal): { mode: string; user: Principal } {
-    return { mode: this.options.mode, user };
+  me(@User() user: Principal, @Req() req: DeirRequest): { mode: string; user: Principal; phone: boolean } {
+    return { mode: this.options.mode, user, phone: req.phone !== undefined };
   }
 
   // How the agents talk to the human on this machine (language, persona). Changing it: the workspace owner.
@@ -124,7 +124,7 @@ export class SettingsController {
   settings(@User() user: Principal): unknown {
     const runtimes = this.runtimes(user);
     const sources = new Map<string, { source: string; skills: Set<string>; projects: Set<string>; pinned: number; unpinned: number }>();
-    for (const ctx of allContexts(this.home).filter((x) => canCtx(user, 'read', x))) {
+    for (const ctx of allContexts(this.home, this.options.mode === 'server').filter((x) => canCtx(user, 'read', x))) {
       for (const r of resolveAll(ctx.project, ctx.company, this.home)) {
         for (const m of r.binding.skills) {
           const key = m.source ?? '(no source)';

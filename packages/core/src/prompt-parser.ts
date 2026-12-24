@@ -49,6 +49,7 @@ const APPROVE = word([
 const KIND_WORDS: [ApprovalKind, RegExp][] = [
   ['G1', /(?<![\p{L}\p{N}])g ?1(?![\p{L}\p{N}])/u],
   ['G2', /(?<![\p{L}\p{N}])g ?2(?![\p{L}\p{N}])/u],
+  ['GD', word(['g ?d', 'design', 'ديزاين', 'الديزاين', 'تصميم', 'التصميم'])],
   ['skill', word(['skills?', 'capabilit(?:y|ies)', 'سكيل', 'مهاره', 'المهاره'])],
   ['budget', word(['budget', 'ميزانيه', 'الميزانيه'])],
   ['stack', word(['stack', 'tech stack', 'ستاك', 'الستاك'])],
@@ -92,8 +93,10 @@ export function parseApprovalPrompt(text: string, pending: Approval[]): PromptVe
   if (!decision) return { kind: 'none' };
 
   const ids = [...norm.matchAll(APPROVAL_ID_RE)].map((m) => m[0]);
-  const kinds = KIND_WORDS.filter(([, re]) => re.test(norm)).map(([k]) => k);
   const features = [...new Set(open.map((a) => a.feature).filter((f): f is string => !!f && norm.includes(f)))];
+  // A slug such as "checkout-design" names a feature, not the design gate.
+  const words = features.reduce((t, f) => t.split(f).join(' '), norm);
+  const kinds = KIND_WORDS.filter(([, re]) => re.test(words)).map(([k]) => k);
   const named = ids.length > 0 || kinds.length > 0 || features.length > 0;
 
   let candidates = open;

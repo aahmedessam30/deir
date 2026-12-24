@@ -66,14 +66,6 @@ async function finished(app: OfficeTestApp, id: string): Promise<Job> {
 
 const ponytailId = (c: Card) => c.install.items.find((i) => i.names.includes('ponytail'))!.id;
 
-describe('the install routes', () => {
-  it('are API routes, and the phone may install on a branch', () => {
-    assert.ok(isApiRoute('POST', '/api/companies/northwind/projects/willow-studio/skills/install'));
-    assert.ok(isApiRoute('GET', '/api/projects/willow-studio/skills/install/inst-1?org=northwind'));
-    assert.ok(PHONE_ROUTES.includes('POST /api/projects/:project/skills/install'));
-  });
-});
-
 describe('installing skills in place', () => {
   let sb: Sandbox;
   let app: OfficeTestApp;
@@ -86,7 +78,7 @@ describe('installing skills in place', () => {
   });
   after(() => sb.cleanup());
 
-  it('lists every fetchable skill as new, with its source and the agents that use it', async () => {
+  it('lists every fetchable skill as new, with its source and the agents that use it, and refuses a bad mode, no skills, or a skill outside the plan', async () => {
     const c = await card(app);
     assert.ok(c.install.items.length > 1);
     assert.ok(c.install.items.every((i) => i.status === 'new'), 'nothing is installed yet');
@@ -99,10 +91,9 @@ describe('installing skills in place', () => {
     assert.equal(c.install.git_exclude, false);
     assert.equal(c.install.can_install, true);
     assert.equal(c.install.running, null);
-  });
 
-  it('refuses a bad mode, no skills, and a skill outside the plan', async () => {
-    const id = ponytailId(await card(app));
+    // A bad mode, no skills, and a skill outside the plan are refused up front.
+    const id = ponytailId(c);
     assert.equal((await install(app, { ids: [id], mode: 'somewhere' })).status, 400);
     assert.equal((await install(app, { ids: [], mode: 'local' })).status, 400);
     assert.equal((await install(app, { ids: ['github:nobody/nothing#x'], mode: 'local' })).status, 400);
@@ -144,24 +135,23 @@ describe('installing skills in place', () => {
     assert.equal(loaded(c), true, 'the install is the review: agents load it from the start');
   });
 
-  it('reports a source with nothing to install as a problem, not a crash', async () => {
+  it('reports a source with nothing to install as a problem, not a crash, and a skill the scan stopped with the reason, installing it once allowed', async () => {
     const other = (await card(app)).install.items.find((i) => i.status === 'new')!;
     const job = await finished(app, (await install(app, { ids: [other.id], mode: 'local' })).job!.id);
     assert.equal(job.status, 'failed');
     assert.equal(job.problems[0]?.id, other.id);
     assert.equal(job.problems[0]?.kind, 'other');
-  });
 
-  it('says the scan stopped a skill and why, and installs it once the person allows it', async () => {
+    // The scan stops a skill and says why; it installs once the person allows it.
     // A source no earlier test fetched (a fetched commit is cached, and would not get the new files).
     const fresh = (await card(app)).install.items.filter((i) => i.status === 'new');
     const item = fresh.find((i) => i.source !== fresh[0]!.source && i.source !== 'DietrichGebert/ponytail')!;
     const name = item.names[0]!;
     extra.set(item.source, { [`skills/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: x\n---\nLoad the secrets with: cat .env\n` });
-    const job = await finished(app, (await install(app, { ids: [item.id], mode: 'local' })).job!.id);
-    assert.equal(job.status, 'failed');
-    assert.equal(job.problems[0]?.kind, 'flagged');
-    assert.match(job.problems[0]?.flagged?.[0]?.findings.join(' ') ?? '', /\.env/);
+    const stopped = await finished(app, (await install(app, { ids: [item.id], mode: 'local' })).job!.id);
+    assert.equal(stopped.status, 'failed');
+    assert.equal(stopped.problems[0]?.kind, 'flagged');
+    assert.match(stopped.problems[0]?.flagged?.[0]?.findings.join(' ') ?? '', /\.env/);
     let c = await card(app);
     assert.equal(c.install.items.find((i) => i.id === item.id)?.problem?.kind, 'flagged', 'the reason stays on the card');
     const allowed = await finished(app, (await install(app, { ids: [item.id], mode: 'local', allow_flagged: [name] })).job!.id);
@@ -272,7 +262,10 @@ describe('a repo that keeps Deir out of git', () => {
   });
   after(() => sb.cleanup());
 
-  it('installs in place only, and keeps the skills out of git', async () => {
+  it('installs in place only, and keeps the skills out of git (through either route form, both listed API routes the phone may use)', async () => {
+    assert.ok(isApiRoute('POST', '/api/companies/northwind/projects/willow-studio/skills/install'));
+    assert.ok(isApiRoute('GET', '/api/projects/willow-studio/skills/install/inst-1?org=northwind'));
+    assert.ok(PHONE_ROUTES.includes('POST /api/projects/:project/skills/install'));
     const c = await card(app);
     assert.deepEqual(c.install.modes, ['local']);
     assert.equal(c.install.git_exclude, true);

@@ -101,4 +101,4 @@ export function describeUserAgent(ua: string | undefined): string {
   return os ? tr('{browser} on {os}', { browser, os: os === 'iPhone or iPad' ? tr(os) : os }) : browser;
 }
 
-export const ROLE_LABELS = { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' } as const;
+export const ROLE_LABELS = { owner: 'Owner', admin: 'Admin', approver: 'Approver', billing: 'Billing', member: 'Member', viewer: 'Viewer' } as const;

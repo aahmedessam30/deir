@@ -8,6 +8,7 @@ import {
   clearShareState, ensureShareCert, readShareState, setShareKeep, shareAddresses, shareKeep, shareStillWanted, tailscaleCertificate, writeShareState,
   type ShareAddress, type TailscaleCert,
 } from '@deir/core';
+import type { ProjectUpdates } from '../../server-options.js';
 import { startShareListener, type RunningShare } from './share-listener.js';
 
 export interface ShareKeeperOptions {
@@ -20,6 +21,7 @@ export interface ShareKeeperOptions {
   /** The Tailscale certificate, when the owner allowed it once (never asks). */
   tailscale?: (home: string) => Promise<TailscaleCert | null>;
   webDir?: string | null;
+  projectUpdates?: ProjectUpdates;
   log?: (line: string) => void;
 }
 
@@ -81,6 +83,7 @@ export function startShareKeeper(home: string, opts: ShareKeeperOptions = {}): (
         binds: shown.map((a) => (a.bind && ts ? { address: a.bind, host: a.host, cert: ts.cert, key: ts.key } : { address: a.host, cert: cert.cert, key: cert.key })),
         port: keep.port,
         ...(opts.webDir !== undefined ? { webDir: opts.webDir } : {}),
+        ...(opts.projectUpdates ? { projectUpdates: opts.projectUpdates } : {}),
       });
       running = { share, hosts, port: keep.port };
       const lan = shown.filter((a) => a.kind === 'lan').map((a) => a.host);

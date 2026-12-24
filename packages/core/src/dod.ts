@@ -1,5 +1,5 @@
-// Definition of Done (data/dod.yaml): lane approvals, review verdicts, a test evidence row for each
-// layer the stack needs, and docs. No git host or CI is consulted: everything is read from files.
+// Definition of Done (data/dod.yaml): lane approvals, the design work of an item that touches UI, review
+// verdicts, a test evidence row for each layer the stack needs, and docs. No git host or CI is consulted: everything is read from files.
 import { hasNoTests, NO_TEST_CHECKS } from './test-framework.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,9 +7,12 @@ import { dataDir, projectPaths } from './paths.js';
 import { readText, readYaml } from './util/fs.js';
 import { asBool, asRecord, asString, asStringList } from './util/coerce.js';
 import { isApproved } from './approvals.js';
+import { checkDesign, designRequired } from './design-gate.js';
 import { loadFeature, updateFeature } from './features.js';
 import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
+import { acceptanceMode, acceptanceStatus, missingCriteria, testEvidenceRows } from './acceptance.js';
+import { runStatus } from './runner.js';
 import type { ApprovalKind, FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
 
 interface DodConfig {
@@ -38,21 +41,18 @@ export function lastLine(file: string): string {
   return (lines[lines.length - 1] ?? '').trim();
 }
 
-/** Rows of the "## Test evidence" table: suite -> { command, result }. */
+/**
+ * Rows of the "## Test evidence" table: suite -> { command, result }. A suite with several rows (one per AC, say)
+ * shows its first failing row, else its first passing row, else its first row.
+ */
 export function testEvidence(text: string): Record<string, { command: string; result: string }> {
   const rows: Record<string, { command: string; result: string }> = {};
-  const lines = text.split(/\r?\n/);
-  const start = lines.findIndex((l) => /^#+\s*Test evidence\s*$/i.test(l.trim()));
-  if (start < 0) return rows;
-  for (const line of lines.slice(start + 1)) {
-    if (/^#+\s/.test(line.trim())) break;
-    if (!line.includes('|')) continue;
-    const cells = line.split('|').map((c) => c.trim());
-    if (cells[0] === '') cells.shift();
-    if (cells[cells.length - 1] === '') cells.pop();
-    const [suite, command, result] = cells;
-    if (!suite || command === undefined || result === undefined || /^-+$/.test(suite) || suite.toLowerCase() === 'suite') continue;
-    rows[suite.toLowerCase()] = { command, result };
+  const rank = { fail: 0, pass: 1, na: 2 } as const;
+  const best: Record<string, number> = {};
+  for (const r of testEvidenceRows(text)) {
+    if (best[r.suite] !== undefined && (best[r.suite] ?? 3) <= rank[r.status]) continue;
+    best[r.suite] = rank[r.status];
+    rows[r.suite] = { command: r.command, result: r.result };
   }
   return rows;
 }
@@ -98,10 +98,16 @@ export function checkDod(project: Project, slug: string): GateResult {
   };
 
   if (dod.approvalsFromLane) {
-    for (const gate of laneApprovalGates(lane, feature)) {
+    for (const gate of laneApprovalGates(lane, feature, project)) {
       if (isApproved(project.root, gate as ApprovalKind, slug)) pass(`approval ${gate}`);
       else fail(`approval ${gate} not given`, `${gate} approval from the human (ask in chat)`);
     }
+  }
+
+  if (designRequired(project, feature)) {
+    const design = checkDesign(project.root, slug);
+    lines.push(...design.lines);
+    missing.push(...design.missing);
   }
 
   for (const f of lane.dod?.reviews ?? dod.reviews) {
@@ -138,6 +144,31 @@ export function checkDod(project: Project, slug: string): GateResult {
     if (!row) fail(`test evidence: no "${suite}" row in qa.md`, `test evidence for ${suite}`);
     else if (!/^PASS\b/i.test(row.result)) fail(`test evidence: ${suite} = ${row.result}`, `passing ${suite} tests`);
     else pass(`tests ${suite}: ${row.command} -> ${row.result}`);
+  }
+
+  // Acceptance criteria: each AC-n of spec.md (plan.md in the fix lane) needs a PASS test row tagged with it.
+  // A spec with no criteria fails on a lane with "acceptance: required" (full); on another it keeps the checks above.
+  const mode = acceptanceMode(lane);
+  if (mode !== 'none') {
+    const ac = acceptanceStatus(project, slug);
+    const where = ac.file ?? 'spec.md';
+    for (const p of ac.problems) fail(`acceptance criteria in ${where}: ${p}`, `acceptance criteria written as "- AC-<n>: <text>" in ${where}`);
+    const none = missingCriteria(project, slug, lane);
+    if (none) fail(none, none);
+    for (const c of ac.coverage) {
+      if (c.status === 'pass') pass(`${c.id}: ${c.rows.filter((r) => r.status === 'pass').map((r) => `${r.suite} ${r.result}`).join(', ')}`);
+      else if (c.status === 'fail') {
+        const bad = c.rows.filter((r) => r.status === 'fail').map((r) => `${r.suite} = ${r.result}`).join(', ');
+        fail(`${c.id} has a failing test (${bad})`, `a passing test for ${c.id}`);
+      } else fail(`${c.id} has no passing test`, `a PASS test evidence row tagged ${c.id} in qa.md`);
+    }
+    for (const id of ac.unknown) fail(`qa.md tags ${id}, which ${where} does not have`, `${id} in ${where}, or the tag removed from qa.md`);
+    // The runner: tests written first, then a review round that passed every criterion.
+    const run = runStatus(project, slug);
+    if (run.active) {
+      if (run.stage === 'passed') pass(`runner: every criterion passed review in round ${run.round}`);
+      else fail(`runner (${run.stage}, round ${run.round}): ${run.next.why}`, `the runner's review round passed for every criterion (deir run status)`);
+    }
   }
 
   const docs = path.join(dir, dod.docsFile);

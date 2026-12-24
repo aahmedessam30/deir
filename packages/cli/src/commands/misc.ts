@@ -2,13 +2,13 @@
 import { askNameOnce } from './prefs.js';
 import {
   budgetProblems, budgetReport, checkBudget, companyExists, deirHome, describeBudget, ensureLocalCert, findProjectEntry, installGitHooks, loadCompany, portInUse,
-  loadContext, orgOf, parseBudgetPolicy, prePushCheck, preMergeCommitCheck, projectBudget, scopesOfProject, setCompanyBudget, setProjectBudget, tryLoadContext,
+  loadContext, orgOf, parseBudgetPolicy, privacyCheck, privacyLines, prePushCheck, preMergeCommitCheck, projectBudget, scopesOfProject, setCompanyBudget, setProjectBudget, tryLoadContext,
   type BudgetPolicy, type ScopeStatus,
 } from '@deir/core';
 import { localToken } from '@deir/server';
 import { activeDomain, openBrowser, readOfficeConfig } from './service.js';
 import { err, isAgentSession, out, outJson, parse, readStdin, UsageError } from '../args.js';
-import { cliInvocation, syncProject } from '../render.js';
+import { cliInvocation, deirInstallDir, planSync, syncProject, updateProject } from '../render.js';
 
 function scopeLine(name: string, st: ScopeStatus): string {
   const caps = [st.monthlyLimitUsd !== null ? `$${st.monthlyLimitUsd}/month` : '', st.dailyLimitUsd !== null ? `$${st.dailyLimitUsd}/day` : ''].filter(Boolean);
@@ -116,15 +116,37 @@ export function githooksCommand(argv: string[]): number {
   return r.installed ? 0 : 1;
 }
 
-/** deir githook pre-push|pre-merge-commit: called by git through .deir/githooks. */
+const DEIR_PATHS = () => [{ label: 'the Deir install on this machine', dir: deirInstallDir() }];
+
+/** deir privacy check [--all] [--json]: what a commit would put in git that belongs to this machine only. */
+export function privacyCommand(argv: string[]): number {
+  const a = parse(argv, { all: { type: 'boolean' }, json: { type: 'boolean' } });
+  if (a.positionals[0] !== 'check') throw new UsageError('usage: deir privacy check [--all] [--json]');
+  const found = privacyCheck(loadContext().project.root, { all: a.bool('all'), extraPaths: DEIR_PATHS() });
+  if (a.bool('json')) outJson({ ok: !found.length, findings: found });
+  else if (!found.length) out(`nothing of this machine in the ${a.bool('all') ? 'tracked' : 'staged'} files`);
+  else out(...privacyLines(found));
+  return found.length ? 1 : 0;
+}
+
+/** deir githook pre-commit|pre-push|pre-merge-commit: called by git through .deir/githooks. */
 export async function githookCommand(argv: string[]): Promise<number> {
   const hook = argv[0];
   const ctx = tryLoadContext();
   if (!ctx) return 0;
+  if (hook === 'pre-commit') {
+    const found = privacyCheck(ctx.project.root, { extraPaths: DEIR_PATHS() });
+    if (!found.length) return 0;
+    err(
+      ...privacyLines(found),
+      'deir: refused. These belong to this machine only: unstage the file ("git restore --staged <file>") or take the path out.',
+    );
+    return 1;
+  }
   let r;
   if (hook === 'pre-push') r = prePushCheck(ctx.project, await readStdin());
   else if (hook === 'pre-merge-commit') r = preMergeCommitCheck(ctx.project);
-  else throw new UsageError('usage: deir githook pre-push|pre-merge-commit');
+  else throw new UsageError('usage: deir githook pre-commit|pre-push|pre-merge-commit');
   if (r.lines.length) err(...r.lines);
   if (!r.ok) err('deir: refused. Finish the Definition of Done ("deir gate --feature <slug>" shows what is missing).');
   return r.ok ? 0 : 1;
@@ -188,6 +210,7 @@ export async function officeCommand(argv: string[]): Promise<number> {
     ...(config.domain && mode === 'local' ? { extraHosts: [config.domain] } : {}),
     ...(httpsOpt ? { https: httpsOpt } : {}),
     log: (line) => out(line),
+    projectUpdates: { plan: (ctx) => planSync(ctx), apply: (root) => updateProject(root, home) },
     onProjectChanged: (root) => {
       try {
         syncProject(loadContext(root, home), { githooks: false });

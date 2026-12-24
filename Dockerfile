@@ -3,7 +3,7 @@
 # (deir.db, avatars, logs) in /data. Server mode only: the image does not run agents.
 #   docker build -t deir .
 #   docker run -d -p 4417:4417 -v deir-data:/data deir
-# Node 24 (node:sqlite needs 22.13 or later), pinned; bump the tag and the digest together.
+# Node 24 (Deir needs 24 or later), pinned; bump the tag and the digest together.
 ARG NODE_IMAGE=node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 
 # 1. Build every package and the dashboard.

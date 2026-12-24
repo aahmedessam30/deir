@@ -7,12 +7,13 @@ import { Link } from 'react-router';
 import { AgentIcon, useDepartmentColour } from '../agents/AgentCard';
 import { errorMessage } from '../../lib/api';
 import { formatNumber, intlLocale, t, tp } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 import { dateTime } from '../../lib/format';
 import { roleLabel } from '../../lib/labels';
 import { paths } from '../../lib/paths';
 import { useApi } from '../../hooks/useApi';
 import { workApi, type MissingStackTool, type ProjectSkillsCard, type SkillInstallJob } from '../work/api';
-import { InstallSkillsPanel, InstallToast, branchBlockText, installProblems, waiting } from '../skills/InstallSkills';
+import { InstallSkillsPanel, installToast, branchBlockText, installProblems, waiting } from '../skills/InstallSkills';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Card, CardHeader } from '../ui/card';
@@ -53,9 +54,8 @@ export function SkillsCard({ org, project }: { org: string | null; project: stri
 function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCard; org: string | null; project: string; reload: () => void }) {
   const colour = useDepartmentColour();
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [problems, setProblems] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
-  const [toast, setToast] = useState<SkillInstallJob | null>(null);
   const n = data.installed_count;
   const install = data.install;
   const pending = install.items.filter(waiting);
@@ -70,14 +70,12 @@ function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCar
   const finished = useCallback(
     (job: SkillInstallJob) => {
       setPanel(false);
-      setToast(job);
-      const problems = installProblems(job, install.items);
-      setMsg(problems ? { kind: 'error', text: problems } : null);
+      toast(installToast(job, project));
+      setProblems(installProblems(job, install.items));
       reload();
     },
-    [install.items, reload],
+    [install.items, project, reload],
   );
-  const closeToast = useCallback(() => setToast(null), []);
   const sub = [
     tp(n, '{n} skill installed in this project', '{n} skills installed in this project'),
     t('each pinned to a fixed version'),
@@ -86,13 +84,12 @@ function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCar
 
   async function flip(cap: string, label: string, on: boolean) {
     setBusy(cap);
-    setMsg(null);
     try {
       await workApi.setOptionalSkill(org, project, cap, on);
-      setMsg({ kind: 'success', text: on ? t('{name} is on for this project.', { name: label }) : t('{name} is off for this project.', { name: label }) });
+      toast({ kind: 'success', text: on ? t('{name} is on for this project.', { name: label }) : t('{name} is off for this project.', { name: label }) });
       reload();
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(null);
     }
@@ -149,7 +146,7 @@ function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCar
         <ul className="m-0 list-none p-0">
           {data.agents.map((a) => (
             <li key={a.role} className="flex gap-3 border-t border-line py-2.5 first:border-t-0">
-              <AgentIcon role={a.role} colour={colour(a.department, a.department_index)} size={32} />
+              <AgentIcon role={a.role} colour={colour(a.department, a.department_index, a.department_colour)} size={32} />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="font-semibold">
                   {a.name} <span className="font-normal text-muted">· {roleLabel(a.role)}</span>
@@ -215,13 +212,12 @@ function SkillsCardBody({ data, org, project, reload }: { data: ProjectSkillsCar
           );
         })}
       </ul>
-      {msg ? <FormMessage kind={msg.kind}><span className="whitespace-pre-line">{msg.text}</span></FormMessage> : null}
+      {problems ? <FormMessage kind="error"><span className="whitespace-pre-line">{problems}</span></FormMessage> : null}
       <p className="m-0 text-xs text-muted">
         {t('A skill you switch on waits above until you install it. Agents can’t add or turn on skills.')}
         {data.can_switch ? null : ` ${t('Only the owner or an admin switches these, at the computer.')}`}
       </p>
       <InstallSkillsPanel open={panel} org={org} project={project} state={install} onClose={() => setPanel(false)} onFinished={finished} />
-      {toast ? <InstallToast job={toast} project={project} onClose={closeToast} /> : null}
     </Card>
   );
 }

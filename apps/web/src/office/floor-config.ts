@@ -54,6 +54,25 @@ export const ROTATION: RoomStyle[] = [
   { c: ['#8A3B5C', '#D98AAE'], floor: 'plank' },
   { c: ['#3E5C8A', '#9DB7E0'], floor: 'tile' },
 ];
+/** The colours a department of the organization's own can have (core: DEPARTMENT_COLOURS), with its room's floor. */
+export const DEPARTMENT_PALETTE: Record<string, RoomStyle> = {
+  teal: { c: ['#2A7F7A', '#6FCBC3'], floor: 'plank' },
+  sand: { c: ['#7A5A2E', '#D2AD72'], floor: 'tile' },
+  raspberry: { c: ['#8A3B5C', '#D98AAE'], floor: 'plank' },
+  steel: { c: ['#3E5C8A', '#9DB7E0'], floor: 'tile' },
+  green: { c: ['#2E7D4F', '#7CCB9B'], floor: 'plank' },
+  red: { c: ['#A63D2F', '#EE9C8E'], floor: 'tile' },
+  violet: { c: ['#7A3E9D', '#CB9BE8'], floor: 'plank' },
+  indigo: { c: ['#4B4FA6', '#A5A8F0'], floor: 'tile' },
+  cyan: { c: ['#0E7490', '#67C7DE'], floor: 'tile' },
+  blue: { c: ['#2563B8', '#86B4F2'], floor: 'plank' },
+  pink: { c: ['#B83280', '#F09AC9'], floor: 'tile' },
+  orange: { c: ['#B4511C', '#F0A37A'], floor: 'plank' },
+  amber: { c: ['#8F6400', '#E3BC5A'], floor: 'tile' },
+  olive: { c: ['#66701F', '#BCC76A'], floor: 'plank' },
+  mint: { c: ['#0F7A5C', '#63D1AC'], floor: 'tile' },
+  slate: { c: ['#55606E', '#A9B4C2'], floor: 'plank' },
+};
 /** Your office. */
 export const OWNER_STYLE: RoomStyle = { c: ['#8A6514', '#E0B252'], floor: 'stone' };
 

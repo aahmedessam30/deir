@@ -257,11 +257,14 @@ export function loadProject(root: string): Project {
   if (optionalOff.length) project.optional_capabilities_off = [...new Set(optionalOff)];
   const deps = Object.entries(asRecord(cfg.departments)).filter(([, v]) => typeof v === 'boolean');
   if (deps.length) project.departments = Object.fromEntries(deps) as Record<string, boolean>;
+  const left = Object.entries(asRecord(cfg.agents_off)).map(([d, v]) => [d, asStringList(v)] as const).filter(([, v]) => v.length);
+  if (left.length) project.agents_off = Object.fromEntries(left);
   if (cfg.git_exclude === true) project.git_exclude = true;
   const preview = optString(cfg.preview);
   if (preview && /^https?:\/\//.test(preview)) project.preview = preview;
   if (Array.isArray(cfg.heavy)) project.heavy = asStringList(cfg.heavy).map((h) => h.trim()).filter(Boolean);
-  const heavyLock = optString(cfg.heavy_lock);
+  // A path on this machine: .deir/local.yaml (never committed) wins over the old place in project.yaml.
+  const heavyLock = optString(asRecord(readYaml(projectPaths(root).localConfig, {})).heavy_lock) ?? optString(cfg.heavy_lock);
   if (heavyLock && path.isAbsolute(heavyLock)) project.heavy_lock = heavyLock;
   if (cfg.tests === 'none' || cfg.tests === 'present') project.tests = cfg.tests;
   if (isRecord(cfg.guard)) project.guard = parseGuard(cfg.guard);
@@ -272,6 +275,27 @@ export function loadProject(root: string): Project {
     else project.budget = b.policy;
   }
   return project;
+}
+
+/** Settings of this machine only, in .deir/local.yaml (never committed). */
+export interface LocalConfig {
+  /** The repo's own heavy lock file on this machine (an absolute path); Deir takes it too, so both flows share one lock. */
+  heavy_lock?: string;
+}
+
+/** Write .deir/local.yaml (removed when it holds nothing). */
+export function saveLocalConfig(root: string, local: LocalConfig): void {
+  const file = projectPaths(root).localConfig;
+  const data: Record<string, unknown> = {};
+  if (local.heavy_lock) data.heavy_lock = local.heavy_lock;
+  if (!Object.keys(data).length) {
+    fs.rmSync(file, { force: true });
+    return;
+  }
+  writeYaml(file, data, [
+    'Deir settings of this machine only (paths on this laptop). Never committed: .deir/.gitignore keeps it out of git.',
+    "heavy_lock (optional): the repo's own heavy lock file (absolute path); Deir takes it too, so both flows share one lock.",
+  ].join('\n'));
 }
 
 /** Write .deir/project.yaml. */
@@ -289,6 +313,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
   };
   if (cfg.agents) data.agents = cfg.agents;
   if (cfg.departments && Object.keys(cfg.departments).length) data.departments = cfg.departments;
+  if (cfg.agents_off && Object.keys(cfg.agents_off).length) data.agents_off = cfg.agents_off;
   if (cfg.flows && Object.keys(cfg.flows).length) data.flows = cfg.flows;
   if (cfg.skill_sources && Object.keys(cfg.skill_sources).length) data.skill_sources = cfg.skill_sources;
   if (cfg.optional_capabilities?.length) data.optional_capabilities = cfg.optional_capabilities;
@@ -296,7 +321,8 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
   if (cfg.git_exclude) data.git_exclude = true;
   if (cfg.preview) data.preview = cfg.preview;
   if (cfg.heavy) data.heavy = cfg.heavy;
-  if (cfg.heavy_lock) data.heavy_lock = cfg.heavy_lock;
+  // Machine paths never go in project.yaml (it may be committed): they live in .deir/local.yaml.
+  saveLocalConfig(root, { heavy_lock: cfg.heavy_lock });
   if (cfg.tests) data.tests = cfg.tests;
   if (cfg.guard) data.guard = cfg.guard;
   if (cfg.budget) data.budget = budgetToYaml(cfg.budget);
@@ -311,6 +337,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'lanes: the lanes this project allows and the default lane per kind of work item (feature, fix, docs, design).',
       'agents: the roles staffed here, chosen from the stack ("deir init", "deir staff"); other roster agents are off for this project.',
       'departments (optional): departments switched on or off for this project, e.g. { marketing: true } ("deir staff enable marketing").',
+      'agents_off (optional): roles left out of a department switched on here, e.g. { marketing: [marketer] } ("deir staff remove marketer").',
       'flows (optional): per flow (feature, fix) when the repo has its own: deir, repo or merge ("deir flow use"). Absent: merge.',
       'skill_sources (optional): per capability, catalog to use the catalog skill where the repo has its own (repo is the default).',
       'optional_capabilities (optional): optional capabilities switched on here, e.g. [terse-output] ("deir cap on").',
@@ -318,7 +345,6 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'git_exclude (optional): true in a team repo: Deir lists its own files in .git/info/exclude (local, never committed).',
       'preview (optional): a preview link template per feature, {slug} {branch} {branch_slug}, e.g. https://{branch_slug}.preview.example.com.',
       'heavy (optional): the commands that run one session at a time under the heavy lock (deir heavy run). Absent: the defaults; [] switches it off.',
-      "heavy_lock (optional): the repo's own heavy lock file (absolute path); Deir takes it too, so both flows share one lock.",
       'budget (optional): { mode: unlimited } or { mode: limited, monthly_usd: 50, daily_usd: 5 }.',
       'guard (optional, "deir guard set"): protected_branches (absent: main, master; [] for none), block and allow',
       '  (rule ids: force-push, reset-hard, discard, deploy on by default; stash, pr-merge off), and extra:',
@@ -353,19 +379,30 @@ export function loadContext(cwd: string = process.cwd(), home: string = deirHome
   const root = findProjectRoot(cwd);
   if (!root) throw new Error('no .deir/project.yaml here or above. Run "deir init" in the project root first.');
   const project = loadProject(root);
-  return { home, project, company: staffedCompany(loadScope(project.company, home, project.name), project.agents, project.departments) };
+  return { home, project, company: staffedCompany(loadScope(project.company, home, project.name), project.agents, project.departments, project.agents_off) };
+}
+
+/**
+ * A project's own switch of a department; undefined when it has none. Quality & Operations was part of
+ * Engineering: a project that switched Engineering keeps its choice there.
+ */
+export function departmentSwitch(departments: Record<string, boolean> | undefined, id: string): boolean | undefined {
+  return departments?.[id] ?? (id === 'quality' ? departments?.engineering : undefined);
 }
 
 /**
  * The roster as one project sees it: agents not staffed on the project are switched off, and so are
  * per-release departments (marketing) unless the project switches them on. A department set to true or
- * false wins over both. No list and no departments = the whole roster.
+ * false wins over both (never over an agent the organization switched off), and a department that is on leaves out its roles in `off`. No list and no
+ * departments = the whole roster.
  */
-export function staffedCompany(company: Company, staff: string[] | undefined, departments?: Record<string, boolean>): Company {
+export function staffedCompany(company: Company, staff: string[] | undefined, departments?: Record<string, boolean>, off?: Record<string, string[]>): Company {
   if (!staff && !departments) return company;
   const on = staff ? new Set(staff) : null;
   const pick = (a: Company['departments'][number]['agents'][number]) => {
-    const dep = departments?.[a.department];
+    if (a.scopeOff) return a;
+    const dep = departmentSwitch(departments, a.department);
+    if (dep === true && off?.[a.department]?.includes(a.role)) return { ...a, enabled: false, unstaffed: true };
     if (dep === true) return { ...a, enabled: true };
     if (dep === false) return a.enabled ? { ...a, enabled: false, unstaffed: true } : a;
     if (!on || !a.enabled) return a;
@@ -423,9 +460,13 @@ export function setActiveFeature(root: string, slug: string): void {
 
 /** Write the .deir/.gitignore that keeps machine-local files out of git. */
 export function writeDeirGitignore(root: string): void {
-  writeText(
-    path.join(projectPaths(root).dir, '.gitignore'),
-    '# machine-local: hook scripts with absolute paths, session state\nlocal/\ngithooks/\n' +
-      '# the state database lives in DEIR_HOME, never here; old state files kept after the one-time import\n*.db\n*.db-wal\n*.db-shm\n*.db-journal\n*.migrated-*\n',
+  writeText(path.join(projectPaths(root).dir, '.gitignore'), deirGitignore());
+}
+
+/** The text of .deir/.gitignore. */
+export function deirGitignore(): string {
+  return (
+    '# machine-local: settings and paths of this laptop, hook scripts with absolute paths, session state, the heavy lock\nlocal.yaml\nlocal/\ngithooks/\nheavy.lock\n' +
+      '# the state database lives in DEIR_HOME, never here; old state files kept after the one-time import\n*.db\n*.db-wal\n*.db-shm\n*.db-journal\n*.migrated-*\n'
   );
 }

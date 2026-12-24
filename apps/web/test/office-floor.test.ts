@@ -68,6 +68,15 @@ describe('office floors built from real departments', () => {
 });
 
 describe('office floor: Horus by your door, closed rooms', () => {
+  it("a department of the organization's own has a room in its colour: closed until its first agent, open after", () => {
+    const care = (agents) => ({ id: 'care', name: 'Care', name_ar: 'خدمة العملاء', colour: 'violet', custom: true, agents });
+    for (const [agents, closed] of [[[], true], [many(2, 'care'), false]]) {
+      const plan = planFromRoster([...TEMPLATE, care(agents)], 'You');
+      const room = plan.rooms.find((r) => r.id === 'care');
+      assert.deepEqual([room.c, !!room.closed, plan.agents.filter((a) => a.dept === 'care').length], [['#7A3E9D', '#CB9BE8'], closed, agents.length]);
+    }
+  });
+
   it("Horus sits in Leadership, a room of its own right below your office, door facing yours; his walk to your desk is short", async () => {
     const b = await boot({ plan: planFromRoster(TEMPLATE, 'You'), demo: false });
     const h = b.api.A['chief-of-staff'], lead = b.api.R.leadership, you = b.api.R.you;

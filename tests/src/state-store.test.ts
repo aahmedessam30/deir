@@ -54,10 +54,15 @@ describe('state in SQLite: events', () => {
     assert.doesNotMatch(r.stderr, /experimental/i, 'no SQLite warning in the output');
   });
 
-  it("an agent's tools cannot reach the database", () => {
+  it("an agent's tools cannot reach the database, and git ignores database files and old state files kept after the import, anywhere under .deir", () => {
     assert.ok(checkCommand('sqlite3 ~/.deir/deir.db "delete from events"'));
     assert.ok(checkCommand('node -e "x" C:\\Users\\a\\.deir\\deir.db'));
     assert.ok(decideToolCall({ tool_name: 'Write', tool_input: { file_path: '/home/a/.deir/deir.db-wal' } }));
+    for (const f of ['.deir/deir.db', '.deir/deir.db-wal', '.deir/deir.db-shm', '.deir/approvals.jsonl.migrated-2026-01-01', '.deir/features/checkout/status.json.migrated-2026-01-01']) {
+      const r = git(sb, repo, ['check-ignore', '-q', '--no-index', f], true);
+      assert.equal(r.status, 0, `${f} should be ignored`);
+    }
+    assert.notEqual(git(sb, repo, ['check-ignore', '-q', '--no-index', '.deir/project.yaml'], true).status, 0, 'project config stays tracked');
   });
 });
 
@@ -70,7 +75,7 @@ describe('state in SQLite: approvals', () => {
   });
   after(() => sb.cleanup());
 
-  it('folds and imports the old approvals.jsonl once: the first decision wins, pending stays pending', () => {
+  it('folds and imports the old approvals.jsonl once (the first decision wins, pending stays pending); then a pending request is not duplicated and only one decision lands', () => {
     const old = path.join(repo, '.deir', 'approvals.jsonl');
     fs.writeFileSync(old, [
       { type: 'requested', id: 'ap-111111', at: '2026-01-01T10:00:00.000Z', kind: 'G1', title: 'Spec for contact form', feature: 'contact-form', requested_by: 'isis' },
@@ -86,16 +91,13 @@ describe('state in SQLite: approvals', () => {
     assert.deepEqual(all.map((a) => [a.id, a.status]), [['ap-111111', 'approved'], ['ap-222222', 'pending']]);
     assert.equal(all[0]?.decided_by, 'u-1');
     assert.equal(all[0]?.note, 'ok');
-  });
-
-  it('a request is not duplicated while pending, and only one decision lands', () => {
+    // After the import: a request is not duplicated while pending, and only one decision lands.
     const a = requestApproval(repo, { kind: 'G2', title: 'Plan again', feature: 'contact-form', requested_by: 'imhotep' });
     assert.equal(a.id, 'ap-222222', 'the pending one comes back');
     const done = appendDecision(repo, 'ap-222222', 'approved', 'dashboard', '', 'u-1');
     assert.equal(done.status, 'approved');
     assert.throws(() => appendDecision(repo, 'ap-222222', 'rejected', 'cli'), /already approved/);
-    const r = deir(sb, ['approval', 'list'], { cwd: repo });
-    assert.match(r.stdout, /ap-222222.*approved/, 'the CLI in another process reads the same rows');
+    assert.match(deir(sb, ['approval', 'list'], { cwd: repo }).stdout, /ap-222222.*approved/, 'the CLI in another process reads the same rows');
   });
 });
 
@@ -157,7 +159,7 @@ describe('state in SQLite: feature status, the active feature and releases', () 
   });
 });
 
-describe('state in SQLite: the spend ledger', () => {
+describe('state in SQLite: the spend ledger, preferences and skill proposals', () => {
   let sb: Sandbox;
   before(() => {
     sb = sandbox();
@@ -179,14 +181,6 @@ describe('state in SQLite: the spend ledger', () => {
     recordSpend(sb.deirHome, { company: 'northwind', project: 'willow-studio', agent: 'maat', usd: 2, input_tokens: 1, output_tokens: 1, source: 'manual' });
     assert.equal(readLedger(sb.deirHome).length, 3);
   });
-});
-
-describe('state in SQLite: preferences and skill proposals', () => {
-  let sb: Sandbox;
-  before(() => {
-    sb = sandbox();
-  });
-  after(() => sb.cleanup());
 
   it('imports preferences.json and proposals.json once, and writes the database after that', () => {
     fs.mkdirSync(path.join(sb.deirHome, 'skills'), { recursive: true });
@@ -259,23 +253,5 @@ describe('deir data import | status', () => {
     const status = deir(sb, ['data', 'status'], { cwd: sb.dir });
     assert.equal(status.status, 0, status.stderr);
     assert.match(status.stdout, /still in old files: none/);
-  });
-});
-
-describe('the state database is never committed', () => {
-  let sb: Sandbox;
-  let repo: string;
-  before(() => {
-    sb = sandbox();
-    repo = initProject(sb, 'ignore-db', ['--no-githooks']);
-  });
-  after(() => sb.cleanup());
-
-  it('git ignores database files and old state files kept after the import, anywhere under .deir', () => {
-    for (const f of ['.deir/deir.db', '.deir/deir.db-wal', '.deir/deir.db-shm', '.deir/approvals.jsonl.migrated-2026-01-01', '.deir/features/checkout/status.json.migrated-2026-01-01']) {
-      const r = git(sb, repo, ['check-ignore', '-q', '--no-index', f], true);
-      assert.equal(r.status, 0, `${f} should be ignored`);
-    }
-    assert.notEqual(git(sb, repo, ['check-ignore', '-q', '--no-index', '.deir/project.yaml'], true).status, 0, 'project config stays tracked');
   });
 });

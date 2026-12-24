@@ -103,49 +103,42 @@ describe('stack detection', () => {
     for (const layer of ['mobile', 'desktop', 'ai', 'cms', 'game'] as const) assert.deepEqual(s[layer], [], layer);
   });
 
-  it('finds Next.js', () => {
-    const s = detect('next', { 'package.json': JSON.stringify({ dependencies: { next: '^16', react: '^19' }, devDependencies: { '@tailwindcss/postcss': '^4' } }), 'next.config.ts': 'export default {}\n' });
-    for (const id of ['nextjs', 'react', 'tailwind']) assert.ok(s.frontend.includes(id), id);
-    assert.deepEqual(s.backend, []);
-  });
-
-  it('finds Django with PostgreSQL and pytest', () => {
-    const s = detect('django', { 'requirements.txt': 'Django>=5.1\npsycopg[binary]==3.2\npytest-django\npytest\n', 'manage.py': '#!/usr/bin/env python\n' });
-    assert.deepEqual(s.backend, ['django']);
-    assert.deepEqual(s.database, ['postgres']);
-    assert.ok(s.qa.includes('pytest'));
-  });
-
-  it('finds Go with Gin', () => {
-    const s = detect('gin', { 'go.mod': 'module example.com/api\n\ngo 1.23\n\nrequire github.com/gin-gonic/gin v1.10.0\n' });
-    assert.deepEqual(s.backend, ['go', 'gin']);
-    assert.ok(s.qa.includes('go-test'));
-  });
-
-  it('finds Flutter', () => {
-    const s = detect('flutter', { 'pubspec.yaml': 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n' });
-    assert.deepEqual(s.mobile, ['flutter']);
-    assert.ok(s.qa.includes('flutter-test'));
-  });
-
-  it('finds Spring Boot with JUnit', () => {
-    const s = detect('spring', { 'pom.xml': '<project><parent><artifactId>spring-boot-starter-parent</artifactId></parent><dependencies><dependency><artifactId>junit-jupiter</artifactId></dependency></dependencies></project>\n' });
-    assert.deepEqual(s.backend, ['spring']);
-    assert.ok(s.qa.includes('junit'));
-  });
-
-  it('finds Docker and Terraform', () => {
-    const s = detect('infra', { Dockerfile: 'FROM node:22\n', 'infra/main.tf': 'terraform {}\n' });
-    assert.ok(s.devops.includes('docker'));
-    assert.ok(s.devops.includes('terraform'));
-  });
-
-  it('finds the new layers: desktop, AI, CMS and game', () => {
-    assert.deepEqual(detect('electron', { 'package.json': JSON.stringify({ devDependencies: { electron: '^33' } }) }).desktop, ['electron']);
-    assert.deepEqual(detect('agent', { 'requirements.txt': 'anthropic\nqdrant-client\n' }).ai, ['claude-api', 'qdrant']);
-    assert.deepEqual(detect('wp', { 'wp-config-sample.php': '<?php\n', 'wp-content/themes/site/style.css': '/* Theme */\n' }).cms, ['wordpress']);
-    assert.deepEqual(detect('godot', { 'project.godot': '[application]\n' }).game, ['godot']);
-    assert.deepEqual(detect('tailwind-config', { 'tailwind.config.js': 'module.exports = {}\n' }).frontend.filter((x) => x !== 'a11y'), ['tailwind']);
+  it('finds stacks of every layer from their files', () => {
+    const cases: [string, Record<string, string>, (s: ReturnType<typeof detectStack>) => void][] = [
+      ['next', { 'package.json': JSON.stringify({ dependencies: { next: '^16', react: '^19' }, devDependencies: { '@tailwindcss/postcss': '^4' } }), 'next.config.ts': 'export default {}\n' }, (s) => {
+        for (const id of ['nextjs', 'react', 'tailwind']) assert.ok(s.frontend.includes(id), id);
+        assert.deepEqual(s.backend, []);
+      }],
+      ['django', { 'requirements.txt': 'Django>=5.1\npsycopg[binary]==3.2\npytest-django\npytest\n', 'manage.py': '#!/usr/bin/env python\n' }, (s) => {
+        assert.deepEqual([s.backend, s.database], [['django'], ['postgres']]);
+        assert.ok(s.qa.includes('pytest'));
+      }],
+      ['gin', { 'go.mod': 'module example.com/api\n\ngo 1.23\n\nrequire github.com/gin-gonic/gin v1.10.0\n' }, (s) => {
+        assert.deepEqual(s.backend, ['go', 'gin']);
+        assert.ok(s.qa.includes('go-test'));
+      }],
+      ['flutter', { 'pubspec.yaml': 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n' }, (s) => {
+        assert.deepEqual(s.mobile, ['flutter']);
+        assert.ok(s.qa.includes('flutter-test'));
+      }],
+      ['spring', { 'pom.xml': '<project><parent><artifactId>spring-boot-starter-parent</artifactId></parent><dependencies><dependency><artifactId>junit-jupiter</artifactId></dependency></dependencies></project>\n' }, (s) => {
+        assert.deepEqual(s.backend, ['spring']);
+        assert.ok(s.qa.includes('junit'));
+      }],
+      ['infra', { Dockerfile: 'FROM node:22\n', 'infra/main.tf': 'terraform {}\n' }, (s) => assert.ok(s.devops.includes('docker') && s.devops.includes('terraform'), s.devops.join())],
+      ['electron', { 'package.json': JSON.stringify({ devDependencies: { electron: '^33' } }) }, (s) => assert.deepEqual(s.desktop, ['electron'])],
+      ['agent', { 'requirements.txt': 'anthropic\nqdrant-client\n' }, (s) => assert.deepEqual(s.ai, ['claude-api', 'qdrant'])],
+      ['wp', { 'wp-config-sample.php': '<?php\n', 'wp-content/themes/site/style.css': '/* Theme */\n' }, (s) => assert.deepEqual(s.cms, ['wordpress'])],
+      ['godot', { 'project.godot': '[application]\n' }, (s) => assert.deepEqual(s.game, ['godot'])],
+      ['tailwind-config', { 'tailwind.config.js': 'module.exports = {}\n' }, (s) => assert.deepEqual(s.frontend.filter((x) => x !== 'a11y'), ['tailwind'])],
+    ];
+    for (const [name, files, expect] of cases) {
+      try {
+        expect(detect(name, files));
+      } catch (e) {
+        throw new Error(`${name}: ${(e as Error).message}`);
+      }
+    }
   });
 
   it('resolves capabilities and builders for stacks without a skill pack', () => {
@@ -185,7 +178,7 @@ describe('office: GET /api/stacks', () => {
     return { status: res.status, body: (await res.json()) as Body };
   };
 
-  it('groups the catalog by layer with labels, icons and popular marks', async () => {
+  it('groups the catalog by layer with labels, icons and popular marks, searches with ?q= and narrows with ?layer= and ?popular=1', async () => {
     const { status, body } = await get();
     assert.equal(status, 200);
     assert.equal(body.count, body.total);
@@ -198,12 +191,9 @@ describe('office: GET /api/stacks', () => {
     const ids = (layer: string) => body.layers.find((l) => l.layer === layer)?.stacks.map((x) => x.id) ?? [];
     assert.ok(ids('backend').includes('laravel') && ids('backend').includes('dotnet') && ids('database').includes('sqlserver'));
     assert.ok(body.layers.find((l) => l.layer === 'backend')?.stacks.find((x) => x.id === 'laravel')?.primary, 'skills info is included');
-  });
-
-  it('searches with ?q= and narrows with ?layer= and ?popular=1', async () => {
-    const { body } = await get('?q=next');
-    assert.equal(body.results?.[0]?.id, 'nextjs');
-    assert.ok(body.layers.every((l) => l.stacks.length > 0), 'only layers with a match');
+    const searched = await get('?q=next');
+    assert.equal(searched.body.results?.[0]?.id, 'nextjs');
+    assert.ok(searched.body.layers.every((l) => l.stacks.length > 0), 'only layers with a match');
     const pg = await get('?q=postgresql');
     assert.equal(pg.body.results?.[0]?.id, 'postgres');
     const game = await get('?layer=game');

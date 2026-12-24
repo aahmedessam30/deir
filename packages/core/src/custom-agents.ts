@@ -1,0 +1,183 @@
+// Custom agents of an organization (or of the workspace scope of standalone projects): add one from an agent
+// file, copy an existing agent into a new one, list and remove them. Only a human does this ("deir agent" in
+// their own terminal, or the organization page); the guard refuses agents both the command and the files.
+import fs from 'node:fs';
+import path from 'node:path';
+import YAML from 'yaml';
+import { agentFileText, agentSlug, AgentFileError, CUSTOM_DEPARTMENT, customAgentsDir, readAgentFile, type AgentFile, type AgentFileRules, type CustomAgentProblem, withEnabled } from './agent-file.js';
+import { allAgents, companyExists, ensureWorkspaceScope, findAgent, loadScope, scopeCapabilityIds } from './company.js';
+import { homePaths } from './paths.js';
+import { allProjectRoots } from './project.js';
+import { LEAD_ROLE } from './staff.js';
+import { readText, writeText } from './util/fs.js';
+import type { Company } from './types.js';
+
+/** The folder of a scope: DEIR_HOME/companies/<org>, or DEIR_HOME/workspace for org null. */
+export function scopeDirOf(org: string | null, home: string): string {
+  return org ? homePaths(home).company(org) : homePaths(home).workspace;
+}
+
+/** A custom agent as the CLI and the dashboard show it. */
+export interface CustomAgentInfo {
+  role: string;
+  name: string;
+  slug: string;
+  department: string;
+  description: string;
+  tier: string;
+  tools: string[];
+  disallowed_tools: string[];
+  permission_mode: string;
+  capabilities: string[];
+  stack_layers: string[];
+  writes: string[];
+  enabled: boolean;
+  /** The file's text, as it is on disk. */
+  text: string;
+}
+
+function scope(org: string | null, home: string): Company {
+  if (org && !companyExists(org, home)) throw new Error(`unknown organization "${org}"`);
+  return loadScope(org, home);
+}
+
+function fileOf(org: string | null, home: string, role: string): string {
+  return path.join(customAgentsDir(scopeDirOf(org, home)), `${role}.md`);
+}
+
+/** The checks for a new (or replaced) agent file of this scope; `except` is a custom role being replaced. */
+function rulesFor(company: Company, except?: string): AgentFileRules {
+  const others = allAgents(company).filter((a) => a.role !== except);
+  return {
+    departments: company.departments.map((d) => d.id).filter((id) => id !== CUSTOM_DEPARTMENT),
+    needDepartment: true,
+    capabilities: scopeCapabilityIds(company.dir, company.template),
+    takenRoles: others.map((a) => a.role),
+    takenSlugs: others.map((a) => a.slug),
+  };
+}
+
+/** The custom agents of a scope, and the files that could not be used. */
+export function listCustomAgents(org: string | null, home: string): { agents: CustomAgentInfo[]; problems: CustomAgentProblem[] } {
+  const company = scope(org, home);
+  const agents = allAgents(company)
+    .filter((a) => a.custom)
+    .map((a) => ({
+      role: a.role,
+      name: a.name,
+      slug: a.slug,
+      department: a.department,
+      description: a.description,
+      tier: a.tier,
+      tools: a.tools,
+      disallowed_tools: a.disallowedTools ?? [],
+      permission_mode: a.permissionMode ?? 'default',
+      capabilities: a.capabilities,
+      stack_layers: a.stackLayers,
+      writes: a.writes,
+      enabled: a.enabled,
+      text: fs.readFileSync(fileOf(org, home, a.role), 'utf8'),
+    }));
+  return { agents, problems: company.customAgentProblems ?? [] };
+}
+
+/**
+ * Check an agent file against this scope without saving it: the agent, or AgentFileError with every
+ * problem. `replace` allows the role of an existing custom agent (its file is then replaced).
+ */
+export function checkCustomAgent(org: string | null, text: string, home: string, opts: { replace?: boolean } = {}): AgentFile {
+  const company = scope(org, home);
+  const first = readAgentFile(text);
+  const existing = allAgents(company).find((a) => a.role === first.role);
+  if (existing && !existing.custom) throw new AgentFileError([{ field: 'role', message: `"${first.role}" is a built-in agent; pick another role` }]);
+  if (existing && !opts.replace) throw new AgentFileError([{ field: 'role', message: `"${first.role}" is already a custom agent here (replace it to change it)` }]);
+  return readAgentFile(text, rulesFor(company, existing ? first.role : undefined));
+}
+
+/** Save an agent file as a custom agent of the scope (after the checks). Returns the agent. */
+export function addCustomAgent(org: string | null, text: string, home: string, opts: { replace?: boolean } = {}): AgentFile {
+  if (!org) ensureWorkspaceScope({}, home);
+  const agent = checkCustomAgent(org, text, home, opts);
+  writeText(fileOf(org, home, agent.role), `${text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()}\n`);
+  return agent;
+}
+
+/**
+ * The agent file of an existing agent, to start a new one from: a custom agent's own file, or a built-in
+ * agent's card written in the agent file format (its name, department and fields filled in).
+ */
+export function agentFileOf(org: string | null, key: string, home: string): string {
+  const company = scope(org, home);
+  const a = findAgent(company, key);
+  if (!a) throw new Error(`no agent "${key}" here`);
+  if (a.custom) return fs.readFileSync(fileOf(org, home, a.role), 'utf8');
+  return agentFileText({
+    role: a.role,
+    name: a.name,
+    description: a.description,
+    department: a.department,
+    tier: a.tier,
+    tools: a.tools,
+    disallowedTools: a.disallowedTools ?? [],
+    permissionMode: a.permissionMode ?? 'default',
+    capabilities: a.capabilities,
+    stackLayers: a.stackLayers,
+    writes: a.writes,
+    enabled: true,
+    body: a.body,
+  });
+}
+
+/** Copy an existing agent (built-in or custom) into a new custom agent with its own role and name. */
+export function copyAgent(org: string | null, from: string, role: string, name: string, home: string): AgentFile {
+  const source = readAgentFile(agentFileOf(org, from, home));
+  return addCustomAgent(org, agentFileText({ ...source, role, name, enabled: true }), home);
+}
+
+/**
+ * Switch one agent, or every agent of a department, on or off for a whole organization: the built-in ones in
+ * its roster.yaml (comments kept), the custom ones in their own file. An agent that is off is off in every
+ * project; each project keeps its own staff list for when it comes back. The chief of staff stays on.
+ * Returns the roles that changed.
+ */
+export function setOrgStaff(org: string, target: { role: string } | { department: string }, on: boolean, home: string): string[] {
+  const company = scope(org, home);
+  const all = allAgents(company);
+  if ('role' in target) {
+    if (!all.some((a) => a.role === target.role)) throw new Error(`no role "${target.role}" in the roster`);
+    if (target.role === LEAD_ROLE && !on) throw new Error('the chief of staff leads every project and cannot be switched off');
+  } else if (!company.departments.some((d) => d.id === target.department)) throw new Error(`no department "${target.department}"`);
+  const agents = all.filter((a) => a.enabled !== on && a.role !== LEAD_ROLE && ('role' in target ? a.role === target.role : a.department === target.department));
+  const builtIn = agents.filter((a) => !a.custom);
+  if (builtIn.length) {
+    const file = path.join(company.dir, 'roster.yaml');
+    const doc = YAML.parseDocument(fs.existsSync(file) ? readText(file) : '');
+    if (!YAML.isMap(doc.get('agents'))) doc.set('agents', doc.createNode({}));
+    for (const a of builtIn) {
+      if (!YAML.isMap(doc.getIn(['agents', a.role]))) doc.setIn(['agents', a.role], doc.createNode({}));
+      doc.setIn(['agents', a.role, 'enabled'], on);
+    }
+    writeText(file, doc.toString({ lineWidth: 0 }));
+  }
+  for (const a of agents.filter((x) => x.custom)) {
+    const file = fileOf(org, home, a.role);
+    writeText(file, withEnabled(readText(file), on));
+  }
+  return agents.map((a) => a.role);
+}
+
+/** Remove a custom agent of the scope (built-in agents are switched off with "deir staff", never removed). */
+export function removeCustomAgent(org: string | null, key: string, home: string): string {
+  const company = scope(org, home);
+  const a = findAgent(company, key);
+  const file = a ? fileOf(org, home, a.role) : fileOf(org, home, agentSlug(key));
+  if (a && !a.custom) throw new Error(`"${a.role}" is a built-in agent: switch it off with "deir staff remove ${a.role}" instead`);
+  if (!fs.existsSync(file)) throw new Error(`no custom agent "${key}" here`);
+  fs.rmSync(file);
+  return a?.role ?? agentSlug(key);
+}
+
+/** The project roots of a scope on this machine (to render their agents again after a change). */
+export function scopeProjectRoots(org: string | null, home: string): string[] {
+  return allProjectRoots(home, [org]).map(({ entry }) => entry.local_path ?? entry.path);
+}

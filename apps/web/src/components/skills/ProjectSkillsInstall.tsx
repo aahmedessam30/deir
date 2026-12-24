@@ -6,12 +6,14 @@ import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 import { formatNumber, t, tp } from '../../lib/i18n';
+import { toast } from '../../lib/toast';
 import { cn } from '../../lib/cn';
 import { workApi, type SkillInstallItem, type SkillInstallJob } from '../work/api';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { FormMessage } from '../ui/input';
-import { AgentChips, InstallSkillsPanel, InstallStatus, InstallToast, installProblems, ProblemLine, SourceLine, waiting } from './InstallSkills';
+import { ScrollBox } from '../ui/scroll';
+import { AgentChips, InstallSkillsPanel, InstallStatus, installToast, installProblems, ProblemLine, SourceLine, waiting } from './InstallSkills';
 
 type Filter = 'all' | 'installed' | 'waiting';
 
@@ -21,20 +23,18 @@ export function ProjectSkillsInstall({ org, project, details }: { org: string | 
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
-  const [toast, setToast] = useState<SkillInstallJob | null>(null);
   const [problems, setProblems] = useState<string | null>(null);
   const items = data?.install.items ?? [];
   const finished = useCallback(
     (job: SkillInstallJob) => {
       setPanel(false);
-      setToast(job);
+      toast(installToast(job, project));
       setPicked(null);
       setProblems(installProblems(job, items));
       reload();
     },
-    [items, reload],
+    [items, project, reload],
   );
-  const closeToast = useCallback(() => setToast(null), []);
   if (!data) return error ? <FormMessage kind="error">{error}</FormMessage> : null;
 
   const install = data.install;
@@ -91,8 +91,9 @@ export function ProjectSkillsInstall({ org, project, details }: { org: string | 
           </FormMessage>
         </div>
       ) : null}
+      <ScrollBox size="feed" label={t('This project’s skills, scrolls')}>
       <div role="table" aria-label={t('This project’s skills')} className="px-5 pb-2">
-        <div role="row" className="hidden grid-cols-[24px_minmax(0,1.3fr)_110px_minmax(0,1.4fr)_minmax(90px,auto)_24px] gap-3 border-b border-line py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted md:grid">
+        <div role="row" className="sticky top-0 z-[1] hidden bg-surface grid-cols-[24px_minmax(0,1.3fr)_110px_minmax(0,1.4fr)_minmax(90px,auto)_24px] gap-3 border-b border-line py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted md:grid">
           <span role="columnheader" />
           <span role="columnheader">{t('Skill')}</span>
           <span role="columnheader">{t('Status')}</span>
@@ -160,8 +161,8 @@ export function ProjectSkillsInstall({ org, project, details }: { org: string | 
           );
         })}
       </div>
+      </ScrollBox>
       <InstallSkillsPanel open={panel} org={org} project={project} state={install} initial={[...chosen].filter((id) => waitingItems.some((w) => w.id === id))} onClose={() => setPanel(false)} onFinished={finished} />
-      {toast ? <InstallToast job={toast} project={project} onClose={closeToast} /> : null}
     </Card>
   );
 }

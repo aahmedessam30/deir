@@ -21,7 +21,7 @@ import { vapidKeys } from './modules/push/push-store.js';
 import type { PushFetch } from './modules/push/web-push.js';
 import { startHeartbeat } from './modules/sync/heartbeat.js';
 import { startSyncRunner } from './modules/sync/sync.runner.js';
-import type { ServerOptions, ShareListenerOptions } from './server-options.js';
+import type { ServerOptions, ShareListenerOptions, ProjectUpdates } from './server-options.js';
 import { localToken, newToken, type OfficeMode, type RunningOffice, type StartOptions } from './start-options.js';
 
 /** Options of createServerApp. */
@@ -49,12 +49,16 @@ export interface ServerAppOptions {
   localHosts?: string[];
   /** Called after the dashboard changed a project's staff or flows, to render its agents again. */
   onProjectChanged?: (root: string) => void;
+  /** How a project's files are compared with this version of Deir, and brought up to date (the CLI renders them). */
+  projectUpdates?: ProjectUpdates;
   /** Server mode: how push notifications are posted (default: fetch). */
   pushFetch?: PushFetch;
   /** How the dashboard's skill install fetches a source (tests pass their own; default git). */
   skillsFetch?: Fetcher;
   /** How a skill install on a branch opens its pull request (tests pass their own; default "gh pr create"). */
   openPullRequest?: PullRequestOpener;
+  /** The AI tools of this computer: where they are looked for, and how one is run (tests pass their own). */
+  ai?: ServerOptions['ai'];
   /** The database file; ':memory:' in tests. Default: DEIR_HOME/deir.db. */
   database?: string;
   /** The share listener ("deir share"): paired phones only, on these addresses. */
@@ -89,9 +93,12 @@ export async function createServerApp(opts: ServerAppOptions): Promise<ServerApp
       ...(opts.setupToken ? { setupToken: opts.setupToken } : {}),
       ...(opts.loginLimit ? { loginLimit: opts.loginLimit } : {}),
       ...(opts.onProjectChanged ? { onProjectChanged: opts.onProjectChanged } : {}),
+    ...(opts.projectUpdates ? { projectUpdates: opts.projectUpdates } : {}),
+      ...(opts.projectUpdates ? { projectUpdates: opts.projectUpdates } : {}),
       ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
       ...(opts.share ? { share: opts.share } : {}),
       ...(opts.skillsFetch ? { skillsFetch: opts.skillsFetch } : {}),
+      ...(opts.ai ? { ai: opts.ai } : {}),
       ...(opts.openPullRequest ? { openPullRequest: opts.openPullRequest } : {}),
     };
     app = await NestFactory.create(AppModule.forRoot(options, db), new ExpressAdapter(), { bodyParser: false, logger: false, abortOnError: false });
@@ -195,7 +202,7 @@ export async function startServer(opts: StartOptions): Promise<RunningOffice> {
   // Local mode: "deir share --keep" shares with paired phones whenever the office runs.
   const stopKeeper =
     mode === 'local' && opts.keepShare !== false
-      ? (await import('./modules/share/share-keeper.js')).startShareKeeper(opts.home, { ...(opts.webDir !== undefined ? { webDir: opts.webDir } : {}), ...(opts.log ? { log: opts.log } : {}) })
+      ? (await import('./modules/share/share-keeper.js')).startShareKeeper(opts.home, { ...(opts.webDir !== undefined ? { webDir: opts.webDir } : {}), ...(opts.projectUpdates ? { projectUpdates: opts.projectUpdates } : {}), ...(opts.log ? { log: opts.log } : {}) })
       : async () => undefined;
   // A linked laptop sends its changes up and takes the server's decisions while the service runs.
   const stopSync = mode === 'local' ? startSyncRunner(opts.home) : () => undefined;

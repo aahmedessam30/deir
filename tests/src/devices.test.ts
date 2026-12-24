@@ -49,13 +49,19 @@ describe('link codes and device tokens in core', () => {
   });
   after(() => sb.cleanup());
 
-  it('a code looks like deir_lc_XXXX-XXXX-XXXX-XXXX, is typed in any case, and works once', () => {
+  it('a code looks like deir_lc_XXXX-XXXX-XXXX-XXXX, is typed in any case, works once, and expires', () => {
     const { code } = createLinkCode(user, sb.deirHome);
     assert.match(code, /^deir_lc_[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$/);
     assert.equal(normalizeLinkCode(code.toLowerCase().replace('deir_lc_', ' ')), normalizeLinkCode(code));
     const linked = redeemLinkCode(code.toLowerCase(), META, sb.deirHome);
     assert.match(linked.token, /^deir_dt_[\w-]{43}$/);
     assert.throws(() => redeemLinkCode(code, META, sb.deirHome), LinkCodeInvalidError);
+    // An expired code is refused like a wrong one.
+    const t0 = Date.now();
+    const expired = createLinkCode(user, sb.deirHome, t0);
+    assert.throws(() => redeemLinkCode(expired.code, META, sb.deirHome, t0 + LINK_CODE_TTL_MS + 1), LinkCodeInvalidError);
+    assert.throws(() => redeemLinkCode('deir_lc_AAAA-AAAA-AAAA-AAAA', META, sb.deirHome), LinkCodeInvalidError);
+    assert.throws(() => redeemLinkCode('not a code', META, sb.deirHome), LinkCodeInvalidError);
   });
 
   it('stores only hashes: neither the code nor the token is in the database', () => {
@@ -67,15 +73,7 @@ describe('link codes and device tokens in core', () => {
     assert.ok(!dump.includes(normalizeLinkCode(code)));
   });
 
-  it('an expired code is refused like a wrong one', () => {
-    const t0 = Date.now();
-    const { code } = createLinkCode(user, sb.deirHome, t0);
-    assert.throws(() => redeemLinkCode(code, META, sb.deirHome, t0 + LINK_CODE_TTL_MS + 1), LinkCodeInvalidError);
-    assert.throws(() => redeemLinkCode('deir_lc_AAAA-AAAA-AAAA-AAAA', META, sb.deirHome), LinkCodeInvalidError);
-    assert.throws(() => redeemLinkCode('not a code', META, sb.deirHome), LinkCodeInvalidError);
-  });
-
-  it('a token unused for 90 days stops working', () => {
+  it('a token stops after 90 days unused; a rotated one after its grace window, or once the new one is used', () => {
     const t0 = Date.now();
     const { code } = createLinkCode(user, sb.deirHome, t0);
     const { token } = redeemLinkCode(code, META, sb.deirHome, t0);
@@ -83,10 +81,8 @@ describe('link codes and device tokens in core', () => {
     // Used just now: another 90 days from here.
     authenticateDevice(token, '127.0.0.1', sb.deirHome, t0 + 2 * UNUSED_TOKEN_TTL_MS - 2000);
     assert.throws(() => authenticateDevice(token, '127.0.0.1', sb.deirHome, t0 + 3 * UNUSED_TOKEN_TTL_MS), (e: unknown) => e instanceof DeviceAuthError && e.code === 'device_token_expired');
-  });
 
-  it('a rotated token: the old one works for the grace window, or until the new one is first used', () => {
-    const t0 = Date.now();
+    // A rotated token: the old one works for the grace window, or until the new one is first used.
     const a = redeemLinkCode(createLinkCode(user, sb.deirHome, t0).code, META, sb.deirHome, t0);
     const r1 = rotateDeviceToken(a.device_id, sb.deirHome, t0);
     authenticateDevice(a.token, '127.0.0.1', sb.deirHome, t0 + 1000);
@@ -144,7 +140,7 @@ describe('devices through the API (server mode)', () => {
     assert.deepEqual([...LINK_CODE_ROUTES], ['POST /api/devices/link']);
   });
 
-  it('a link code needs a session, and links that user once', async () => {
+  it('a link code needs a session, links that user once, refuses a body that is not text, and at most 5 stay open per person', async () => {
     assert.equal((await send('/api/devices/link-codes', 'POST', { body: {} })).status, 401);
     const code = await newCode(cookies.member);
     const res = await link(code);
@@ -159,18 +155,18 @@ describe('devices through the API (server mode)', () => {
     const wrong = await link('deir_lc_AAAA-BBBB-CCCC-DDDD');
     assert.equal(wrong.status, 400);
     assert.equal(await errorCode(wrong), 'link_code_invalid');
-  });
+    assert.equal((await send('/api/devices/link', 'POST', { body: { code: 42, device_name: 'x' }, origin: false })).status, 400, 'a body that is not text');
 
-  it('at most 5 open link codes per person', async () => {
+    // At most 5 open link codes per person.
     for (let i = 0; i < 5; i++) await newCode(cookies.other);
-    const res = await send('/api/devices/link-codes', 'POST', { body: {}, cookie: cookies.other });
-    assert.equal(res.status, 429);
-    assert.equal(await errorCode(res), 'too_many_link_codes');
+    const many = await send('/api/devices/link-codes', 'POST', { body: {}, cookie: cookies.other });
+    assert.equal(many.status, 429);
+    assert.equal(await errorCode(many), 'too_many_link_codes');
     homeDb(sb.deirHome).run('DELETE FROM device_link_codes WHERE user_id = ?', ids.other);
   });
 
-  it('a device token reaches the sync routes, and is refused on every dashboard route', async () => {
-    const { token } = await linkAs('member');
+  it('a device token reaches the sync routes only, and a session cookie or a wrong token is refused there', async () => {
+    const { token, device_id } = await linkAs('member');
     const projects = await send('/api/sync/projects', 'GET', { token, origin: false });
     assert.equal(projects.status, 200);
     assert.deepEqual(((await projects.json()) as { projects: unknown[] }).projects, [{ org: 'northwind', id: 'willow-studio', name: 'Willow Studio', role: 'member' }]);
@@ -179,13 +175,16 @@ describe('devices through the API (server mode)', () => {
       assert.equal(res.status, 403, `${method} ${url}`);
       assert.equal(await errorCode(res), 'device_token_not_allowed');
     }
-  });
+    // The sync call recorded when and from where the device was last seen.
+    const seen = ((await (await send('/api/devices', 'GET', { cookie: cookies.member })).json()) as { devices: { id: string; last_seen_at: string | null; last_ip: string | null; name: string; platform: string }[] }).devices.find((x) => x.id === device_id)!;
+    assert.ok(seen.last_seen_at);
+    assert.ok(seen.last_ip);
+    assert.deepEqual([seen.name, seen.platform], ['willow-studio-mbp', 'darwin']);
 
-  it('a session cookie is refused on the sync routes, and a missing or wrong token too', async () => {
+    // A session cookie is refused on the sync routes, and a missing or wrong token too.
     const cookieOnly = await send('/api/sync/projects', 'GET', { cookie: cookies.member });
     assert.equal(cookieOnly.status, 401);
     assert.equal(await errorCode(cookieOnly), 'device_token_required');
-    const { token } = await linkAs('member');
     const both = await send('/api/sync/projects', 'GET', { cookie: cookies.member, token });
     assert.equal(both.status, 401, 'a cookie next to the token is refused too');
     const wrong = await send('/api/sync/projects', 'GET', { token: 'deir_dt_' + 'x'.repeat(43) });
@@ -204,7 +203,7 @@ describe('devices through the API (server mode)', () => {
     }
   });
 
-  it('rotate: the new token works; the old one stops once the new one is used', async () => {
+  it('rotate: the old token stops once the new one is used; revoke stops a token at once; unlink revokes the calling device', async () => {
     const first = await linkAs('member');
     const res = await send('/api/devices/rotate', 'POST', { token: first.token, body: {}, origin: false });
     assert.equal(res.status, 200);
@@ -216,14 +215,13 @@ describe('devices through the API (server mode)', () => {
     const old = await send('/api/sync/projects', 'GET', { token: first.token });
     assert.equal(old.status, 401);
     assert.equal(await errorCode(old), 'device_token_invalid');
-  });
 
-  it('revoke stops the token at once; unlink revokes the calling device', async () => {
+    // Revoke stops the token at once; unlink revokes the calling device.
     const a = await linkAs('member');
     assert.equal((await send(`/api/devices/${a.device_id}`, 'DELETE', { cookie: cookies.member })).status, 204);
-    const res = await send('/api/sync/projects', 'GET', { token: a.token });
-    assert.equal(res.status, 401);
-    assert.equal(await errorCode(res), 'device_revoked');
+    const revoked = await send('/api/sync/projects', 'GET', { token: a.token });
+    assert.equal(revoked.status, 401);
+    assert.equal(await errorCode(revoked), 'device_revoked');
     const b = await linkAs('member');
     assert.equal((await send('/api/devices/unlink', 'POST', { token: b.token, body: {}, origin: false })).status, 204);
     assert.equal(await errorCode(await send('/api/devices/rotate', 'POST', { token: b.token, body: {} })), 'device_revoked');
@@ -274,16 +272,6 @@ describe('devices through the API (server mode)', () => {
     assert.equal((await send(`/api/devices/${owner.device_id}`, 'DELETE', { cookie: cookies.owner, origin: false })).status, 403);
   });
 
-  it('records when and from where a device was last seen', async () => {
-    const d = await linkAs('member');
-    await send('/api/sync/projects', 'GET', { token: d.token });
-    const res = await send('/api/devices', 'GET', { cookie: cookies.member });
-    const row = ((await res.json()) as { devices: { id: string; last_seen_at: string | null; last_ip: string | null; name: string; platform: string }[] }).devices.find((x) => x.id === d.device_id)!;
-    assert.ok(row.last_seen_at);
-    assert.ok(row.last_ip);
-    assert.deepEqual([row.name, row.platform], ['willow-studio-mbp', 'darwin']);
-  });
-
   it('link code checks are rate-limited per address, and the limit survives a restart', async () => {
     homeDb(sb.deirHome).run('DELETE FROM rate_limits');
     for (let i = 0; i < LINK_LIMIT.max; i++) assert.equal((await link('deir_lc_AAAA-AAAA-AAAA-AAA' + (i % 10))).status, 400);
@@ -294,11 +282,6 @@ describe('devices through the API (server mode)', () => {
     const res = await restarted.request(`${base}/api/devices/link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'deir_lc_AAAA-AAAA-AAAA-AAAA', ...META }) });
     assert.equal(res.status, 429);
     homeDb(sb.deirHome).run('DELETE FROM rate_limits');
-  });
-
-  it('refuses a body that is not text', async () => {
-    const res = await send('/api/devices/link', 'POST', { body: { code: 42, device_name: 'x' }, origin: false });
-    assert.equal(res.status, 400);
   });
 });
 

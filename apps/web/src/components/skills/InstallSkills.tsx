@@ -11,6 +11,7 @@ import { Button } from '../ui/button';
 import { FormMessage } from '../ui/input';
 import { errorMessage } from '../../lib/api';
 import { formatNumber, t, tp } from '../../lib/i18n';
+import type { ToastInput } from '../../lib/toast';
 import { cn } from '../../lib/cn';
 
 type Mode = 'branch' | 'local';
@@ -36,7 +37,7 @@ export function AgentChips({ agents, size = 24 }: { agents: SkillInstallItem['ag
     <span className="flex flex-wrap gap-1" aria-label={t('Used by {names}', { names: agents.map((a) => a.name).join(t(', ')) })}>
       {agents.map((a) => (
         <span key={a.role} title={a.name}>
-          <AgentIcon role={a.role} colour={colour(a.department, a.department_index)} size={size} />
+          <AgentIcon role={a.role} colour={colour(a.department, a.department_index, a.department_colour)} size={size} />
         </span>
       ))}
     </span>
@@ -315,12 +316,8 @@ export function InstallSkillsPanel({
   );
 }
 
-/** How an install went, at the bottom of the screen for a few seconds. */
-export function InstallToast({ job, project, onClose }: { job: SkillInstallJob; project: string; onClose: () => void }) {
-  useEffect(() => {
-    const timer = window.setTimeout(onClose, 12000);
-    return () => window.clearTimeout(timer);
-  }, [job, onClose]);
+/** How an install went, as the toast that says it. */
+export function installToast(job: SkillInstallJob, project: string): ToastInput {
   const n = job.installed.length;
   const link = job.pr_url ?? job.compare_url;
   let text: string;
@@ -330,23 +327,7 @@ export function InstallToast({ job, project, onClose }: { job: SkillInstallJob; 
   else if (job.mode === 'branch' && link) text = tp(n, 'Installed {n} skill on a branch · open its pull request on GitHub', 'Installed {n} skills on a branch · open its pull request on GitHub');
   else text = tp(n, 'Installed {n} skill', 'Installed {n} skills');
   if (why && n) text += ` · ${why}`;
-  return (
-    <div
-      role="status"
-      className="fixed bottom-5 start-1/2 z-50 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-3 rounded-btn bg-ink px-4 py-2.5 text-[13px] text-bg shadow-card rtl:translate-x-1/2"
-    >
-      {job.status === 'failed' && !n ? <X size={16} aria-hidden="true" /> : <CircleCheck size={16} className="flex-none text-malachite-bg" aria-hidden="true" />}
-      <span>{text}</span>
-      {link ? (
-        <a href={link} target="_blank" rel="noreferrer" className="font-semibold text-lapis-bg">
-          {t('Open')}
-        </a>
-      ) : null}
-      <button type="button" onClick={onClose} className="cursor-pointer border-0 bg-transparent p-0 text-bg opacity-70" aria-label={t('Close')}>
-        <X size={14} />
-      </button>
-    </div>
-  );
+  return { kind: job.status === 'failed' && !n ? 'error' : 'success', text, ...(link ? { link: { href: link, label: t('Open') } } : {}) };
 }
 
 /** The problems of an install, one line each, for the card under the list. */

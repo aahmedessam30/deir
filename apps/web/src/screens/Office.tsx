@@ -3,18 +3,19 @@
 // Real events from /api/events drive the floor (see office/live.ts); with no activity the floor is calm.
 // "Demo" runs the prototype's simulated script on its own sample floor, clearly labelled.
 import { ScrollBox, ShowMore, STEP, useStepped } from '../components/ui/scroll';
-import { Maximize2, Minimize2, Pause, Play, Power, RotateCcw, X } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Play, Plus, RotateCcw, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useUser } from '../auth/AuthProvider';
+import { useAuth, useUser } from '../auth/AuthProvider';
 import { PageHeader } from '../components/PageHeader';
-import { cardOfLock, LockCard, markOf, sessionLabel, SessionsBoard, SessionTabs, sessionWhat, useSessionBoard, type SessionCard } from '../components/sessions/sessions';
+import { cardOfLock, LockCard, markOf, sessionLabel, SessionsBoard, SessionTabs, sessionWhat, SyncedLocks, useSessionBoard, type SessionCard } from '../components/sessions/sessions';
 import { Badge, CountBubble } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Input, Label, Select } from '../components/ui/input';
 import { useApi } from '../hooks/useApi';
 import { useEvents } from '../hooks/useEvents';
 import { useTheme } from '../hooks/useTheme';
+import { departmentName } from '../lib/department-name';
 import { api, errorMessage, type ProjectRow } from '../lib/api';
 import { cn } from '../lib/cn';
 import type { DeirStreamEvent } from '../lib/events';
@@ -26,7 +27,7 @@ import { DEMO_PLAN, meLabel, planFromRoster, type OfficePlan, type OfficeStatus,
 import { approvalKindLabel } from '../components/work/ui';
 import { Segmented } from '../components/ui/segmented';
 import { ApprovalActions } from '../components/work/ApprovalActions';
-import { workApi, type Approval } from '../components/work/api';
+import { type Approval, type SyncedSource } from '../components/work/api';
 
 /** GET /api/office (apps/server/src/modules/office). */
 interface OfficeData {
@@ -34,9 +35,11 @@ interface OfficeData {
   project: { id: string; name: string };
   company: { id: string; name: string } | null;
   cloned: boolean;
+  /** On a server: a project shown from what linked laptops synced. */
+  synced?: SyncedSource | null;
   /** You may switch the project's departments on or off (a project on this machine). */
   can_staff?: boolean;
-  departments: { id: string; name: string; agents: (RosterDepartment['agents'][number] & { enabled: boolean })[] }[];
+  departments: (Omit<RosterDepartment, 'agents'> & { agents: (RosterDepartment['agents'][number] & { enabled: boolean })[] })[];
   approvals: PendingApproval[];
   recent: OfficeEvent[];
 }
@@ -105,6 +108,7 @@ function useFullscreen(ref: RefObject<HTMLElement | null>) {
 }
 
 export default function Office() {
+  const { phone } = useAuth();
   const user = useUser();
   const { theme } = useTheme();
   const reduced = useReducedMotion();
@@ -135,7 +139,7 @@ export default function Office() {
   const openCards = useMemo(() => (demo ? [] : board.data?.cards ?? []), [demo, board.data]);
   // The floor is rebuilt when the project or its roster (rooms, people) changes; the statuses it opens with
   // come from that load, and live events take over from there.
-  const rosterKey = data ? selKey + JSON.stringify(data.departments.map((d) => [d.id, d.name, d.agents.map((a) => [a.id, a.name, a.enabled])])) : '';
+  const rosterKey = data ? selKey + JSON.stringify(data.departments.map((d) => [d.id, d.name, d.name_ar, d.colour, d.agents.map((a) => [a.id, a.name, a.enabled])])) : '';
   const plan: OfficePlan | null = useMemo(() => {
     if (demo) return me === t('You') ? DEMO_PLAN : { ...DEMO_PLAN, meName: me };
     return data && rosterKey ? planFromRoster(data.departments, me) : null;
@@ -171,8 +175,6 @@ export default function Office() {
     setFlashNeed(id);
     window.setTimeout(() => setFlashNeed((f) => (f === id ? null : f)), 2400);
   }, []);
-  const [enabling, setEnabling] = useState<string | null>(null);
-  const [staffError, setStaffError] = useState<string | null>(null);
   const feedSeq = useRef(0);
   const pushFeed = useCallback((items: OfficeFeedItem[]) => setFeed((f) => [...items, ...f].slice(0, FEED_MAX)), []);
   const now = useRef({ theme, reduced, view, paused, speed });
@@ -468,7 +470,9 @@ export default function Office() {
           ) : null}
         </div>
 
-        {heavy && (heavy.holder || heavy.waiting.length) && selected ? (
+        {!demo && selected && board.data?.synced ? (
+          <SyncedLocks locks={(board.data.locks ?? []).filter((l) => l.holder || l.waiting)} cards={openCards} />
+        ) : heavy && (heavy.holder || heavy.waiting.length) && selected ? (
           <LockCard heavy={heavy} cards={openCards} canManage={!!board.data?.canManage} org={selOrg} project={selProject} onChanged={() => void board.reload()} />
         ) : null}
 
@@ -492,32 +496,24 @@ export default function Office() {
             <div className={cn('relative flex-1 overflow-hidden bg-[#EEF1F4] dark:bg-bg', fs.on ? 'min-h-[420px]' : 'min-h-[max(420px,62vh)]')}>
               {/* The floor is drawn left to right in both languages. */}
               <div ref={hostRef} dir="ltr" className="absolute inset-0" />
-              {/* A closed room's button: switch its department on for this project (the floor then redraws). */}
-              {!demo && data?.can_staff
+              {/* A closed room's button: the project page, at that department, where its agents are added one by one. */}
+              {!demo && data?.can_staff && !phone
                 ? closedRooms.map((r) => {
                     const dept = data.departments.find((d) => d.id === r.id);
                     if (!dept) return null;
                     const small = r.w < 110; // zoomed out: an icon, so neighbouring closed rooms keep apart
                     return (
-                      <Button
+                      <ButtonLink
                         key={r.id}
                         size="sm"
                         variant={theme === 'light' ? 'secondary' : undefined}
                         className={cn('absolute -translate-x-1/2 -translate-y-1/2 shadow-sm', theme === 'light' && 'h-7 px-2.5 text-xs opacity-90', small && (theme === 'light' ? 'size-7 px-0' : 'size-9 px-0'))}
                         style={{ left: r.x, top: r.y }}
-                        disabled={enabling !== null}
-                        aria-label={t('Enable {team}', { team: t(dept.name) })}
-                        onClick={() => {
-                          setEnabling(r.id);
-                          setStaffError(null);
-                          workApi
-                            .setDepartment(selOrg, selProject, r.id, true)
-                            .then(() => office.reload(), (e: unknown) => setStaffError(errorMessage(e)))
-                            .finally(() => setEnabling(null));
-                        }}
+                        aria-label={t('Choose the agents of {team}', { team: departmentName(dept) })}
+                        to={`${paths.project(selOrg, selProject)}#${r.id}`}
                       >
-                        {small ? <Power size={14} aria-hidden="true" /> : t('Enable the team')}
-                      </Button>
+                        {small ? <Plus size={14} aria-hidden="true" /> : t('Choose agents')}
+                      </ButtonLink>
                     );
                   })
                 : null}
@@ -549,9 +545,6 @@ export default function Office() {
                   </div>
                 );
               })}
-              {staffError ? (
-                <p role="alert" className="absolute inset-x-3 bottom-3 m-0 rounded-lg border border-ochre bg-surface px-3 py-2 text-[13px] text-ochre">{staffError}</p>
-              ) : null}
               {!plan ? (
                 <div className="absolute inset-0 grid place-items-center p-6 text-center text-muted">
                   {projects.loading || office.loading ? (
@@ -561,7 +554,7 @@ export default function Office() {
                   ) : (
                     <div className="flex flex-col items-center gap-3">
                       <p className="m-0">{t('No project yet, so the floor is empty. Add a project, or press Demo to see a simulated day.')}</p>
-                      <ButtonLink to={paths.addProject()} variant="primary" size="sm">{t('Add a project')}</ButtonLink>
+                      {phone ? null : <ButtonLink to={paths.addProject()} variant="primary" size="sm">{t('Add a project')}</ButtonLink>}
                     </div>
                   )}
                 </div>
@@ -623,7 +616,7 @@ export default function Office() {
                 ))}
               </div>
               <span className="ms-auto">
-                {demo ? t('Demo: simulated events on a sample floor') : data ? (data.cloned ? data.project.name : t('{project} · not on this machine yet', { project: data.project.name })) : ''}
+                {demo ? t('Demo: simulated events on a sample floor') : data ? (data.synced ? t('{project} · synced from laptops', { project: data.project.name }) : data.cloned ? data.project.name : t('{project} · not on this machine yet', { project: data.project.name })) : ''}
               </span>
               <span className="basis-full">
                 {view === '3d'

@@ -57,14 +57,12 @@ function pushService(status = 201) {
 }
 
 describe('web push crypto', () => {
-  it('encrypts a payload that the browser can decrypt with its own keys', () => {
+  it('encrypts a payload the browser can decrypt with its own keys, and signs a VAPID header for the push service origin with ES256', () => {
     const b = browser(1);
     const body = encryptPayload({ p256dh: b.p256dh, auth: b.authB64 }, Buffer.from(JSON.stringify({ title: 'Waits on you' })));
     assert.equal(body.readUInt32BE(16), 4096);
     assert.deepEqual(decrypt(body, b), { title: 'Waits on you' });
-  });
 
-  it('signs a VAPID header for the push service origin with ES256', () => {
     const sb = sandbox();
     try {
       const keys = vapidKeys(sb.deirHome);
@@ -134,15 +132,14 @@ describe('push routes (server mode)', () => {
     return JSON.parse(text) as Record<string, unknown>;
   };
 
-  it('needs a session on every push route', async () => {
+  it('needs a session on every push route, then answers the public VAPID key', async () => {
     assert.equal((await send('/api/push', 'GET')).status, 401);
     assert.equal((await send('/api/push/subscriptions', 'POST', { body: subBody(browser(9)) })).status, 401);
     assert.equal((await send('/api/push/unsubscribe', 'POST', { body: { endpoint: browser(9).endpoint } })).status, 401);
     assert.equal((await send('/api/push/test', 'POST', { body: {} })).status, 401);
     assert.equal((await send('/api/push/subscriptions', 'POST', { body: subBody(browser(9)), cookie: cookies.sam, origin: 'https://evil.example' })).status, 403, 'a write from another site');
-  });
 
-  it('answers the public VAPID key, made on first use and kept', async () => {
+    // Signed in: the public VAPID key, made on first use and kept.
     const res = await send('/api/push', 'GET', { cookie: cookies.sam });
     assert.equal(res.status, 200);
     const body = await json(res);
@@ -163,7 +160,7 @@ describe('push routes (server mode)', () => {
     assert.equal(subscriptionsOf(ids.sam, sb.deirHome).length, 0);
   });
 
-  it('keeps each person to their own subscriptions', async () => {
+  it('keeps each person to their own subscriptions, says when there is nothing to test, and drops a subscription the push service says is gone', async () => {
     const samPhone = browser(3);
     const alexPhone = browser(4);
     assert.equal((await send('/api/push/subscriptions', 'POST', { body: subBody(samPhone), cookie: cookies.sam })).status, 201);
@@ -187,12 +184,11 @@ describe('push routes (server mode)', () => {
     assert.equal(subscriptionsOf(ids.sam, sb.deirHome).length, 0);
     assert.equal(subscriptionsOf(ids.alex, sb.deirHome).length, 2);
     assert.deepEqual(await json(await send('/api/push/unsubscribe', 'POST', { body: { endpoint: samPhone.endpoint }, cookie: cookies.alex })), { removed: true });
-  });
 
-  it('says when there is nothing to test, and drops a subscription the push service says is gone', async () => {
-    const res = await send('/api/push/test', 'POST', { body: {}, cookie: cookies.sam });
-    assert.equal(res.status, 409);
-    assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'push_not_subscribed');
+    // Sam has nothing left to test; Alex's browser the push service says is gone is dropped.
+    const none = await send('/api/push/test', 'POST', { body: {}, cookie: cookies.sam });
+    assert.equal(none.status, 409);
+    assert.equal(((await none.json()) as { error: { code: string } }).error.code, 'push_not_subscribed');
     service.setStatus(410);
     assert.deepEqual(await json(await send('/api/push/test', 'POST', { body: {}, cookie: cookies.alex })), { sent: 0, failed: 1 });
     assert.equal(subscriptionsOf(ids.alex, sb.deirHome).length, 0);
@@ -234,18 +230,19 @@ describe('push in local mode', () => {
 const subBodyOf = (b: Browser) => ({ endpoint: b.endpoint, keys: { p256dh: b.p256dh, auth: b.authB64 } });
 
 describe('which events notify', () => {
-  it('a new approval and work handed to a human wait on you; a failed handoff and a block message are blocks', () => {
-    assert.equal(notifyKindOf({ type: 'approval.requested', data: { id: 'a1' } }), 'waits');
-    assert.equal(notifyKindOf({ type: 'handoff', data: { to: 'human', status: 'done' } }), 'waits');
-    assert.equal(notifyKindOf({ type: 'handoff', data: { to: 'qa', status: 'done' } }), null);
-    assert.equal(notifyKindOf({ type: 'handoff', data: { to: 'qa', status: 'blocked' } }), 'blocked');
-    assert.equal(notifyKindOf({ type: 'handoff', data: { status: 'failed' } }), 'blocked');
-    assert.equal(notifyKindOf({ type: 'message', data: { kind: 'block' } }), 'blocked');
-    assert.equal(notifyKindOf({ type: 'message', data: { kind: 'status' } }), null);
-    assert.equal(notifyKindOf({ type: 'approval.decided', data: {} }), null);
-  });
+  it('a new approval and work handed to a human wait on you, a failed handoff and a block message are blocks; the notice names the project and feature only, in the subscriber language', () => {
+    const cases: [Parameters<typeof notifyKindOf>[0], ReturnType<typeof notifyKindOf>][] = [
+      [{ type: 'approval.requested', data: { id: 'a1' } }, 'waits'],
+      [{ type: 'handoff', data: { to: 'human', status: 'done' } }, 'waits'],
+      [{ type: 'handoff', data: { to: 'qa', status: 'done' } }, null],
+      [{ type: 'handoff', data: { to: 'qa', status: 'blocked' } }, 'blocked'],
+      [{ type: 'handoff', data: { status: 'failed' } }, 'blocked'],
+      [{ type: 'message', data: { kind: 'block' } }, 'blocked'],
+      [{ type: 'message', data: { kind: 'status' } }, null],
+      [{ type: 'approval.decided', data: {} }, null],
+    ];
+    for (const [event, kind] of cases) assert.equal(notifyKindOf(event), kind, JSON.stringify(event));
 
-  it('names the project and the feature only, in the subscriber language', () => {
     const en = payloadFor('waits', { type: 'approval.requested', feature: 'checkout' }, 'northwind', 'willow-studio', 'en');
     assert.deepEqual(en, { title: 'Waits on you', body: 'willow-studio · checkout: An approval waits on you.', url: '/approvals', tag: 'deir-waits-northwind-willow-studio' });
     const ar = payloadFor('blocked', { type: 'message' }, null, 'willow-studio', 'ar');
@@ -259,8 +256,8 @@ describe('which events notify', () => {
     let stop = () => undefined as void;
     try {
       const repo = initProject(sb);
-      const phones = { admin: browser(10), viewer: browser(11), outsider: browser(12) };
-      for (const [who, role, org] of [['admin', 'admin', 'northwind'], ['viewer', 'viewer', 'northwind'], ['outsider', 'member', 'willow']] as const) {
+      const phones = { admin: browser(10), viewer: browser(11), outsider: browser(12), approver: browser(13), owner: browser(14) };
+      for (const [who, role, org] of [['admin', 'admin', 'northwind'], ['viewer', 'viewer', 'northwind'], ['outsider', 'member', 'willow'], ['approver', 'approver', 'northwind'], ['owner', 'owner', 'northwind']] as const) {
         const u = createUser({ name: `Sam Carter ${who}`, email: `${who}@example.com`, password: 'a-long-password-1' }, sb.deirHome);
         setMember(org, u.id, role, sb.deirHome);
         addSubscription(u.id, { endpoint: phones[who].endpoint, p256dh: phones[who].p256dh, auth: phones[who].authB64, origin: 'https://deir.example.com', lang: 'en' }, sb.deirHome);
@@ -271,15 +268,19 @@ describe('which events notify', () => {
       const settle = () => new Promise((r) => setTimeout(r, 250));
       await settle();
       assert.equal(service.posts.length, 0, 'events from before the start are not news');
-      store.append({ type: 'approval.requested', actor: 'agent:backend', feature: 'checkout', data: { id: 'a2' } });
+      store.append({ type: 'approval.requested', actor: 'agent:backend', feature: 'checkout', data: { id: 'a2', kind: 'budget' } });
       await settle();
-      assert.deepEqual(service.posts.map((p) => p.url), [phones.admin.endpoint]);
-      assert.equal((decrypt(service.posts[0]!.body, phones.admin) as { body: string }).body, 'willow-studio · checkout: An approval waits on you.');
+      assert.deepEqual(service.posts.map((p) => p.url), [phones.owner.endpoint], 'a budget raise is for owners');
+      assert.equal((decrypt(service.posts[0]!.body, phones.owner) as { body: string }).body, 'willow-studio · checkout: An approval waits on you.');
+      service.posts.length = 0;
+      store.append({ type: 'approval.requested', actor: 'agent:backend', feature: 'checkout', data: { id: 'a3', kind: 'G1' } });
+      await settle();
+      assert.deepEqual(service.posts.map((p) => p.url).sort(), [phones.owner.endpoint, phones.admin.endpoint, phones.approver.endpoint].sort(), 'gates also reach admins and approvers');
       service.posts.length = 0;
       store.append({ type: 'message', actor: 'agent:backend', data: { kind: 'block', text: 'cannot reach the database' } });
       await settle();
-      assert.deepEqual(service.posts.map((p) => p.url).sort(), [phones.admin.endpoint, phones.viewer.endpoint].sort());
-      assert.ok(!service.posts.some((p) => JSON.stringify(decrypt(p.body, p.url === phones.admin.endpoint ? phones.admin : phones.viewer)).includes('database')), 'the message text stays on the server');
+      assert.deepEqual(service.posts.map((p) => p.url).sort(), [phones.owner.endpoint, phones.admin.endpoint, phones.approver.endpoint, phones.viewer.endpoint].sort());
+      assert.ok(!service.posts.some((p) => JSON.stringify(decrypt(p.body, Object.values(phones).find((b) => b.endpoint === p.url)!)).includes('database')), 'the message text stays on the server');
     } finally {
       stop();
       sb.cleanup();
@@ -356,7 +357,7 @@ describe('the service worker', () => {
 });
 
 describe('laptops online', () => {
-  it('counts a laptop online when heard from within two minutes', () => {
+  it('counts a laptop online when heard from within two minutes, and lists the laptops a person may see, marks their own, and leaves revoked ones out', async () => {
     const now = Date.parse('2026-12-22T10:00:00Z');
     assert.equal(isOnline(null, now), false);
     assert.equal(isOnline('2026-12-22T09:58:30Z', now), true);
@@ -365,9 +366,7 @@ describe('laptops online', () => {
     assert.equal(isOnline('2026-12-22T10:00:20Z', now), true, 'a clock a little ahead');
     assert.equal(isOnline('2026-12-23T10:00:00Z', now), false, 'a clock far ahead');
     assert.equal(isOnline('not a time', now), false);
-  });
 
-  it('lists the laptops a person may see, marks their own, and leaves revoked ones out', async () => {
     const sb = sandbox();
     try {
       const sam = createUser({ name: 'Sam Carter', email: 'sam@example.com', password: 'a-long-password-1', workspaceOwner: true }, sb.deirHome);

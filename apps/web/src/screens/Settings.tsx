@@ -28,7 +28,6 @@ import { DevicesOnline } from '../components/settings/DevicesOnline';
 import { InstallApp } from '../components/pwa/InstallApp';
 import { NotificationSettings } from '../components/pwa/NotificationSettings';
 import { PairedPhones } from '../components/settings/PairedPhones';
-import { useOnPhone } from '../pwa/notify';
 
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
@@ -76,19 +75,18 @@ function WithLink({ text, to, label }: { text: string; to: string; label: string
 export default function Settings() {
   const { choice, setChoice } = useTheme();
   const { locale, setLocale } = useLocale();
-  const { user, mode: authMode } = useAuth();
+  const { user, mode: authMode, phone } = useAuth();
   const settings = useApi(() => workApi.settings(), []);
   const runtimes = useApi(() => workApi.runtimes(), []);
   const budget = useApi(() => workApi.budget(), []);
   const [editing, setEditing] = useState<{ title: string; current: BudgetPolicy; save: (p: BudgetPolicy) => Promise<unknown>; note: string } | null>(null);
   // A paired phone cannot read the office settings (only the runtimes); it knows the mode from those or its sign-in status.
   const mode = settings.data?.mode ?? runtimes.data?.mode ?? authMode ?? undefined;
-  const phone = useOnPhone(mode);
 
   const budgetRows = budget.data
     ? [
         ...budget.data.organizations.flatMap((o) => [
-          { key: o.id, name: o.name, isOrg: true, kind: t('Organization'), policy: o.budget, can: o.can_manage, save: (p: BudgetPolicy) => workApi.setOrgBudget(o.id, p), note: t('Covers the organization as a whole.') },
+          { key: o.id, name: o.name, isOrg: true, kind: t('Organization'), policy: o.budget, can: o.can_manage_budget, save: (p: BudgetPolicy) => workApi.setOrgBudget(o.id, p), note: t('Covers the organization as a whole.') },
           ...o.projects.map((p) => ({
             key: `${o.id}/${p.id}`,
             name: p.id,
@@ -162,7 +160,7 @@ export default function Settings() {
       ) : null}
 
       <Section title={t('How the agents talk to you')} note={t('For every project on this machine.')}>
-        <AgentVoice canEdit={mode === 'local' || Boolean(user?.workspaceOwner)} phone={phone} />
+        <AgentVoice canEdit={mode === 'local' || Boolean(user?.workspaceOwner)} />
       </Section>
 
       <Section title={t('Sign-in')} note={t('How people reach this Deir.')}>
@@ -197,7 +195,7 @@ export default function Settings() {
         {authMode === 'server' ? (
           <p className="m-0 text-[13px] text-muted">
             {t('The mode is chosen when the office starts; stop it and start it again with the other command to switch. Both read the same files in DEIR_HOME.')}{' '}
-            <WithLink text="Manage people on the {link} page." to={paths.team()} label="Team" />
+            <WithLink text="Manage people on the {link} page." to={paths.members()} label="Members" />
           </p>
         ) : null}
       </Section>
@@ -295,7 +293,7 @@ export default function Settings() {
                       </th>
                       <td className="text-[13px]">{r.policy.mode === 'limited' ? budgetLabel(r.policy) : <span className="text-muted">{t('Unlimited · no limit')}</span>}</td>
                       <td className="text-end">
-                        {r.can ? (
+                        {r.can && !phone ? (
                           <button
                             type="button"
                             onClick={() => setEditing({ title: t('Budget of {name}', { name: r.name }), current: r.policy, save: r.save, note: r.note })}

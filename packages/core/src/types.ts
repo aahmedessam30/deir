@@ -60,13 +60,42 @@ export interface AgentDef {
   perRelease: boolean;
   /** Set when the agent is on the roster but not staffed on this project (project.yaml "agents"). */
   unstaffed?: boolean;
+  /** Switched off for the whole organization (its roster, or the custom agent's file): no project can switch it on. */
+  scopeOff?: boolean;
   /** Card body with {{placeholders}}. */
   body: string;
+  /** A custom agent: added by a human from an agent file in the scope's agents/ folder. */
+  custom?: boolean;
+  /** Tools the agent may never use (Claude Code disallowedTools). */
+  disallowedTools?: string[];
+  /** Claude Code permission mode; unset is the default mode. */
+  permissionMode?: 'default' | 'plan';
 }
+
+/** The colours and icons a department of the organization's own can have; the web app draws them (office/floor-config.ts). */
+export const DEPARTMENT_COLOURS = [
+  'teal', 'cyan', 'blue', 'steel', 'indigo', 'violet', 'pink', 'raspberry',
+  'red', 'orange', 'sand', 'amber', 'olive', 'green', 'mint', 'slate',
+] as const;
+export type DepartmentColour = (typeof DEPARTMENT_COLOURS)[number];
+export const DEPARTMENT_ICONS = [
+  'headset', 'phone', 'handshake', 'cart', 'megaphone', 'target', 'rocket', 'chart',
+  'wallet', 'calculator', 'receipt', 'scale', 'users', 'recruit', 'gear', 'checklist',
+  'truck', 'warehouse', 'factory', 'wrench', 'research', 'bulb', 'data', 'ai',
+  'code', 'server', 'shield', 'phone-app', 'games', 'palette', 'pen', 'camera',
+  'video', 'translate', 'news', 'book', 'education', 'health', 'heart', 'calendar',
+  'travel', 'food', 'property', 'bank', 'globe', 'leaf', 'gift', 'partners',
+] as const;
+export type DepartmentIcon = (typeof DEPARTMENT_ICONS)[number];
 
 export interface Department {
   id: string;
   name: string;
+  /** The organization's own departments only: the Arabic name, colour and icon (built-in ones are drawn by the web app). */
+  name_ar?: string;
+  colour?: DepartmentColour;
+  icon?: DepartmentIcon;
+  custom?: boolean;
   agents: AgentDef[];
 }
 
@@ -112,6 +141,8 @@ export interface Company {
   budgetLegacy?: boolean;
   prices: PriceTable;
   departments: Department[];
+  /** Custom agent files of this scope that could not be used, with their problems. */
+  customAgentProblems?: { file: string; problems: { field: string; message: string }[] }[];
   /** DEIR_HOME/companies/<id> */
   dir: string;
 }
@@ -170,6 +201,8 @@ export interface ProjectConfig {
   optional_capabilities_off?: string[];
   /** Departments switched on or off for this project only (e.g. { marketing: true }). */
   departments?: Record<string, boolean>;
+  /** Roles left out of a department that is switched on here, by department (e.g. { marketing: [marketer] }). */
+  agents_off?: Record<string, string[]>;
   /**
    * A team repo where Deir's files stay out of git: "deir sync" lists the files it made (and .deir/) in
    * .git/info/exclude, which is local to this clone and shared by its worktrees (never .gitignore).
@@ -256,10 +289,46 @@ export interface FeatureStatus {
   release?: string;
   /** Where this feature can be tried (a deploy preview, a local URL); set by "deir feature preview". */
   preview_url?: string;
+  /** The step after which the work stops until the human says to go on ("deir feature pause --after spec"). */
+  pause_after?: string;
+  /** The runner's record of the tests-first loop (see runner.ts); absent until QA records the first tests. */
+  run?: RunState;
   created_at: string;
   updated_at: string;
   gates: Record<string, GateState>;
   agents: Record<string, AgentProgress>;
+}
+
+/** A per-criterion verdict of a reviewer: "- AC-2: FAIL: <reason>" in review.md or qa.md. */
+export interface AcVerdict {
+  verdict: 'PASS' | 'FAIL';
+  reason: string;
+}
+
+/**
+ * The tests-first loop of one work item: the test files QA wrote before the build (with their hashes), the
+ * failing (RED) run per criterion, the recorded reasons for changing those tests, the per-criterion review
+ * verdicts and the review rounds. Kept with the item's status; only the deir CLI writes it.
+ */
+export interface RunState {
+  /** Test files written before the build: repo-relative path -> sha256 of the content (line endings normalised). */
+  tests: Record<string, string>;
+  /** The failing run recorded for each criterion before the build. */
+  red: Record<string, { suite: string; command: string; result: string; at: string }>;
+  /** A recorded reason for each change to a test file of `tests`, with the content hash it explains. */
+  edits: { file: string; hash: string; reason: string; by: string; at: string }[];
+  /** The latest per-criterion verdicts of each reviewer role, and the round and file hash they were read from. */
+  reviews: Record<string, { round: number; hash: string; verdicts: Record<string, AcVerdict> }>;
+  /** Closed review rounds. */
+  rounds: { round: number; result: 'PASS' | 'FAIL'; fails: { ac: string; by: string; reason: string }[]; at: string }[];
+  /** A FAIL round sent the work back to the builders; cleared when a builder hands it on with every test green. */
+  fixing: boolean;
+  /** Failed rounds allowed before the runner stops and asks the human (3; each "deir run resume" adds 3 more). */
+  limit: number;
+  /** When the first handoff to the builders was recorded. */
+  build_started_at?: string;
+  /** Set when the limit of failed rounds is reached: no handoff goes on until the human resumes the run. */
+  stopped?: { at: string; reason: string };
 }
 
 /** .deir/releases/<version>.yaml */
@@ -273,7 +342,7 @@ export interface Release {
   shipped_at?: string;
 }
 
-export const APPROVAL_KINDS = ['G1', 'G2', 'skill', 'budget', 'stack', 'release', 'marketing', 'other'] as const;
+export const APPROVAL_KINDS = ['G1', 'G2', 'GD', 'skill', 'budget', 'stack', 'release', 'marketing', 'other'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 /** Where a human decision came from. Agents have no source of their own. */
@@ -385,6 +454,8 @@ export interface PipelineStep {
   /** True when the gate applies to large items only (G2 in the fix lane). */
   gate_optional?: boolean;
   when?: string;
+  /** The step this one starts after, when that is not the step above it: it runs beside the steps between them. */
+  after?: string;
   /** Guidance for the agent of this step, shown in the orchestration skill. */
   note?: string;
 }
@@ -395,6 +466,12 @@ export interface LaneDod {
   /** stack: a test row per layer of the stack; affected: only the item's affected layers; none. */
   tests?: 'stack' | 'affected' | 'none';
   docs?: boolean;
+  /**
+   * Acceptance criteria (AC-1, AC-2, ... in spec.md, or plan.md for a lane without a spec). auto: each one in the
+   * file needs a passing test row tagged with it; required: the same, and the file must have at least one;
+   * none: not checked. Default auto (none when the lane asks for no tests).
+   */
+  acceptance?: 'auto' | 'required' | 'none';
 }
 
 export interface Lane {

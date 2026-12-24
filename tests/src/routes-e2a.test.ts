@@ -36,7 +36,7 @@ describe('organizations and projects in local mode', () => {
   });
   after(() => sb.cleanup());
 
-  it('lists the organizations, one organization, and 404 for an unknown one', async () => {
+  it('lists the organizations and one (404 for an unknown one); creates one with 201, and 409 when the id is taken', async () => {
     const list = (await (await app.request(`${local}/api/companies`, { headers: read })).json()) as { id: string; role: string }[];
     assert.deepEqual(list.map((c) => c.id), ['northwind']);
     const one = await app.request(`${local}/api/companies/northwind`, { headers: read });
@@ -48,17 +48,15 @@ describe('organizations and projects in local mode', () => {
     const none = await app.request(`${local}/api/companies/nope`, { headers: read });
     assert.equal(none.status, 404);
     assert.deepEqual(await none.json(), { error: { code: 'not_found', message: 'no company nope' } });
-  });
 
-  it('creates an organization with 201, and 409 when the id is taken', async () => {
-    const body = JSON.stringify({ id: 'willow-labs', name: 'Willow Labs' });
-    const made = await app.request(`${local}/api/companies`, { method: 'POST', headers: write, body });
+    const newOrg = JSON.stringify({ id: 'willow-labs', name: 'Willow Labs' });
+    const made = await app.request(`${local}/api/companies`, { method: 'POST', headers: write, body: newOrg });
     assert.equal(made.status, 201);
     assert.equal(((await made.json()) as { id: string }).id, 'willow-labs');
-    assert.equal((await app.request(`${local}/api/companies`, { method: 'POST', headers: write, body })).status, 409);
+    assert.equal((await app.request(`${local}/api/companies`, { method: 'POST', headers: write, body: newOrg })).status, 409, 'the id is taken');
   });
 
-  it('registers a project with 201; a relative path is 400 and a taken id 409', async () => {
+  it('registers a project with 201 (a relative path is 400, a taken id 409) and sums up the workspace', async () => {
     const body = JSON.stringify({ org: 'northwind', id: 'northwind-docs', name: 'Northwind Docs', path: path.join(sb.dir, 'docs') });
     const made = await app.request(`${local}/api/projects`, { method: 'POST', headers: write, body });
     assert.equal(made.status, 201);
@@ -70,22 +68,18 @@ describe('organizations and projects in local mode', () => {
     assert.equal(rel.status, 400);
     const listed = (await (await app.request(`${local}/api/projects?org=northwind`, { headers: read })).json()) as { projects: { id: string }[] };
     assert.ok(listed.projects.some((p) => p.id === 'northwind-docs'));
-  });
 
-  it('sums up the workspace', async () => {
     const w = (await (await app.request(`${local}/api/workspace`, { headers: read })).json()) as { mode: string; projects: { total: number }; approvals: { pending: number } };
     assert.equal(w.mode, 'local');
     assert.ok(w.projects.total >= 1);
     assert.equal(typeof w.approvals.pending, 'number');
   });
 
-  it('searches the stack catalog; an unknown layer is 400', async () => {
+  it('searches the stack catalog (an unknown layer is 400) and detects a stack (a missing folder is 404 with the path check next to the error)', async () => {
     const found = (await (await app.request(`${local}/api/stacks?q=laravel`, { headers: read })).json()) as { results: { id: string }[] };
     assert.ok(found.results.some((s) => s.id === 'laravel'));
     assert.equal((await app.request(`${local}/api/stacks?layer=nope`, { headers: read })).status, 400);
-  });
 
-  it('detects a stack; a missing folder is 404 with the path check next to the error', async () => {
     const ok = await app.request(`${local}/api/stacks/detect?path=${encodeURIComponent(gitRepo(sb, 'detect-me'))}`, { headers: read });
     assert.equal(ok.status, 200);
     assert.ok(((await ok.json()) as { detected: unknown[] }).detected.length > 0);

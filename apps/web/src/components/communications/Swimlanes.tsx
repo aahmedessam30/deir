@@ -161,9 +161,9 @@ export function Swimlanes({
           <div key={l.key} className="absolute left-0 flex h-4 items-center gap-[5px] text-xs font-semibold leading-4 text-ink-2" style={{ top: TOP + i * ROW + 12, width: LABEL_W - 6 }}>
             <span aria-hidden="true" className={cn('size-[7px] flex-none rounded-full', STATE_DOT[l.state])} />
             {by === 'agents' && agents.get(l.key) ? (
-              <AgentIcon role={l.key} colour={colour(agents.get(l.key)!.department, agents.get(l.key)!.order)} size={18} />
+              <AgentIcon role={l.key} colour={colour(agents.get(l.key)!.department, agents.get(l.key)!.order, agents.get(l.key)!.department_colour)} size={18} />
             ) : by === 'departments' && deptOf(l.key) ? (
-              <span aria-hidden="true" className="h-3.5 w-1 flex-none rounded-full" style={{ background: colour(deptOf(l.key)!.department, deptOf(l.key)!.order) }} />
+              <span aria-hidden="true" className="h-3.5 w-1 flex-none rounded-full" style={{ background: colour(deptOf(l.key)!.department, deptOf(l.key)!.order, deptOf(l.key)!.department_colour) }} />
             ) : null}
             <span dir="auto" className="truncate" title={l.label}>
               {l.label}

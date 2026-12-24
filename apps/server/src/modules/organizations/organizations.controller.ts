@@ -2,7 +2,7 @@
 // summary, the projects the person can read, registering a project, and the stack catalog.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  allScopes, asRecord, asString, budgetReport, can, canProject, companyExists, createOrganization, describeBudget, findProjectEntry, gitOwnerOf,
+  allAgents, allScopes, asRecord, asString, budgetReport, can, canProject, companyExists, createOrganization, departmentView, describeBudget, findProjectEntry, gitOwnerOf,
   LAYER_LABELS, LAYERS, listApprovals, listCompanies, listProjects, loadCompany, loadStacks, newOrganizationProblems, parseProjectPath,
   parseProjectSpec, projectEntryOf, registerProject, roleIn, roleInProject, searchStacks, stackSkills,
   type Layer, type Principal, type ProjectEntry, type StackDef,
@@ -106,7 +106,7 @@ export class OrganizationsController {
     const projects = allScopes(home, orgs).flatMap((org) => listProjects(org, home).filter((p) => canProject(user, 'read', org, p.id)).map((p) => ({ org, p })));
     const byStatus: Record<string, number> = { active: 0, planned: 0, new: 0 };
     for (const { p } of projects) byStatus[p.status ?? 'active'] = (byStatus[p.status ?? 'active'] ?? 0) + 1;
-    const readable = allContexts(home).filter((ctx) => canCtx(user, 'read', ctx));
+    const readable = allContexts(home, this.options.mode === 'server').filter((ctx) => canCtx(user, 'read', ctx));
     const pending = readable.reduce((n, ctx) => n + listApprovals(ctx.project.root, { status: 'pending' }).length, 0);
     const spend = budgetReport(home).filter((r) => canProject(user, 'read', r.company || null, r.project));
     return {
@@ -137,7 +137,7 @@ export class OrganizationsController {
     const home = this.home;
     return listCompanies(home).filter((id) => can(user, 'read', id)).map((id) => {
       const co = loadCompany(id, home);
-      return { id, name: co.name, template: co.template, role: roleIn(user, id), projects: listProjects(id, home) };
+      return { id, name: co.name, template: co.template, role: roleIn(user, id), agents: allAgents(co).length, projects: listProjects(id, home) };
     });
   }
 
@@ -155,8 +155,7 @@ export class OrganizationsController {
       approvers: co.approvers,
       budget: { ...co.budget, summary: describeBudget(co.budget), ...(co.budgetLegacy ? { legacy_keys_ignored: true } : {}) },
       departments: co.departments.map((d) => ({
-        id: d.id,
-        name: d.name,
+        ...departmentView(d),
         agents: d.agents.map((a) => ({ role: a.role, name: a.name, slug: a.slug, tier: a.tier, runtime: a.runtime, enabled: a.enabled, perRelease: a.perRelease, description: a.description })),
       })),
       projects: listProjects(org, home),

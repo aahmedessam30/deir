@@ -13,7 +13,7 @@ export interface BudgetPolicy {
   per_agent?: { daily_usd?: number; monthly_usd?: number };
 }
 
-export type ApprovalKind = 'G1' | 'G2' | 'skill' | 'budget' | 'stack' | 'release' | 'marketing' | 'other';
+export type ApprovalKind = 'G1' | 'G2' | 'GD' | 'skill' | 'budget' | 'stack' | 'release' | 'marketing' | 'other';
 
 export interface Approval {
   id: string;
@@ -74,6 +74,8 @@ export interface ProjectView {
   registry_status: string | null;
   cloned: boolean;
   initialized: boolean;
+  /** On a server: a project shown from what linked laptops synced (null otherwise). */
+  synced?: SyncedSource | null;
   url: string | null;
   notes: string | null;
   stack: Stack | null;
@@ -105,6 +107,7 @@ export interface OrgSummary {
   git_owner: { owner: string; kind: 'user' | 'org' } | null;
   role: Role | null;
   can_manage: boolean;
+  can_manage_budget: boolean;
   budget: BudgetPolicy;
   budget_summary: string;
   spent_today_usd: number;
@@ -158,6 +161,16 @@ export interface HomeData {
   can_add_org: boolean;
 }
 
+/** A department as the server sends it; the optional fields are those of one the organization added itself. */
+export interface DepartmentInfo {
+  id: string;
+  name: string;
+  name_ar?: string;
+  colour?: string;
+  icon?: string;
+  custom?: boolean;
+}
+
 export interface OrgAgent {
   role: string;
   name: string;
@@ -166,6 +179,9 @@ export interface OrgAgent {
   runtime: string;
   enabled: boolean;
   perRelease: boolean;
+  custom?: boolean;
+  /** How many of the organization's projects it works in. */
+  projects: number;
   working: { project: string; feature: string; title: string; stage: string }[];
   spent_month_usd: number;
 }
@@ -173,7 +189,7 @@ export interface OrgAgent {
 export interface OrgOverviewData extends Omit<OrgSummary, 'departments'> {
   can_manage_members: boolean;
   can_add_project: boolean;
-  departments: { id: string; name: string; agents: OrgAgent[] }[];
+  departments: (DepartmentInfo & { agents: OrgAgent[] })[];
 }
 
 export interface FeatureRow {
@@ -217,6 +233,7 @@ export interface ProjectAgent {
   unstaffed?: boolean;
   /** A core agent (research, QA, docs): disabled and restored here rather than removed and added. */
   core?: boolean;
+  custom?: boolean;
   perRelease: boolean;
   spent_today_usd: number;
   spent_month_usd: number;
@@ -234,17 +251,26 @@ export interface ProjectOverview {
   config: { lanes: { allowed: string[]; default_for: Record<string, string> }; has_ui: boolean; runtimes: string[]; stack_pending: boolean } | null;
   features: FeatureRow[];
   releases: Release[];
-  approvals: Approval[];
+  approvals: (Approval & { canDecide: boolean })[];
   org_budget: { budget: BudgetPolicy; summary: string } | null;
   lanes: LaneInfo[];
   agents: ProjectAgent[];
-  can: { decide: boolean; swap: boolean; edit: boolean; manage_budget: boolean; sync?: boolean };
+  can: { swap: boolean; edit: boolean; manage: boolean; manage_budget: boolean; sync?: boolean };
   /** Local mode: whether this laptop is linked to a server and sends this project to it (null on a server). */
   sync?: ProjectSync | null;
   repo?: RepoInfo | null;
   repo_skills?: RepoSkillsView | null;
   departments?: DepartmentView[];
   guard?: GuardView | null;
+}
+
+/** Who synced a project to the server, and when it last changed. */
+export interface SyncedSource {
+  devices: number;
+  people: string[];
+  last_at: string | null;
+  /** The server has its own clone too, which is not what is shown. */
+  server_copy?: boolean;
 }
 
 /** Whether a project goes up to the linked server. */
@@ -303,9 +329,7 @@ export interface RepoSkillsView {
   flows: FlowComparison[];
   skill_sources: Record<string, 'repo' | 'catalog'>;
 }
-export interface DepartmentView {
-  id: string;
-  name: string;
+export interface DepartmentView extends DepartmentInfo {
   /** The project's own setting: true (on), false (off) or null (the default). */
   setting: boolean | null;
   on: boolean;
@@ -465,7 +489,7 @@ export interface SkillInstallItem {
   source: string;
   ref: string | null;
   status: 'new' | 'update' | 'installed' | 'in-pr';
-  agents: { role: string; name: string; department: string; department_index: number }[];
+  agents: { role: string; name: string; department: string; department_index: number; department_colour?: string }[];
   /** Why it did not install the last time, until it does. */
   problem: SkillInstallProblem | null;
 }
@@ -538,6 +562,7 @@ export interface ProjectSkillsCard {
     name: string;
     department: string;
     department_index: number;
+    department_colour?: string;
     skills: { name: string; capability: string; source: string | null; ref: string | null; installed: boolean }[];
   }[];
   optional: { id: string; description: string; skills: string[]; on: boolean; on_by_default: boolean; used_by: { role: string; name: string }[] }[];
@@ -568,8 +593,9 @@ export const workApi = {
   },
   orgOverview: (org: string) => api<OrgOverviewData>(`/api/companies/${e(org)}/overview`),
   projectOverview: (org: string | null, project: string) => api<ProjectOverview>(`${projectBase(org, project)}/overview`),
-  setDepartment: (org: string | null, project: string, department: string, on: boolean | null) =>
-    api<{ ok: true }>(`${projectBase(org, project)}/staff`, { method: 'POST', body: { department, on } }),
+  /** One agent, or a whole department, on or off for every project of the organization. */
+  setOrgStaff: (org: string, target: { role: string } | { department: string }, on: boolean) =>
+    api<{ ok: true; changed: string[] }>(`/api/companies/${e(org)}/staff`, { method: 'POST', body: { ...target, on } }),
   setRole: (org: string | null, project: string, role: string, on: boolean) =>
     api<{ ok: true }>(`${projectBase(org, project)}/staff`, { method: 'POST', body: { role, on } }),
   setFlow: (org: string | null, project: string, flow: 'feature' | 'fix', mode: FlowMode) =>

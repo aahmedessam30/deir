@@ -14,7 +14,8 @@ departments:
   - id: design
     name: Design
     agents:
-      - { role: ui-designer, name: Hathor }
+      - { role: ui-designer, name: Khepri }       # UI/UX and motion: designs every change people see, before any code
+      - { role: visual-identity, name: Hathor }   # brand and visual identity only, on request
       - { role: design-critic, name: Bastet }
   - id: engineering
     name: Engineering
@@ -24,10 +25,13 @@ departments:
       - { role: frontend-builder, name: Neith }
       - { role: mobile-builder, name: Khnum }
       - { role: code-reviewer, name: Maat }   # sonnet, while the builders run on opus: review on a different model
+      - { role: tech-writer, name: Seshat }
+  - id: quality
+    name: Quality & Operations
+    agents:
       - { role: qa-tester, name: Anubis }
       - { role: security-reviewer, name: Sekhmet }
       - { role: devops, name: Shu }
-      - { role: tech-writer, name: Seshat }
   # A team, off in every project until the human switches it on ("deir staff enable marketing", the
   # project page, or in chat). Hapi leads: plans the work, names the specialists for it, merges their
   # drafts. Horus (or the human, talking to Hapi directly) runs the specialists Hapi names. Drafts only.

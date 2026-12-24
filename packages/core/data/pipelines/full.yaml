@@ -1,15 +1,19 @@
 # New feature, from brief to the human's merge. "builders" = the builders the project's stack needs.
-# Steps whose agent is switched off fall back to the chief of staff. "when: has_ui" skips UI-only steps.
+# Steps whose agent is switched off fall back to the chief of staff. "when: has_ui" skips UI-only steps
+# (for an item that touches no UI layer, or a project with no UI). GD: the human approves the critiqued design.
+# The plan starts after the spec, beside the design. GD, the mockups and the critic's PASS hold only the UI builders.
 name: full
 description: New feature from brief to human merge, with spec (G1) and plan (G2) approvals.
+dod:
+  acceptance: required   # spec.md must have numbered criteria (- AC-1: ...), also for an item already in progress
 steps:
   - { id: brief,         role: chief-of-staff,    reads: [],                                       writes: [brief.md] }
   - { id: research,      role: researcher,        reads: [brief.md],                               writes: [research.md] }
   - { id: spec,          role: product-manager,   reads: [brief.md, research.md],                  writes: [spec.md], gate: G1 }
-  - { id: design,        role: ui-designer,       reads: [spec.md, research.md],                   writes: [design.md], when: has_ui }
-  - { id: design-review, role: design-critic,     reads: [design.md, spec.md],                     writes: [design-review.md], when: has_ui }
-  - { id: plan,          role: architect,         reads: [spec.md, design.md, design-review.md],   writes: [plan.md], gate: G2 }
-  - { id: build,         role: builders,          reads: [plan.md, design.md],                     writes: [build-log.md] }
+  - { id: design,        role: ui-designer,       reads: [spec.md, research.md],                   writes: [design.md], when: has_ui, note: "design.md with every required section, and a desktop and a phone mockup in design/." }
+  - { id: design-review, role: design-critic,     reads: [design.md, spec.md],                     writes: [design-review.md], when: has_ui, gate: GD }
+  - { id: plan,          role: architect,         reads: [spec.md, design.md, design-review.md],   writes: [plan.md], gate: G2, after: spec, note: "Runs beside the design; it does not wait for it or for GD." }
+  - { id: build,         role: builders,          reads: [plan.md, design.md],                     writes: [build-log.md], note: "The backend builder starts once G2 is approved; the UI builders also wait for the approved design." }
   - { id: review,        role: code-reviewer,     reads: [spec.md, plan.md, build-log.md],         writes: [review.md] }
   - { id: qa,            role: qa-tester,         reads: [spec.md, build-log.md],                  writes: [qa.md] }
   - { id: security,      role: security-reviewer, reads: [plan.md, build-log.md],                  writes: [security.md] }

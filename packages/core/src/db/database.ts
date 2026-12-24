@@ -13,7 +13,7 @@ import { MIGRATIONS, type Migration } from './migrations/index.js';
 let sqlite: typeof import('node:sqlite') | undefined;
 
 /**
- * node:sqlite, loaded on first use. Node 22 prints "SQLite is an experimental feature" once on load; that line
+ * node:sqlite, loaded on first use. Node may print "SQLite is an experimental feature" once on load; that line
  * would land in every hook's stderr, so only that one warning is dropped.
  */
 function loadSqlite(): typeof import('node:sqlite') {

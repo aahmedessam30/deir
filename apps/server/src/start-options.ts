@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ProjectUpdates } from './server-options.js';
 
 /** How the server authenticates people: local (the per-run token) or server (accounts and sessions). */
 export type OfficeMode = 'local' | 'server';
@@ -61,6 +62,8 @@ export interface StartOptions {
   freshToken?: boolean;
   /** Called after the dashboard changed a project's staff or flows. */
   onProjectChanged?: (root: string) => void;
+  /** How a project's files are compared with this version of Deir, and brought up to date (the CLI renders them). */
+  projectUpdates?: ProjectUpdates;
   /** Local mode: also serve https on this port with this key and certificate (made by "deir service domain"). */
   https?: { port: number; key: string; cert: string };
   /** Local mode: share with paired phones while "deir share --keep" is on (default true). */

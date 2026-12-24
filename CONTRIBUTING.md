@@ -9,7 +9,7 @@ descriptions say what changed for users and how it was tested.
 
 ## Set up
 
-Requirements: Node.js 22.13 or later, git, and [Claude Code](https://docs.claude.com/en/docs/claude-code)
+Requirements: Node.js 24 or later (CI tests 24 and 26), git, and [Claude Code](https://docs.claude.com/en/docs/claude-code)
 for working with agents.
 
 ```
@@ -97,9 +97,12 @@ A layer calls only the one below it.
 
 ## Tests
 
+How tests are written here, and how many a change adds, is in [docs/testing.md](docs/testing.md). Agents use
+the `test-guard` skill in `.claude/skills` for the same rules.
+
 - Every change comes with tests; a bug fix comes with the test that failed before it.
-- Unit tests for rules and services (fake repositories), repository tests on in-memory SQLite, API tests for
-  every route (success, invalid input, not signed in, forbidden, not found), Playwright for the main flows.
+- Test behavior through the CLI, the HTTP routes or a package's exports. Every route is named in a test, and
+  its permission is checked by the roles matrix.
 - Use `tests/fixtures` and temp folders. Only made-up names and example domains (`example.com`). No network,
   no real `DEIR_HOME`, no real people, companies, paths or tokens.
 

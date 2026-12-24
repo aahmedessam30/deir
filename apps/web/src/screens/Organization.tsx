@@ -1,30 +1,34 @@
 // One organization (mockup: Organization.dc.html): its departments and agents (who is working now, who
 // is switched off), its projects, and its budget (Unlimited unless a limit is set; owners can change it
 // here). The agents use the project page's cards: Horus alone on top, each department in its office
-// colour, and Marketing (per release) and departments that are off folded. Refreshes on live events.
+// colour, with how many projects each agent is in. Owners switch departments and single agents on and off
+// for every project here. Refreshes on live events.
 import { ScrollBox } from '../components/ui/scroll';
-import { ChevronDown, ExternalLink } from 'lucide-react';
+import { ExternalLink, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { workApi, type OrgAgent, type OrgOverviewData, type ProjectView } from '../components/work/api';
 import { BudgetDialog } from '../components/work/BudgetEditor';
+import { DepartmentSwitch, useOrgStaff } from '../components/agents/OrgStaff';
+import { DepartmentMark, NoAgents } from '../components/agents/Department';
 import { AgentGrid, AgentTile, LeadCard, useDepartmentColour, type AgentStatus } from '../components/agents/AgentCard';
-import { budgetLabel, EmptyState, ErrorState, LoadingState, Meter, stageLabel, usd, usdShort, useLiveReload } from '../components/work/ui';
+import { budgetLabel, EmptyState, ErrorState, LoadingState, Meter, usd, usdShort, useLiveReload } from '../components/work/ui';
 import { PageHeader } from '../components/PageHeader';
+import { PhoneNote } from '../components/PhoneNote';
 import { Badge } from '../components/ui/badge';
 import { Button, ButtonLink } from '../components/ui/button';
 import { Card, CardHeader, CardRow } from '../components/ui/card';
 import { useApi } from '../hooks/useApi';
-import { cn } from '../lib/cn';
+import { departmentAnchor, useDepartmentLink } from '../hooks/useDepartmentLink';
 import { LEAD_DEPARTMENTS } from '../office/floor-config';
+import { departmentName } from '../lib/department-name';
 import { formatNumber, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
 import { useAuth } from '../auth/AuthProvider';
 
-
 export default function Organization() {
   const { org = '' } = useParams();
-  const { mode } = useAuth();
+  const { mode, phone } = useAuth();
   const { data, error, loading, reload } = useApi(() => workApi.orgOverview(org), [org]);
   useLiveReload(reload, (e) => e.company === org);
   const [editing, setEditing] = useState(false);
@@ -47,8 +51,9 @@ export default function Organization() {
         }
         actions={
           <>
-            {mode === 'server' ? <ButtonLink to={paths.team(org)}>{t('Members')}</ButtonLink> : null}
-            {!data || data.can_add_project ? (
+            <ButtonLink to={paths.team(org)}>{t('Team')}</ButtonLink>
+            {mode === 'server' ? <ButtonLink to={paths.members(org)}>{t('Members')}</ButtonLink> : null}
+            {!phone && (!data || data.can_add_project) ? (
               <ButtonLink to={paths.addProject(org)} variant="primary">
                 {t('Add project')}
               </ButtonLink>
@@ -62,7 +67,7 @@ export default function Organization() {
       {loading && !data ? <LoadingState label={t('Loading the organization')} /> : null}
       {data ? (
         <>
-          <Departments data={data} org={org} />
+          <Departments data={data} org={org} reload={reload} />
           <CardRow>
             <ProjectsCard data={data} />
             <BudgetCard data={data} onEdit={() => setEditing(true)} />
@@ -86,76 +91,95 @@ function statusOf(a: OrgAgent): AgentStatus | null {
   return !a.enabled ? null : a.working.length ? 'working' : 'idle';
 }
 
-/** What an agent works on now, linked to each feature. */
-function WorksOn({ a, org }: { a: OrgAgent; org: string }) {
-  if (!a.working.length) return null;
-  return (
-    <p data-scrollbox="" tabIndex={a.working.length > 3 ? 0 : -1} aria-label={t('{name} works on, scrolls', { name: a.name })} className="relative m-0 max-h-[64px] overflow-y-auto overscroll-contain text-xs text-ink-2">
-      {a.working.map((w, i) => (
-        <span key={`${w.project}-${w.feature}`}>
-          {i ? t(', ') : ''}
-          <Link to={paths.feature(org, w.project, w.feature)} className="no-underline">
-            {w.title}
-          </Link>{' '}
-          <span className="text-muted">{t('({stage}, {project})', { stage: stageLabel(w.stage), project: w.project })}</span>
-        </span>
-      ))}
-    </p>
-  );
+/** How many of the organization's projects an agent works in. */
+function InProjects({ a }: { a: OrgAgent }) {
+  return <span className="text-xs text-muted">{a.projects ? tp(a.projects, 'In {n} project', 'In {n} projects') : t('In no project')}</span>;
 }
 
-function Departments({ data, org }: { data: OrgOverviewData; org: string }) {
+function Departments({ data, org, reload }: { data: OrgOverviewData; org: string; reload: () => void }) {
+  const { phone } = useAuth();
+  useDepartmentLink();
   const colour = useDepartmentColour();
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const staff = useOrgStaff(org, reload);
+  const canManage = data.can_manage && !phone;
+
   const all = data.departments.flatMap((d) => d.agents);
   const lead = all.find((a) => a.role === 'chief-of-staff') ?? data.departments.find((d) => LEAD_DEPARTMENTS.includes(d.id))?.agents[0];
   const leadDep = data.departments.find((d) => lead && d.agents.includes(lead));
   const groups = data.departments
     .map((d, i) => ({ d, i, members: d.agents.filter((a) => a !== lead) }))
-    .filter((g) => g.members.length);
+    .filter((g) => g.members.length || g.d.custom);
   return (
     <section aria-label={t('Departments')} className="flex flex-col gap-5">
+      <p className="m-0 text-[13px] text-muted">{t('The agents the projects of this organization can use. Each project adds the ones it needs on its own page.')}</p>
+      {data.can_manage ? <PhoneNote>{t('Add and remove agents from the computer.')}</PhoneNote> : null}
       {lead ? (
         <LeadCard a={lead} colour={colour(leadDep?.id ?? 'leadership', 0)} status={statusOf(lead)} title={t('Organization lead')}>
-          <WorksOn a={lead} org={org} />
+          <InProjects a={lead} />
         </LeadCard>
       ) : null}
       {groups.map(({ d, i, members }) => {
-        const c = colour(d.id, i);
+        const c = colour(d.id, i, d.colour);
         const on = members.filter((a) => a.enabled);
-        const offAll = on.length === 0;
-        // Marketing works per release, and a department with no agent on has nothing to show: both start folded.
-        const folded = offAll || members.every((a) => a.perRelease);
-        const expanded = !folded || open[d.id] === true;
         return (
-          <section key={d.id} aria-label={t(d.name)} className="flex flex-col gap-2.5">
+          <section key={d.id} id={departmentAnchor(d.id)} aria-label={departmentName(d)} className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: c }} />
-              {folded ? (
-                <button type="button" aria-expanded={expanded} onClick={() => setOpen((o) => ({ ...o, [d.id]: !expanded }))} className="flex items-center gap-1.5 border-0 bg-transparent p-0 text-start font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">
-                  {t(d.name)}
-                  <ChevronDown size={14} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
-                </button>
-              ) : (
-                <h2 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{t(d.name)}</h2>
-              )}
+              <DepartmentMark id={d.id} icon={d.icon} colour={c} />
+              <h2 className="m-0 font-sans text-[13px] font-semibold uppercase tracking-[0.05em] text-ink-2">{departmentName(d)}</h2>
               <span className="text-xs text-muted">
                 {t('{on} of {total} on', { on: formatNumber(on.length), total: formatNumber(members.length) })}
-                {offAll ? ` · ${t('off')}` : members.every((a) => a.perRelease) ? ` · ${t('works per release, when you ask')}` : ''}
+                {members.length && members.every((a) => a.perRelease) ? ` · ${t('works per release, when you ask')}` : ''}
               </span>
+              {canManage && members.length ? (
+                <span className="ms-auto">
+                  <DepartmentSwitch d={d} members={members} staff={staff} />
+                </span>
+              ) : null}
             </div>
-            {expanded ? (
-              <AgentGrid count={members.length}>
-                {[...on, ...members.filter((a) => !a.enabled)].map((a) => (
-                  <AgentTile key={a.role} a={a} colour={c} status={statusOf(a)} {...(!a.enabled ? { note: t('Off in the organization') } : {})}>
-                    <WorksOn a={a} org={org} />
-                  </AgentTile>
-                ))}
-              </AgentGrid>
-            ) : null}
+            {members.length ? null : <NoAgents org={org} id={d.id} />}
+            <AgentGrid count={members.length}>
+              {[...on, ...members.filter((a) => !a.enabled)].map((a) => (
+                <AgentTile
+                  key={a.role}
+                  a={a}
+                  colour={c}
+                  status={statusOf(a)}
+                  action={
+                    !canManage ? undefined : a.enabled ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="size-7 flex-none p-0 text-muted hover:text-ochre"
+                        disabled={staff.busy}
+                        aria-label={t('Remove {name} from the organization', { name: a.name })}
+                        title={t('Remove')}
+                        onClick={() => staff.askAgentOff(a)}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 flex-none gap-1 px-2 text-xs"
+                        disabled={staff.busy}
+                        aria-label={t('Add {name} to the organization', { name: a.name })}
+                        onClick={() => staff.addAgent(a)}
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        {t('Add')}
+                      </Button>
+                    )
+                  }
+                >
+                  {a.enabled ? <InProjects a={a} /> : <span className="text-xs text-muted">{t('Off in the organization')}</span>}
+                </AgentTile>
+              ))}
+            </AgentGrid>
           </section>
         );
       })}
+      {staff.dialog}
     </section>
   );
 }
@@ -166,13 +190,14 @@ function stackChips(p: ProjectView): string[] {
 }
 
 function ProjectsCard({ data }: { data: OrgOverviewData }) {
+  const { phone } = useAuth();
   return (
     <Card>
       <CardHeader
         title={t('Projects')}
         note={tp(data.projects.length, '{n} repo', '{n} repos')}
         action={
-          data.can_add_project ? (
+          data.can_add_project && !phone ? (
             <ButtonLink to={paths.addProject(data.id)} size="sm">
               {t('Add project')}
             </ButtonLink>
@@ -191,7 +216,7 @@ function ProjectsCard({ data }: { data: OrgOverviewData }) {
                     {p.id}
                   </Link>
                   <span className="text-[13px] text-muted">
-                    {!p.cloned
+                    {!p.cloned && !p.synced?.devices
                       ? p.registry_status === 'planned'
                         ? t('Planned')
                         : t('Not cloned yet')
@@ -234,7 +259,7 @@ function ProjectsCard({ data }: { data: OrgOverviewData }) {
         <EmptyState
           title={t('No projects yet')}
           action={
-            data.can_add_project ? (
+            data.can_add_project && !phone ? (
               <ButtonLink to={paths.addProject(data.id)} variant="primary" size="sm">
                 {t('Add project')}
               </ButtonLink>
@@ -249,6 +274,7 @@ function ProjectsCard({ data }: { data: OrgOverviewData }) {
 }
 
 function BudgetCard({ data, onEdit }: { data: OrgOverviewData; onEdit: () => void }) {
+  const { phone } = useAuth();
   const limited = data.budget.mode === 'limited';
   const projectLimits = data.projects.filter((p) => p.budget.mode === 'limited');
   return (
@@ -257,7 +283,7 @@ function BudgetCard({ data, onEdit }: { data: OrgOverviewData; onEdit: () => voi
         title={t('Organization budget')}
         note={budgetLabel(data.budget)}
         action={
-          data.can_manage ? (
+          data.can_manage && !phone ? (
             <Button size="sm" onClick={onEdit}>
               {limited ? t('Edit limit') : t('Set a limit')}
             </Button>

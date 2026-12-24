@@ -67,15 +67,22 @@ describe('office serves the dashboard: local mode', () => {
     }
   });
 
-  it('serves page routes without the token (a browser reload works), but the API and the event stream still need it', async () => {
-    for (const p of ['/', '/approvals', '/orgs/northwind/projects/web', '/team', '/profile', '/login', '/no/such/page']) {
+  it('answers every page route with the app and a Content-Security-Policy without the token (a browser reload works), but the API and the event stream still need it', async () => {
+    const pages = ['/', '/approvals', '/communications', '/office', '/orgs/northwind', '/orgs/northwind/projects/web', '/orgs/northwind/projects/web/features/contact-form', '/projects/new', '/team', '/profile', '/login', '/no/such/page'];
+    for (const p of pages) {
       const res = await app.request(`${local}${p}`);
       assert.equal(res.status, 200, p);
+      assert.match(res.headers.get('content-type') ?? '', /^text\/html/, p);
       assert.ok((await res.text()).includes(MARK), p);
       assert.equal(res.headers.get('content-security-policy'), SPA_CSP, p);
       assertSecurityHeaders(res, p);
     }
     assert.equal((await app.request(`${local}/budget`, { method: 'HEAD' })).status, 200, 'HEAD of a page');
+    assert.equal((await app.request(`${local}/budget`, { headers: { 'x-deir-token': token } })).status, 200, 'a page with the token header');
+    assert.ok((await (await app.request(`${local}/orgs/northwind?token=${token}`)).text()).includes(MARK), 'a page with the start link token');
+    assert.match(SPA_CSP, /script-src 'self'(;|$)/);
+    assert.match(SPA_CSP, /frame-ancestors 'none'/);
+    assert.ok(!SPA_CSP.includes('unsafe-inline') && !SPA_CSP.includes('unsafe-eval'));
     for (const p of ['/api/auth/me', '/api/auth/status', '/api/companies', '/api/home', '/api/events', '/api', '/api/']) {
       assert.equal((await app.request(`${local}${p}`)).status, 403, p);
     }
@@ -84,33 +91,14 @@ describe('office serves the dashboard: local mode', () => {
     assert.equal((await app.request(`${local}/approvals`, { method: 'POST' })).status, 403, 'a POST to a page path still needs the token');
   });
 
-  it('answers every page route with the app, with a Content-Security-Policy', async () => {
-    for (const p of ['/', '/approvals', '/communications', '/office', '/orgs/northwind', '/orgs/northwind/projects/web/features/contact-form', '/projects/new', '/team', '/profile', '/no/such/page']) {
-      const res = await app.request(`${local}${p}?token=${token}`);
-      assert.equal(res.status, 200, p);
-      assert.match(res.headers.get('content-type') ?? '', /^text\/html/, p);
-      assert.ok((await res.text()).includes(MARK), p);
-      assert.equal(res.headers.get('content-security-policy'), SPA_CSP, p);
-      assertSecurityHeaders(res, p);
-    }
-    const viaHeader = await app.request(`${local}/budget`, { headers: { 'x-deir-token': token } });
-    assert.equal(viaHeader.status, 200);
-    assert.match(SPA_CSP, /script-src 'self'(;|$)/);
-    assert.match(SPA_CSP, /frame-ancestors 'none'/);
-    assert.ok(!SPA_CSP.includes('unsafe-inline') && !SPA_CSP.includes('unsafe-eval'));
-  });
-
-  it('keeps the API as JSON: unknown API paths are 404, auth status says local', async () => {
+  it('keeps the API as JSON: unknown API paths are 404, auth status says local, writes need the token header', async () => {
     const res = await app.request(`${local}/api/no-such-route`, { headers: { 'x-deir-token': token } });
     assert.equal(res.status, 404);
     assert.ok(!(await res.text()).includes(MARK));
     const status = await app.request(`${local}/api/auth/status`, { headers: { 'x-deir-token': token } });
     assert.deepEqual(await status.json(), { mode: 'local', needsSetup: false });
-  });
-
-  it('writes still need the token header (not the query string)', async () => {
-    const res = await app.request(`${local}/api/companies/northwind/members?token=${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    assert.equal(res.status, 403);
+    const write = await app.request(`${local}/api/companies/northwind/members?token=${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(write.status, 403, 'writes need the token header, not the query string');
   });
 });
 

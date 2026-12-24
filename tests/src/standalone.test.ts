@@ -71,7 +71,7 @@ describe('standalone projects (no organization)', () => {
     assert.ok(decideToolCall({ tool_name: 'Write', tool_input: { file_path: path.join(sb.deirHome, 'workspace', 'projects.yaml'), content: 'x' } }));
   });
 
-  it('moves into an organization with its budget and project members, and back out', () => {
+  it('moves into an organization with its budget and project members, and back out; init refuses to switch organizations', () => {
     const user = createUser({ name: 'Sara', email: 'sara@example.com', password: 'sara-password-1' }, sb.deirHome);
     setProjectMember(null, 'side-tool', user.id, 'admin', sb.deirHome);
     initProject(sb, 'willow');   // creates the northwind organization
@@ -96,12 +96,10 @@ describe('standalone projects (no organization)', () => {
     const list = deir(sb, ['project', 'list', '--json'], { cwd: sb.dir });
     const rows = JSON.parse(list.stdout) as { id: string; org: string | null }[];
     assert.deepEqual(rows.map((x) => [x.org, x.id]).sort(), [[null, 'side-tool'], ['northwind', 'willow-studio']].sort());
-  });
-
-  it('init refuses to switch organizations; that is what project move is for', () => {
-    const r = deir(sb, ['init', '--company', 'northwind', '--no-githooks'], { cwd: repo });
-    assert.equal(r.status, 64);
-    assert.match(r.stderr, /deir project move side-tool --org northwind/);
+    // init never switches organizations; it points at project move.
+    const init = deir(sb, ['init', '--company', 'northwind', '--no-githooks'], { cwd: repo });
+    assert.equal(init.status, 64);
+    assert.match(init.stderr, /deir project move side-tool --org northwind/);
   });
 });
 
@@ -110,7 +108,7 @@ describe('project permissions', () => {
     id: 'u-1', name: 'Mona', workspaceOwner: false, roles, projectRoles,
   });
 
-  it('a standalone project: the workspace owner and explicit project members only', () => {
+  it('a standalone project: the workspace owner and explicit project members only; in an organization: the stronger of the organization role and the project role', () => {
     const owner: Principal = { id: 'o', name: 'Owner', workspaceOwner: true, roles: {} };
     assert.ok(canProject(owner, 'manage_org', null, 'side'));
     assert.ok(!canProject(user({ northwind: 'owner' }), 'read', null, 'side'), 'an organization role does not reach a standalone project');
@@ -119,9 +117,7 @@ describe('project permissions', () => {
     assert.ok(!canProject(viewer, 'decide_approval', null, 'side'));
     assert.ok(canProject(user({}, { '-/side': 'admin' }), 'decide_approval', null, 'side'));
     assert.ok(!canProject(user({}, { '-/side': 'admin' }), 'read', null, 'other'));
-  });
 
-  it('a project of an organization: the stronger of the organization role and the project role', () => {
     assert.ok(canProject(user({ northwind: 'member' }), 'read', 'northwind', 'web'));
     assert.ok(!canProject(user({ northwind: 'viewer' }), 'decide_approval', 'northwind', 'web'));
     const both = user({ northwind: 'viewer' }, { 'northwind/web': 'admin' });
@@ -139,7 +135,7 @@ describe('workspace import: top-level projects', () => {
   });
   after(() => sb.cleanup());
 
-  it('registers top-level projects as standalone, idempotently', () => {
+  it('registers top-level projects as standalone, idempotently, refuses an org on one, and the CLI report lists them', () => {
     const doc = {
       organizations: [{ id: 'sinai-soft', name: 'Sinai Soft', projects: [{ id: 'api', repo: { url: 'https://git.example.com/sinai-soft/api' } }] }],
       projects: [
@@ -155,21 +151,17 @@ describe('workspace import: top-level projects', () => {
     assert.deepEqual(listProjects(null, sb.deirHome).map((p) => p.id).sort(), ['notes', 'portfolio']);
     assert.equal(findProjectEntry(null, 'portfolio', sb.deirHome)?.budget?.monthly_usd, 10);
     assert.deepEqual(importWorkspace(parseWorkspace(doc, sb.dir), sb.deirHome).projects.map((p) => p.change), ['unchanged', 'unchanged', 'unchanged']);
-  });
-
-  it('accepts a file with only top-level projects, and refuses an org on one', () => {
+    // A file with only top-level projects is fine; an org on one, a duplicate, or no list at all is not.
     assert.equal(parseWorkspace({ projects: [{ id: 'solo' }] }).organizations.length, 0);
     assert.throws(() => parseWorkspace({}), /no "organizations" list and no top-level "projects" list/);
     assert.throws(() => parseWorkspace({ projects: [{ id: 'x', org: 'sinai-soft' }] }), /has no organization/);
     assert.throws(() => parseWorkspace({ projects: [{ id: 'x' }, { id: 'x' }] }), /listed twice/);
-  });
-
-  it('the CLI lists standalone projects in its report', () => {
+    // The CLI lists standalone projects in its report.
     const file = path.join(sb.dir, 'ws.yaml');
     fs.writeFileSync(file, 'projects:\n  - id: solo\n    repo: { url: https://git.example.com/me/solo }\n');
-    const r = deir(sb, ['workspace', 'import', file], { cwd: sb.dir });
-    assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /standalone projects \(no organization\):\n  solo \(active\): created, not cloned yet/);
+    const cli = deir(sb, ['workspace', 'import', file], { cwd: sb.dir });
+    assert.equal(cli.status, 0, cli.stderr);
+    assert.match(cli.stdout, /standalone projects \(no organization\):\n  solo \(active\): created, not cloned yet/);
   });
 });
 
@@ -191,16 +183,14 @@ describe('office: /api/projects and /api/workspace', () => {
 
   const local = () => officeApp({ home: sb.deirHome, token });
 
-  it('GET /api/projects lists every project with its organization or null', async () => {
-    const body = (await (await local().request('http://127.0.0.1/api/projects', { headers })).json()) as { projects: { id: string; org: string | null; role: string }[] };
+  it('GET /api/projects lists every project with its organization or null; a standalone one has its own routes, approvals and budget with org null', async () => {
+    const app = local();
+    const body = (await (await app.request('http://127.0.0.1/api/projects', { headers })).json()) as { projects: { id: string; org: string | null; role: string }[] };
     assert.deepEqual(body.projects.map((p) => [p.org, p.id]), [['northwind', 'willow-studio'], [null, 'solo']]);
     assert.ok(body.projects.every((p) => p.role === 'owner'));
-    const only = (await (await local().request('http://127.0.0.1/api/projects?org=none', { headers })).json()) as { projects: { id: string }[] };
+    const only = (await (await app.request('http://127.0.0.1/api/projects?org=none', { headers })).json()) as { projects: { id: string }[] };
     assert.deepEqual(only.projects.map((p) => p.id), ['solo']);
-  });
 
-  it('a standalone project has its own routes, and its approvals show with org null', async () => {
-    const app = local();
     const detail = await app.request('http://127.0.0.1/api/projects/solo', { headers });
     assert.equal(detail.status, 200);
     const d = (await detail.json()) as { org: string | null; project: { company: string | null } };

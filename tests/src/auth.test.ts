@@ -27,14 +27,16 @@ describe('roles', () => {
   const matrix: Record<Role, Action[]> = {
     viewer: ['read'],
     member: ['read', 'request_approval', 'edit_project'],
-    admin: ['read', 'request_approval', 'edit_project', 'decide_approval', 'swap_capability', 'invite_members'],
+    billing: ['read', 'manage_budget'],
+    approver: ['read', 'request_approval', 'edit_project', 'decide_gate'],
+    admin: ['read', 'request_approval', 'edit_project', 'decide_gate', 'decide_approval', 'swap_capability', 'change_sync', 'invite_members', 'see_team_devices'],
     owner: [...ACTIONS],
   };
-  for (const role of ROLES) {
-    it(`${role}: allows exactly ${matrix[role].join(', ')}`, () => {
+  it('each role allows exactly its actions', () => {
+    for (const role of ROLES) {
       for (const action of ACTIONS) assert.equal(roleAllows(role, action), matrix[role].includes(action), `${role} ${action}`);
-    });
-  }
+    }
+  });
 
   it('applies per organization; non-members can do nothing; the workspace owner owns all', () => {
     const p: Principal = { id: 'u-1', name: 'Mona', workspaceOwner: false, roles: { northwind: 'admin', 'sinai-soft': 'viewer' } };
@@ -94,7 +96,7 @@ describe('office modes and permissions', () => {
     return set.split(';')[0] ?? '';
   };
 
-  it('local mode works with the token only, as the workspace owner', async () => {
+  it('local mode works with the token only, as the workspace owner, and refuses to listen beyond this machine', async () => {
     const app = officeApp({ home: sb.deirHome, token });
     const res = await app.request('http://127.0.0.1/api/auth/me', { headers: { 'x-deir-token': token } });
     assert.equal(res.status, 200);
@@ -103,23 +105,17 @@ describe('office modes and permissions', () => {
     assert.equal(me.user.workspaceOwner, true);
     assert.equal((await app.request('http://127.0.0.1/api/auth/me')).status, 403);
     assert.equal((await app.request('http://127.0.0.1/api/companies/northwind/members', { headers: { 'x-deir-token': token } })).status, 200);
-  });
-
-  it('local mode refuses to listen beyond this machine', async () => {
     await assert.rejects(startServer({ home: sb.deirHome, port: 0, host: '0.0.0.0' }), /--mode server/);
   });
 
-  it('server mode refuses the API without a session, and sends pages to setup or login', async () => {
-    const app = server();
+  it('server mode refuses the API without a session and sends pages to setup; setup needs the one-time token, works once, and only while no users exist', async () => {
+    const app = server('setup-token-abcdef0123456789');
     assert.equal((await app.request(`${base}/api/companies`)).status, 401);
     assert.equal((await app.request(`${base}/api/approvals`, { headers: { 'x-deir-token': token } })).status, 401, 'the local token means nothing here');
     const page = await app.request(`${base}/`);
     assert.equal(page.status, 302);
     assert.equal(page.headers.get('location'), '/setup');
-  });
 
-  it('setup needs the one-time token, works once, and only while no users exist', async () => {
-    const app = server('setup-token-abcdef0123456789');
     const form = { name: 'Sam', email: 'owner@example.com', password: 'owner-password-1' };
     assert.equal((await app.request(`${base}/api/auth/setup`, post('/api/auth/setup', { ...form, token: 'wrong' }))).status, 403);
     assert.equal((await app.request(`${base}/api/auth/setup`, post('', { ...form, token: 'setup-token-abcdef0123456789' }, { origin: 'http://evil.example' }))).status, 403, 'Origin check');
@@ -135,7 +131,8 @@ describe('office modes and permissions', () => {
     const fresh = await server('another-setup-token-0123456789').request(`${base}/api/auth/setup`, post('', { ...form, email: 'third@example.com', token: 'another-setup-token-0123456789' }));
     assert.equal(fresh.status, 409, 'setup is closed for good once a user exists');
     // The setup account is the workspace owner and sees everything.
-    const me = (await (await app.request(`${base}/api/auth/me`, { headers: { cookie: cookieOf(ok) } })).json()) as { user: Principal };
+    const me = (await (await app.request(`${base}/api/auth/me`, { headers: { cookie: cookieOf(ok) } })).json()) as { user: Principal; phone: boolean };
+    assert.equal(me.phone, false, 'a browser is not a paired phone');
     assert.equal(me.user.workspaceOwner, true);
   });
 
@@ -221,20 +218,17 @@ describe('CLI and guard for accounts', () => {
   });
   after(() => sb.cleanup());
 
-  it('deir user add, member add and member list work for a human at a terminal', () => {
-    const add = deir(sb, ['user', 'add', '--email', 'sara@example.com', '--name', 'Sara'], { cwd: sb.dir, input: 'sara-password-1\n' });
-    assert.equal(add.status, 0, add.stderr);
-    assert.equal(deir(sb, ['member', 'add', '--org', 'northwind', '--email', 'sara@example.com', '--role', 'admin'], { cwd: sb.dir }).status, 0);
-    const list = JSON.parse(deir(sb, ['member', 'list', '--org', 'northwind', '--json'], { cwd: sb.dir }).stdout) as { members: { email: string; role: string }[] };
-    assert.deepEqual(list.members.map((m) => [m.email, m.role]), [['sara@example.com', 'admin']]);
-    assert.equal(deir(sb, ['member', 'add', '--org', 'northwind', '--email', 'sara@example.com', '--role', 'boss'], { cwd: sb.dir }).status, 64);
-    assert.equal(deir(sb, ['member', 'remove', '--org', 'northwind', '--email', 'sara@example.com'], { cwd: sb.dir }).status, 0);
-  });
-
-  it('refuses inside an agent session', () => {
+  it('deir user add, member add and member list work for a human at a terminal, and refuse inside an agent session', () => {
     const r = deir(sb, ['user', 'add', '--email', 'bot@example.com'], { cwd: sb.dir, input: 'bot-password-123\n', env: { CLAUDECODE: '1' } });
     assert.equal(r.status, 3);
     assert.match(r.stderr, /human at a terminal/);
+    const add = deir(sb, ['user', 'add', '--email', 'sara@example.com', '--name', 'Sara'], { cwd: sb.dir, input: 'sara-password-1\n' });
+    assert.equal(add.status, 0, add.stderr);
+    assert.equal(deir(sb, ['member', 'add', '--org', 'northwind', '--email', 'sara@example.com', '--role', 'approver'], { cwd: sb.dir }).status, 0);
+    const list = JSON.parse(deir(sb, ['member', 'list', '--org', 'northwind', '--json'], { cwd: sb.dir }).stdout) as { members: { email: string; role: string }[] };
+    assert.deepEqual(list.members.map((m) => [m.email, m.role]), [['sara@example.com', 'approver']]);
+    assert.equal(deir(sb, ['member', 'add', '--org', 'northwind', '--email', 'sara@example.com', '--role', 'boss'], { cwd: sb.dir }).status, 64);
+    assert.equal(deir(sb, ['member', 'remove', '--org', 'northwind', '--email', 'sara@example.com'], { cwd: sb.dir }).status, 0);
   });
 
   it('the guard blocks agents running deir user/member or touching DEIR_HOME/auth', () => {

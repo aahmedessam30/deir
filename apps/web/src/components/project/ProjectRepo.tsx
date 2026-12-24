@@ -6,12 +6,12 @@ import { workApi, type FlowMode, type ProjectOverview } from '../work/api';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardHeader } from '../ui/card';
-import { FormMessage } from '../ui/input';
+import { toast } from '../../lib/toast';
+import { useAuth } from '../../auth/AuthProvider';
+import { PhoneNote } from '../PhoneNote';
 import { errorMessage } from '../../lib/api';
 import { relativeTime } from '../../lib/format';
 import { t, tp } from '../../lib/i18n';
-
-type Msg = { kind: 'error' | 'success'; text: string } | null;
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -89,16 +89,15 @@ function modeLabel(mode: string): string {
 
 export function FlowsCard({ data, org, project, reload }: { data: ProjectOverview; org: string | null; project: string; reload: () => void }) {
   const flows = data.repo_skills?.flows ?? [];
+  const { phone } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<Msg>(null);
   if (!flows.length) return null;
   async function choose(flow: 'feature' | 'fix', mode: FlowMode) {
     setBusy(`${flow}:${mode}`);
-    setMsg(null);
     try {
       await workApi.setFlow(org, project, flow, mode);
       const label = modeLabel(mode);
-      setMsg({
+      toast({
         kind: 'success',
         text:
           flow === 'feature'
@@ -107,7 +106,7 @@ export function FlowsCard({ data, org, project, reload }: { data: ProjectOvervie
       });
       reload();
     } catch (e) {
-      setMsg({ kind: 'error', text: errorMessage(e) });
+      toast({ kind: 'error', text: errorMessage(e) });
     } finally {
       setBusy(null);
     }
@@ -115,6 +114,7 @@ export function FlowsCard({ data, org, project, reload }: { data: ProjectOvervie
   return (
     <Card>
       <CardHeader title={t('Flows')} note={t('This repo has its own flows. The agents follow one per kind of work, never two: you choose.')} />
+      {data.can.manage ? <PhoneNote>{t('Choose the flows from the computer.')}</PhoneNote> : null}
       {flows.map((f) => (
         <section key={f.flow} className="flex flex-col gap-2.5 border-t border-line pt-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -142,7 +142,7 @@ export function FlowsCard({ data, org, project, reload }: { data: ProjectOvervie
             </div>
           </div>
           <p className="m-0 text-[13px] text-muted">{f.reason}</p>
-          {data.can.manage_budget ? (
+          {data.can.manage && !phone ? (
             <div className="flex flex-wrap gap-2" role="group" aria-label={f.flow === 'feature' ? t('Choose the feature flow') : t('Choose the issue flow')}>
               {MODES.map((m) => (
                 <Button
@@ -162,7 +162,6 @@ export function FlowsCard({ data, org, project, reload }: { data: ProjectOvervie
           ) : null}
         </section>
       ))}
-      {msg ? <FormMessage kind={msg.kind}>{msg.text}</FormMessage> : null}
     </Card>
   );
 }

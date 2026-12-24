@@ -55,8 +55,8 @@ A project does not have to belong to an organization. A standalone project lives
   Set it with `deir budget set limited --monthly 20 --project side-notes` (no `--org`), or
   `PUT /api/projects/side-notes/budget`.
 - **Who can reach it**: the workspace owner, and people given a role on that project. Project
-  membership works for any project and uses the same roles (owner, admin, member, viewer): on a project
-  of an organization, the stronger of a person's organization role and project role counts; on a
+  membership works for any project and uses the same roles (owner, admin, approver, billing, member, viewer): on a project
+  of an organization, whatever either the organization role or the project role allows counts; on a
   standalone project, only the project role. `deir member add --project side-notes --email sara@example.com --role admin`
   (add `--org <id>` for a project of an organization), or `GET|POST /api/projects/<id>/members` and
   `DELETE /api/projects/<id>/members/<userId>` (the same under `/api/companies/<org>/projects/<id>/`).
@@ -140,7 +140,67 @@ repo's tools, branches and PR rules). The agents follow that one only. The fix l
 **Who works here.** `deir staff` lists it. Departments that work per release (marketing: a lead, Hapi, and
 six specialists) stay off in a project until you switch them on: `deir staff enable marketing`, the project
 page's Staffing card, or tell Horus in chat ("شغّل الماركتنج على المشروع ده", "enable marketing"). Roles:
-`deir staff add|remove <role>`. A backend with Firebase (or any database) never brings in the mobile builder.
+`deir staff add|remove <role>`, in marketing too: remove the ones you do not need, or add one while the team is
+off. The organization page says which agents its projects can use: owners switch a department or one agent on or
+off there, and an agent that is off there is off in every project (each keeps its own list for when it is back). With no lead on, Horus writes the brief for the specialists. A backend with Firebase (or any database) never brings in the mobile builder.
+
+**Your own departments.** The Team page (sidebar) lists every department of an organization with its agents. Owners
+and admins add a department there: a name in English and in Arabic, a colour and an icon. It shows on the
+organization and project pages at once, and has its own room in the office, closed until an agent of it works on
+the project. A department that is off in the organization has a **Switch on** button there, and one that is on has a
+switch, the same as on the organization page. A department of your own can be changed any time, and removed once no agent is in it. They are kept in
+`DEIR_HOME/companies/<org>/departments.yaml`, which agents cannot write.
+
+**Custom agents.** Add your own agents next to the built-in ones, for one organization (or, with `--none`, for
+the standalone projects). An agent file is Markdown with YAML frontmatter, close to a Claude Code subagent file;
+`deir agent format` prints the format:
+
+```
+---
+role: data-analyst            # required; lowercase id, not a built-in role
+name: Willow                  # required; the file is .claude/agents/willow.md
+description: "Reads the product data and writes a short analysis."   # required, one line
+department: product           # required; the id of a department of the organization
+tier: sonnet                  # optional; opus | sonnet | haiku
+tools: [Read, Grep, Glob, Write]   # optional; the only tools it may use (empty: every tool)
+disallowed_tools: [WebFetch]  # optional; tools it may never use
+permission_mode: plan         # optional; default | plan (modes that skip your questions are refused)
+capabilities: [research]      # optional; its skills come from these
+writes: [analysis.md]         # optional; the files it writes in a feature folder
+---
+You are {{name}}, the data analyst at {{company}}, working on {{project}}. ...
+```
+
+`deir agent add --file willow.md` (or `--stdin`, for text pasted from a chat app) checks the file, names every
+problem, keeps it in `DEIR_HOME/companies/<org>/agents/<role>.md` and renders the organization's projects again.
+`deir agent copy code-reviewer second-reviewer --name Nut` starts a new agent from an existing one;
+`deir agent show <role>` prints a file to edit, and `deir agent add --file <f> --replace` saves the change.
+`deir agent list` and `deir agent remove <role>` complete it; with no `--org`, the organization of the project in
+the folder.
+
+On the Team page, **Add an agent** (owners and admins only) offers four ways: step by step, copy an agent, upload a file
+or paste its text. Step by step needs no knowledge of the format. It asks what the agent should do, its name and
+department, what it reads, gives back and never does, what it may do (write files, search the web, run commands), and
+the AI tool and model. Every way ends on a summary in plain words, where you change anything before it is added.
+
+- **Who writes the instructions.** The chosen AI tool writes them from your answers, or, with **Without AI**, a
+  ready template does. The AI way runs the tool on your computer: it sends your answers to it and uses a little of your plan. It
+  writes the instructions only; what the agent may do comes from your own ticks. When the tool is missing, signed out
+  or too slow, the window says so and your answers stay. A Deir server never runs it: there, the template writes them.
+- **AI tools.** Claude Code runs agents today. The list also names the tools to come, and which of them are on your
+  computer. The tools, their models and the descriptions are in `packages/core/data/ai-tools.yaml`.
+- **The organization's default.** Tick **Use this tool and model by default in this organization** and the next new agent
+  starts with them (`agent_default` in the organization's `company.yaml`).
+
+The department comes from the list, or is made there with **New department**. An agent saved before departments were asked for keeps working, in a group of its own at the
+end of the Team page, until you choose one.
+
+A custom agent works like a built-in one: `deir sync` renders it, its skills come from its capabilities under the
+same rules (at most three preloaded, reviewed skills only), and the guard applies to it. A project with its own
+staff list gets it once you add it there: `deir staff add data-analyst`. Only people add, copy, change or remove
+custom agents: the CLI refuses agent sessions, and the guard refuses agents `deir agent add|copy|remove` and
+the files under `agents/`. A file that fails the checks (after a hand edit, say) is left out and listed by
+`deir agent list`; the built-in agents keep working.
 
 **Keep Deir out of a team's git.** `deir sync --git-exclude` lists `.deir/` and every file Deir made that git
 does not track in `.git/info/exclude` (local to the clone, never committed, never .gitignore) and keeps the

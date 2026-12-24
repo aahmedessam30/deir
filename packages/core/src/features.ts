@@ -7,10 +7,10 @@ import { homeDb, projectKey, type Database } from './db/database.js';
 import { importOnce } from './db/legacy-import.js';
 import { deirHome, projectPaths } from './paths.js';
 import { ensureDir, nowIso, readJson, slugify, writeText } from './util/fs.js';
-import { asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
+import { asArray, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { eventStore } from './events.js';
 import { setActiveFeature } from './project.js';
-import type { AgentProgress, FeatureStatus, GateState, Layer, WorkKind } from './types.js';
+import type { AcVerdict, AgentProgress, FeatureStatus, GateState, Layer, RunState, WorkKind } from './types.js';
 import { LAYERS, WORK_KINDS } from './types.js';
 
 const GATE_STATES: readonly GateState[] = ['pending', 'approved', 'rejected', 'pass', 'fail'];
@@ -51,7 +51,58 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if (release) s.release = release;
   const preview = optString(r.preview_url);
   if (preview && /^https?:\/\//.test(preview)) s.preview_url = preview;
+  const pause = optString(r.pause_after);
+  if (pause) s.pause_after = pause;
+  if (isRecord(r.run)) s.run = parseRun(r.run);
   return s;
+}
+
+/** The runner's record of an item, read leniently (fields of the wrong shape are dropped). */
+function parseRun(r: Record<string, unknown>): RunState {
+  const strings = (v: unknown): Record<string, string> =>
+    Object.fromEntries(Object.entries(asRecord(v)).filter(([, x]) => typeof x === 'string')) as Record<string, string>;
+  const red: RunState['red'] = {};
+  for (const [id, v] of Object.entries(asRecord(r.red))) {
+    const x = asRecord(v);
+    red[id] = { suite: asString(x.suite), command: asString(x.command), result: asString(x.result), at: asString(x.at) };
+  }
+  const reviews: RunState['reviews'] = {};
+  for (const [role, v] of Object.entries(asRecord(r.reviews))) {
+    const x = asRecord(v);
+    const verdicts: Record<string, AcVerdict> = {};
+    for (const [id, vv] of Object.entries(asRecord(x.verdicts))) {
+      const y = asRecord(vv);
+      if (y.verdict === 'PASS' || y.verdict === 'FAIL') verdicts[id] = { verdict: y.verdict, reason: asString(y.reason) };
+    }
+    reviews[role] = { round: Number(x.round) || 0, hash: asString(x.hash), verdicts };
+  }
+  const run: RunState = {
+    tests: strings(r.tests),
+    red,
+    edits: asArray(r.edits).map((e) => {
+      const x = asRecord(e);
+      return { file: asString(x.file), hash: asString(x.hash), reason: asString(x.reason), by: asString(x.by), at: asString(x.at) };
+    }),
+    reviews,
+    rounds: asArray(r.rounds).map((e) => {
+      const x = asRecord(e);
+      return {
+        round: Number(x.round) || 0,
+        result: x.result === 'PASS' ? 'PASS' : 'FAIL',
+        fails: asArray(x.fails).map((f) => {
+          const y = asRecord(f);
+          return { ac: asString(y.ac), by: asString(y.by), reason: asString(y.reason) };
+        }),
+        at: asString(x.at),
+      };
+    }),
+    fixing: r.fixing === true,
+    limit: Number(r.limit) > 0 ? Number(r.limit) : 3,
+  };
+  const started = optString(r.build_started_at);
+  if (started) run.build_started_at = started;
+  if (isRecord(r.stopped)) run.stopped = { at: asString(r.stopped.at), reason: asString(r.stopped.reason) };
+  return run;
 }
 
 /** The database and key of a project's features, with the old status.json files imported once. */

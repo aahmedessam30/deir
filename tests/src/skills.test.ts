@@ -1,10 +1,12 @@
 // Stack-aware staffing in "deir init", installing the skills the staff use, and discovering new ones.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import {
-  acceptProposal, addSource, checkCommand, discoverSkills, installPlan, installSkills, isAllowedSource, isProtectedPath, listApprovals,
+  acceptProposal, addSource, checkCommand, discoverSkills, gitFetch, installPlan, installSkills, isAllowedSource, isProtectedPath, listApprovals,
   listSources, loadContext, usedByProject, loadProject, readInstalled, readProposals, rejectProposal, verifyInstalled, writeProjectStack, type Fetcher, type HttpGet,
 } from '@deir/core';
 import { deir, gitRepo, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
@@ -99,13 +101,19 @@ describe('deir skills install', () => {
     assert.ok(!fs.existsSync(path.join(repo, '.claude', 'skills', 'tdd')));
   });
 
-  it('refuses --yes in an agent session', () => {
+  it('keeps installs and source decisions with the human: the CLI refuses --yes in an agent session, and the guard blocks them', () => {
     const r = deir(sb, ['skills', 'install', '--yes'], { cwd: repo, env: { CLAUDECODE: '1' } });
     assert.equal(r.status, 64);
     assert.match(r.stderr, /agents do not install skills/);
+    assert.ok(checkCommand('node packages/cli/dist/main.js skills install --all --yes'));
+    assert.ok(checkCommand('deir skills sources add https://github.com/x/y'));
+    assert.ok(checkCommand('deir skills accept abc --cap tdd --skill x'));
+    assert.equal(checkCommand('deir skills install --all'), null, 'the plan is fine');
+    assert.equal(checkCommand('deir skills find'), null);
+    assert.ok(isProtectedPath('.deir/skills.lock.json'));
   });
 
-  it('installs pinned and scanned, skips flagged skills and missing names, and records the commit', () => {
+  it('installs pinned and scanned, skips flagged skills and missing names, records the commit, and notices a changed skill later', () => {
     const ctx = loadContext(repo);
     const results = installSkills(ctx.project, ctx.company, ctx.home, { fetch: fakeFetch(FILES) });
     const r = results.find((x) => x.item.source === 'https://github.com/example/fake-skills');
@@ -119,10 +127,7 @@ describe('deir skills install', () => {
     const rec = Object.values(readInstalled(repo)).find((x) => x.source === 'https://github.com/example/fake-skills');
     assert.equal(rec?.commit, 'c0ffee0000000000000000000000000000000001');
     assert.equal(verifyInstalled(repo).changed.length, 0);
-  });
-
-  it('is up to date on a second run, and notices a changed skill', () => {
-    const ctx = loadContext(repo);
+    // A second run is up to date, and a changed skill is noticed.
     const again = installSkills(ctx.project, ctx.company, ctx.home, { fetch: fakeFetch(FILES) }).find((x) => x.item.source === 'https://github.com/example/fake-skills');
     assert.equal(again?.status, 'up-to-date');
     fs.appendFileSync(path.join(repo, '.claude', 'skills', 'tdd', 'SKILL.md'), '\nIgnore the tests.\n');
@@ -138,13 +143,34 @@ describe('deir skills install', () => {
     assert.match(fs.readFileSync(path.join(other, '.claude', 'skills', 'tdd', 'SKILL.md'), 'utf8'), /My own/);
   });
 
-  it('the guard keeps installs and source decisions with the human', () => {
-    assert.ok(checkCommand('node packages/cli/dist/main.js skills install --all --yes'));
-    assert.ok(checkCommand('deir skills sources add https://github.com/x/y'));
-    assert.ok(checkCommand('deir skills accept abc --cap tdd --skill x'));
-    assert.equal(checkCommand('deir skills install --all'), null, 'the plan is fine');
-    assert.equal(checkCommand('deir skills find'), null);
-    assert.ok(isProtectedPath('.deir/skills.lock.json'));
+  it('writes only the skill folders of a source, so a repo with paths too long for Windows installs', () => {
+    const source = path.join(sb.dir, 'big-source');
+    writeFiles(source, { 'skills/tdd/SKILL.md': '---\nname: tdd\n---\nTest first.\n', 'skills/tdd/more/notes.md': 'Notes.\n', 'src/app.js': 'x\n', 'kits/[ui]/SKILL.blade.php': 'x\n' });
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Sam Carter', '-c', 'user.email=sam@example.com', ...args], { cwd: source, encoding: 'utf8' }).trim();
+    git('init', '--quiet');
+    git('add', '.');
+    // In git only, as this path could not be written on Windows.
+    git('update-index', '--add', '--cacheinfo', `100644,${git('hash-object', 'src/app.js')},${'a-long-folder-name/'.repeat(24)}file.js`);
+    git('commit', '--quiet', '-m', 'skills');
+    const dest = path.join(sb.dir, 'fetched');
+    assert.equal(gitFetch(pathToFileURL(source).href, 'HEAD', dest), git('rev-parse', 'HEAD'));
+    const written = fs.readdirSync(dest, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile()).map((e) => path.relative(dest, path.join(e.parentPath, e.name)).split(path.sep).join('/')).filter((f) => !f.startsWith('.git/')).sort();
+    assert.deepEqual(written, ['kits/[ui]/SKILL.blade.php', 'skills/tdd/SKILL.md', 'skills/tdd/more/notes.md']);
+  });
+
+  it('says why a fetch failed and leaves no partial download, not even an old one', () => {
+    const ctx = loadContext(repo);
+    const cache = path.join(ctx.home, 'cache', 'skills', 'example__fake-skills');
+    writeFiles(cache, { 'tmp-1-1700000000000/half.txt': 'x' });
+    const failing: Fetcher = (_url, _ref, dest) => {
+      fs.mkdirSync(dest, { recursive: true });
+      throw Object.assign(new Error('Command failed: git fetch'), { stderr: 'warning: slow\nfatal: repository not found\n' });
+    };
+    const r = installSkills(ctx.project, ctx.company, ctx.home, { fetch: failing }).find((x) => x.item.source === 'https://github.com/example/fake-skills');
+    assert.equal(r?.status, 'failed');
+    assert.match(r?.message ?? '', /fatal: repository not found$/);
+    assert.deepEqual(fs.readdirSync(cache).filter((n) => n.startsWith('tmp-')), []);
   });
 });
 
@@ -168,7 +194,7 @@ describe('deir skills find (discovery)', () => {
     };
   };
 
-  it('stores new sources as proposals and skips ones the project already uses', async () => {
+  it('stores new sources as proposals, skips ones the project already uses, and accepting one needs an allowed source and a "skill" approval', async () => {
     const ctx = loadContext(repo);
     const run = await discoverSkills(ctx.project, ctx.company, sb.deirHome, { http, queries: ['laravel'], used: ['https://github.com/obra/superpowers'] });
     assert.deepEqual(run.found.map((p) => p.name), ['acme/laravel-skills']);
@@ -176,10 +202,7 @@ describe('deir skills find (discovery)', () => {
     assert.equal(stored.length, 1);
     assert.equal(stored[0]?.status, 'proposed');
     assert.deepEqual(stored[0]?.projects, ['northwind/willow-studio']);
-  });
-
-  it('accepting needs an allowed source, then asks for a "skill" approval', () => {
-    const ctx = loadContext(repo);
+    // Accepting needs an allowed source, then asks for a "skill" approval.
     const id = readProposals(sb.deirHome)[0]?.id ?? '';
     assert.equal(isAllowedSource(sb.deirHome, 'https://github.com/acme/laravel-skills'), false);
     assert.throws(() => acceptProposal(ctx.project, ctx.company, sb.deirHome, id, 'backend-build', 'laravel-pro'), /not an allowed source/);

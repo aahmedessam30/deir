@@ -47,16 +47,14 @@ function routeApp(home: string, who: () => Principal | null): OfficeTestApp {
 
 describe('office state from events', () => {
   const at = (minAgo: number, now: number) => new Date(now - minAgo * 60_000).toISOString();
-  it('reads who an event makes busy, done, blocked or failed', () => {
+  it('reads who an event makes busy, done, blocked or failed; fresh news counts, old news fades to idle, approvals win, disabled agents are off', () => {
     assert.deepEqual(statusesOf({ at: '', type: 'handoff', actor: 'architect', data: { from: 'architect', to: 'backend-builder', status: 'done' } }), [['architect', 'done'], ['backend-builder', 'working']]);
     assert.deepEqual(statusesOf({ at: '', type: 'handoff', data: { from: 'qa-tester', to: 'human', status: 'blocked' } }), [['qa-tester', 'blocked']]);
     assert.deepEqual(statusesOf({ at: '', type: 'file.write', actor: 'backend-builder' }), [['backend-builder', 'working']]);
     assert.deepEqual(statusesOf({ at: '', type: 'gate.result', actor: 'qa-tester', data: { ok: false } }), [['qa-tester', 'failed']]);
     assert.deepEqual(statusesOf({ at: '', type: 'release.marketing_requested' }), [['marketer', 'working']]);
     assert.deepEqual(statusesOf({ at: '', type: 'release.created' }), []);
-  });
-
-  it('fresh news counts, old news fades to idle; approvals win; disabled agents are off', () => {
+    // Fresh news counts, old news fades to idle; approvals win; disabled agents are off.
     const now = Date.parse('2026-12-19T12:00:00Z');
     const agents = ['a', 'b', 'c', 'd', 'e', 'f'].map((role) => ({ role, enabled: role !== 'f' }));
     const events: DeirEvent[] = [
@@ -107,24 +105,21 @@ describe('GET /api/office', () => {
 
   const get = async (app: { request: (u: string, init?: RequestInit) => Response | Promise<Response> }, q: string) => app.request(`${base}/api/office${q}`);
 
-  it('needs a project and finds it', async () => {
+  it('needs a project and finds it; a fresh project: the departments present, everybody idle, Operations off, the feed has the setup events', async () => {
     const app = routeApp(sb.deirHome, () => localPrincipal());
     assert.equal((await get(app, '')).status, 400);
     assert.equal((await get(app, '?org=northwind&project=nope')).status, 404);
     assert.equal((await get(app, '?project=willow-studio')).status, 404, 'not a standalone project');
-  });
-
-  it('a fresh project: the departments present, everybody idle, Operations off, the feed has the setup events', async () => {
-    const app = routeApp(sb.deirHome, () => localPrincipal());
     const res = await get(app, '?org=northwind&project=willow-studio');
     assert.equal(res.status, 200);
     const o = (await res.json()) as OfficeJson;
     assert.equal(o.org, 'northwind');
     assert.equal(o.company?.id, 'northwind');
     assert.equal(o.cloned, true);
-    assert.deepEqual(o.departments.map((d) => d.id), ['leadership', 'product', 'design', 'engineering', 'marketing', 'operations']);
+    assert.deepEqual(o.departments.map((d) => d.id), ['leadership', 'product', 'design', 'engineering', 'quality', 'marketing', 'operations']);
+    assert.deepEqual(o.departments.find((d) => d.id === 'quality')?.agents.map((a) => a.id), ['qa-tester', 'security-reviewer', 'devops']);
     const agents = o.departments.flatMap((d) => d.agents);
-    assert.equal(agents.length, 23);
+    assert.equal(agents.length, 24);
     const by = Object.fromEntries(agents.map((a) => [a.id, a]));
     assert.equal(by['code-reviewer']?.name, 'Maat');
     assert.equal(by['code-reviewer']?.role, 'Code reviewer');
@@ -242,12 +237,12 @@ describe('GET /api/office', () => {
     assert.equal(res.status, 201, await res.text());
     const o = (await (await get(routeApp(sb.deirHome, () => localPrincipal()), '?org=northwind&project=northwind-web')).json()) as OfficeJson;
     assert.equal(o.cloned, false);
-    assert.equal(o.departments.flatMap((d) => d.agents).length, 23);
+    assert.equal(o.departments.flatMap((d) => d.agents).length, 24);
     assert.ok(o.departments.flatMap((d) => d.agents).every((a) => a.status === 'idle' || a.status === 'off'));
     assert.deepEqual(o.recent, []);
   });
 
-  it('the office app serves it (local mode: token required)', async () => {
+  it('the office app serves it in local mode with the token, and refuses it without', async () => {
     const token = 'office-token-0123456789';
     const app = officeApp({ home: sb.deirHome, token });
     const res = await app.request(`${base}/api/office?org=northwind&project=willow-studio`, { headers: { 'x-deir-token': token } });

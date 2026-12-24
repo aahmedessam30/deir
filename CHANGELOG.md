@@ -6,6 +6,141 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+## 0.2.0 - 2026-12-24
+
+After updating, open the dashboard's Updates page (or run `deir sync --all`) to bring the agent files of your projects
+up to date. Node.js 24 or newer is required.
+
+### Added
+
+- **A Team page, and departments of your own.** The sidebar's Team page lists every department of an organization
+  with its agents. Owners and admins add a department (English and Arabic names, a colour and an icon, each
+  from a wide choice), switch a whole department on or off for the organization, and add custom
+  agents to any department. A new department shows on the organization and project pages and has its own room in
+  the office. A custom agent now needs a department; it has a small "custom" label, and any project can add it from
+  its own page. In server mode, the page with the people of an organization is now called Members.
+- **Add an agent without knowing the file format.** The window opens with four clear ways: step by step, copy an agent,
+  upload a file (drop it there or choose it) or paste its text. Step by step asks five short questions, and your AI
+  tool writes the instructions from the answers, or a ready template does, without AI. What the agent may do comes only
+  from what you tick. You choose the AI tool from a searchable list, then its model, and can keep both as the
+  organization's default. Every way ends on a summary in plain words before anything is added.
+- **Find an organization fast, however many you have.** The Team and Members pages have an organization switcher at the
+  end of the title's row: it shows the organization's name and agent count, and opens a list with a search box and the
+  organizations you opened last on top. The sidebar lists the five you opened last, with "Show all" for the rest. Add
+  project uses the same list.
+- **See which projects are behind, and update them together.** After Deir itself is updated, Home shows an Updates card
+  with how many projects have out-of-date agent files and how many are missing skills. Its page lists them by
+  organization, with a search and an organization filter, and says what would change in each. Pick some or all, then
+  update their agents: Deir copies the files it changes to `DEIR_HOME/backups/updates/` first, and names the projects
+  where an open session should be reopened. Installing the missing skills is a separate button that shows every source
+  and asks first. Owners and admins, at the computer; a phone shows the counts. In a terminal: `deir sync --all`,
+  `deir sync --org <id>`, and `--dry-run` to only look.
+- **Choose an organization's agents on its page.** Owners switch a department (Operations, say) or one agent on or
+  off for every project there; an agent that is off in the organization is off in all its projects, and each
+  project keeps its own choice for when it is back. Each agent shows how many projects it is in. On a project page,
+  a department that is off in the organization is one line with a link there.
+- **Nothing of your machine goes in git.** Agent files and skills call the CLI `deir` instead of the full node
+  and script paths of your laptop, so a team can commit `.claude/`. A new pre-commit hook, and
+  `deir privacy check [--all]`, refuse a commit that adds `.claude/settings.local.json`, `.deir/local.yaml` or the
+  hook scripts, or that names your home folder, the clone's own path, `DEIR_HOME` or the Deir install.
+- `.deir/local.yaml` holds the settings of one machine. `heavy_lock` moved there from `.deir/project.yaml`
+  (the old place is still read, and the next save moves it).
+- `deir sync` keeps `.claude/settings.local.json` out of git in every clone when no rule of the repo ignores it.
+- Numbered acceptance criteria: spec.md (plan.md in the fix lane) lists each one as `- AC-1: <text>`, numbered from
+  AC-1. `deir ac check` checks the format (exit 1 on a gap, a duplicate or a malformed line), `deir ac list` and
+  `deir ac status` show them. `deir evidence add ... --ac AC-1,AC-2` records a test evidence row in qa.md tagged with
+  the criteria it proves. The Definition of Done fails while a criterion has no passing tagged row
+  ("AC-2 has no passing test") or a failing one. The full lane requires criteria (`dod: { acceptance: required }`),
+  and features already in progress follow the rule too: with none, the Definition of Done says to add `- AC-1: <text>`
+  lines to spec.md, `deir ac check` and the G1/G2 request say it earlier, and no builder can start on the feature. On
+  the other lanes a spec with no criteria is checked as before. The product manager, architect, QA and builders are told to write and tag them.
+- The runner: for an item whose spec has numbered criteria (in a project with a test framework), Deir drives the
+  work from the plan to the merge as a loop and refuses handoffs that break it. QA writes a failing test per
+  criterion before the build and records the files (`deir run tests`, hashed) and the failing runs
+  (`deir evidence add --stage red`); the builders cannot start until every criterion has one. The handoff to review
+  is refused while a criterion is not green or a test file QA wrote changed with no reason (`deir run edit`). The code
+  reviewer and QA give PASS or FAIL per criterion (`- AC-2: FAIL: <reason>`); a FAIL goes straight back to the
+  builders, and after 3 failed rounds the runner stops and waits for you (`deir run resume`, yours only).
+  `deir run next` tells the chief of staff which agent goes next and why; `deir run status` shows each criterion.
+  The Definition of Done asks for the passed round. Features already in progress follow the runner too: `deir run next`
+  names the criteria that need a failing run first. The agents are told their part.
+- **Custom agents.** Add your own agents to an organization from an agent file (Markdown with frontmatter: role,
+  name, description, department, model tier, tools, disallowed tools, permission mode, capabilities). `deir agent
+  add --file <f> | --stdin`, `deir agent copy <existing> <role> --name <Name>`, `deir agent list|show|remove`, and
+  the Team page's Custom agents card (owners and admins).
+  They render, pick skills and are guarded like the built-in agents. Only people create or change them: the CLI
+  and the guard refuse agents.
+- **Pages for synced projects on a server.** A project on a server shows what the linked laptops sent:
+  its page (features by stage, approvals, spend, activity, and who synced it and when), each feature's flow, the Office floor and feed, and the sessions board with cost per session. Read
+  only, with the organization's roles: only admins and owners approve or reject. When the server has its own
+  clone too, the laptops' data is still what is shown, never mixed with the clone, and the project page and
+  the sessions board say so. A project no laptop has synced keeps showing the server's clone.
+- The sessions board on a server shows each linked laptop's heavy lock, read only: who holds it, since when and
+  how many wait. A laptop never sends the command, and only sends the lock to servers that say they accept it.
+- A linked laptop also sends each feature's agent states and gate states (never the notes), to servers that
+  say they accept them; older servers get what they got before.
+- `deir feature pause --after <step>` stops the work after a step until you approve its gate or run
+  `deir feature resume` (yours only). Horus records it when you ask him to stop after a step.
+- **Two more roles: approver and billing.** An approver decides the gates (G1, G2 and the design gate GD) and
+  works on projects, but decides no budget raise, skill or release, and does not invite people or swap
+  skills. Billing reads and sets budgets, nothing else. Both work for organizations and single projects, in
+  invites, `deir member add --role` and the Members page, whose Roles card now shows the office's own rule table. Stored roles keep working.
+
+### Changed
+
+- The project page has no switch for the whole Marketing team: its agents are added and removed like any other.
+  A closed room on the Office floor opens that department there, instead of switching the whole team on.
+- Organization cards on the home page have one height and their projects scroll inside; with five organizations or
+  more, a search shows above them. The skills list scrolls inside its card.
+- **Engineering is two departments.** Engineering keeps the architect, the builders, the code reviewer and the tech
+  writer; the new Quality & Operations has the QA tester, the security reviewer and devops. The team page, the office
+  floor and the agents' roster show both. Every organization gets this with the update; names, models and who is on a
+  project stay as they were, and a project that had switched Engineering on or off keeps that choice for both.
+- Only owners approve budget raises. Admins could before; they still decide every other approval.
+- A project role adds to the organization role: whatever either allows counts on that project.
+- **Design before code.** Every change people can see, however small, goes through a design step and its
+  critique before a UI builder starts. Khepri, a new UI and UX designer (role `ui-designer`), writes `design.md`
+  with filled Layouts (desktop and phone per section), Type scale, Spacing, Colour, Components and states, Motion
+  and RTL and Arabic text sections, plus at least one desktop and one phone mockup in the feature's `design/`
+  folder (Figma frames exported, or static PNG, SVG or HTML mockups). Bastet reviews it against stated principles
+  and ends `design-review.md` with a verdict. `deir handoff` refuses a handoff to a UI builder (frontend,
+  mobile, desktop, game) until all of that exists, and the Definition of Done checks it too. `deir gate --design`
+  shows what is missing.
+- The design holds only the build of the UI: the architect plans beside the designer, and the backend builder
+  works on the API once the plan allows it. Until the design is ready, the guard refuses the backend builder's
+  file edits to pages, components, templates and styles (`design.ui_files` in `packages/core/data/dod.yaml`).
+- A new gate, **GD**, for your approval of the design of a new page or section (full and design lanes, and a
+  large fix or fast item). Horus requests it like G1 (`deir approval request --kind GD`) and you approve it in
+  chat ("approve the design", "موافق على التصميم"). A small fix skips GD, not the design steps. It holds the UI builders,
+  not the plan or the backend.
+- The fix and fast lanes have design and design review steps for an item that touches UI (`--affects` names
+  frontend, mobile, desktop or game, or no `--affects` on a project with UI).
+- Hathor is now the brand and visual identity designer (role `visual-identity`, on request, writes `brand.md`)
+  and no longer designs pages; Khepri holds `ui-designer`. The design critic's card lists the principles it
+  reviews against and ends with a PASS or FAIL verdict. A roster override in `roster.yaml` keyed by
+  `ui-designer` now applies to Khepri.
+- Deir needs Node.js 24 or newer, and is tested on Node 24 and 26. Node 22 is no longer supported.
+
+### Fixed
+
+- Saving twice in a row from a window (two agents, say) no longer ends in "Something went wrong on this page".
+- **Skills from very large repositories install.** Deir wrote a source's whole repository to disk to copy a few skill
+  folders out of it, which failed on Windows when the repository had very long paths (vercel/next.js). It now writes
+  only the skill folders. A failed install no longer leaves its partial download behind, and says why it failed.
+- **Marketing agents come and go one by one.** Switching Marketing on brought in all seven, with no way to take one
+  out. Each now has Remove and Add on the project page (`deir staff remove|add <role>`), so a project can keep only
+  the content writer and the SEO specialist. With no marketing lead on, Horus writes their brief. The Marketing
+  section on the project and organization pages is open from the start, like the others.
+- **What a button did is now shown on top of the page.** Results and errors of actions (the team, flows, skills,
+  approvals, budgets, sessions, sharing, notifications, members) come up as a message at the top of the screen,
+  wherever the page is scrolled and above an open dialog. Before, they were written at the end of a card and were
+  easy to miss. A problem with a form still shows beside the form.
+- **A paired phone no longer shows buttons it cannot use.** Adding agents, switching teams, flows, skills and
+  budgets, and adding projects stay on the computer; the phone says so in a short line instead of failing on a tap.
+- When the work waits for you, at a requested G1 or G2 or after a step you paused it at, the Stop hook says so
+  in one line instead of listing the whole Definition of Done. A written spec whose G1 is not requested yet
+  gets the command to request it.
+
 ## 0.1.1 - 2026-12-23
 
 ### Added

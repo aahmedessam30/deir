@@ -38,9 +38,14 @@ export function translateQuery(sql: string, to: RemoteName): Translated {
 
 const names = (list: string) => list.split(',').map((c) => c.trim());
 
-/** MySQL cannot index a whole TEXT column: an indexed one is a VARCHAR, long enough for a folder or a name. */
-const LONG_KEYS = new Set(['key', 'project', 'scope']);
-const mysqlKey = (column: string) => `VARCHAR(${LONG_KEYS.has(column) ? 512 : 191})`;
+/**
+ * MySQL cannot index a whole TEXT column: an indexed one is a VARCHAR. One of each length fits in a key (768
+ * characters): a folder, a name or an id, and a word or a time.
+ */
+function mysqlKey(column: string): string {
+  if (column === 'key' || column === 'project' || column === 'scope') return 'VARCHAR(512)';
+  return /^(?:kind|status|day|at)$|_(?:at|until)$/.test(column) ? 'VARCHAR(48)' : 'VARCHAR(191)';
+}
 const MYSQL_TABLE = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin';
 /** Two folders do not fit in one MySQL key (3072 bytes): `path` is indexed by its hash. */
 const mysqlIndexed = (columns: string) => names(columns).map((c) => (c === 'path' ? '(SHA2(path, 256))' : c)).join(', ');

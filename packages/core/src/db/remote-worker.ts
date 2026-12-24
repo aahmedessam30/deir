@@ -136,11 +136,15 @@ interface MysqlConnection {
   on(event: string, fn: () => void): void;
 }
 
+/** On this machine nobody sits between Deir and the server, so its key may be asked for without TLS. */
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
+
 async function connectMysql(): Promise<Connection> {
   const { createConnection } = load('mysql2') as { createConnection(options: object): MysqlConnection };
   const client = createConnection({
     host: address.host, port: address.port, user: address.user, password: address.password, database: address.database, ...(address.tls ? { ssl: tls() } : {}),
     connectTimeout: CONNECT_MS, enableKeepAlive: true, rowsAsArray: true, decimalNumbers: true, charset: 'utf8mb4',
+    allowPublicKeyRetrieval: LOOPBACK.has(address.host),
   });
   const query = (sql: string, params: unknown[] = []) =>
     new Promise<Result>((resolve, reject) => {
@@ -184,6 +188,7 @@ interface ServerError { code?: string; errno?: number; message?: string; fatal?:
 const codeOf = (e: ServerError): string => (address.driver === 'mysql' && e.errno && e.errno > 0 ? String(e.errno) : (e.code ?? ''));
 
 const REASONS: Record<string, string> = {
+  PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED: 'without TLS the password could be read on the way: add ?sslmode=require to the address (see docs/database.md)',
   ECONNREFUSED: 'the connection was refused (is the server running?)',
   ENOTFOUND: 'the host was not found',
   EAI_AGAIN: 'the host was not found',

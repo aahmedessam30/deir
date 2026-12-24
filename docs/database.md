@@ -36,6 +36,9 @@ not supported) can keep it there instead.
    special characters in the password percent-encoded (`@` is `%40`). For TLS add `?sslmode=require` (the certificate is
    checked; `verify-full` is the same), with `&sslrootcert=/path/ca.pem` for your own authority. `no-verify` encrypts
    without checking. Without `sslmode` the connection is not encrypted: fine on the same machine or a private network only.
+   MySQL's own sign-in (`caching_sha2_password`) needs TLS from any other machine or container. The certificate a MySQL
+   server makes for itself is signed by its `ca.pem`, for no host name in particular: use a certificate for the host name, or
+   `no-verify` where you trust the network.
 
 4. Restart the office: `deir service restart`.
 

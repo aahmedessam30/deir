@@ -131,7 +131,7 @@ const SCHEMAS: Record<SyncKind, Record<string, (x: unknown) => boolean>> = {
   },
   approval: {
     id: (x) => typeof x === 'string' && /^ap-[0-9a-f]{6}$/.test(x), kind: nonEmpty(20), title: text(TITLE_MAX), feature: optId, ref: optText(200),
-    requested_by: nonEmpty(120), requested_at: iso, status: oneOf('pending', 'approved', 'rejected'), decided_by: optText(120), decided_at: optIso,
+    requested_by: nonEmpty(120), requested_at: iso, status: oneOf('pending', 'approved', 'rejected', 'withdrawn'), decided_by: optText(120), decided_at: optIso,
     source: optOneOf('chat', 'dashboard', 'cli', 'server'), data: smallData,
   },
   spend: {
@@ -326,7 +326,7 @@ function applyApproval(db: Database, home: string, user: Principal, device: Sync
     "UPDATE approvals SET status = ?, source = ?, decided_by = ?, decided_at = ?, device_id = ? WHERE project = ? AND id = ? AND status = 'pending'",
     p.status as string, nul(p.source), nul(p.decided_by), nul(p.decided_at), device.id, key, p.id as string,
   );
-  audit(db, { at, user_id: user.id, device_id: device.id, action: 'approval.decided_on_laptop', target_type: 'approval', target_id: `${key}/${p.id as string}`, detail: { status: p.status } });
+  audit(db, { at, user_id: user.id, device_id: device.id, action: p.status === 'withdrawn' ? 'approval.withdrawn_on_laptop' : 'approval.decided_on_laptop', target_type: 'approval', target_id: `${key}/${p.id as string}`, detail: { status: p.status } });
   return 'applied';
 }
 

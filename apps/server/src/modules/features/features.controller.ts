@@ -2,12 +2,13 @@
 // them, what is being built, what is done), and one item's page: its acceptance criteria with the test and
 // reviewer verdicts, its rounds, its brief and plan. On it: one approval for the criteria and the plan together
 // (the G1 and G2 approvals that are pending, each recorded as itself), changing a criterion while it is a
-// draft, and "Try 3 more rounds" on a stopped run. Those two change files, so they work where the project's
-// clone is (the laptop's own office); a project shown from what linked laptops sent answers 409 for them.
+// draft, "Try 3 more rounds" on a stopped run, and changing the item's kind before its build starts. Those
+// three change files, so they work where the project's clone is (the laptop's own office); a project shown
+// from what linked laptops sent answers 409 for them.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import {
-  asRecord, asString, buildGraph, canDecideOn, canProject, cents, changeCriterion, CriteriaLockedError, criteriaLocked, CriterionInputError, decide, featureFacts,
-  findProjectEntry, getUser, homeDb, listApprovals, loadCompany, loadScope, resumeRun, RunRefusedError,
+  asRecord, asString, buildGraph, canDecideOn, canProject, cents, changeCriterion, changeKind, CriteriaLockedError, criteriaLocked, CriterionInputError, decide, featureFacts,
+  findProjectEntry, getUser, homeDb, isWorkKind, kindChangeBlock, KindChangeError, kindChoices, listApprovals, loadCompany, loadScope, resumeRun, RunRefusedError,
   type Approval, type FeatureFacts, type Principal,
 } from '@deir/core';
 import { featureSpendOf, projectSummary, readableProjectsOf, SAFE_ID, SAFE_PROJECT_ID, spendOf, type ProjectSummary } from '../../common/views.js';
@@ -158,6 +159,17 @@ export class FeaturesController {
     return this.resume(user, org || null, project, feature);
   }
 
+  @Post(`${ORG}/kind`)
+  @HttpCode(200)
+  orgKind(@User() user: Principal, @Param('org') org: string, @Param('project') project: string, @Param('feature') feature: string, @Body() body: unknown): unknown {
+    return this.kind(user, org, project, feature, body);
+  }
+  @Post(`${ONE}/kind`)
+  @HttpCode(200)
+  oneKind(@User() user: Principal, @Query('org') org: string | undefined, @Param('project') project: string, @Param('feature') feature: string, @Body() body: unknown): unknown {
+    return this.kind(user, org || null, project, feature, body);
+  }
+
   /** The project's summary, or 404. */
   private summary(user: Principal, org: string | null, project: string): ProjectSummary {
     if ((org !== null && !SAFE_ID.test(org)) || !SAFE_PROJECT_ID.test(project)) throw new HttpError(404, `no project ${projectLabel(org, project)}`);
@@ -189,10 +201,18 @@ export class FeaturesController {
     const f = s.features.find((x) => x.slug === slug)!;
     const graph = s.ctx && !s.synced ? buildGraph(s.ctx, slug) : syncedGraph(this.home, org ? loadCompany(org, this.home) : loadScope(null, this.home, s.view.name), org, project, f);
     const team = graph.nodes.filter((n) => n.type === 'agent' && n.role).map((n) => ({ role: n.role!, name: n.label.replace(/ \(.*\)$/, '') }));
-    const approvals = this.approvalsOf(s, slug).map((a) => ({ ...a, decided_by_name: this.nameOf(user, a.decided_by), canDecide: canDecideOn(user, a.kind, org, project) }));
+    // Approvals asked for before the item started again (its kind changed) belong to its earlier lane.
+    const since = f.restarted_at ?? '';
+    const approvals = this.approvalsOf(s, slug).map((a) => ({
+      ...a,
+      decided_by_name: this.nameOf(user, a.decided_by),
+      canDecide: canDecideOn(user, a.kind, org, project),
+      earlier: a.requested_at < since,
+    }));
     const writable = !!s.ctx && !s.synced;
     const decider = canProject(user, 'decide_gate', org, project);
     const locked = writable ? criteriaLocked({ root: s.ctx!.project.root }, f) : null;
+    const kindBlock = writable ? kindChangeBlock(s.ctx!.project, f) : 'the kind is changed on the laptop that runs the item';
     return {
       mode: this.options.mode,
       ...found.row,
@@ -203,10 +223,18 @@ export class FeaturesController {
       team: [...new Map(team.map((x) => [x.role, x])).values()],
       approvals,
       criteria_locked: locked,
+      kind_change: {
+        // Who set the kind, when a person did; null: Horus chose it from the request.
+        set_by_name: f.kind_set_by ? this.nameOf(user, f.kind_set_by) ?? f.kind_set_by : null,
+        restarted_at: f.restarted_at ?? null,
+        blocked: kindBlock,
+        choices: writable ? kindChoices(s.ctx!.project) : [],
+      },
       can: {
         approve: decider && approvals.some((a) => a.status === 'pending' && START_GATES.includes(a.kind)),
         edit_criteria: writable && decider && locked === null,
         resume: writable && decider && found.facts.stopped_at !== null,
+        change_kind: writable && decider && kindBlock === null,
       },
     };
   }
@@ -257,6 +285,22 @@ export class FeaturesController {
     } catch (e) {
       if (e instanceof CriteriaLockedError) throw new AppError(409, 'criteria_locked', e.message);
       if (e instanceof CriterionInputError) throw new HttpError(400, e.message);
+      if (e instanceof Error && /^no feature/.test(e.message)) throw new HttpError(404, e.message);
+      throw e;
+    }
+  }
+
+  // A new kind before the build starts: the item starts again on the new kind's lane (changeKind in @deir/core).
+  private kind(user: Principal, org: string | null, project: string, slug: string, raw: unknown): unknown {
+    needProject(user, 'decide_gate', org, project);
+    const ctx = projectContext(this.home, org, project, this.server);
+    const kind = asString(asRecord(raw).kind);
+    if (!isWorkKind(kind)) throw new HttpError(400, 'kind must be feature, fix, docs or design');
+    try {
+      const r = changeKind(ctx, slug, kind, { actor: 'human:dashboard', by: user.id });
+      return { kind: r.feature.kind, lane: r.feature.lane, stage: r.feature.stage, from: r.from, withdrawn: r.withdrawn.map((a) => a.id), moved_to: r.moved_to };
+    } catch (e) {
+      if (e instanceof KindChangeError) throw new AppError(409, e.code, e.message);
       if (e instanceof Error && /^no feature/.test(e.message)) throw new HttpError(404, e.message);
       throw e;
     }

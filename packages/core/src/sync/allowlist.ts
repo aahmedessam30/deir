@@ -30,6 +30,7 @@ export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   'gate.result': ['gate', 'ok', 'missing'],
   'approval.requested': ['id', 'kind', 'decision'],
   'approval.decided': ['id', 'kind', 'decision'],
+  'approval.withdrawn': ['id', 'kind'],
   'heavy.taken': ['kind', 'auto', 'waited_since', 'shared'],
   'heavy.released': ['kind', 'auto', 'waited_since', 'shared'],
   'feature.created': ['kind', 'lane', 'size', 'from', 'to', 'origin'],

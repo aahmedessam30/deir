@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { homeDb, projectKey, type Database } from './db/database.js';
 import { importOnce } from './db/legacy-import.js';
 import { deirHome, projectPaths } from './paths.js';
+import { hasFeature, loadFeature } from './features.js';
 import { nowIso, readJsonl } from './util/fs.js';
 import { asRecord, asString, isRecord, optString } from './util/coerce.js';
 import type { Approval, ApprovalKind, Decision, DecisionSource } from './types.js';
@@ -177,10 +178,28 @@ export function appendDecision(root: string, id: string, decision: Decision, sou
   return done;
 }
 
-/** True when the latest approval of this kind (and feature, and ref) is approved. */
+/**
+ * Close a pending approval that no longer applies (the item it waits for started again). Not a decision: no
+ * source and no decider are recorded, only when it was closed and why. Low level: use `withdraw` in decisions.ts.
+ */
+export function withdrawApprovalRow(root: string, id: string, note: string): Approval {
+  const { db, project } = scope(root);
+  const a = getApproval(root, id);
+  if (!a) throw new Error(`no approval with id ${id}`);
+  const at = nowIso();
+  const changed = db.run("UPDATE approvals SET status = 'withdrawn', decided_at = ?, note = ? WHERE project = ? AND id = ? AND status = 'pending'", at, note || null, project, a.id);
+  if (!changed) throw new Error(`approval ${id} is already ${getApproval(root, id)?.status ?? 'decided'}`);
+  return { ...a, status: 'withdrawn', decided_at: at, ...(note ? { note } : {}) };
+}
+
+/**
+ * True when the latest approval of this kind (and feature, and ref) is approved. An item that started again (its
+ * kind changed) counts only the approvals asked for after that.
+ */
 export function isApproved(root: string, kind: ApprovalKind, feature?: string, ref?: string): boolean {
+  const since = feature !== undefined && hasFeature(root, feature) ? (loadFeature(root, feature).restarted_at ?? '') : '';
   const matching = listApprovals(root).filter(
-    (a) => a.kind === kind && (feature === undefined || a.feature === feature) && (ref === undefined || a.ref === ref),
+    (a) => a.kind === kind && (feature === undefined || a.feature === feature) && (ref === undefined || a.ref === ref) && a.requested_at >= since,
   );
   return matching.length > 0 && matching[matching.length - 1]?.status === 'approved';
 }

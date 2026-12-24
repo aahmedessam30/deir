@@ -291,7 +291,9 @@ the steps below (commands, branches, paths, release order), .deir/flow.md wins.
    \`${d} feature classify "<the request>"\` gives deir's guess from the words; you decide.
 2. Tell the human in one line which kind and lane you chose, for example:
    "Treating this as a fix: lane fix (no spec gate)." / "هعتبرها fix: هتمشي في lane الـ fix."
-3. They can override at any time ("make it a fix", "خليها fix", "make it a feature"); a hook records it on the open item.
+3. They can override it before the build starts ("make it a fix", "خليها fix", "make it a feature"); a hook records it on
+   the open item, which starts again from the first step of the new lane: its pending approvals are withdrawn and its
+   earlier documents set aside, so run the new lane from its first step as for a new item.
 4. Lanes allowed in this project: ${p.lanes.allowed.join(', ')}. Defaults: ${Object.entries(p.lanes.default_for).map(([k, v]) => `${k} -> ${v}`).join(', ')}.
    deir refuses a lane the project does not allow.
 

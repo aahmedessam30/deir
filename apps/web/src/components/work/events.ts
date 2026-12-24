@@ -33,6 +33,8 @@ export function eventText(e: ActivityEvent): string {
     }
     case 'approval.requested':
       return t('asked you to decide: {title}', { title: asText(d.title) || asText(d.kind) });
+    case 'approval.withdrawn':
+      return t('withdrew {kind} {id}: the item started again', { kind: asText(d.kind), id: asText(d.id) });
     case 'approval.decided': {
       const decision = asText(d.decision);
       const vars = { kind: asText(d.kind), id: asText(d.id) };

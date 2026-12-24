@@ -15,6 +15,9 @@ export const asKind = (k: string | null | undefined): Kind => (isKind(k) ? k : '
 
 const ICON: Record<Kind, LucideIcon> = { feature: Sparkles, fix: Wrench, docs: BookOpen, design: PenTool };
 
+/** The icon of a kind. */
+export const kindIcon = (k: Kind): LucideIcon => ICON[k];
+
 /** One item's kind: "Fix". The "|kind" keys keep these apart from the office's department names. */
 export function kindLabel(k: Kind): string {
   switch (k) {
@@ -40,6 +43,24 @@ export function kindPlural(k: Kind): string {
       return t('Docs|kinds');
     case 'design':
       return t('Design|kinds');
+  }
+}
+
+/** What an item of a kind goes through, from the lane it runs on in its project, in one line. */
+export function laneLine(lane: string): string {
+  switch (lane) {
+    case 'full':
+      return t('Research, criteria and a plan you approve, a design when it has screens, then tests, the build, reviews and your merge.');
+    case 'fast':
+      return t('Straight to the build (a design first when it has screens), then reviews and your merge.');
+    case 'fix':
+      return t('Reproduce the bug and plan the fix, a test that fails on it, the fix, reviews and your merge.');
+    case 'docs':
+      return t('The tech writer changes the docs, a reviewer checks them against the code, then your merge.');
+    case 'design':
+      return t('Research, a spec you approve, the design and its critique. No code.');
+    default:
+      return t('Runs on the {lane} lane.', { lane });
   }
 }
 

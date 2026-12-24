@@ -1,13 +1,15 @@
 // One work item (a feature, fix, docs change or design): its kind, its acceptance criteria with the test and reviewer verdicts, its rounds, its brief and plan, and
 // what it waits for. A draft is approved here with one button (the criteria and the plan together); its
-// criteria can be changed in place until then. A stopped run can be given three more rounds. Changing files
+// criteria can be changed in place until then. A stopped run can be given three more rounds. Until the build
+// starts the kind can be changed, which starts the item again on the new kind's lane. Changing files
 // works where the project's clone is; a server shows the item read-only and says where to do it.
 import { CircleAlert, Pencil, Plus, Trash2, WifiOff } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { featuresApi, type CriterionFacts, type FeatureDetail } from '../components/features/api';
-import { KindTag } from '../components/features/kinds';
+import { ChangeKind } from '../components/features/ChangeKind';
+import { asKind, kindLabel, KindTag } from '../components/features/kinds';
 import { AgentMark, CriteriaPips, LaptopName, Origin, StateBadge, stepLabel, stepOf, stepsOf, waitsFor } from '../components/features/parts';
 import { PlanText } from '../components/features/PlanText';
 import { PageHeader } from '../components/PageHeader';
@@ -73,7 +75,11 @@ export default function FeaturePage() {
   const done = f.state === 'done';
   const meta = (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-      <KindTag kind={f.kind} pill />
+      <span className="inline-flex items-center gap-2">
+        <KindTag kind={f.kind} pill />
+        {f.can.change_kind && !phone ? <ChangeKind f={f} onDone={item.reload} /> : null}
+      </span>
+      <KindSetBy f={f} />
       <StateBadge f={f} />
       {f.laptop ? <LaptopName laptop={f.laptop} /> : null}
       <span>{relativeTime(f.updated_at)}</span>
@@ -148,6 +154,13 @@ export default function FeaturePage() {
       {cost.data && !draft ? <FeatureCost cost={cost.data} save={(max) => workApi.setFeatureLimit(org, project, feature, max)} onSaved={cost.reload} /> : null}
     </>
   );
+}
+
+/** Who chose the item's kind: a person who changed it, or Horus from the request. Nothing when not known (a server). */
+function KindSetBy({ f }: { f: FeatureDetail }) {
+  if (f.kind_change.set_by_name) return <span>{t('Kind set by {name}', { name: f.kind_change.set_by_name })}</span>;
+  if (f.synced) return null;
+  return <span>{t('Kind chosen by {name}', { name: nameOf(f, 'chief-of-staff') })}</span>;
 }
 
 function OfflineBand({ name }: { name: string }) {
@@ -533,7 +546,7 @@ function Steps({ f }: { f: FeatureDetail }) {
 }
 
 function WorkingNow({ f }: { f: FeatureDetail }) {
-  const plan = f.approvals.filter((a) => (a.kind === 'G2' || a.kind === 'G1') && a.status === 'approved').pop();
+  const plan = f.approvals.filter((a) => (a.kind === 'G2' || a.kind === 'G1') && a.status === 'approved' && !a.earlier).pop();
   const offline = !!f.laptop && !f.laptop.online;
   const who = offline ? [] : f.working;
   return (
@@ -592,7 +605,8 @@ function WorkingNow({ f }: { f: FeatureDetail }) {
 function Happened({ f }: { f: FeatureDetail }) {
   const rounds = [...f.facts.rounds].reverse();
   const decided = f.approvals.filter((a) => a.status !== 'pending' && a.decided_at).sort((a, b) => (b.decided_at ?? '').localeCompare(a.decided_at ?? ''));
-  if (!rounds.length && !decided.length) return null;
+  const restart = f.kind_change.restarted_at;
+  if (!rounds.length && !decided.length && !restart) return null;
   return (
     <Card>
       <CardHeader title={t('What happened')} />
@@ -620,19 +634,32 @@ function Happened({ f }: { f: FeatureDetail }) {
             )}
           </section>
         ))}
-        {decided.length ? (
+        {decided.length || restart ? (
           <section className="flex flex-col">
             <h3 className="m-0 border-b border-line pb-2 text-xs font-semibold uppercase tracking-[0.05em] text-muted">{t('Before the build')}</h3>
-            {decided.map((a) => (
-              <Line key={a.id} at={a.decided_at!}>
-                {a.decided_by_name ? <b className="font-semibold">{a.decided_by_name}</b> : null} {a.status === 'approved' ? t('approved {what}', { what: approvalKindLabel(a) }) : t('sent back {what}', { what: approvalKindLabel(a) })}
-                {a.note ? <span className="text-muted">: “{a.note}”</span> : null}
+            {restart ? (
+              <Line at={restart}>
+                {f.kind_change.set_by_name ? <b className="font-semibold">{f.kind_change.set_by_name}</b> : null}{' '}
+                {t('changed the kind to {kind}; the item started again', { kind: kindLabel(asKind(f.kind)) })}
               </Line>
-            ))}
+            ) : null}
+            {decided.map((a) =>
+              a.status === 'withdrawn' ? (
+                <Line key={a.id} at={a.decided_at!}>
+                  <Badge className="me-2">{t('Withdrawn|approval')}</Badge>
+                  <span className="text-muted">{t('{what}, when the kind changed', { what: approvalKindLabel(a) })}</span>
+                </Line>
+              ) : (
+                <Line key={a.id} at={a.decided_at!}>
+                  {a.decided_by_name ? <b className="font-semibold">{a.decided_by_name}</b> : null} {a.status === 'approved' ? t('approved {what}', { what: approvalKindLabel(a) }) : t('sent back {what}', { what: approvalKindLabel(a) })}
+                  {a.note ? <span className="text-muted">: “{a.note}”</span> : null}
+                </Line>
+              ),
+            )}
           </section>
         ) : null}
       </div>
-      <PhoneNote>{t('Change criteria and give more rounds from the computer.')}</PhoneNote>
+      <PhoneNote>{t('Change criteria and the kind, and give more rounds, from the computer.')}</PhoneNote>
     </Card>
   );
 }

@@ -1,6 +1,6 @@
 // The one place approvals are requested and decided, so every path (chat hook, dashboard, terminal)
 // records the same events and applies the same effects.
-import { appendDecision, requestApproval, type ApprovalRequest } from './approvals.js';
+import { appendDecision, requestApproval, withdrawApprovalRow, type ApprovalRequest } from './approvals.js';
 import { applySkillDecision } from './capabilities.js';
 import { eventStore } from './events.js';
 import { listFeatures, updateFeature } from './features.js';
@@ -23,6 +23,24 @@ export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
   if (a.feature && isItemGate(a.kind) && listFeatures(ctx.project.root).includes(a.feature)) {
     updateFeature(ctx.project.root, a.feature, (s) => {
       s.gates[a.kind] = 'pending';
+    });
+  }
+  return a;
+}
+
+/** Withdraw a pending approval that no longer applies: its event, and the feature's gate no longer waits. Nobody decided it. */
+export function withdraw(ctx: ProjectContext, id: string, reason: string, actor: string): Approval {
+  const root = ctx.project.root;
+  const a = withdrawApprovalRow(root, id, reason);
+  eventStore(root).append({
+    type: 'approval.withdrawn',
+    actor,
+    ...(a.feature ? { feature: a.feature } : {}),
+    data: { id: a.id, kind: a.kind, reason },
+  });
+  if (a.feature && isItemGate(a.kind) && listFeatures(root).includes(a.feature)) {
+    updateFeature(root, a.feature, (s) => {
+      delete s.gates[a.kind];
     });
   }
   return a;

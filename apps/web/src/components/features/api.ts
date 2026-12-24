@@ -76,9 +76,30 @@ export interface FeatureDetail extends FeatureListRow {
   text_shared: boolean;
   synced: boolean;
   team: { role: string; name: string }[];
-  approvals: (Approval & { canDecide: boolean; decided_by_name: string | null })[];
+  /** `earlier`: asked for before the item started again (its kind changed). */
+  approvals: (Approval & { canDecide: boolean; decided_by_name: string | null; earlier?: boolean })[];
   criteria_locked: string | null;
-  can: { approve: boolean; edit_criteria: boolean; resume: boolean };
+  kind_change: KindChange;
+  can: { approve: boolean; edit_criteria: boolean; resume: boolean; change_kind: boolean };
+}
+
+/** One kind the item could become, with the lane it runs on in its project. */
+export interface KindChoice {
+  kind: string;
+  lane: string;
+  allowed: boolean;
+  /** Why the project does not allow it. */
+  reason: string | null;
+}
+
+export interface KindChange {
+  /** Who set the kind, when a person did; null: Horus chose it, or (synced) not known. */
+  set_by_name: string | null;
+  /** When the item last started again because its kind changed. */
+  restarted_at: string | null;
+  /** Why the kind can no longer change here; null while it can. */
+  blocked: string | null;
+  choices: KindChoice[];
 }
 
 const base = (org: string | null, project: string, feature: string) => `${projectBase(org, project)}/features/${e(feature)}`;
@@ -93,4 +114,7 @@ export const featuresApi = {
   changeCriterion: (org: string | null, project: string, feature: string, change: { id?: string; text: string | null }) =>
     api<FeatureFacts>(`${base(org, project, feature)}/criteria`, { method: 'POST', body: change }),
   resume: (org: string | null, project: string, feature: string) => api<{ limit: number }>(`${base(org, project, feature)}/resume`, { method: 'POST' }),
+  /** A new kind before the build starts: the item starts again on the new kind's lane. */
+  changeKind: (org: string | null, project: string, feature: string, kind: string) =>
+    api<{ kind: string; lane: string; stage: string; withdrawn: string[]; moved_to: string | null }>(`${base(org, project, feature)}/kind`, { method: 'POST', body: { kind } }),
 };

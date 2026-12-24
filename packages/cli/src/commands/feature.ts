@@ -1,7 +1,7 @@
-// deir feature new|status|list, deir handoff, deir gate, deir graph.
+// deir feature new|status|kind|list, deir handoff, deir gate, deir graph.
 import {
   activeFeature, assertLaneAllowed, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
-  laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
+  changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
@@ -45,8 +45,10 @@ export function featureCommand(argv: string[]): number {
     if (size !== 'small' && size !== 'large') throw new UsageError('--size must be small or large');
     const affects = a.list('affects');
     for (const l of affects) if (!(LAYERS as readonly string[]).includes(l)) throw new UsageError(`--affects: unknown layer "${l}" (layers: ${LAYERS.join(', ')})`);
+    // Who set the kind: a person who typed --kind, or who said it in chat before Horus opened the item; otherwise Horus.
+    const byPerson = c.source === 'override' && given && (!isAgentSession() || takeKindOverride(ctx.project.root, c.kind, ctx.home));
     const s = createFeature(ctx.project.root, {
-      title, kind: c.kind, lane, size, affects: affects as Layer[], ...originOf(),
+      title, kind: c.kind, lane, size, affects: affects as Layer[], ...originOf(), ...(byPerson ? { kind_set_by: LOCAL_USER_ID } : {}),
       ...(a.str('slug') ? { slug: a.str('slug') } : {}), ...(a.str('brief') ? { brief: a.str('brief') } : {}),
     });
     if (a.bool('json')) outJson(s);
@@ -140,6 +142,35 @@ export function featureCommand(argv: string[]): number {
     out(`${slug}: resumed; the work goes on from ${loadFeature(ctx.project.root, slug).stage}.`);
     return 0;
   }
+  if (sub === 'kind') {
+    // The human changes an item's kind before its build starts; the item starts again on the new kind's lane.
+    const a = parse(rest, { feature: { type: 'string' }, json: { type: 'boolean' } });
+    const kind = a.positionals.length > 1 ? a.positionals[1] : a.positionals[0];
+    if (!kind || !isWorkKind(kind)) throw new UsageError('usage: deir feature kind [<slug>] feature|fix|docs|design');
+    if (isAgentSession()) {
+      err('deir feature kind is for the human, not for an agent session. Ask them in the conversation; they say "make it a fix" there, or change it on the item\'s page or in their terminal.');
+      return 3;
+    }
+    const slug = featureOrActive(ctx, a.positionals.length > 1 ? a.positionals[0] : a.str('feature'));
+    let r: ReturnType<typeof changeKind>;
+    try {
+      r = changeKind(ctx, slug, kind, { actor: 'human:cli', by: LOCAL_USER_ID });
+    } catch (e) {
+      if (e instanceof KindChangeError) {
+        err(e.message);
+        return 1;
+      }
+      throw e;
+    }
+    if (a.bool('json')) outJson(r);
+    else
+      out(
+        `${slug} is now a ${r.feature.kind} on lane ${r.feature.lane} (was a ${r.from.kind} on ${r.from.lane}); it starts again at ${r.feature.stage}.`,
+        ...(r.withdrawn.length ? [`withdrawn: ${r.withdrawn.map((x) => `${x.id} ${x.kind}`).join(', ')}`] : []),
+        ...(r.moved_to ? [`earlier documents: ${r.moved_to}`] : []),
+      );
+    return 0;
+  }
   if (sub === 'list') {
     const active = activeFeature(ctx.project.root);
     for (const f of listFeatures(ctx.project.root)) {
@@ -148,7 +179,7 @@ export function featureCommand(argv: string[]): number {
     }
     return 0;
   }
-  throw new UsageError('usage: deir feature new|classify|status|preview|pause|resume|list');
+  throw new UsageError('usage: deir feature new|classify|status|preview|pause|resume|kind|list');
 }
 
 const STATUSES: readonly AgentProgress['status'][] = ['done', 'blocked', 'failed'];

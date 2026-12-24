@@ -6,6 +6,13 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Change the AI tool and model of any agent.** Every agent on the Team page shows the tool and model it runs on, and owners and
+  admins edit them there, for built-in and custom agents. The window names the projects that get the change and the ones where an
+  open session should be reopened. Updates of Deir keep your choice, and "Use Deir's default" goes back. An agent file can name its
+  tool (`runtime`; Claude Code when left out). In a terminal: `deir agent edit <role> --tool <id> --model <id>`, or `--default`.
+
 ## 0.2.0 - 2026-12-24
 
 After updating, open the dashboard's Updates page (or run `deir sync --all`) to bring the agent files of your projects

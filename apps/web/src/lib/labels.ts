@@ -28,3 +28,8 @@ export function slugify(text: string, max = 63): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, max);
 }
+
+/** The AI tool an agent runs on, by its product name. */
+export function toolName(runtime: string): string {
+  return runtime === 'claude-code' ? 'Claude Code' : runtime === 'codex' ? 'Codex' : 'AGENTS.md';
+}

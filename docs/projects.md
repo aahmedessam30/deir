@@ -161,7 +161,8 @@ role: data-analyst            # required; lowercase id, not a built-in role
 name: Willow                  # required; the file is .claude/agents/willow.md
 description: "Reads the product data and writes a short analysis."   # required, one line
 department: product           # required; the id of a department of the organization
-tier: sonnet                  # optional; opus | sonnet | haiku
+runtime: claude-code          # optional; the AI tool it runs on (claude-code when left out)
+tier: sonnet                  # optional; the model: opus | sonnet | haiku
 tools: [Read, Grep, Glob, Write]   # optional; the only tools it may use (empty: every tool)
 disallowed_tools: [WebFetch]  # optional; tools it may never use
 permission_mode: plan         # optional; default | plan (modes that skip your questions are refused)
@@ -192,13 +193,21 @@ the AI tool and model. Every way ends on a summary in plain words, where you cha
 - **The organization's default.** Tick **Use this tool and model by default in this organization** and the next new agent
   starts with them (`agent_default` in the organization's `company.yaml`).
 
+**The AI tool and model of any agent.** Every agent on the Team page shows both. Owners and admins press the pencil on its
+card to change them, for built-in and custom agents alike; a custom agent opens with its whole file. The window
+names the projects the change reaches, and the ones where an open Claude Code session must be closed and reopened to load
+it. A built-in agent's choice is kept in the organization's `roster.yaml` (`runtime` and `tier`), so an update of Deir
+leaves it alone; **Use Deir's default** takes it out again. A custom agent's is in its own file. The chief of staff's
+main session keeps the model you pick in it. In a terminal: `deir agent edit code-reviewer --tool claude-code --model opus`, or
+`deir agent edit code-reviewer --default`. A phone shows the tool and model but cannot change them.
+
 The department comes from the list, or is made there with **New department**. An agent saved before departments were asked for keeps working, in a group of its own at the
 end of the Team page, until you choose one.
 
 A custom agent works like a built-in one: `deir sync` renders it, its skills come from its capabilities under the
 same rules (at most three preloaded, reviewed skills only), and the guard applies to it. A project with its own
 staff list gets it once you add it there: `deir staff add data-analyst`. Only people add, copy, change or remove
-custom agents: the CLI refuses agent sessions, and the guard refuses agents `deir agent add|copy|remove` and
+agents: the CLI refuses agent sessions, and the guard refuses agents `deir agent add|copy|edit|remove` and
 the files under `agents/`. A file that fails the checks (after a hand edit, say) is left out and listed by
 `deir agent list`; the built-in agents keep working.
 

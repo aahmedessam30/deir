@@ -15,6 +15,7 @@ import { useApi } from '../hooks/useApi';
 import { cn } from '../lib/cn';
 import { relativeTime } from '../lib/format';
 import { t } from '../lib/i18n';
+import { toolName } from '../lib/labels';
 import { paths } from '../lib/paths';
 import { rich } from '../lib/rich';
 
@@ -387,7 +388,7 @@ function Inspector({ node, graph, overview, feature, reload }: { node: GraphNode
       </div>
       {agent ? (
         <p className="m-0 text-[13px] text-muted">
-          {agent.runtime === 'claude-code' ? 'Claude Code' : agent.runtime === 'codex' ? 'Codex' : 'AGENTS.md'} · {agent.tier}
+          {toolName(agent.runtime)} · {agent.tier}
           {node.step ? ` · ${t('step {step}', { step: stageLabel(node.step).toLowerCase() })}` : ''}
         </p>
       ) : null}

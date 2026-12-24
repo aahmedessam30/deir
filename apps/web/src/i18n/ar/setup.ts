@@ -394,7 +394,7 @@ export const setup: Dictionary = {
   'Set up with': 'تُجهَّز بـ',
   Primary: 'الأساسية',
   'Primary. Horus lives here; hooks record approvals, events and spend.': 'الأساسية. هنا يعمل Horus، وتسجّل الـ hooks الموافقات والأحداث والإنفاق.',
-  'For agents set to runtime: codex (none by default; every agent runs on Claude).': 'للوكلاء المضبوطين على runtime: codex (لا أحد افتراضيًا؛ كل الوكلاء يعملون على Claude).',
+  'For the agents you set to Codex on the Team page. Deir starts it for each task.': 'للوكلاء الذين تختار لهم Codex في صفحة الفريق. يشغّله Deir لكل مهمة.',
   'OpenCode, Cursor, Gemini CLI and others read the same instructions.': 'OpenCode وCursor وGemini CLI وغيرها تقرأ التعليمات نفسها.',
   'Budgets are off unless you set one. Every organization and project starts Unlimited, and you can change it any time.': 'الميزانيات معطّلة ما لم تضع واحدة. كل مؤسسة ومشروع يبدأ بلا حد، ويمكنك تغيير ذلك في أي وقت.',
   'Organization or project': 'المؤسسة أو المشروع',

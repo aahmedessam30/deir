@@ -165,6 +165,10 @@ export function eventToOffice(e: OfficeEvent, roster: Roster, mains: SessionMain
     case 'agent.stopped': {
       const role = e.actor;
       const back = boss && boss !== role && e.session ? boss : undefined; // a sub-agent reports back to its session
+      if (d.status === 'failed') {
+        const text = t('Stopped before finishing');
+        return { actions: on(role) ? [{ t: 'status', who: role, status: 'failed', text }] : [], feed: { ...base, from: name(role), to: back ? name(back) : null, text, kind: 'blocked' } };
+      }
       const actions: OfficeAction[] = !on(role)
         ? []
         : back

@@ -74,6 +74,14 @@ Every notable change to Deir is recorded here. The format follows
   one marked: "Both together", "This repo's flow only" and "Deir's lane only" (still `merge`, `repo` and `deir` in
   `deir flow use`). A choice waits for Save, since saving renders the agents' files again, and Cancel goes back. The
   comparison of the two flows is open until a flow is chosen. `deir flow` and its explanation use the same names.
+- **Leaving Settings with a flow choice not saved asks first.** Another tab, another page or the back button opens a
+  dialog to stay or leave without saving; closing or reloading the window gets the browser's own question.
+- **The Done column shows the last 10 items done**, newest first, with "Show all" for the rest and "Show fewer" to go back.
+- **On a phone, "Waits on you here" shows the first 5 approvals**, with "Show all" for the rest. A computer keeps the
+  card that scrolls.
+- **The comparison of the two flows is in Arabic** in the Arabic dashboard. The project's API now also gives each line
+  of the comparison and its reason as a stable key (`repo_facts`, `deir_facts`, `reason_key`) next to the English text,
+  which `deir flow` prints as before.
 - The lists of a choice (the AI tool, model and effort of an agent, a department, the agent to copy) open over the page
   instead of stretching the window they are in. They open upward when there is no room below and stay inside the window,
   on a phone too.

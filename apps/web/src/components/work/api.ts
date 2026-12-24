@@ -207,6 +207,8 @@ export interface FeatureRow {
   gates: Record<string, string>;
   agents: Record<string, { status: string; at: string; note?: string }>;
   state: 'done' | 'blocked' | 'waiting' | 'working' | 'idle';
+  /** When it was done (its first shipped release or merged PR); null while it is not. */
+  done_at: string | null;
   /** What it cost so far, in all. */
   spent_usd: number;
 }
@@ -336,6 +338,11 @@ export interface FlowComparison {
   mode: FlowMode;
   decided: boolean;
   recommended: FlowMode;
+  /** The comparison by stable keys, which the dashboard words in its own language. */
+  repo_facts?: { key: string; value?: string }[];
+  deir_facts?: string[];
+  reason_key?: string;
+  /** The same in English, as the terminal prints it: shown for a key this dashboard does not know. */
   repo_strengths: string[];
   deir_strengths: string[];
   reason: string;

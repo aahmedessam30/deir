@@ -22,6 +22,7 @@ import { GuardCard } from '../components/project/GuardCard';
 import { SyncCard } from '../components/project/SyncCard';
 import { ProjectTabBar } from '../components/project/ProjectTabBar';
 import { projectTabOf } from '../components/project/project-tabs';
+import { DONE_SHOWN, doneColumn } from '../components/project/done-column';
 import { ActivityList } from '../components/work/ActivityList';
 import {
   AgentAvatar, approvalKindLabel, budgetLabel, EmptyState, ErrorState, laneLabel, LoadingState, Meter, requesterLabel, stageLabel, usd, usdShort, useLiveReload,
@@ -93,6 +94,23 @@ const INNER_SCROLL = {
   board: 'max-h-[min(560px,70svh)] snap-x snap-mandatory overflow-auto sm:snap-none',
   releases: 'snap-x snap-mandatory overflow-x-auto sm:snap-none sm:max-h-[360px]',
 };
+
+/** On a phone, "Waits on you here" shows this many approvals before "Show all". */
+const PHONE_APPROVALS = 5;
+
+/** The quiet full-width button under a list that shows the rest of it, or hides it again. */
+function ListToggle({ expanded, total, onToggle, className }: { expanded: boolean; total: number; onToggle: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className={cn('w-full cursor-pointer rounded-btn border-0 bg-transparent py-2 text-[13px] font-semibold text-lapis hover:bg-active', className)}
+    >
+      {expanded ? t('Show fewer') : t('Show all {n}', { n: formatNumber(total) })}
+    </button>
+  );
+}
 
 function columnOf(f: FeatureRow): string {
   if (f.state === 'done') return 'done';
@@ -379,6 +397,8 @@ function BudgetCard({ data, onEdit, reload }: { data: ProjectOverview; onEdit: (
 
 function WaitsOnYou({ data, reload }: { data: ProjectOverview; reload: () => void }) {
   const pending = data.approvals.filter((a) => a.status === 'pending' && a.kind !== 'budget');
+  // Phone only: the first few, then "Show all". From the small-screen breakpoint up the card scrolls instead.
+  const [allOnPhone, setAllOnPhone] = useState(false);
   if (!pending.length) return null;
   const title = (slug?: string) => (slug ? data.features.find((f) => f.slug === slug)?.title ?? slug : null);
   return (
@@ -386,8 +406,8 @@ function WaitsOnYou({ data, reload }: { data: ProjectOverview; reload: () => voi
       <CardHeader title={t('Waits on you here')} note={tp(pending.length, '{n} decision', '{n} decisions')} />
       <FadeScroll label={t('Waits on you here, scrolls')} className={INNER_SCROLL.list} bleed>
       <ul className="m-0 list-none p-0">
-        {pending.map((a) => (
-          <li key={a.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-line py-3">
+        {pending.map((a, i) => (
+          <li key={a.id} className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-line py-3', !allOnPhone && i >= PHONE_APPROVALS && 'max-sm:hidden')}>
             <span className="w-[112px] flex-none">
               <Badge tone="waiting">{approvalKindLabel(a)}</Badge>
             </span>
@@ -403,6 +423,7 @@ function WaitsOnYou({ data, reload }: { data: ProjectOverview; reload: () => voi
         ))}
       </ul>
       </FadeScroll>
+      {pending.length > PHONE_APPROVALS ? <ListToggle expanded={allOnPhone} total={pending.length} onToggle={() => setAllOnPhone((v) => !v)} className="sm:hidden" /> : null}
     </Card>
   );
 }
@@ -413,6 +434,7 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
   const columns = COLUMNS.filter((c) => c.id !== 'design' || data.config?.has_ui !== false || features.some((f) => columnOf(f) === 'design'));
   const pendingGate = (f: FeatureRow) => data.approvals.find((a) => a.feature === f.slug && a.status === 'pending' && (a.kind === 'G1' || a.kind === 'G2' || a.kind === 'GD'));
   const name = (role: string) => data.agents.find((a) => a.role === role)?.name ?? role;
+  const [allDone, setAllDone] = useState(false);
   return (
     <Card>
       <CardHeader
@@ -424,12 +446,15 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
         <FadeScroll label={t('Features board, scrolls')} className={cn('pb-1', INNER_SCROLL.board)}>
           <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columns.length}, ${BOARD_COLUMN})` }}>
             {columns.map((c) => {
-              const items = features.filter((f) => columnOf(f) === c.id);
+              const all = features.filter((f) => columnOf(f) === c.id);
+              // Done keeps the last ones finished in view; the rest wait behind "Show all".
+              const done = c.id === 'done' ? doneColumn(all, allDone) : null;
+              const items = done ? done.shown : all;
               return (
                 <section key={c.id} aria-label={t(c.label)} className="flex min-w-0 snap-start flex-col gap-2 rounded-btn bg-subtle p-2">
                   {/* Stays in view while the board scrolls down. */}
                   <h3 className="sticky top-0 z-[1] -mx-2 -mt-2 mb-0 flex items-center justify-between rounded-t-btn bg-subtle px-3 pb-1 pt-2 font-sans text-xs font-semibold uppercase tracking-[0.05em] text-muted">
-                    {t(c.label)} <span className="font-mono">{formatNumber(items.length)}</span>
+                    {t(c.label)} <span className="font-mono">{formatNumber(all.length)}</span>
                   </h3>
                   {items.map((f) => {
                     const gate = pendingGate(f);
@@ -470,6 +495,7 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
                       </Link>
                     );
                   })}
+                  {done && all.length > DONE_SHOWN ? <ListToggle expanded={allDone} total={all.length} onToggle={() => setAllDone((v) => !v)} /> : null}
                 </section>
               );
             })}

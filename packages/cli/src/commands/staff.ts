@@ -3,7 +3,7 @@
 // Changing either is the human's decision: agents are refused here and by the guard.
 import path from 'node:path';
 import {
-  allAgents, compareFlows, loadContext, loadScope, refreshRepoSkills, saveProject, setProjectDepartment, setProjectRole, staffedCompany, type ProjectContext,
+  allAgents, compareFlows, FLOW_MODE_NAMES, loadContext, loadScope, refreshRepoSkills, saveProject, setProjectDepartment, setProjectRole, staffedCompany, type FlowMode, type ProjectContext,
 } from '@deir/core';
 import { isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 import { syncProject } from '../render.js';
@@ -53,6 +53,11 @@ export function staffCommand(argv: string[]): number {
   return 0;
 }
 
+/** A mode's name with the value to type: "Both together (merge)". */
+function modeName(mode: FlowMode): string {
+  return `${FLOW_MODE_NAMES[mode]} (${mode})`;
+}
+
 export function flowCommand(argv: string[]): number {
   const [sub, ...rest] = argv;
   const a = parse(sub === 'use' ? rest : argv, { repo: { type: 'string' }, json: { type: 'boolean' } });
@@ -66,7 +71,7 @@ export function flowCommand(argv: string[]): number {
     const p = ctx.project;
     saveProject({ ...p, flows: { ...(p.flows ?? {}), [flow]: mode } });
     const { lines } = syncProject(loadContext(p.root, ctx.home), { githooks: false });
-    out(`The ${flow === 'feature' ? 'feature flow' : 'issue flow'} of ${p.id} is now "${mode}". Agents follow that one only.`, ...lines);
+    out(`The ${flow === 'feature' ? 'feature flow' : 'issue flow'} of ${p.id} is now ${modeName(mode)}. Agents follow that one only.`, ...lines);
     return 0;
   }
   const scan = refreshRepoSkills(ctx.project.root);
@@ -81,7 +86,7 @@ export function flowCommand(argv: string[]): number {
   }
   for (const r of rows) {
     out(
-      `${r.flow === 'feature' ? 'Feature flow' : 'Issue flow (fix lane)'}: repo ${r.repo.join(', ')}  now: ${r.mode}${r.decided ? '' : ' (default, not chosen)'}  recommended: ${r.recommended}`,
+      `${r.flow === 'feature' ? 'Feature flow' : 'Issue flow (fix lane)'}: repo ${r.repo.join(', ')}  now: ${modeName(r.mode)}${r.decided ? '' : ' (default, not chosen)'}  recommended: ${modeName(r.recommended)}`,
       '  This repo:',
       ...r.repo_strengths.map((x) => `    - ${x}`),
       "  Deir's lane:",
@@ -90,6 +95,11 @@ export function flowCommand(argv: string[]): number {
       '',
     );
   }
-  out('Choose per flow: deir flow use <feature|fix> <deir|repo|merge>   (deir: Deir only; repo: the repo\'s, recorded by Deir; merge: Deir\'s steps with the repo\'s tools)');
+  out(
+    'Choose per flow: deir flow use <feature|fix> <merge|repo|deir>',
+    `  merge  ${FLOW_MODE_NAMES.merge}: Deir's steps and approvals, done with the repo's tools`,
+    `  repo   ${FLOW_MODE_NAMES.repo}: the repo's flow from start to end, recorded by Deir`,
+    `  deir   ${FLOW_MODE_NAMES.deir}: the repo's flow is skipped, its other skills still apply`,
+  );
   return 0;
 }

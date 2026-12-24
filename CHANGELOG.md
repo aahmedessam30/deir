@@ -50,6 +50,8 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Changed
 
+- The lists of a choice (the AI tool and model of an agent, a department, the agent to copy) open over the page instead of stretching the
+  window they are in. They open upward when there is no room below and stay inside the window, on a phone too.
 - The template's `company.yaml` no longer lists model prices: Deir knows the list price of each model. Prices you
   edited are kept; the ones Deir wrote there itself are replaced by the list prices.
 

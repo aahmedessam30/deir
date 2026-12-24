@@ -38,6 +38,7 @@ export * from './graph.js';
 export * from './guard.js';
 export * from './git-target.js';
 export * from './guard-config.js';
+export { writesRuleFile } from './guard-files.js';
 export * from './context.js';
 export * from './git.js';
 export * from './update-backup.js';

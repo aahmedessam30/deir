@@ -86,8 +86,8 @@ Work (called by agents and hooks)
   deir agent edit <role> --tool <id> --model <id> | --default   the AI tool and model of any agent (built-in or custom)
                                     humans at a terminal only
   deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
-  deir guard set [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
-                                    humans at a terminal only
+  deir guard set [--local] [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
+                                    humans at a terminal only; --local adds stricter rules for this computer (.deir/local.yaml)
   deir flow | flow use <feature|fix> <deir|repo|merge>   the repo's own flows next to Deir's, and your choice
   deir skills install [--all] [--repo <path>]       the plan: every skill the staffed agents use, its source and ref
   deir skills install [--all] --yes [--allow-flagged a,b]   fetch, pin, scan, copy to .claude/skills (humans only)

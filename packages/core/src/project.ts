@@ -1,12 +1,13 @@
 // Projects: the registry in DEIR_HOME/companies/<org>/projects.yaml (DEIR_HOME/workspace/projects.yaml for
 // standalone projects, which belong to no organization) and each repo's .deir/project.yaml.
-import { guardPolicy, type GuardConfig } from './guard-config.js';
+import { describeGuard, guardPolicy, parseLocalGuard, type GuardConfig, type GuardDescription, type GuardPolicy } from './guard-config.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { deirHome, findProjectRoot, homePaths, projectPaths } from './paths.js';
 import { homeDb, projectKey, type Database } from './db/database.js';
+import { mainCloneOf } from './git-worktree.js';
 import { importOnce } from './db/legacy-import.js';
-import { readJson, readYaml, writeText, writeYaml } from './util/fs.js';
+import { parseYaml, readJson, readYaml, writeText, writeYaml } from './util/fs.js';
 import { asBool, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { normalizeStack } from './stacks.js';
 import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
@@ -264,7 +265,7 @@ export function loadProject(root: string): Project {
   if (preview && /^https?:\/\//.test(preview)) project.preview = preview;
   if (Array.isArray(cfg.heavy)) project.heavy = asStringList(cfg.heavy).map((h) => h.trim()).filter(Boolean);
   // A path on this machine: .deir/local.yaml (never committed) wins over the old place in project.yaml.
-  const heavyLock = optString(asRecord(readYaml(projectPaths(root).localConfig, {})).heavy_lock) ?? optString(cfg.heavy_lock);
+  const heavyLock = optString(readLocalFile(root).heavy_lock) ?? optString(cfg.heavy_lock);
   if (heavyLock && path.isAbsolute(heavyLock)) project.heavy_lock = heavyLock;
   if (cfg.tests === 'none' || cfg.tests === 'present') project.tests = cfg.tests;
   if (isRecord(cfg.guard)) project.guard = parseGuard(cfg.guard);
@@ -277,17 +278,73 @@ export function loadProject(root: string): Project {
   return project;
 }
 
+/**
+ * .deir/local.yaml as written ({} when there is none). It may hold guard rules, so a file that cannot be read
+ * or is not a list of settings throws instead of counting as empty.
+ */
+function readLocalFile(root: string): Record<string, unknown> {
+  const file = projectPaths(root).localConfig;
+  let value: unknown;
+  try {
+    value = parseYaml(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw new Error(`.deir/local.yaml cannot be read (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (value !== null && !isRecord(value)) throw new Error('.deir/local.yaml is not a list of settings (name: value)');
+  return asRecord(value);
+}
+
+/**
+ * Where this computer's guard rules are kept: the project's own folder or, in a linked worktree, the same
+ * folder of the main clone, so one file covers every worktree.
+ */
+function localGuardRoot(root: string): string {
+  const main = mainCloneOf(root);
+  if (!main) return root;
+  let top = path.resolve(root);
+  while (!fs.existsSync(path.join(top, '.git'))) top = path.dirname(top);
+  return path.join(main, path.relative(top, path.resolve(root)));
+}
+
+/** This computer's guard rules: the main clone's and, in a worktree with a .deir of its own, that one's too. */
+export function localGuard(root: string): GuardConfig | undefined {
+  const blocks = [...new Set([localGuardRoot(root), path.resolve(root)])].map((r) => parseLocalGuard(readLocalFile(r).guard)).filter((g) => g !== undefined);
+  if (blocks.length < 2) return blocks[0];
+  const all: GuardConfig = {};
+  for (const k of ['protected_branches', 'block', 'allow'] as const) all[k] = [...new Set(blocks.flatMap((g) => g[k] ?? []))];
+  // One file may allow what the other blocks; an allow has no effect here, so it is no contradiction.
+  all.allow = all.allow?.filter((id) => !all.block?.includes(id));
+  all.extra = blocks.flatMap((g) => g.extra ?? []);
+  return all;
+}
+
+/** The guard policy of a project: Deir's defaults, the team's block, this computer's block. Throws on a mistake. */
+export function projectGuard(project: Pick<Project, 'root' | 'guard'>): GuardPolicy {
+  return guardPolicy(project.guard, localGuard(project.root));
+}
+
+/** The same policy for `deir guard show`, `deir sync` and the dashboard; a mistake is in `error`. */
+export function describeProjectGuard(project: Pick<Project, 'root' | 'guard'>): GuardDescription {
+  return describeGuard(project.guard, () => localGuard(project.root));
+}
+
 /** Settings of this machine only, in .deir/local.yaml (never committed). */
 export interface LocalConfig {
   /** The repo's own heavy lock file on this machine (an absolute path); Deir takes it too, so both flows share one lock. */
   heavy_lock?: string;
 }
 
-/** Write .deir/local.yaml (removed when it holds nothing). */
+/** Write .deir/local.yaml (removed when it holds nothing). Its guard: block is kept as it is: setLocalGuard changes it. */
 export function saveLocalConfig(root: string, local: LocalConfig): void {
+  writeLocalFile(root, { heavy_lock: local.heavy_lock, guard: readLocalFile(root).guard });
+}
+
+function writeLocalFile(root: string, values: { heavy_lock?: unknown; guard?: unknown }): void {
   const file = projectPaths(root).localConfig;
   const data: Record<string, unknown> = {};
-  if (local.heavy_lock) data.heavy_lock = local.heavy_lock;
+  if (values.heavy_lock) data.heavy_lock = values.heavy_lock;
+  if (values.guard !== undefined && values.guard !== null) data.guard = values.guard;
   if (!Object.keys(data).length) {
     fs.rmSync(file, { force: true });
     return;
@@ -295,6 +352,7 @@ export function saveLocalConfig(root: string, local: LocalConfig): void {
   writeYaml(file, data, [
     'Deir settings of this machine only (paths on this laptop). Never committed: .deir/.gitignore keeps it out of git.',
     "heavy_lock (optional): the repo's own heavy lock file (absolute path); Deir takes it too, so both flows share one lock.",
+    'guard (optional, "deir guard set --local"): protected_branches, block and extra, added to the rules in project.yaml. They can only be stricter.',
   ].join('\n'));
 }
 
@@ -346,7 +404,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'preview (optional): a preview link template per feature, {slug} {branch} {branch_slug}, e.g. https://{branch_slug}.preview.example.com.',
       'heavy (optional): the commands that run one session at a time under the heavy lock (deir heavy run). Absent: the defaults; [] switches it off.',
       'budget (optional): { mode: unlimited } or { mode: limited, monthly_usd: 50, daily_usd: 5 }.',
-      'guard (optional, "deir guard set"): protected_branches (absent: main, master; [] for none), block and allow',
+      'guard (optional, "deir guard set"; the whole team gets it when this file is committed): protected_branches (absent: main, master; [] for none), block and allow',
       '  (rule ids: force-push, reset-hard, discard, deploy on by default; stash, pr-merge off), and extra:',
       '  [{ pattern: <regex on the command line>, why: <text> }]. Absent: Deir\'s defaults.',
     ].join('\n'),
@@ -365,6 +423,23 @@ export function setProjectGuard(root: string, guard: GuardConfig | undefined): P
   else delete next.guard;
   saveProject(next);
   return loadProject(root);
+}
+
+/** This computer's own guard: block, where setLocalGuard writes it. */
+export function readLocalGuard(root: string): GuardConfig | undefined {
+  return parseLocalGuard(readLocalFile(localGuardRoot(root)).guard);
+}
+
+/**
+ * Set this computer's guard: block in .deir/local.yaml (undefined removes it). It only adds to the team's
+ * rules, so it holds no `allow`. Checked first: a mistake throws and nothing is written.
+ */
+export function setLocalGuard(root: string, guard: Omit<GuardConfig, 'allow'> | undefined): void {
+  const at = localGuardRoot(root);
+  if (guard) guardPolicy(undefined, parseLocalGuard(guard));
+  // An older .deir/.gitignore may not list local.yaml yet.
+  writeDeirGitignore(at);
+  writeLocalFile(at, { heavy_lock: readLocalFile(at).heavy_lock, guard });
 }
 
 /** The project of a repo together with its company. */

@@ -21,6 +21,11 @@ Every notable change to Deir is recorded here. The format follows
 - **A limit per feature.** Unlimited by default, or the most the whole feature may cost, set on its page or with
   `deir budget set limited --feature <slug> --max <usd>` by whoever may set the project's budget. At the limit, work on
   that feature stops and asks for a raise, as with every other budget.
+- **Guard rules a team shares, and stricter ones for one computer.** The `guard:` block of `.deir/project.yaml` is the
+  team's: commit the file, and a teammate who pulls new rules has them on the next tool call. `deir guard set --local`
+  adds rules for this computer in `.deir/local.yaml`, which git never gets and which holds in every worktree. They can
+  only be stricter: more protected branches, more rules on, more refusals. `deir guard show`, the project page and each
+  refusal say who set a rule: Deir's default, the team or this computer. Existing `guard:` blocks work as before.
 
 ### Changed
 
@@ -33,6 +38,9 @@ Every notable change to Deir is recorded here. The format follows
   5.6 too expensive and Fable too cheap), cache reads use the model's own rate, a cache write kept for an hour costs
   2x input instead of 1.25x, and fast mode, US-only inference and web searches count. A message whose lines arrive around
   a hook is counted once, with its final output. Spend already recorded is not changed.
+- Agents can no longer write, move or delete `.deir/project.yaml` or `.deir/local.yaml` with a shell command
+  (a redirection, `sed -i`, `cp`, `rm -rf .deir` and the like). Reading, diffing and committing them still works. The file tools also
+  refuse Deir's protected files when they are named in another letter case, through a link or with `..` in the path.
 
 ## 0.2.0 - 2026-12-24
 

@@ -1,5 +1,5 @@
-// Pieces the Features page and one feature's page share: where an item is on its way (six steps), its state in
-// a badge, the criteria pips, what it waits for, where it was started, and an agent's coloured mark.
+// Pieces the Work page and one item's page share: where an item is on its way (the steps of its lane), its
+// state in a badge, the criteria pips, what it waits for, where it was started, and an agent's coloured mark.
 import { SquareTerminal } from 'lucide-react';
 import { AgentIcon, useDepartmentColour } from '../agents/AgentCard';
 import { OnlineDot } from '../presence/OnlineDot';
@@ -10,13 +10,37 @@ import { formatNumber, t, tp } from '../../lib/i18n';
 import { paths } from '../../lib/paths';
 import type { FeatureListRow } from './api';
 
-/** The six steps of the way from the request to the merge, as the page draws them. */
+/**
+ * The steps of the way from the request to the end, as the page draws them. Features (the full and fast
+ * lanes) and fixes go plan, tests, build, review, checks, merge, each in its own words; docs and design
+ * changes run shorter lanes with steps of their own.
+ */
 export const STEPS = ['plan', 'tests', 'build', 'review', 'checks', 'merge'] as const;
-export type Step = (typeof STEPS)[number];
+export type Step = (typeof STEPS)[number] | 'brief' | 'writing' | 'research' | 'spec' | 'design' | 'critique';
+
+type Laned = Pick<FeatureListRow, 'lane'>;
+
+const DOCS_STEPS: readonly Step[] = ['brief', 'writing', 'review', 'checks', 'merge'];
+const DESIGN_STEPS: readonly Step[] = ['brief', 'research', 'spec', 'design', 'critique'];
+
+/** The steps an item goes through, from its lane. */
+export function stepsOf(f: Laned): readonly Step[] {
+  return f.lane === 'docs' ? DOCS_STEPS : f.lane === 'design' ? DESIGN_STEPS : STEPS;
+}
 
 /** The step of a lane stage. The build is "tests" while QA still writes a failing test for some criterion. */
-export function stepOf(f: Pick<FeatureListRow, 'stage' | 'state' | 'criteria'>): Step {
-  if (f.state === 'done') return 'merge';
+export function stepOf(f: Pick<FeatureListRow, 'stage' | 'state' | 'criteria' | 'lane'>): Step {
+  const steps = stepsOf(f);
+  if (f.state === 'done') return steps[steps.length - 1]!;
+  if (f.lane === 'design') {
+    if (f.stage === 'research' || f.stage === 'spec' || f.stage === 'design') return f.stage;
+    return f.stage === 'design-review' ? 'critique' : 'brief';
+  }
+  if (f.lane === 'docs') {
+    if (f.stage === 'docs') return 'writing';
+    if (f.stage === 'review' || f.stage === 'merge') return f.stage;
+    return f.stage === 'dod' ? 'checks' : 'brief';
+  }
   switch (f.stage) {
     case 'build':
       return f.criteria.total && f.criteria.untested ? 'tests' : 'build';
@@ -34,20 +58,34 @@ export function stepOf(f: Pick<FeatureListRow, 'stage' | 'state' | 'criteria'>):
   }
 }
 
-export function stepLabel(s: Step): string {
+/** A step in the words of the item's lane: a fix is reproduced, gets a failing test, then the fix. */
+export function stepLabel(s: Step, f: Laned): string {
+  const fix = f.lane === 'fix';
   switch (s) {
     case 'plan':
-      return t('Plan');
+      return fix ? t('Reproduce') : t('Plan');
     case 'tests':
-      return t('Tests');
+      return fix ? t('Failing test') : t('Tests');
     case 'build':
-      return t('Build');
+      return fix ? t('Fix') : t('Build');
     case 'review':
       return t('Review');
     case 'checks':
       return t('Final checks');
     case 'merge':
       return t('Your merge');
+    case 'brief':
+      return t('Brief');
+    case 'writing':
+      return t('Writing');
+    case 'research':
+      return t('Research');
+    case 'spec':
+      return t('Spec');
+    case 'design':
+      return t('Design');
+    case 'critique':
+      return t('Critique');
   }
 }
 
@@ -72,7 +110,7 @@ export function StateBadge({ f, step }: { f: FeatureListRow; step?: Step }) {
   if (f.laptop && !f.laptop.online) return <Badge>{t('Paused')}</Badge>;
   return (
     <Badge tone="live" dot>
-      {stepLabel(step ?? stepOf(f))}
+      {stepLabel(step ?? stepOf(f), f)}
     </Badge>
   );
 }
@@ -87,14 +125,14 @@ function idList(ids: string[]): string {
 export function waitsFor(f: FeatureListRow, step: Step = stepOf(f)): string {
   if (f.state === 'done') return '';
   if (f.stopped) return f.criteria.failing.length ? t('Three rounds failed on {ids}', { ids: idList(f.criteria.failing) }) : t('Your decision');
-  if (f.waiting.some((w) => isStart(w.kind))) return t('Your approval of the criteria and the plan');
+  if (f.waiting.some((w) => isStart(w.kind))) return f.lane === 'fix' ? t('Your approval of the fix plan') : f.lane === 'design' ? t('Your approval of the spec') : t('Your approval of the criteria and the plan');
   if (f.waiting.some((w) => w.kind === 'GD')) return t('Your approval of the design');
   if (f.laptop && !f.laptop.online) return t('{laptop} to come back online', { laptop: f.laptop.name });
   switch (step) {
     case 'plan':
       return f.criteria.total ? t('The plan') : t('The criteria');
     case 'tests':
-      return t('A failing test for each criterion');
+      return f.lane === 'fix' ? t('A test that fails on the bug') : t('A failing test for each criterion');
     case 'build': {
       const open = f.criteria.open;
       if (!open.length) return t('The code review and QA');
@@ -106,6 +144,18 @@ export function waitsFor(f: FeatureListRow, step: Step = stepOf(f)): string {
       return t('The final checks');
     case 'merge':
       return t('Your merge');
+    case 'brief':
+      return t('The brief');
+    case 'writing':
+      return t('The changed docs');
+    case 'research':
+      return t('The research');
+    case 'spec':
+      return t('The spec');
+    case 'design':
+      return t('The design');
+    case 'critique':
+      return t('The design critique');
   }
 }
 
@@ -158,12 +208,27 @@ export function AgentMark({ role, size = 28 }: { role: string; size?: number }) 
   return <AgentIcon role={role} colour={colour(DEPARTMENT[role] ?? 'engineering', 0)} size={size} />;
 }
 
+/** "Northwind / willow-studio" where the organization's name gives way first, never the project's. */
+export function WhereName({ f }: { f: Pick<FeatureListRow, 'org_name' | 'project'> }) {
+  return (
+    <span className="flex min-w-0 items-center">
+      {f.org_name ? (
+        <>
+          <bdi className="min-w-0 truncate">{f.org_name}</bdi>
+          <span className="flex-none px-1">/</span>
+        </>
+      ) : null}
+      <bdi className="flex-none">{f.project}</bdi>
+    </span>
+  );
+}
+
 /** "Northwind / willow-studio", or the project alone when standalone. */
 export function whereOf(f: Pick<FeatureListRow, 'org_name' | 'project'>): string {
   return f.org_name ? `${f.org_name} / ${f.project}` : f.project;
 }
 
-/** The Features page link of one item. */
+/** The page of one item on the Work page. */
 export function featurePath(f: Pick<FeatureListRow, 'org' | 'project' | 'slug'>): string {
-  return paths.featurePage(f.org, f.project, f.slug);
+  return paths.workItem(f.org, f.project, f.slug);
 }

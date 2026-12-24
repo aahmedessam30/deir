@@ -374,7 +374,11 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
   const name = (role: string) => data.agents.find((a) => a.role === role)?.name ?? role;
   return (
     <Card>
-      <CardHeader title={t('Features')} note={features.length ? t('{n} in flight · each item has its own lane', { n: formatNumber(inFlight) }) : undefined} />
+      <CardHeader
+        title={t('Features')}
+        note={features.length ? t('{n} in flight · each item has its own lane', { n: formatNumber(inFlight) }) : undefined}
+        action={features.length ? <Link to={paths.work({ org, project })} className="text-[13px] font-semibold no-underline">{t('See all in Work')}</Link> : undefined}
+      />
       {features.length ? (
         <div className="-mx-1 overflow-x-auto pb-1">
           <div className="grid min-w-[880px] gap-2.5 px-1" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(140px, 1fr))` }}>

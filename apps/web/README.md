@@ -23,9 +23,11 @@ are in `src/lib/paths.ts` (`paths.project(org, id)`, `paths.feature(...)`, ...).
 | Route | Screen |
 | --- | --- |
 | `/` | Home |
-| `/orgs/:org` | Organization |
+| `/orgs/:org`, `/orgs/:org/work` (its Work tab) | Organization |
 | `/orgs/:org/projects/:project`, `/projects/:project` (standalone) | Project |
 | `.../features/:feature` (both forms) | FeatureFlow |
+| `/work` (`?kind=&org=&project=&show=&q=`); `/features...` redirects here | Work |
+| `/work/:org/:project/:feature`, `/work/:project/:feature` | FeaturePage |
 | `/orgs/new`, `/projects/new?org=` | AddOrganization, AddProject |
 | `/approvals`, `/communications`, `/communications/:thread`, `/office`, `/budget`, `/skills`, `/settings` | one file each |
 | `/team?org=`, `/profile` | Team, Profile |

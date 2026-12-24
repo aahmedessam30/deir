@@ -2,11 +2,13 @@
 // is switched off), its projects, and its budget (Unlimited unless a limit is set; owners can change it
 // here). The agents use the project page's cards: Horus alone on top, each department in its office
 // colour, with how many projects each agent is in. Owners switch departments and single agents on and off
-// for every project here. Refreshes on live events.
+// for every project here. Refreshes on live events. Two tabs: Overview (all of the above) and Work
+// (/orgs/:org/work), the Work list with the organization fixed.
 import { ScrollBox } from '../components/ui/scroll';
 import { ExternalLink, Plus, X } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useMatch, useParams } from 'react-router';
+import { WorkList } from '../components/features/WorkList';
 import { workApi, type OrgAgent, type OrgOverviewData, type ProjectView } from '../components/work/api';
 import { BudgetDialog } from '../components/work/BudgetEditor';
 import { DepartmentSwitch, useOrgStaff } from '../components/agents/OrgStaff';
@@ -25,6 +27,7 @@ import { departmentName } from '../lib/department-name';
 import { formatNumber, t, tp } from '../lib/i18n';
 import { paths } from '../lib/paths';
 import { useAuth } from '../auth/AuthProvider';
+import { cn } from '../lib/cn';
 
 export default function Organization() {
   const { org = '' } = useParams();
@@ -32,6 +35,7 @@ export default function Organization() {
   const { data, error, loading, reload } = useApi(() => workApi.orgOverview(org), [org]);
   useLiveReload(reload, (e) => e.company === org);
   const [editing, setEditing] = useState(false);
+  const onWork = !!useMatch('/orgs/:org/work');
 
   const working = data ? new Set(data.departments.flatMap((d) => d.agents.filter((a) => a.working.length).map((a) => a.role))).size : 0;
   return (
@@ -61,11 +65,13 @@ export default function Organization() {
           </>
         }
       />
-      {error && !data ? (
+      <OrgTabs org={org} onWork={onWork} />
+      {onWork ? <WorkList fixedOrg={org} /> : null}
+      {!onWork && error && !data ? (
         <ErrorState message={error} onRetry={reload} />
       ) : null}
-      {loading && !data ? <LoadingState label={t('Loading the organization')} /> : null}
-      {data ? (
+      {!onWork && loading && !data ? <LoadingState label={t('Loading the organization')} /> : null}
+      {!onWork && data ? (
         <>
           <Departments data={data} org={org} reload={reload} />
           <CardRow>
@@ -84,6 +90,34 @@ export default function Organization() {
         </>
       ) : null}
     </>
+  );
+}
+
+/** Overview and Work: links, so each tab has its own address. */
+function OrgTabs({ org, onWork }: { org: string; onWork: boolean }) {
+  const tabs = [
+    { label: t('Overview'), to: paths.org(org), current: !onWork },
+    { label: t('Work'), to: paths.orgWork(org), current: onWork },
+  ];
+  return (
+    <nav aria-label={t('Organization sections')} className="-mt-1 border-b border-line">
+      <ul className="m-0 flex list-none items-end gap-6 p-0">
+        {tabs.map((tab) => (
+          <li key={tab.to}>
+            <Link
+              to={tab.to}
+              aria-current={tab.current ? 'page' : undefined}
+              className={cn(
+                '-mb-px flex min-h-11 items-center border-b-2 px-1 text-[15px] no-underline',
+                tab.current ? 'border-lapis font-semibold text-ink' : 'border-transparent font-medium text-muted hover:text-ink',
+              )}
+            >
+              {tab.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

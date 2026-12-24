@@ -1,4 +1,4 @@
-// One feature: its acceptance criteria with the test and reviewer verdicts, its rounds, its brief and plan, and
+// One work item (a feature, fix, docs change or design): its kind, its acceptance criteria with the test and reviewer verdicts, its rounds, its brief and plan, and
 // what it waits for. A draft is approved here with one button (the criteria and the plan together); its
 // criteria can be changed in place until then. A stopped run can be given three more rounds. Changing files
 // works where the project's clone is; a server shows the item read-only and says where to do it.
@@ -7,7 +7,8 @@ import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { featuresApi, type CriterionFacts, type FeatureDetail } from '../components/features/api';
-import { AgentMark, CriteriaPips, LaptopName, Origin, StateBadge, STEPS, stepLabel, stepOf, waitsFor } from '../components/features/parts';
+import { KindTag } from '../components/features/kinds';
+import { AgentMark, CriteriaPips, LaptopName, Origin, StateBadge, stepLabel, stepOf, stepsOf, waitsFor } from '../components/features/parts';
 import { PlanText } from '../components/features/PlanText';
 import { PageHeader } from '../components/PageHeader';
 import { PhoneNote } from '../components/PhoneNote';
@@ -49,7 +50,7 @@ export default function FeaturePage() {
   useLiveReload(item.reload, (e) => !e.feature || e.feature === feature);
   const [view, setView] = useState<'progress' | 'plan'>('progress');
 
-  const crumbs = [{ label: t('Features'), to: paths.features() }, ...(org ? [{ label: item.data?.org_name ?? org }] : []), { label: project }];
+  const crumbs = [{ label: t('Work'), to: paths.work() }, ...(org ? [{ label: item.data?.org_name ?? org, to: paths.orgWork(org) }] : []), { label: project, to: paths.work({ org, project }) }];
   if (item.error && !item.data)
     return (
       <>
@@ -62,7 +63,7 @@ export default function FeaturePage() {
     return (
       <>
         <PageHeader crumbs={crumbs} title={feature} />
-        <LoadingState label={t('Loading the feature')} />
+        <LoadingState label={t('Loading the item')} />
       </>
     );
 
@@ -72,6 +73,7 @@ export default function FeaturePage() {
   const done = f.state === 'done';
   const meta = (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+      <KindTag kind={f.kind} pill />
       <StateBadge f={f} />
       {f.laptop ? <LaptopName laptop={f.laptop} /> : null}
       <span>{relativeTime(f.updated_at)}</span>
@@ -323,7 +325,7 @@ function Criteria({ f, editing, onChanged }: { f: FeatureDetail; editing?: boole
     : undefined;
   return (
     <Card>
-      <CardHeader title={t('Acceptance criteria')} note={editing ? t('The feature is done when all of these pass.') : passedNote} />
+      <CardHeader title={t('Acceptance criteria')} note={editing ? (f.lane === 'fix' ? t('The fix is done when all of these pass.') : t('The feature is done when all of these pass.')) : passedNote} />
       {!f.text_shared ? <NotShared /> : null}
       {editing && !editable && f.synced ? <OnTheLaptop>{t('To change a criterion, open this feature in the office of the laptop that runs it.')}</OnTheLaptop> : null}
       {!f.facts.criteria.length ? <span className="text-muted">{t('Not written yet')}</span> : null}
@@ -512,16 +514,17 @@ function Plan({ f }: { f: FeatureDetail }) {
 
 function Steps({ f }: { f: FeatureDetail }) {
   const now = stepOf(f);
-  const at = STEPS.indexOf(now);
+  const steps = stepsOf(f);
+  const at = steps.indexOf(now);
   return (
-    <ol aria-label={t('Progress')} className="m-0 grid list-none grid-cols-3 gap-x-3 gap-y-3 p-0 sm:grid-cols-6">
-      {STEPS.map((s, i) => {
+    <ol aria-label={t('Progress')} className={cn('m-0 grid list-none grid-cols-3 gap-x-3 gap-y-3 p-0', steps.length === 6 ? 'sm:grid-cols-6' : 'sm:grid-cols-5')}>
+      {steps.map((s, i) => {
         const done = f.state === 'done' || i < at;
         const current = i === at && f.state !== 'done';
         return (
           <li key={s} aria-current={current ? 'step' : undefined} className="flex flex-col gap-2">
             <span className={cn('h-1 rounded-full', done ? 'bg-malachite' : current ? (f.stopped ? 'bg-ochre' : 'bg-faience') : 'bg-line-strong')} />
-            <span className={cn('text-[13px]', current ? 'font-semibold text-ink' : 'text-muted')}>{stepLabel(s)}</span>
+            <span className={cn('text-[13px]', current ? 'font-semibold text-ink' : 'text-muted')}>{stepLabel(s, f)}</span>
           </li>
         );
       })}

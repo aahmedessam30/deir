@@ -1,10 +1,37 @@
-// The Features page and one feature's page.
+// The Work page, an organization's Work tab, and one item's page.
 import type { Dictionary } from '../../lib/i18n.js';
 
 export const features: Dictionary = {
   // The list
-  'Work carried to the end: each feature runs until all its criteria pass.': 'أعمال تصل إلى نهايتها: يستمر العمل على كل ميزة حتى تنجح كل معاييرها.',
-  'Loading features': 'جارٍ تحميل الميزات',
+  Work: 'العمل',
+  'Every feature, fix, docs change and design, carried to its end.': 'كل ميزة وإصلاح وتعديل في التوثيق وتصميم، حتى يكتمل.',
+  'Loading the work': 'جارٍ تحميل العمل',
+  'Filter the work': 'تصفية العمل',
+  'Find work': 'البحث في العمل',
+  'All kinds': 'كل الأنواع',
+  'Nothing matches': 'لا شيء مطابق',
+  Item: 'العنصر',
+  'Read the plan': 'قراءة الخطة',
+  'See all in Work': 'عرض الكل في العمل',
+  // An organization's tabs
+  Overview: 'نظرة عامة',
+  'Organization sections': 'أقسام المؤسسة',
+
+  // The kind of an item, one and many. Their own keys, apart from the office's department names.
+  'Feature|kind': 'ميزة',
+  'Fix|kind': 'إصلاح',
+  'Docs|kind': 'توثيق',
+  'Design|kind': 'تصميم',
+  'Features|kinds': 'الميزات',
+  'Fixes|kinds': 'الإصلاحات',
+  'Docs|kinds': 'التوثيق',
+  'Design|kinds': 'التصميم',
+
+  // The steps of a fix, a docs change and a design
+  Reproduce: 'إعادة إنتاج الخطأ',
+  'Failing test': 'اختبار فاشل',
+  Writing: 'الكتابة',
+  Critique: 'نقد التصميم',
   'Your first feature starts in Claude Code': 'تبدأ ميزتك الأولى في Claude Code',
   'Ask Horus for what you want in a Claude Code session in your project. He writes the criteria and the plan; you approve them here, and the agents work until every criterion passes.':
     'اطلب من Horus ما تريده في جلسة Claude Code داخل مشروعك. يكتب المعايير والخطة، وتوافق عليها أنت هنا، ثم يعمل الوكلاء حتى تنجح كل المعايير.',
@@ -13,9 +40,6 @@ export const features: Dictionary = {
   'Being built': 'قيد التنفيذ',
   'Being built, scrolls': 'قيد التنفيذ، قابلة للتمرير',
   'Done, scrolls': 'المكتمل، قابل للتمرير',
-  'Filter features': 'تصفية الميزات',
-  'Find a feature': 'البحث عن ميزة',
-  'No feature matches': 'لا توجد ميزة مطابقة',
   'Clear the filters': 'مسح التصفية',
   'Read the draft': 'قراءة المسودة',
   'See why': 'معرفة السبب',
@@ -37,6 +61,17 @@ export const features: Dictionary = {
   'Your decision': 'قرارك',
   'Your approval of the criteria and the plan': 'موافقتك على المعايير والخطة',
   'Your approval of the design': 'موافقتك على التصميم',
+  'Your approval of the fix plan': 'موافقتك على خطة الإصلاح',
+  'Your approval of the spec': 'موافقتك على المواصفات',
+  'A test that fails on the bug': 'اختبار يفشل بسبب الخطأ',
+  'The brief': 'الملخص',
+  'The changed docs': 'التوثيق المعدَّل',
+  'The research': 'البحث',
+  'The spec': 'المواصفات',
+  'The design': 'التصميم',
+  'The design critique': 'نقد التصميم',
+  'The fix is done when all of these pass.': 'يكتمل الإصلاح عندما تنجح كل هذه المعايير.',
+  'Loading the item': 'جارٍ تحميل العنصر',
   '{laptop} to come back online': 'عودة {laptop} إلى الاتصال',
   'The plan': 'الخطة',
   'The criteria': 'المعايير',
@@ -47,7 +82,6 @@ export const features: Dictionary = {
   '{n} criteria to pass': { zero: 'لا معايير بانتظار النجاح', one: 'نجاح معيار واحد', two: 'نجاح معيارين', few: 'نجاح {n} معايير', many: 'نجاح {n} معيارًا', other: 'نجاح {n} معيار' },
 
   // One feature
-  'Loading the feature': 'جارٍ تحميل الميزة',
   'Open the flow': 'فتح مسار العمل',
   'All criteria passed in round {n}.': 'نجحت كل المعايير في الجولة {n}.',
   'The design waits for you': 'التصميم بانتظارك',

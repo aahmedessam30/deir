@@ -305,6 +305,10 @@ export interface FeatureStatus {
   run?: RunState;
   /** Where the item was started: in a Claude Code session (an agent ran "deir feature new") or in a terminal. */
   origin?: FeatureOrigin;
+  /** When the item last started again from its lane's first step (its kind changed); approvals asked before it no longer count. */
+  restarted_at?: string;
+  /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */
+  kind_set_by?: string;
   created_at: string;
   updated_at: string;
   gates: Record<string, GateState>;

@@ -4,7 +4,7 @@ import path from 'node:path';
 import {
   activeFeature, asRecord, asString, checkBudget, checkDod, classifyRequest, decide, describeClassification, eventStore, findAgent,
   featureWait, featureWaitLine, guardInScope, decideToolCall, laneFor, listApprovals, listFeatures, loadContext, loadFeature,
-  parseApprovalPrompt, parseKindOverride, pendingLines, projectPaths, readText, reclassifyFeature, recordTranscriptSpend,
+  parseApprovalPrompt, parseKindOverride, pendingLines, projectPaths, readText, changeKind, kindChangeBlock, LOCAL_USER_ID, recordTranscriptSpend,
   requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
   loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
   type SessionKind, findProjectRoot, projectGuard, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
@@ -115,8 +115,9 @@ function preToolUse(input: HookInput): number {
 }
 
 /**
- * The human overrode the kind of work ("make it a fix", "خليها fix"). The open item changes kind and lane
- * while it has not been built yet; otherwise Horus is told to use the kind for the next item.
+ * The human overrode the kind of work ("make it a fix", "خليها fix"). Before its build starts, the open item
+ * changes kind and starts again from the first step of the new lane (changeKind); otherwise Horus is told to
+ * use the kind for the next item.
  */
 function kindOverride(ctx: ProjectContext, prompt: string): string | null {
   const kind = parseKindOverride(prompt);
@@ -126,13 +127,12 @@ function kindOverride(ctx: ProjectContext, prompt: string): string | null {
     return `The human asked to treat the work as a ${kind}, but lane "${lane}" is not allowed in this project (allowed: ${ctx.project.lanes.allowed.join(', ')}). Tell them in one line.`;
   }
   const slug = activeFeature(ctx.project.root);
-  const early = new Set(['brief', 'research', 'spec', 'reproduce-plan', 'plan', 'design', 'design-review', 'docs']);
   if (slug && listFeatures(ctx.project.root).includes(slug)) {
     const f = loadFeature(ctx.project.root, slug);
     if (f.kind === kind) return `The human confirmed ${slug} is a ${kind} (lane ${f.lane}).`;
-    if (early.has(f.stage) && !Object.keys(f.agents).some((r) => r.endsWith('-builder') && f.agents[r]?.status !== 'ready')) {
-      reclassifyFeature(ctx.project.root, slug, kind, lane, 'human:chat');
-      return `Deir recorded the human's override: ${slug} is now a ${kind} on lane ${lane} (was ${f.kind} on ${f.lane}). Tell them in one line and continue on the new lane.`;
+    if (!kindChangeBlock(ctx.project, f)) {
+      const r = changeKind(ctx, slug, kind, { actor: 'human:chat', source: 'chat', by: LOCAL_USER_ID });
+      return `Deir recorded the human's override: ${slug} is now a ${kind} on lane ${lane} (was ${f.kind} on ${f.lane}). It starts again at ${r.feature.stage}, like a new item${r.withdrawn.length ? `; the pending approvals ${r.withdrawn.map((a) => a.id).join(', ')} are withdrawn` : ''}${r.moved_to ? `; the earlier documents are in ${r.moved_to}` : ''}. Tell them in one line and run the new lane from its first step.`;
     }
     return `The human asked to treat the work as a ${kind}, but ${slug} is past ${f.stage}; it stays a ${f.kind}. If this is about a new request, create it with --kind ${kind}.`;
   }

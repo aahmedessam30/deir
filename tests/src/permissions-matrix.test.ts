@@ -104,6 +104,8 @@ const writes = (): Case[] => [
       { method: 'POST', url: `${p}/features/contact-form/approve${q}`, body: { decision: 'approve' }, allowed: DECIDE_GATE, allowedStatus: 409 },
       { method: 'POST', url: `${p}/features/contact-form/criteria${q}`, body: { text: 'x' }, allowed: DECIDE_GATE, allowedStatus: 409 },
       { method: 'POST', url: `${p}/features/contact-form/resume${q}`, allowed: DECIDE_GATE, allowedStatus: 409 },
+      // Its kind, by the same people (a feature already: 409).
+      { method: 'POST', url: `${p}/features/contact-form/kind${q}`, body: { kind: 'feature' }, allowed: DECIDE_GATE, allowedStatus: 409 },
     ];
   }),
   // Deciding approvals: gates, approvers and up; budget raises, owners; every other kind, and choosing skills: admins and up.

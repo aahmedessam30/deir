@@ -103,6 +103,8 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/projects/:project/features/:feature/criteria',
   'POST /api/companies/:org/projects/:project/features/:feature/resume',
   'POST /api/projects/:project/features/:feature/resume',
+  'POST /api/companies/:org/projects/:project/features/:feature/kind',
+  'POST /api/projects/:project/features/:feature/kind',
   // Approvals and notices
   'GET /api/approvals',
   'GET /api/notices',

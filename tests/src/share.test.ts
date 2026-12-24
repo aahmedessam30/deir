@@ -361,6 +361,7 @@ describe('share: the listener', () => {
       ['POST', '/api/devices/link'],
       ['POST', '/api/companies/northwind/projects/willow-studio/features/contact-form/criteria'],
       ['POST', '/api/companies/northwind/projects/willow-studio/features/contact-form/resume'],
+      ['POST', '/api/companies/northwind/projects/willow-studio/features/contact-form/kind'],
     ];
     for (const [method, path] of kept) {
       const r = await call(port, method, path, { headers: { cookie, origin: origin() }, body: method === 'GET' ? undefined : {} });

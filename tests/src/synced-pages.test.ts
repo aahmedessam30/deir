@@ -225,8 +225,8 @@ describe('a synced project on the server', () => {
     await sync();
     assert.equal((await item()).facts.criteria[0].text, null, 'turned off: the server forgets the text');
 
-    // The criteria and the rounds are changed on the laptop; the one approval goes down to it like any other.
-    for (const route of ['criteria', 'resume']) assert.equal((await get('owner', `${BASE}/features/contact-form/${route}`, { method: 'POST', body: '{"id":"AC-1","text":"x"}' })).status, 409, route);
+    // The criteria, the rounds and the kind are changed on the laptop; the one approval goes down to it like any other.
+    for (const route of ['criteria', 'resume', 'kind']) assert.equal((await get('owner', `${BASE}/features/contact-form/${route}`, { method: 'POST', body: '{"id":"AC-1","text":"x","kind":"fix"}' })).status, 409, route);
     assert.equal((await get('member', `${BASE}/features/contact-form/approve`, { method: 'POST', body: '{"decision":"approve"}' })).status, 403);
     const decided = await get('approver', `${BASE}/features/contact-form/approve`, { method: 'POST', body: '{"decision":"approve"}' });
     assert.deepEqual([decided.status, decided.body.decided.map((a: { kind: string }) => a.kind)], [200, ['G1']]);

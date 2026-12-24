@@ -58,7 +58,7 @@ describe('the Features page on a laptop', () => {
 
     const item = (await send('GET', '/api/companies/northwind/projects/willow-studio/features/contact-form')).body;
     assert.deepEqual(item.facts.criteria.map((c: { id: string; text: string }) => `${c.id} ${c.text}`), ['AC-1 The studio gets it by email within a minute', 'AC-2 The form works with the keyboard only']);
-    assert.deepEqual([item.text_shared, item.synced, item.can], [true, false, { approve: true, edit_criteria: true, resume: false }]);
+    assert.deepEqual([item.text_shared, item.synced, item.can], [true, false, { approve: true, edit_criteria: true, resume: false, change_kind: true }]);
   });
 
   it('approves the criteria and the plan with one decision: each its own approval, the design gate apart', async () => {

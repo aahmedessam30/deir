@@ -58,6 +58,10 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if (isRecord(r.run)) s.run = parseRun(r.run);
   const origin = asString(r.origin);
   if ((FEATURE_ORIGINS as readonly string[]).includes(origin)) s.origin = origin as FeatureOrigin;
+  const restarted = optString(r.restarted_at);
+  if (restarted) s.restarted_at = restarted;
+  const setBy = optString(r.kind_set_by);
+  if (setBy) s.kind_set_by = setBy;
   return s;
 }
 
@@ -232,15 +236,4 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
   setActiveFeature(root, slug);
   eventStore(root).append({ type: 'feature.created', feature: slug, actor: opts.actor ?? 'chief-of-staff', data: { title: opts.title, kind: status.kind, lane: opts.lane, size: status.size, ...(opts.origin ? { origin: opts.origin } : {}) } });
   return status;
-}
-
-/** Change an item's kind and lane (the human overrode Horus's choice). Only before the build starts. */
-export function reclassifyFeature(root: string, slug: string, kind: WorkKind, lane: string, actor = 'human:chat'): FeatureStatus {
-  const before = loadFeature(root, slug);
-  const s = updateFeature(root, slug, (f) => {
-    f.kind = kind;
-    f.lane = lane;
-  });
-  eventStore(root).append({ type: 'feature.reclassified', feature: slug, actor, data: { from: { kind: before.kind, lane: before.lane }, to: { kind, lane } } });
-  return s;
 }

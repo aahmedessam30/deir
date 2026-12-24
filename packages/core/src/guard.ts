@@ -58,6 +58,7 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('managing Deir accounts or members (a human runs "deir user" and "deir member" in their own terminal)', new RegExp(DEIR + String.raw`(?:user|member)s?\s+(?:add|list|ls|passwd|password|remove|rm|del|delete|reset-link|reset|profile|sessions?|revoke)\b`, 'i')),
   re('changing a budget or setting a stack (the human decides: "deir budget set" and "deir stack set" are theirs; agents use "deir stack propose")', new RegExp(DEIR + String.raw`(?:budget|stack)\s+set\b`, 'i')),
   re('resuming paused work (the human runs "deir feature resume" in their own terminal, or approves the gate)', new RegExp(DEIR + String.raw`feature\s+resume\b`, 'i')),
+  re('changing the kind of a work item (the human says it in chat, uses the item\'s page, or runs "deir feature kind" in their own terminal)', new RegExp(DEIR + String.raw`feature\s+kind\b`, 'i')),
   re('resuming a runner that stopped at its limit of failed rounds (the human runs "deir run resume" in their own terminal)', new RegExp(DEIR + String.raw`run\s+resume\b`, 'i')),
   // Quotes do not hide it: `deir guard "set"`.
   { why: 'changing the guard rules (the human runs "deir guard set" in their own terminal)', test: (c) => GUARD_SET.test(c) || GUARD_SET.test(c.replace(/["'`\\]/g, '')) },

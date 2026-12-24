@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { homeDb, projectKey, type Database } from './db/database.js';
 import { importOnce } from './db/legacy-import.js';
 import { deirHome, projectPaths } from './paths.js';
+import { hasFeature, loadFeature } from './features.js';
 import { nowIso, readJsonl } from './util/fs.js';
 import { asRecord, asString, isRecord, optString } from './util/coerce.js';
 import type { Approval, ApprovalKind, Decision, DecisionSource } from './types.js';
@@ -177,10 +178,14 @@ export function appendDecision(root: string, id: string, decision: Decision, sou
   return done;
 }
 
-/** True when the latest approval of this kind (and feature, and ref) is approved. */
+/**
+ * True when the latest approval of this kind (and feature, and ref) is approved. An item that started again (its
+ * kind changed) counts only the approvals asked for after that.
+ */
 export function isApproved(root: string, kind: ApprovalKind, feature?: string, ref?: string): boolean {
+  const since = feature !== undefined && hasFeature(root, feature) ? (loadFeature(root, feature).restarted_at ?? '') : '';
   const matching = listApprovals(root).filter(
-    (a) => a.kind === kind && (feature === undefined || a.feature === feature) && (ref === undefined || a.ref === ref),
+    (a) => a.kind === kind && (feature === undefined || a.feature === feature) && (ref === undefined || a.ref === ref) && a.requested_at >= since,
   );
   return matching.length > 0 && matching[matching.length - 1]?.status === 'approved';
 }

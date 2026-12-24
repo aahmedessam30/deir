@@ -52,6 +52,8 @@ Work (called by agents and hooks)
   deir feature classify "<request>" | status [<slug>] | preview [<slug>] [<url> | --clear] | list
   deir feature pause --after <step> [--feature <slug>]   stop the work after a step until you resume it or approve its gate
   deir feature resume [--feature <slug>]               go on after a pause (humans only)
+  deir feature kind [<slug>] feature|fix|docs|design   change the kind before the build starts; the item starts again
+                                    on the new kind's lane (humans only)
   deir handoff --feature <slug> --from <agent> --to <agent> [--files a,b] [--note text] [--status done|blocked|failed]
   deir gate [--feature <slug>]      Definition of Done of the item's lane (exit 1 when it fails)
   deir gate --design [--feature <slug>]   only the design work (design.md, mockups, the critic's verdict); records nothing

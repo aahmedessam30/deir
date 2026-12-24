@@ -26,6 +26,7 @@ export * from './features.js';
 export * from './pipelines.js';
 export * from './handoff.js';
 export * from './feature-pause.js';
+export * from './kind-change.js';
 export * from './privacy.js';
 export * from './dod.js';
 export * from './acceptance.js';

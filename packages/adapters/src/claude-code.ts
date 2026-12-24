@@ -1,7 +1,7 @@
 // Claude Code adapter (first-class): subagents in .claude/agents, skills in .claude/skills, the /feature
 // command, and hooks for PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStart,
 // SubagentStop and Stop.
-import { agentTool, type AgentDef, type ModelTier } from '@deir/core';
+import { agentTool, aiModelOf, aiTools, type AgentDef } from '@deir/core';
 import { agentInstructions, featureFlowSkill, handoffSkill, preloadSkills } from './content.js';
 import { GENERATED_MARK, type Adapter, type FileWrite, type HookMatcherGroup, type HookSettings, type RenderContext } from './types.js';
 
@@ -16,7 +16,16 @@ export const CLAUDE_HOOK_EVENTS: Record<string, { command: string; matcher?: str
   Stop: { command: 'stop', timeout: 60 },
 };
 
-const CLAUDE_MODELS: readonly string[] = ['opus', 'sonnet', 'haiku'] satisfies ModelTier[];
+/**
+ * The model and effort lines of a subagent. "model" takes an alias, which follows each new version, or a full model
+ * id; "effort" a level the model has (https://code.claude.com/docs/en/sub-agents). Anything else falls back to Sonnet
+ * and no effort line, so a file Claude Code reads never names a model it lacks.
+ */
+function modelLines(agent: AgentDef): string[] {
+  const model = aiModelOf(aiTools(null).find((t) => t.id === 'claude-code'), agent.tier);
+  if (!model) return ['model: sonnet'];
+  return [`model: ${agent.tier}`, ...(agent.effort && model.efforts.includes(agent.effort) ? [`effort: ${agent.effort}`] : [])];
+}
 
 function agentFile(ctx: RenderContext, agent: AgentDef): FileWrite {
   const lines = ['---', `name: ${agent.slug}`, `description: ${JSON.stringify(`${agent.name}, ${agent.role} at ${ctx.company.name}. ${agent.description}`)}`];
@@ -27,7 +36,7 @@ function agentFile(ctx: RenderContext, agent: AgentDef): FileWrite {
   if (agent.permissionMode && agent.permissionMode !== 'default') lines.push(`permissionMode: ${agent.permissionMode}`);
   const skills = preloadSkills(agent, ctx);
   if (skills.length) lines.push('skills:', ...skills.map((s) => `  - ${s}`));
-  lines.push(`model: ${CLAUDE_MODELS.includes(agent.tier) ? agent.tier : 'sonnet'}`, '---', '', GENERATED_MARK, '', agentInstructions(agent, ctx), '');
+  lines.push(...modelLines(agent), '---', '', GENERATED_MARK, '', agentInstructions(agent, ctx), '');
   return { path: `.claude/agents/${agent.slug}.md`, content: lines.join('\n'), mode: 'replace' };
 }
 

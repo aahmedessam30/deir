@@ -1,13 +1,13 @@
 // The Team page of an organization: its own departments (add, change, remove), and its custom agents (the
 // format, checking and adding an agent file, the file of an existing agent to start a copy from, removing one),
-// and the AI tool and model of any agent.
+// and the AI tool, model and effort of any agent.
 // Reading needs a role in the organization; adding and removing need owner or admin. Agents never reach
 // these routes: they have no session, and the guard refuses them the files and "deir agent".
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Res } from '@nestjs/common';
 import type { ServerResponse } from 'node:http';
 import {
   AGENT_FILE_FORMAT, AgentFileError, addCustomAgent, agentDefault, agentFileOf, aiTools, allAgents, allProjectRoots, asRecord, canProject, asString, checkAiChoice, checkCustomAgent, COMMON_TOOLS, companyExists, DEPARTMENT_COLOURS, DEPARTMENT_ICONS, departmentView, findAgent, listCustomAgents,
-  loadCompany, loadContext, PERMISSION_MODES, removeCustomAgent, removeDepartment, roleIn, saveDepartment, scopeCapabilityIds, scopeProjectRoots, setAgentAi, setAgentDefault, WriteError, writeInstructions, type AgentFile, type Principal,
+  loadCompany, loadContext, PERMISSION_MODES, removeCustomAgent, removeDepartment, roleIn, saveDepartment, scopeCapabilityIds, scopeProjectRoots, setAgentAi, setAgentDefault, WriteError, writeInstructions, type AgentFile, type AiChoice, type Principal,
 } from '@deir/core';
 import { need } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -21,9 +21,11 @@ function canManageAgents(user: Principal, org: string): boolean {
   return role === 'owner' || role === 'admin';
 }
 
-function choiceOf(v: unknown): { tool: string; model: string } {
+/** { tool, model, effort? }: an empty or missing effort leaves it to the tool. */
+function choiceOf(v: unknown): AiChoice {
   const r = asRecord(v);
-  return { tool: asString(r.tool), model: asString(r.model) };
+  const effort = asString(r.effort);
+  return { tool: asString(r.tool), model: asString(r.model), ...(effort ? { effort } : {}) };
 }
 
 @Controller('api')
@@ -66,7 +68,7 @@ export class AgentsController {
       format: AGENT_FILE_FORMAT,
       agents,
       problems,
-      existing: allAgents(company).map((a) => ({ role: a.role, name: a.name, department: a.department, description: a.description, custom: a.custom === true, runtime: a.runtime, tier: a.tier, deir_choice: a.deirChoice ?? null })),
+      existing: allAgents(company).map((a) => ({ role: a.role, name: a.name, department: a.department, description: a.description, custom: a.custom === true, runtime: a.runtime, tier: a.tier, effort: a.effort ?? null, deir_choice: a.deirChoice ?? null })),
       projects: this.projects(user, org),
       departments: company.departments.filter((d) => d.id !== 'custom').map(departmentView),
       colours: DEPARTMENT_COLOURS,
@@ -79,7 +81,7 @@ export class AgentsController {
     };
   }
 
-  /** Body { text, replace?, check?, remember? }: check only (nothing saved) or save; remember { tool, model } also makes them the organization's default. 400 lists every problem in details.problems. */
+  /** Body { text, replace?, check?, remember? }: check only (nothing saved) or save; remember { tool, model, effort? } also makes them the organization's default. 400 lists every problem in details.problems. */
   @Post('companies/:org/agents')
   @HttpCode(200)
   add(@User() user: Principal, @Param('org') org: string, @Body() raw: unknown): { agent: AgentFile; saved: boolean } {
@@ -164,7 +166,7 @@ export class AgentsController {
     return { ok: true };
   }
 
-  /** Body { tool, model }, or { default: true } to give a built-in agent back to Deir's own choice. */
+  /** Body { tool, model, effort? }, or { default: true } to give a built-in agent back to Deir's own choice. */
   @Put('companies/:org/agents/:role/ai')
   setAi(@User() user: Principal, @Param('org') org: string, @Param('role') role: string, @Body() raw: unknown): { agent: Record<string, unknown> } {
     this.org(user, org, true);
@@ -177,7 +179,7 @@ export class AgentsController {
       throw new HttpError(400, messageOf(e));
     }
     this.rendered(org);
-    return { agent: { role: a.role, name: a.name, runtime: a.runtime, tier: a.tier, deir_choice: a.deirChoice ?? null } };
+    return { agent: { role: a.role, name: a.name, runtime: a.runtime, tier: a.tier, effort: a.effort ?? null, deir_choice: a.deirChoice ?? null } };
   }
 
   @Delete('companies/:org/agents/:role')

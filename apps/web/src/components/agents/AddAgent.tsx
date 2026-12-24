@@ -14,7 +14,7 @@ import { Button } from '../ui/button';
 import { ConfirmDialog, Dialog } from '../ui/dialog';
 import { Field, FormMessage, Input } from '../ui/input';
 import { Picker } from '../ui/picker';
-import { AiChoiceFields, ProjectsNote, reopenText } from './AiChoice';
+import { AiChoiceFields, choiceText, ProjectsNote, reopenText } from './AiChoice';
 import { agentFileFromDraft, allowed, answersKey, departmentOf, KINDS, readable, renameAgentFile, roleFromName, templateInstructions, withAiChoice, withDepartment, withInstructions, type Draft, type Kind } from './agent-file-text';
 import { DepartmentForm } from './Department';
 import { agentsApi, type AgentFileProblem, type AiTool, type CheckedAgent, type CustomAgentsData } from './custom-agents-api';
@@ -65,7 +65,7 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
   const [draft, setDraft] = useState<Draft>(() => {
     const tool = ai.tools.find((x) => x.id === ai.default?.tool) ?? ai.tools.find((x) => x.works)!;
     const model = ai.default?.model ?? (tool.models.find((m) => m.suggested) ?? tool.models[0]!).id;
-    return { job: '', kind: '', name: '', department: start.department ?? '', reads: '', gives: '', never: '', may: KINDS.other.may, tool: tool.id, model };
+    return { job: '', kind: '', name: '', department: start.department ?? '', reads: '', gives: '', never: '', may: KINDS.other.may, tool: tool.id, model, effort: ai.default?.effort };
   });
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const tool = ai.tools.find((x) => x.id === draft.tool)!;
@@ -148,7 +148,7 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
     setView('writing');
     try {
       const { job, reads, gives, never, name, may } = draft;
-      const r = await agentsApi.write(org, { answers: { name, job, reads, gives, never, may }, tool: draft.tool, model: draft.model }, stop.signal);
+      const r = await agentsApi.write(org, { answers: { name, job, reads, gives, never, may }, tool: draft.tool, model: draft.model, ...(draft.effort ? { effort: draft.effort } : {}) }, stop.signal);
       if (!stop.signal.aborted) await finish('ai', r.text);
     } catch (e) {
       if (stop.signal.aborted) return;
@@ -166,7 +166,8 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
     setProblems([]);
     setMessage('');
     try {
-      await agentsApi.save(org, text, { replace: start.replace, ...(guided && remember && agent?.runtime === draft.tool && agent.tier === draft.model ? { remember: { tool: draft.tool, model: draft.model } } : {}) });
+      const same = agent?.runtime === draft.tool && agent.tier === draft.model && (agent.effort ?? '') === (draft.effort ?? '');
+      await agentsApi.save(org, text, { replace: start.replace, ...(guided && remember && same ? { remember: { tool: draft.tool, model: draft.model, ...(draft.effort ? { effort: draft.effort } : {}) } } : {}) });
       toast({ kind: 'success', text: start.replace ? [t('The agent is saved.'), reopenText(agent?.role ?? '', data.projects)].filter(Boolean).join(' ') : t('The agent is in the organization. Add it to a project from that project’s page.') });
       onSaved();
     } catch (e) {
@@ -331,11 +332,11 @@ export function AddAgentDialog({ org, orgName, data, start, onDepartment, onClos
       body: (
         <>
           <Question>{t('Which AI runs it?')}</Question>
-          <AiChoiceFields tools={ai.tools} local={ai.can_write} tool={draft.tool} model={draft.model} onChange={set} />
-          {ai.default?.tool === draft.tool && ai.default.model === draft.model ? null : (
+          <AiChoiceFields tools={ai.tools} local={ai.can_write} choice={draft} onChange={(c) => set({ tool: c.tool, model: c.model, effort: c.effort })} />
+          {ai.default?.tool === draft.tool && ai.default.model === draft.model && (ai.default.effort ?? '') === (draft.effort ?? '') ? null : (
             <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm">
               <input type="checkbox" className="size-[18px] flex-none accent-lapis" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-              {t('Use this tool and model by default in this organization')}
+              {t('Use this tool, model and effort by default in this organization')}
             </label>
           )}
           {changing ? null : (
@@ -786,8 +787,7 @@ function Summary({ agent, text, company, tools, local, written, stale, busy, dep
   const [file, setFile] = useState(text);
   const { may, not } = allowed(agent);
   const comma = currentLocale() === 'ar' ? '، ' : ', ';
-  const tool = tools.find((x) => x.id === agent.runtime);
-  const model = tool?.models.find((m) => m.id === agent.tier);
+  const choice = { tool: agent.runtime, model: agent.tier, ...(agent.effort ? { effort: agent.effort } : {}) };
   const change = (step: number, what: string) =>
     onStep ? (
       <Button variant="link" className="text-[13px]" disabled={busy} aria-label={t('Change: {what}', { what })} onClick={() => onStep(step)}>
@@ -817,11 +817,11 @@ function Summary({ agent, text, company, tools, local, written, stale, busy, dep
         </Row>
         {onStep ? (
           <Row label={t('AI')} action={change(4, t('AI'))}>
-            <bdi>{`${tool?.name ?? agent.runtime} · ${model?.name ?? agent.tier}`}</bdi>
+            <bdi>{choiceText(tools, choice)}</bdi>
           </Row>
         ) : null}
       </dl>
-      {onStep ? null : <AiChoiceFields tools={tools} local={local} tool={agent.runtime} model={agent.tier} disabled={busy} onChange={(c) => onText(withAiChoice(text, c.tool, c.model))} />}
+      {onStep ? null : <AiChoiceFields tools={tools} local={local} choice={choice} disabled={busy} onChange={(c) => onText(withAiChoice(text, c.tool, c.model, c.effort))} />}
       {stale ? (
         <div className="flex flex-wrap items-center gap-3 rounded-btn bg-gold-bg px-3 py-2 text-[13px] text-gold-ink">
           <span className="min-w-0 flex-auto">{t('Your answers changed after these instructions were written.')}</span>

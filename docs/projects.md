@@ -162,7 +162,8 @@ name: Willow                  # required; the file is .claude/agents/willow.md
 description: "Reads the product data and writes a short analysis."   # required, one line
 department: product           # required; the id of a department of the organization
 runtime: claude-code          # optional; the AI tool it runs on: claude-code (when left out) | codex
-tier: sonnet                  # optional; a model of that tool: opus | sonnet | haiku
+tier: sonnet                  # optional; a model of that tool (see below): fable | opus | sonnet | haiku, or one version
+effort: high                  # optional; low | medium | high | xhigh | max, as the model allows (left out: the tool decides)
 tools: [Read, Grep, Glob, Write]   # optional; the only tools it may use (empty: every tool)
 disallowed_tools: [WebFetch]  # optional; tools it may never use
 permission_mode: plan         # optional; default | plan (modes that skip your questions are refused)
@@ -189,16 +190,35 @@ the AI tool and model. Every way ends on a summary in plain words, where you cha
   writes the instructions only; what the agent may do comes from your own ticks. When the tool is missing, signed out
   or too slow, the window says so and your answers stay. A Deir server never runs it: there, the template writes them.
 - **AI tools.** Claude Code and Codex run agents today (see [Agents on Codex](#agents-on-codex)). The list also names the tools to come, and which of them are on your
-  computer. The tools, their models and the descriptions are in `packages/core/data/ai-tools.yaml`.
-- **The organization's default.** Tick **Use this tool and model by default in this organization** and the next new agent
+  computer. The tools, their models, versions, effort levels and the descriptions are in `packages/core/data/ai-tools.yaml`.
+- **The organization's default.** Tick **Use this tool, model and effort by default in this organization** and the next new agent
   starts with them (`agent_default` in the organization's `company.yaml`).
+
+**Model version and effort.** Next to the AI tool, the window has two more choices; their lists open over the window.
+
+- **Model.** On Claude Code each model (Fable, Opus, Sonnet, Haiku) has a **latest** choice, which is the default: the file
+  says `tier: opus`, and the agent moves to each new Opus by itself. Below it are the versions you can pin, with their ids:
+  Fable 5.2 (`claude-fable-5-2`), Opus 5.6 (`claude-opus-5-6`), Opus 5.5 (`claude-opus-5-5`), Sonnet 5.6
+  (`claude-sonnet-5-6`) and Haiku 5.5 (`claude-haiku-5-5`). A pinned agent stays on that version until you change it.
+  Claude Code takes both kinds in a subagent's `model` field ([subagents](https://code.claude.com/docs/en/sub-agents)).
+- **Effort.** **Default** leaves it to the tool: no effort is written, as before. Or choose a level the model has. Claude
+  Code reads it from the subagent's `effort` field; every Claude model above has `low`, `medium`, `high`, `xhigh` and
+  `max` ([model configuration](https://code.claude.com/docs/en/model-config)). The `CLAUDE_CODE_EFFORT_LEVEL` variable, when
+  you set it, wins over the agent's effort. On Codex Deir passes `model_reasoning_effort` for that one run, and only where
+  the [models page](https://learn.chatgpt.com/docs/models) names levels for every plan: GPT-6.3 Astra (`low`, `medium`)
+  and GPT-6 Luna (`low` to `max`). GPT-6.2 Sol and GPT-6.1 Terra show no effort choice: Codex picks it.
+
+An agent saved before these choices keeps its tool and model, with no effort. Ultra effort is not offered: it runs Codex
+subagents, which Deir switches off.
 
 **The AI tool and model of any agent.** Every agent on the Team page shows both. Owners and admins press the pencil on its
 card to change them, for built-in and custom agents alike; a custom agent opens with its whole file. The window
 names the projects the change reaches, and the ones where an open Claude Code session must be closed and reopened to load
-it. A built-in agent's choice is kept in the organization's `roster.yaml` (`runtime` and `tier`), so an update of Deir
+it. A built-in agent's choice is kept in the organization's `roster.yaml` (`runtime`, `tier` and `effort`), so an update of Deir
 leaves it alone; **Use Deir's default** takes it out again. A custom agent's is in its own file. The chief of staff's
-main session keeps the model you pick in it. In a terminal: `deir agent edit code-reviewer --tool claude-code --model opus`, or
+main session keeps the model you pick in it. In a terminal: `deir agent edit code-reviewer --tool claude-code --model opus`,
+`deir agent edit code-reviewer --model claude-opus-5-5 --effort high` (a part you leave out stays; `--model latest` goes back
+to the version that follows each new one, `--effort default` gives the effort back to the tool), or
 `deir agent edit code-reviewer --default`. A phone shows the tool and model but cannot change them.
 
 ### Agents on Codex

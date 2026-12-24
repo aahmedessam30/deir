@@ -14,12 +14,22 @@ import { findCommand, startCommand, stopTree } from './util/command.js';
 import { readText, readYaml, writeText } from './util/fs.js';
 import { RUNTIMES } from './types.js';
 
+/** An exact version of a model ("claude-opus-5-6", "Opus 5.6"). */
+export interface AiVersion {
+  id: string;
+  name: string;
+}
+
+/** A model of a tool. Its id is the "Latest" choice, which follows each new version; `versions` can be pinned. */
 export interface AiModel {
   id: string;
   name: string;
   note: string;
   note_ar: string;
   suggested: boolean;
+  versions: AiVersion[];
+  /** The effort levels Deir can set on it, lowest first; empty: none. */
+  efforts: string[];
 }
 
 export interface AiTool {
@@ -37,7 +47,10 @@ export interface AiTool {
 
 export interface AiChoice {
   tool: string;
+  /** A model's id ("Latest"), or the id of one of its versions. */
   model: string;
+  /** One of the model's effort levels; left out: the tool's own default. */
+  effort?: string;
 }
 
 function rows(): Record<string, unknown>[] {
@@ -66,22 +79,59 @@ export function aiTools(env: NodeJS.ProcessEnv | null = process.env): AiTool[] {
     works: r.status === 'works' && (RUNTIMES as readonly string[]).includes(asString(r.id)),
     installed: env !== null && commandFile(r, env, listed) !== null,
     ...(r.site ? { site: asString(r.site) } : {}),
-    models: asArray(r.models).map(asRecord).map((m) => ({ id: asString(m.id), name: asString(m.name), note: asString(m.en), note_ar: asString(m.ar), suggested: m.suggested === true })),
+    models: asArray(r.models).map(asRecord).map((m) => ({
+      id: asString(m.id),
+      name: asString(m.name),
+      note: asString(m.en),
+      note_ar: asString(m.ar),
+      suggested: m.suggested === true,
+      versions: asArray(m.versions).map(asRecord).map((v) => ({ id: asString(v.id), name: asString(v.name) })),
+      efforts: asArray(m.efforts).map((e) => asString(e)).filter(Boolean),
+    })),
   }));
+}
+
+/** The model a tool's model id names, its "Latest" id or one of its versions; undefined when the tool has none such. */
+export function aiModelOf(tool: Pick<AiTool, 'models'> | undefined, id: string): AiModel | undefined {
+  return tool?.models.find((m) => m.id === id || m.versions.some((v) => v.id === id));
 }
 
 /** The tool and model as given, when Deir can run agents on them; an Error says why not. */
 export function checkAiChoice(choice: AiChoice): AiTool {
   const tool = aiTools(null).find((t) => t.id === choice.tool);
   if (!tool?.works) throw new Error(`Deir cannot run agents on "${choice.tool}" yet`);
-  if (!tool.models.some((m) => m.id === choice.model)) throw new Error(`${tool.name} has no model "${choice.model}"`);
+  const model = aiModelOf(tool, choice.model);
+  if (!model) throw new Error(`${tool.name} has no model "${choice.model}"`);
+  if (choice.effort !== undefined && !model.efforts.includes(choice.effort)) {
+    throw new Error(model.efforts.length ? `the effort of ${model.name} on ${tool.name} is one of ${model.efforts.join(', ')}` : `Deir cannot set the effort of ${model.name} on ${tool.name}`);
+  }
   return tool;
 }
 
-/** The tool and model new agents of an organization start with, or null (none saved, or no longer offered). */
+/**
+ * The choice a change asks for, from the one an agent has now. A part left out stays as it is (a model only while the
+ * tool stays); model "latest" is the model's own id, which follows each new version; effort "default" leaves it to
+ * the tool. An effort the new model does not have is dropped. Checked by checkAiChoice, not here.
+ */
+export function changedAiChoice(now: AiChoice, ask: { tool?: string; model?: string; effort?: string }): AiChoice {
+  const tool = ask.tool ?? now.tool;
+  const same = tool === now.tool;
+  const listed = aiTools(null).find((t) => t.id === tool);
+  let model = ask.model ?? (same ? now.model : '');
+  if (!model) throw new Error(`say which model of ${listed?.name ?? tool}: --model <id>`);
+  if (model === 'latest') {
+    const family = same ? aiModelOf(listed, now.model) : undefined;
+    if (!family) throw new Error(`say which model of ${listed?.name ?? tool} should follow its latest version (${(listed?.models ?? []).map((m) => m.id).join(', ')})`);
+    model = family.id;
+  }
+  const effort = ask.effort === 'default' ? undefined : (ask.effort ?? (now.effort && aiModelOf(listed, model)?.efforts.includes(now.effort) ? now.effort : undefined));
+  return { tool, model, ...(effort ? { effort } : {}) };
+}
+
+/** The tool, model and effort new agents of an organization start with, or null (none saved, or no longer offered). */
 export function agentDefault(org: string, home: string): AiChoice | null {
   const d = asRecord(asRecord(readYaml(path.join(homePaths(home).company(org), 'company.yaml'), {})).agent_default);
-  const choice = { tool: asString(d.tool), model: asString(d.model) };
+  const choice: AiChoice = { tool: asString(d.tool), model: asString(d.model), ...(d.effort ? { effort: asString(d.effort) } : {}) };
   try {
     checkAiChoice(choice);
     return choice;
@@ -90,12 +140,12 @@ export function agentDefault(org: string, home: string): AiChoice | null {
   }
 }
 
-/** Save the tool and model new agents of an organization start with (company.yaml, comments kept). */
+/** Save the tool, model and effort new agents of an organization start with (company.yaml, comments kept). */
 export function setAgentDefault(org: string, choice: AiChoice, home: string): void {
   checkAiChoice(choice);
   const file = path.join(homePaths(home).company(org), 'company.yaml');
   const doc = YAML.parseDocument(readText(file));
-  doc.set('agent_default', doc.createNode({ tool: choice.tool, model: choice.model }));
+  doc.set('agent_default', doc.createNode({ tool: choice.tool, model: choice.model, ...(choice.effort ? { effort: choice.effort } : {}) }));
   writeText(file, doc.toString({ lineWidth: 0 }));
 }
 
@@ -202,8 +252,8 @@ export async function writeInstructions(
   if (!file) throw new WriteError('not_installed', `${tool.name} is not installed on this computer`);
   const other = agentTool(choice.tool);
   const args = other
-    ? other.args({ model: choice.model, write: false, web: false, commands: false, git: false, writable: [], secret: [deirHome(opts.env)] })
-    : ['-p', '--model', choice.model, '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'json', '--system-prompt', 'You write clear instructions for AI agents.'];
+    ? other.args({ model: choice.model, ...(choice.effort ? { effort: choice.effort } : {}), write: false, web: false, commands: false, git: false, writable: [], secret: [deirHome(opts.env)] })
+    : ['-p', '--model', choice.model, ...(choice.effort ? ['--effort', choice.effort] : []), '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'json', '--system-prompt', 'You write clear instructions for AI agents.'];
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? WRITE_TIMEOUT_MS);
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
   let out: Awaited<ReturnType<AiRunner>>;

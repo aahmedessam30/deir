@@ -83,7 +83,8 @@ Work (called by agents and hooks)
   deir staff [list] | enable|disable <department> | add|remove <role>   who works here (humans only to change)
   deir agent list | show <role> | format [--org <id> | --none]   custom agents of the organization (or standalone projects)
   deir agent add --file <agent.md> | --stdin [--replace] | copy <existing> <role> --name <Name> | remove <role>
-  deir agent edit <role> --tool <id> --model <id> | --default   the AI tool and model of any agent (built-in or custom)
+  deir agent edit <role> [--tool <id>] [--model <id>|latest] [--effort <level>|default] | --default
+                                    the AI tool, model and effort of any agent (built-in or custom)
                                     humans at a terminal only
   deir agent run <agent> [--feature <slug>] [--timeout <min>] ("<task>" | --file <task.md> | stdin)
                                     one task for an agent that runs on Codex; prints its answer

@@ -6,6 +6,13 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Postgres or MySQL instead of SQLite, if you want one.** SQLite stays the default and nothing changes for it. For a
+  team server, `deir data connect` (or `DEIR_DATABASE_URL` in a container) keeps Deir's state in a Postgres or MySQL
+  database, and `deir data connect --copy` brings the rows of `deir.db` along, leaving the file as it was. The address
+  is asked for, kept private to you, and out of the agents' reach. See [The database](docs/database.md).
+
 ## 0.2.0 - 2026-12-24
 
 After updating, open the dashboard's Updates page (or run `deir sync --all`) to bring the agent files of your projects

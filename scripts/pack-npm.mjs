@@ -40,6 +40,7 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(pkgDir, { recursive: true });
 
 const dependencies = {};
+const peers = {}; // the clients of the optional databases: installed only by who chooses one
 const internal = new Set(bundled.map((b) => readJson(`${b.dir}/package.json`).name));
 for (const b of bundled) {
   const pkg = readJson(`${b.dir}/package.json`);
@@ -51,6 +52,7 @@ for (const b of bundled) {
     if (dependencies[name] && dependencies[name] !== range) throw new Error(`${name}: ${dependencies[name]} and ${range} in different workspaces`);
     dependencies[name] = range;
   }
+  Object.assign(peers, pkg.optionalDependencies);
   // No dependencies here: npm would take them for part of the bundle and leave them empty. They are the
   // package's own dependencies instead, and Node finds them one folder up.
   const manifest = { name: pkg.name, version, license: pkg.license, type: pkg.type, main: pkg.main, exports: { '.': pkg.exports['.'].default } };
@@ -75,6 +77,8 @@ const manifest = {
   exports: { './package.json': './package.json' },
   files: ['dist', 'README.ar.md', 'CHANGELOG.md'],
   dependencies: { ...Object.fromEntries([...internal].map((n) => [n, version])), ...Object.fromEntries(Object.entries(dependencies).sort()) },
+  peerDependencies: Object.fromEntries(Object.entries(peers).map(([name, v]) => [name, `^${v}`])),
+  peerDependenciesMeta: Object.fromEntries(Object.keys(peers).map((name) => [name, { optional: true }])),
   bundleDependencies: [...internal],
 };
 fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');

@@ -204,7 +204,8 @@ The dashboard (`deir office`) has Approve and Reject buttons (source `dashboard`
 people whose role decides that kind of approval see and can use them: owners all kinds, admins all but
 budget raises, approvers G1, G2 and GD). `deir approval decide`
 exists for a human at a terminal (source `cli`); it refuses to run inside an agent session, and the guard
-blocks agents from running it or from writing the state database `deir.db`, `capabilities.lock.json`,
+blocks agents from running it or from writing the state database `deir.db`, from reading or changing the address of a
+[database server](database.md), and from writing `capabilities.lock.json`,
 `.deir/capabilities.yaml` or the hook settings.
 
 ## What the guard and gates enforce

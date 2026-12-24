@@ -86,6 +86,7 @@ Caddy gets the certificate ([details](docs/install.md#run-with-docker)).
 | [The office](docs/office.md) | The background service, local and server mode, roles |
 | [Open the office on your phone](docs/share.md) | `deir share`: pair a phone over Tailscale or the home network |
 | [Deir on your phone](docs/phone.md) | Install the dashboard as an app, notifications, laptops online |
+| [The database](docs/database.md) | SQLite by default; Postgres or MySQL instead |
 | [Reference](docs/reference.md) | Commands, repo layout, what is not in v0 |
 
 ## Contributing

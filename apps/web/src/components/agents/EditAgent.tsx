@@ -1,4 +1,4 @@
-// "Edit" of a built-in agent on the Team page: the AI tool and model it runs on in this organization, and the way
+// "Edit" of a built-in agent on the Team page: the AI tool, model and effort it runs on in this organization, and the way
 // back to Deir's own choice. A custom agent opens in AddAgent.tsx instead, where its whole file can change.
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api';
@@ -9,20 +9,20 @@ import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { FormMessage } from '../ui/input';
 import { AgentIcon } from './AgentCard';
-import { AiChoiceFields, ProjectsNote, reopenText } from './AiChoice';
-import { agentsApi, type CustomAgentsData, type ExistingAgent } from './custom-agents-api';
+import { AiChoiceFields, choiceText, ProjectsNote, reopenText } from './AiChoice';
+import { agentsApi, type AiChoice, type CustomAgentsData, type ExistingAgent } from './custom-agents-api';
 
 export function EditAgentDialog({ org, agent, colour, data, onClose, onSaved }: { org: string; agent: ExistingAgent; colour: string; data: CustomAgentsData; onClose: () => void; onSaved: () => void }) {
-  const now = { tool: agent.runtime, model: agent.tier };
-  const deir = agent.deir_choice ? { tool: agent.deir_choice.runtime, model: agent.deir_choice.tier } : now;
+  const now: AiChoice = { tool: agent.runtime, model: agent.tier, ...(agent.effort ? { effort: agent.effort } : {}) };
+  // Deir's own choice of a built-in agent never sets an effort.
+  const deir: AiChoice = agent.deir_choice ? { tool: agent.deir_choice.runtime, model: agent.deir_choice.tier } : now;
   const [choice, setChoice] = useState(now);
   /** Deir decides, or the person does. */
   const [own, setOwn] = useState(agent.deir_choice !== null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const changed = own !== (agent.deir_choice !== null) || (own && (choice.tool !== now.tool || choice.model !== now.model));
-  const tool = data.ai.tools.find((x) => x.id === deir.tool);
-  const deirText = `${tool?.name ?? deir.tool} · ${tool?.models.find((m) => m.id === deir.model)?.name ?? deir.model}`;
+  const changed = own !== (agent.deir_choice !== null) || (own && (choice.tool !== now.tool || choice.model !== now.model || choice.effort !== now.effort));
+  const deirText = choiceText(data.ai.tools, deir);
 
   async function save() {
     setBusy(true);
@@ -43,7 +43,7 @@ export function EditAgentDialog({ org, agent, colour, data, onClose, onSaved }: 
       wide
       onClose={onClose}
       title={t('Edit the agent')}
-      sub={t('Choose the AI tool and model it runs on in this organization.')}
+      sub={t('Choose the AI tool, model and effort it runs on in this organization.')}
       footer={
         <>
           <Button className="me-auto" onClick={onClose} disabled={busy}>
@@ -67,8 +67,7 @@ export function EditAgentDialog({ org, agent, colour, data, onClose, onSaved }: 
           // The chief of staff leads the others from Claude Code: no other tool can do that.
           tools={agent.role === 'chief-of-staff' ? data.ai.tools.filter((x) => !x.works || x.id === 'claude-code') : data.ai.tools}
           local={data.ai.can_write}
-          tool={choice.tool}
-          model={choice.model}
+          choice={choice}
           disabled={busy}
           onChange={(c) => {
             setChoice(c);

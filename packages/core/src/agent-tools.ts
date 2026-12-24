@@ -6,6 +6,8 @@ import type { AgentDef } from './types.js';
 /** One run: the model, and what the agent may do. The prompt is not here: it goes in on stdin. */
 export interface ToolJob {
   model: string;
+  /** One of the model's effort levels (data/ai-tools.yaml); left out: the tool's own default. */
+  effort?: string;
   /** Change files in the folder it runs in. */
   write: boolean;
   /** Search the web. */

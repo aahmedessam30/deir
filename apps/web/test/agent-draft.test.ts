@@ -38,13 +38,16 @@ it('says what a file allows in plain words', () => {
   for (const [tools, disallowedTools, permissionMode, may, not] of cases) assert.deepEqual(allowed({ tools, disallowedTools, permissionMode }), { may, not }, tools.join());
 });
 
-it('changes the AI tool, the model or the instructions of a file and nothing else', () => {
+it('changes the AI tool, the model, the effort or the instructions of a file and nothing else', () => {
   const file = '---\nrole: a-b\ntier: opus # why\n---\nOld text\ntier: this line is text\n';
   assert.equal(withAiChoice(file, 'claude-code', 'haiku'), '---\nrole: a-b\ntier: haiku\n---\nOld text\ntier: this line is text\n');
   assert.equal(withAiChoice('---\nrole: a-b\n---\nx\n', 'claude-code', 'haiku'), '---\nrole: a-b\ntier: haiku\n---\nx\n');
   const codex = withAiChoice(file, 'codex', 'm-1');
   assert.equal(codex, '---\nrole: a-b\nruntime: codex\ntier: m-1\n---\nOld text\ntier: this line is text\n');
   assert.equal(withAiChoice(codex, 'claude-code', 'opus'), '---\nrole: a-b\ntier: opus\n---\nOld text\ntier: this line is text\n', 'no tool line: Claude Code');
+  const pinned = withAiChoice(codex, 'claude-code', 'claude-opus-5-6', 'high');
+  assert.equal(pinned, '---\nrole: a-b\ntier: claude-opus-5-6\neffort: high\n---\nOld text\ntier: this line is text\n');
+  assert.equal(withAiChoice(pinned, 'claude-code', 'opus'), '---\nrole: a-b\ntier: opus\n---\nOld text\ntier: this line is text\n', 'no effort line: the tool decides');
   assert.equal(withInstructions(file, ' New\n'), '---\nrole: a-b\ntier: opus # why\n---\nNew\n');
 });
 

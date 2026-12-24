@@ -29,6 +29,8 @@ export interface CustomAgentInfo {
   description: string;
   runtime: string;
   tier: string;
+  /** Null: the tool's own default. */
+  effort: string | null;
   tools: string[];
   disallowed_tools: string[];
   permission_mode: string;
@@ -74,6 +76,7 @@ export function listCustomAgents(org: string | null, home: string): { agents: Cu
       description: a.description,
       runtime: a.runtime,
       tier: a.tier,
+      effort: a.effort ?? null,
       tools: a.tools,
       disallowed_tools: a.disallowedTools ?? [],
       permission_mode: a.permissionMode ?? 'default',
@@ -123,6 +126,7 @@ export function agentFileOf(org: string | null, key: string, home: string): stri
     department: a.department,
     runtime: a.runtime,
     tier: a.tier,
+    ...(a.effort ? { effort: a.effort } : {}),
     tools: a.tools,
     disallowedTools: a.disallowedTools ?? [],
     permissionMode: a.permissionMode ?? 'default',
@@ -183,7 +187,7 @@ export function setOrgStaff(org: string, target: { role: string } | { department
 }
 
 /**
- * Set the AI tool and model of one agent for its whole scope: a built-in one in roster.yaml, where updates of
+ * Set the AI tool, model and effort of one agent for its whole scope: a built-in one in roster.yaml, where updates of
  * Deir leave it alone, a custom one in its own file. `null` gives a built-in agent back to Deir's own choice.
  * Returns the agent as it is now.
  */
@@ -203,8 +207,13 @@ export function setAgentAi(org: string | null, key: string, choice: AiChoice | n
   } else {
     if (!org) ensureWorkspaceScope({}, home);
     editRoster(scope(org, home), (doc) => {
-      if (choice) return setInRoster(doc, a.role, { runtime: choice.tool, tier: choice.model });
-      for (const field of ['runtime', 'tier']) if (doc.hasIn(['agents', a.role, field])) doc.deleteIn(['agents', a.role, field]);
+      if (choice) {
+        setInRoster(doc, a.role, { runtime: choice.tool, tier: choice.model });
+        if (choice.effort) return setInRoster(doc, a.role, { effort: choice.effort });
+        if (doc.hasIn(['agents', a.role, 'effort'])) doc.deleteIn(['agents', a.role, 'effort']);
+        return;
+      }
+      for (const field of ['runtime', 'tier', 'effort']) if (doc.hasIn(['agents', a.role, field])) doc.deleteIn(['agents', a.role, field]);
       const left = doc.getIn(['agents', a.role]);
       if (YAML.isMap(left) && !left.items.length) doc.deleteIn(['agents', a.role]);
     });

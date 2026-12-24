@@ -1,20 +1,54 @@
-// The AI tool and model of an agent, the same in "Add an agent" and in "Edit": a searchable list of the tools (the
-// ones to come are listed, but cannot be picked) and the tool's models. Also which projects a change reaches.
+// The AI tool, model and effort of an agent, the same in "Add an agent" and in "Edit": a searchable list of the tools
+// (the ones to come are listed, but cannot be picked), the tool's models with each exact version, and the effort
+// levels the chosen model has. Also which projects a change reaches.
 import { currentLocale, t } from '../../lib/i18n';
 import { Badge } from '../ui/badge';
 import { Field } from '../ui/input';
 import { Picker, type PickerOption } from '../ui/picker';
-import type { AgentProject, AiTool } from './custom-agents-api';
+import type { AgentProject, AiChoice, AiModel, AiTool } from './custom-agents-api';
 
 const suggested = (tool: AiTool | undefined) => (tool?.models.find((m) => m.suggested) ?? tool?.models[0])?.id ?? '';
 
+/** The model a model id names: its "Latest" id or one of its versions. */
+export function aiModelOf(tool: AiTool | undefined, id: string): AiModel | undefined {
+  return tool?.models.find((m) => m.id === id || m.versions.some((v) => v.id === id));
+}
+
+/** How a person reads a model id: "Opus 5.6", or "Opus (latest)" for the one that follows each new version. */
+export function modelName(tool: AiTool | undefined, id: string): string {
+  const model = aiModelOf(tool, id);
+  if (!model) return id;
+  if (model.id !== id) return model.versions.find((v) => v.id === id)?.name ?? id;
+  return model.versions.length ? t('{model} (latest)', { model: model.name }) : model.name;
+}
+
+/** How a person reads an effort level. */
+export function effortName(effort: string): string {
+  const names: Record<string, string> = { low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') };
+  return names[effort] ?? effort;
+}
+
+/** "Claude Code · Opus 5.6 · High": the tool, model and effort in one line. */
+export function choiceText(tools: AiTool[], choice: AiChoice): string {
+  const tool = tools.find((x) => x.id === choice.tool);
+  return [tool?.name ?? choice.tool, modelName(tool, choice.model), ...(choice.effort ? [effortName(choice.effort)] : [])].join(' · ');
+}
+
+/** The effort a model keeps when the model changes: the same one when it has it, else the tool's default. */
+function keptEffort(tool: AiTool | undefined, model: string, effort: string | undefined): string | undefined {
+  return effort && aiModelOf(tool, model)?.efforts.includes(effort) ? effort : undefined;
+}
+
 /** `local`: the office runs on the reader's own computer, so it knows which tools are installed there. */
-export function AiChoiceFields({ tools, local, tool: id, model, disabled, onChange }: { tools: AiTool[]; local: boolean; tool: string; model: string; disabled?: boolean; onChange: (choice: { tool: string; model: string }) => void }) {
+export function AiChoiceFields({ tools, local, choice, disabled, onChange }: { tools: AiTool[]; local: boolean; choice: AiChoice; disabled?: boolean; onChange: (choice: AiChoice) => void }) {
+  const { tool: id, model, effort } = choice;
   const tool = tools.find((x) => x.id === id);
-  const models: PickerOption[] = (tool?.models ?? []).map((m) => ({ value: m.id, label: m.name, note: currentLocale() === 'ar' ? m.note_ar : m.note, ...(m.suggested ? { tag: <Badge>{t('Suggested')}</Badge> } : {}) }));
+  const efforts = aiModelOf(tool, model)?.efforts ?? [];
+  const off = disabled === true;
+  const change = (next: AiChoice) => onChange(next.effort ? next : { tool: next.tool, model: next.model });
   return (
     <>
-      <div className="grid items-start gap-3.5 sm:grid-cols-2">
+      <div className="grid items-start gap-3.5 sm:grid-cols-3">
         <Field label={t('AI tool')}>
           {({ id: field }) => (
             <Picker
@@ -23,16 +57,44 @@ export function AiChoiceFields({ tools, local, tool: id, model, disabled, onChan
               search={t('Search AI tools')}
               placeholder={id}
               value={id}
-              disabled={disabled === true}
+              disabled={off}
               options={toolOptions(tools, local)}
-              onChange={(v) => (v === id ? undefined : onChange({ tool: v, model: suggested(tools.find((x) => x.id === v)) }))}
+              onChange={(v) => (v === id ? undefined : change({ tool: v, model: suggested(tools.find((x) => x.id === v)) }))}
             />
           )}
         </Field>
         <Field label={t('Model')}>
-          {({ id: field }) => <Picker id={field} label={t('Model')} placeholder={model} value={model} disabled={disabled === true || !models.length} options={models} onChange={(m) => onChange({ tool: id, model: m })} />}
+          {({ id: field }) => (
+            <Picker
+              id={field}
+              label={t('Model')}
+              placeholder={model}
+              value={model}
+              disabled={off || !tool?.models.length}
+              options={modelOptions(tool)}
+              onChange={(m) => change({ tool: id, model: m, effort: keptEffort(tool, m, effort) })}
+            />
+          )}
         </Field>
+        {efforts.length ? (
+          <Field label={t('Effort')}>
+            {({ id: field }) => (
+              <Picker
+                id={field}
+                label={t('Effort')}
+                value={effort ?? ''}
+                disabled={off}
+                options={[{ value: '', label: t('Default'), note: t('{tool} decides.', { tool: tool?.name ?? id }) }, ...efforts.map((e) => ({ value: e, label: effortName(e) }))]}
+                onChange={(e) => change({ tool: id, model, effort: e || undefined })}
+              />
+            )}
+          </Field>
+        ) : null}
       </div>
+      {tool?.models.some((m) => m.versions.length) ? <p className="m-0 text-[13px] text-muted">{t('A model marked latest moves to each new version by itself; a version you pick stays until you change it.')}</p> : null}
+      {tool?.works && !efforts.length && aiModelOf(tool, model) ? (
+        <p className="m-0 text-[13px] text-muted">{t('Deir cannot set the effort of {model} on {tool}: the tool chooses it.', { model: modelName(tool, model), tool: tool.name })}</p>
+      ) : null}
       {tool && !tool.installed && local && tool.site ? (
         <p className="m-0 text-[13px] text-muted">
           {t('{tool} is not installed on this computer.', { tool: tool.name })}{' '}
@@ -44,6 +106,17 @@ export function AiChoiceFields({ tools, local, tool: id, model, disabled, onChan
       {tool?.works && tool.id !== 'claude-code' ? <p className="m-0 text-[13px] text-muted">{t('{tool} works in its own sandbox: no network, no commits. It can always run commands there, and Deir’s safety rules do not check each one, so read its changes.', { tool: tool.name })}</p> : null}
     </>
   );
+}
+
+/** The models of a tool. One with versions comes first as the choice that follows each new version, then each version with its id. */
+function modelOptions(tool: AiTool | undefined): PickerOption[] {
+  const ar = currentLocale() === 'ar';
+  return (tool?.models ?? []).flatMap((m): PickerOption[] => {
+    const note = ar ? m.note_ar : m.note;
+    const tag = m.suggested ? { tag: <Badge>{t('Suggested')}</Badge> } : {};
+    if (!m.versions.length) return [{ value: m.id, label: m.name, note, ...tag }];
+    return [{ value: m.id, label: modelName(tool, m.id), note, ...tag }, ...m.versions.map((v) => ({ value: v.id, label: v.name, note: v.id }))];
+  });
 }
 
 /** The tools as the list shows them: on this computer first, then the others Deir works with, then the ones to come. */

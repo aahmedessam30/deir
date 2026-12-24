@@ -53,6 +53,7 @@ function args(job: ToolJob, platform: NodeJS.Platform = process.platform): strin
     // Its commands do not see variables named like a key, a secret or a token.
     'shell_environment_policy.ignore_default_excludes=false',
     `model_context_window=${CONTEXT}`,
+    ...(job.effort ? [`model_reasoning_effort=${str(job.effort)}`] : []),
     // The person's own settings are not read (below), so the Windows sandbox is named here. The weaker
     // "unelevated" one cannot keep files from being read.
     ...(platform === 'win32' ? ['features.prefer_mxc=true', "windows.sandbox='elevated'"] : []),

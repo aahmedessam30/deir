@@ -1,9 +1,10 @@
 // A choice out of a list, drawn by Deir instead of the browser's own select: each choice can have a line under it, a
-// mark, a tag and a group, and a long list a search box. The list opens under its button and pushes what follows
-// down, so a dialog never cuts it off. Up and Down move, Enter picks, Escape closes the list only; without a search box,
-// typing the first letters moves to a choice.
+// mark, a tag and a group, and a long list a search box. The list floats over the page in the top layer (a popover), so
+// it never stretches a dialog or is cut off by one: under its button, or over it when there is more room above, and
+// always inside the window. Up and Down move, Enter picks, Escape closes the list only; without a search box, typing
+// the first letters moves to a choice.
 import { Check, ChevronDown, Search } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { t } from '../../lib/i18n';
 
@@ -48,8 +49,10 @@ export function Picker({
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [place, setPlace] = useState<CSSProperties>({});
   /** The letters typed so far, when there is no search box, and when the last one was. */
   const typed = useRef({ letters: '', at: 0 });
   const current = options.find((o) => o.value === value);
@@ -58,6 +61,38 @@ export function Picker({
     return words ? options.filter((o) => o.label.toLowerCase().includes(words)) : options;
   }, [options, q]);
 
+  useLayoutEffect(() => {
+    const pop = panel.current;
+    if (!open || !pop) return;
+    // Where the popover API is missing the list is a plain fixed box, over the page as well.
+    if (!pop.matches(':popover-open')) pop.showPopover?.();
+    const update = () => {
+      const b = button.current?.getBoundingClientRect();
+      const items = list.current;
+      if (!b || !items) return;
+      const gap = 6;
+      const edge = 8;
+      const wide = document.documentElement.clientWidth;
+      const high = window.innerHeight;
+      const below = high - b.bottom - gap - edge;
+      const above = b.top - gap - edge;
+      const needs = Math.min(pop.offsetHeight - items.clientHeight + items.scrollHeight, MAX_HEIGHT);
+      const up = needs > below && above > below;
+      const width = Math.min(Math.max(b.width, MIN_WIDTH), wide - 2 * edge);
+      const rtl = getComputedStyle(pop).direction === 'rtl';
+      const left = Math.min(Math.max(edge, rtl ? b.right - width : b.left), wide - edge - width);
+      setPlace({ left, width, maxHeight: Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, up ? above : below)), ...(up ? { bottom: high - b.top + gap } : { top: b.bottom + gap }) });
+    };
+    update();
+    // Follow the button when the page or a dialog scrolls, but not when the list itself does.
+    const onScroll = (e: Event) => (pop.contains(e.target as Node) ? undefined : update());
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     (input.current ?? list.current)?.focus();
@@ -134,7 +169,12 @@ export function Picker({
         <ChevronDown aria-hidden="true" className={cn('size-4 flex-none text-muted transition-transform', open && 'rotate-180')} />
       </button>
       {open ? (
-        <div className="mt-1.5 overflow-hidden rounded-xl border border-line-strong bg-surface">
+        <div
+          ref={panel}
+          popover="manual"
+          style={place}
+          className="fixed inset-auto z-50 m-0 flex flex-col overflow-hidden rounded-xl border border-line-strong bg-surface p-0 text-ink shadow-card"
+        >
           {search ? (
             <div className="p-1.5 pb-0">
               <div className="flex h-10 items-center gap-2 rounded-btn border border-line-strong px-2.5 focus-within:border-lapis">
@@ -169,7 +209,8 @@ export function Picker({
             aria-label={label}
             tabIndex={-1}
             {...(search ? {} : { 'aria-activedescendant': activeId, onKeyDown: onKey })}
-            className="flex max-h-[340px] flex-col gap-0.5 overflow-y-auto p-1.5 outline-none"
+            // Rows as tall as their text: the panel's height is capped, and rows that may shrink would run into each other.
+            className="grid min-h-0 flex-auto auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto p-1.5 outline-none"
           >
             {shown.length ? null : <p className="m-0 px-2.5 py-3 text-[13px] text-muted">{t('Nothing matches “{q}”.', { q })}</p>}
             {shown.map((o, i) => (
@@ -202,6 +243,11 @@ export function Picker({
     </div>
   );
 }
+
+/** The list's tallest and shortest height, and its narrowest width (a narrow button still gets a readable list). */
+const MAX_HEIGHT = 380;
+const MIN_HEIGHT = 140;
+const MIN_WIDTH = 240;
 
 function Line({ o, chosen }: { o: PickerOption; chosen?: boolean }) {
   return (

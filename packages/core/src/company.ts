@@ -6,7 +6,7 @@ import YAML from 'yaml';
 import { deirHome, homePaths, templatesDir } from './paths.js';
 import { parseYaml, readText, readYaml, writeText, writeYaml } from './util/fs.js';
 import { asArray, asBool, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
-import { aiTools } from './ai-tools.js';
+import { aiModelOf, aiTools } from './ai-tools.js';
 import { agentSlug, CUSTOM_DEPARTMENT, loadCustomAgentFiles, type CustomAgentProblem } from './agent-file.js';
 import { readOrgDepartments } from './org-departments.js';
 import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
@@ -35,12 +35,22 @@ function asRuntime(v: unknown, fallback: RuntimeId = 'claude-code'): RuntimeId {
   return (RUNTIMES as readonly string[]).includes(s) ? (s as RuntimeId) : fallback;
 }
 
-/** A model of this tool: the one named, else the one the tool suggests (Claude Code: the fallback tier). */
+const workingTool = (runtime: RuntimeId) => aiTools(null).find((t) => t.id === runtime && t.works);
+
+/** A model of this tool, or one of its versions: the one named, else the one the tool suggests (Claude Code: the fallback tier). */
 function asModel(runtime: RuntimeId, v: unknown, fallback: ModelTier): string {
   const id = asString(v);
-  const models = runtime === 'claude-code' ? [] : (aiTools(null).find((t) => t.id === runtime && t.works)?.models ?? []);
-  if (models.length) return (models.find((m) => m.id === id) ?? models.find((m) => m.suggested) ?? models[0]!).id;
+  const tool = workingTool(runtime);
+  if (aiModelOf(tool, id)) return id;
+  const models = runtime === 'claude-code' ? [] : (tool?.models ?? []);
+  if (models.length) return (models.find((m) => m.suggested) ?? models[0]!).id;
   return asTier(v, fallback);
+}
+
+/** The effort named, when the model takes it; undefined leaves it to the tool. */
+function asEffort(runtime: RuntimeId, model: string, v: unknown): string | undefined {
+  const effort = asString(v);
+  return effort && aiModelOf(workingTool(runtime), model)?.efforts.includes(effort) ? effort : undefined;
 }
 
 /** Parse an agent card (YAML frontmatter between --- lines, then a Markdown body). */
@@ -201,13 +211,16 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
       const name = asString(over.name, asString(entry.name, role));
       const deirRuntime = asRuntime(entry.runtime);
       const runtime = asRuntime(over.runtime, deirRuntime);
+      const tier = asModel(runtime, over.tier, card.tier);
+      const effort = asEffort(runtime, tier, over.effort);
       agents.push({
         role,
         name,
         slug: agentSlug(name),
         department: depId,
         description: card.description,
-        tier: asModel(runtime, over.tier, card.tier),
+        tier,
+        ...(effort ? { effort } : {}),
         tools: card.tools,
         stackLayers: card.stackLayers,
         capabilities: card.capabilities,
@@ -217,7 +230,7 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
         perRelease: asBool(entry.per_release, false),
         body: card.body,
         ...(over.enabled === false ? { scopeOff: true } : {}),
-        ...(over.runtime !== undefined || over.tier !== undefined ? { deirChoice: { runtime: deirRuntime, tier: card.tier } } : {}),
+        ...(over.runtime !== undefined || over.tier !== undefined || over.effort !== undefined ? { deirChoice: { runtime: deirRuntime, tier: card.tier } } : {}),
       });
     }
     departments.push({ id: depId, name: asString(dep.name, depId), agents });
@@ -278,6 +291,7 @@ function addCustomAgents(dir: string, tdir: string, departments: Department[]): 
       department: dep.id,
       description: c.description,
       tier: c.tier,
+      ...(c.effort ? { effort: c.effort } : {}),
       tools: c.tools,
       stackLayers: c.stackLayers,
       capabilities: c.capabilities,

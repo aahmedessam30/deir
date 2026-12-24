@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { agentTool, toolRefuses } from './agent-tools.js';
-import { aiTools, type AiChoice } from './ai-tools.js';
+import { aiModelOf, aiTools, type AiChoice } from './ai-tools.js';
 import type { RuntimeId } from './types.js';
 
 /** Lowercase, file-safe form of an agent name ("Ptah" -> "ptah"). */
@@ -16,7 +16,7 @@ export function agentSlug(name: string): string {
 
 /** Frontmatter keys an agent file may have. Any other key is an error, so a typo never passes silently. */
 export const AGENT_FILE_KEYS = [
-  'role', 'name', 'description', 'department', 'runtime', 'tier', 'tools', 'disallowed_tools', 'permission_mode', 'capabilities', 'stack_layers', 'writes', 'enabled',
+  'role', 'name', 'description', 'department', 'runtime', 'tier', 'effort', 'tools', 'disallowed_tools', 'permission_mode', 'capabilities', 'stack_layers', 'writes', 'enabled',
 ] as const;
 
 /**
@@ -50,8 +50,10 @@ export interface AgentFile {
   department: string;
   /** The AI tool it runs on. */
   runtime: RuntimeId;
-  /** One of that tool's models. */
+  /** One of that tool's models: its id follows the newest version, a version's id pins that one. */
   tier: string;
+  /** One of the model's effort levels; left out: the tool's own default. */
+  effort?: string;
   tools: string[];
   disallowedTools: string[];
   permissionMode: PermissionMode;
@@ -97,7 +99,10 @@ name: Willow                  # required. The display name; the file is .claude/
 description: "Reads the product data and writes a short analysis with charts."   # required, one line.
 department: product           # required. The id of a department of the organization.
 runtime: claude-code          # optional. The AI tool it runs on: claude-code (default) | codex.
-tier: sonnet                  # optional. The model of that tool: opus | sonnet | haiku (default sonnet).
+tier: sonnet                  # optional. The model of that tool (default sonnet). On Claude Code: fable | opus | sonnet |
+                              #   haiku, which follow each new version, or one version: claude-opus-5-6, claude-opus-5-5,
+                              #   claude-fable-5-2, claude-sonnet-5-6, claude-haiku-5-5.
+effort: high                  # optional. low | medium | high | xhigh | max, as the model allows. Left out: the tool's default.
 tools: [Read, Grep, Glob, Write]   # optional. The only tools it may use. Empty: every tool.
 disallowed_tools: [WebFetch]  # optional. Tools it may never use.
 permission_mode: default      # optional. default (asks you as usual) | plan (reads and plans only).
@@ -191,7 +196,15 @@ export function parseAgentFile(raw: string, rules: AgentFileRules = {}): { agent
   if (!aiTool) problems.push({ field: 'runtime', message: `must be a tool Deir runs agents on (${works.map((t) => t.id).join(', ')})` });
   const models = aiTool?.models ?? [];
   const tier = text(meta, 'tier', problems, { max: 60 }) || ((models.find((m) => m.suggested) ?? models[0])?.id ?? '');
-  if (aiTool && !models.some((m) => m.id === tier)) problems.push({ field: 'tier', message: `must be one of ${models.map((m) => m.id).join(', ')}` });
+  const model = aiModelOf(aiTool, tier);
+  if (aiTool && !model) {
+    const versions = models.flatMap((m) => m.versions.map((v) => v.id));
+    problems.push({ field: 'tier', message: `must be one of ${models.map((m) => m.id).join(', ')}${versions.length ? ` (each follows its newest version), or a version: ${versions.join(', ')}` : ''}` });
+  }
+  const effort = text(meta, 'effort', problems, { max: 20 });
+  if (effort && model && !model.efforts.includes(effort)) {
+    problems.push({ field: 'effort', message: model.efforts.length ? `must be one of ${model.efforts.join(', ')} for ${model.name}` : `${aiTool?.name ?? runtime} takes no effort for ${model.name}: leave it out` });
+  }
 
   const modeText = text(meta, 'permission_mode', problems, { max: 20 }) || 'default';
   if (!(PERMISSION_MODES as readonly string[]).includes(modeText)) {
@@ -224,7 +237,7 @@ export function parseAgentFile(raw: string, rules: AgentFileRules = {}): { agent
   if (problems.length) return { agent: null, problems };
   return {
     agent: {
-      role, name, description, department, runtime: runtime as RuntimeId, tier, tools, disallowedTools, permissionMode: modeText as PermissionMode, capabilities,
+      role, name, description, department, runtime: runtime as RuntimeId, tier, ...(effort ? { effort } : {}), tools, disallowedTools, permissionMode: modeText as PermissionMode, capabilities,
       stackLayers: stackLayers.length ? stackLayers : ['all'], writes, enabled, body,
     },
     problems: [],
@@ -244,6 +257,7 @@ export function agentFileText(a: AgentFile): string {
   if (a.department !== CUSTOM_DEPARTMENT) meta.department = a.department;
   if (a.runtime !== DEFAULT_RUNTIME) meta.runtime = a.runtime;
   meta.tier = a.tier;
+  if (a.effort) meta.effort = a.effort;
   if (a.tools.length) meta.tools = a.tools;
   if (a.disallowedTools.length) meta.disallowed_tools = a.disallowedTools;
   if (a.permissionMode !== 'default') meta.permission_mode = a.permissionMode;
@@ -266,11 +280,11 @@ export function withEnabled(text: string, on: boolean): string {
   return `${head}${on ? '' : '\nenabled: false'}${text.slice(end)}`;
 }
 
-/** An agent file's text with another tool and model; everything else stays as it is written. */
+/** An agent file's text with another tool, model and effort; everything else stays as it is written. */
 export function withAiChoice(text: string, choice: AiChoice): string {
   const end = text.indexOf('\n---', 3);
-  const head = text.slice(0, end).replace(/^runtime:.*\n?/m, '').trimEnd();
-  const lines = `${choice.tool === DEFAULT_RUNTIME ? '' : `runtime: ${choice.tool}\n`}tier: ${choice.model}`;
+  const head = text.slice(0, end).replace(/^(?:runtime|effort):.*\n?/gm, '').trimEnd();
+  const lines = `${choice.tool === DEFAULT_RUNTIME ? '' : `runtime: ${choice.tool}\n`}tier: ${choice.model}${choice.effort ? `\neffort: ${choice.effort}` : ''}`;
   return (/^tier:/m.test(head) ? head.replace(/^tier:.*$/m, () => lines) : `${head}\n${lines}`) + text.slice(end);
 }
 

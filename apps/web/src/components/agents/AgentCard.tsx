@@ -11,7 +11,7 @@ import { DEPARTMENT_PALETTE, DEPARTMENT_STYLES, OWNER_STYLE, ROTATION } from '..
 import { useTheme } from '../../hooks/useTheme';
 import { cn } from '../../lib/cn';
 import { t } from '../../lib/i18n';
-import { roleLabel, toolName } from '../../lib/labels';
+import { modelLabel, roleLabel, toolName } from '../../lib/labels';
 
 export type AgentStatus = 'working' | 'waiting' | 'idle';
 
@@ -54,6 +54,7 @@ const ROLE_ICONS: Record<string, LucideIcon> = {
 };
 
 const MODEL_STYLES: Record<string, string> = {
+  fable: 'bg-gold-bg text-gold-ink',
   opus: 'bg-lapis-bg text-lapis-ink',
   sonnet: 'bg-faience-bg text-faience',
   haiku: 'bg-malachite-bg text-malachite',
@@ -82,8 +83,10 @@ export function AgentIcon({ role, colour, size = 36 }: { role: string; colour: s
   );
 }
 
+/** The model's family colours it; an exact version is shown short ("opus 5.6"). */
 export function ModelBadge({ model }: { model: string }) {
-  return <span className={cn('inline-flex h-[18px] items-center rounded-full px-1.5 font-mono text-[11px] font-semibold', MODEL_STYLES[model] ?? 'bg-band text-ink-2')}>{model === 'codex' ? 'Codex' : model}</span>;
+  const label = modelLabel(model);
+  return <span className={cn('inline-flex h-[18px] items-center rounded-full px-1.5 font-mono text-[11px] font-semibold', MODEL_STYLES[label.split(' ')[0]!] ?? 'bg-band text-ink-2')}>{model === 'codex' ? 'Codex' : label}</span>;
 }
 
 export function StatusDot({ status }: { status: AgentStatus }) {

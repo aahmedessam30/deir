@@ -7,6 +7,9 @@ export const SEARCH_MAX_QUERY = 100;
 /** Results returned per kind of thing. */
 export const SEARCH_PER_GROUP = 5;
 
+/** Results returned when the search is asked for one kind only ("Show all"). */
+export const SEARCH_ALL_MAX = 100;
+
 /** The kinds of things the search finds, in the order the results show them. */
 export const SEARCH_KINDS = ['org', 'project', 'feature', 'session', 'agent'] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];

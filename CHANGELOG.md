@@ -6,6 +6,11 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **"Show all" in the search.** When more organizations, projects, features, sessions or agents match than the list
+  shows, "Show all" opens the whole list of that kind (up to 100), with the mouse, the arrow keys or a tap. Escape goes back.
+
 ## 0.2.0 - 2026-12-24
 
 After updating, open the dashboard's Updates page (or run `deir sync --all`) to bring the agent files of your projects

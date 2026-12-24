@@ -65,6 +65,10 @@ describe('the repo has its own skills and flows', () => {
     assert.ok(feature);
     assert.equal(feature?.mode, 'merge');
     assert.equal(feature?.decided, false);
+    // The dashboard words the comparison from these keys in its own language; the terminal keeps the English.
+    assert.deepEqual(feature?.repo_facts, [{ key: 'pr_base', value: 'develop' }, { key: 'speckit' }, { key: 'constitution', value: '.specify/memory/constitution.md' }]);
+    assert.equal(feature?.repo_strengths[0], 'PRs go to develop, then the human merges');
+    assert.equal(feature?.reason_key, 'repo_rules');
     const skill = fs.readFileSync(path.join(repo, '.claude/skills/deir-feature-flow/SKILL.md'), 'utf8');
     assert.match(skill, /feature-workflow/, "the merged flow points at the repo's own skill");
     const agent = deir(sb, ['flow', 'use', 'feature', 'deir'], { cwd: repo, env: { CLAUDECODE: '1' } });

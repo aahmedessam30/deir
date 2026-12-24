@@ -248,7 +248,7 @@ export const shell: Dictionary = {
   '({stage}, {project})': '({stage}، {project})',
   '(ref)': '(مرجع)',
   '{command} renders the agents and installs the hooks': '{command} يولّد الوكلاء ويثبّت الخطافات',
-  '{command} renders AGENTS.md and the Codex prompts': '{command} يولّد AGENTS.md وتعليمات Codex',
+  'Install Codex, then run {command} once in your terminal': 'ثبّت Codex، ثم شغّل {command} مرة واحدة في الطرفية',
   "Add generic to a project's runtimes, then run {command}": 'أضف generic إلى بيئات تشغيل المشروع، ثم شغّل {command}',
   Copied: 'تم النسخ',
   'Copy failed: select the command and copy it yourself.': 'تعذّر النسخ: حدّد الأمر وانسخه بنفسك.',

@@ -498,6 +498,7 @@ export const office: Dictionary = {
   'Started a task on {feature}': 'بدأ مهمة في {feature}',
   'Started a task': 'بدأ مهمة',
   'Done, over to you': 'انتهيت، الدور عليك',
+  'Stopped before finishing': 'توقّف قبل أن ينتهي',
   'Finished and reported back': 'انتهى وأبلغ بالنتيجة',
   'Sub-agents at work': 'الوكلاء الفرعيون العاملون',
   'None right now': 'لا أحد الآن',

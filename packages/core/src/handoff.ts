@@ -9,8 +9,8 @@ import { loadFeature, updateFeature } from './features.js';
 import { assertDesignReady } from './design-gate.js';
 import { gateApplies, gateHolds, isBuilder, isItemGate, isUiBuilder, loadLane, stepApplies, stepIndexForRole } from './pipelines.js';
 import { stackPending } from './stack-approval.js';
-import { assertNotPastPause } from './feature-pause.js';
-import { checkRunHandoff } from './runner.js';
+import { assertNotPastPause, FeaturePausedError } from './feature-pause.js';
+import { checkRunHandoff, recordReview, RunRefusedError } from './runner.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
 import { nowIso } from './util/fs.js';
 import type { AgentProgress, ApprovalKind, FeatureStatus } from './types.js';
@@ -75,26 +75,32 @@ export function gatesBefore(ctx: ProjectContext, feature: FeatureStatus, role: s
     .filter((gate) => gateHolds(gate, ctx.project, role));
 }
 
+/** Throws when `role` may not start on the feature yet: an unapproved gate or stack, no design, or a pause before it. */
+export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role: string): void {
+  for (const gate of gatesBefore(ctx, feature, role)) {
+    if (!isApproved(ctx.project.root, gate as ApprovalKind, feature.slug)) throw new GateNotApprovedError(gate, feature.slug);
+  }
+  // A new project builds nothing until the human approved the architect's stack.
+  if (isBuilder(ctx.project, role) && stackPending(ctx.project)) {
+    throw new StackNotApprovedError(ctx.project.id);
+  }
+  // Visual and UI changes, however small, reach a UI builder only through the designer and the design critic.
+  // The architect and the backend builder do not wait for them.
+  if (isUiBuilder(ctx.project, role)) assertDesignReady(ctx.project, feature);
+  const lane = loadLane(feature.lane);
+  // The human asked the work to stop after a step: nobody past it starts until they resume it.
+  if (role !== 'chief-of-staff') assertNotPastPause(feature, role === 'human' ? lane.steps.length : stepIndexForRole(lane, ctx.project, role));
+}
+
 /** Record a handoff: event, sender status, receiver ready, stage moved. Throws on a skipped gate. */
 export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus {
   const root = ctx.project.root;
   const feature = loadFeature(root, input.feature);
   const from = roleOf(ctx, input.from);
   const to = roleOf(ctx, input.to);
-  for (const gate of gatesBefore(ctx, feature, to)) {
-    if (!isApproved(root, gate as ApprovalKind, feature.slug)) throw new GateNotApprovedError(gate, feature.slug);
-  }
-  // A new project builds nothing until the human approved the architect's stack.
-  if (isBuilder(ctx.project, to) && stackPending(ctx.project)) {
-    throw new StackNotApprovedError(ctx.project.id);
-  }
-  // Visual and UI changes, however small, reach a UI builder only through the designer and the design critic.
-  // The architect and the backend builder do not wait for them.
-  if (isUiBuilder(ctx.project, to)) assertDesignReady(ctx.project, feature);
+  assertMayStart(ctx, feature, to);
   const lane = loadLane(feature.lane);
   const idx = stepIndexForRole(lane, ctx.project, to);
-  // The human asked the work to stop after a step: nobody past it starts until they resume it.
-  if (to !== 'chief-of-staff') assertNotPastPause(feature, to === 'human' ? lane.steps.length : idx);
   // The tests-first loop: RED before the build, green before the review, per-criterion verdicts, at most 3 failed rounds.
   const runStep = checkRunHandoff(ctx.project, feature, from, to);
   const at = nowIso();
@@ -116,4 +122,44 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
   });
   setActiveFeature(root, feature.slug);
   return updated;
+}
+
+/** The fields of the last "HANDOFF: to=... files=... status=... note=..." line in an agent's text, or null. */
+export function handoffLine(text: string): Record<string, string> | null {
+  const line = [...text.matchAll(/HANDOFF:\s*(.+)$/gm)].at(-1)?.[1];
+  if (!line) return null;
+  const fields: Record<string, string> = {};
+  for (const part of line.matchAll(/(\w+)=("[^"]*"|.*?)(?=\s+\w+=|$)/g)) {
+    if (part[1]) fields[part[1]] = (part[2] ?? '').replace(/^"|"$/g, '').trim();
+  }
+  return fields.to ? fields : null;
+}
+
+/** An agent ended its turn on a feature: record the handoff its last line names, or that it stopped. What to say about it. */
+export function recordAgentEnd(ctx: ProjectContext, slug: string, role: string, fields: Record<string, string> | null): string[] {
+  if (fields?.to) {
+    try {
+      handoff(ctx, {
+        feature: slug,
+        from: role,
+        to: fields.to,
+        status: fields.status === 'blocked' || fields.status === 'failed' ? fields.status : 'done',
+        ...(fields.files ? { files: fields.files.split(',').map((f) => f.trim()).filter(Boolean) } : {}),
+        ...(fields.note ? { note: fields.note } : {}),
+      });
+      return [`handoff recorded: ${role} -> ${fields.to}`];
+    } catch (e) {
+      return [e instanceof GateNotApprovedError || e instanceof StackNotApprovedError || e instanceof FeaturePausedError || e instanceof RunRefusedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`];
+    }
+  }
+  updateFeature(ctx.project.root, slug, (s) => {
+    if (s.agents[role]?.status !== 'done') s.agents[role] = { status: 'stopped', at: nowIso() };
+  });
+  // A reviewer that stopped without a handoff line: its per-criterion verdicts still count for the round.
+  try {
+    recordReview(ctx.project, slug, role);
+  } catch (e) {
+    if (e instanceof RunRefusedError) return [e.message];
+  }
+  return [];
 }

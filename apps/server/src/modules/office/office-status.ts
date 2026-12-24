@@ -31,6 +31,7 @@ export function statusesOf(e: DeirEvent): [string, OfficeAgentStatus][] {
     case 'stack.proposed':
       return e.actor ? [[e.actor, 'working']] : [];
     case 'agent.stopped':
+      return e.actor ? [[e.actor, d.status === 'failed' ? 'failed' : 'done']] : [];
     case 'release.shipped':
       return e.actor ? [[e.actor, 'done']] : [];
     case 'gate.result':

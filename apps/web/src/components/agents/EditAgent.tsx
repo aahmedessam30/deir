@@ -64,7 +64,8 @@ export function EditAgentDialog({ org, agent, colour, data, onClose, onSaved }: 
           </div>
         </div>
         <AiChoiceFields
-          tools={data.ai.tools}
+          // The chief of staff leads the others from Claude Code: no other tool can do that.
+          tools={agent.role === 'chief-of-staff' ? data.ai.tools.filter((x) => !x.works || x.id === 'claude-code') : data.ai.tools}
           local={data.ai.can_write}
           tool={choice.tool}
           model={choice.model}

@@ -35,10 +35,11 @@ function asRuntime(v: unknown, fallback: RuntimeId = 'claude-code'): RuntimeId {
   return (RUNTIMES as readonly string[]).includes(s) ? (s as RuntimeId) : fallback;
 }
 
-/** A model of this tool; on a tool other than Claude Code, one it does not list falls back to a Claude tier. */
+/** A model of this tool: the one named, else the one the tool suggests (Claude Code: the fallback tier). */
 function asModel(runtime: RuntimeId, v: unknown, fallback: ModelTier): string {
   const id = asString(v);
-  if (runtime !== 'claude-code' && id && aiTools(null).some((t) => t.id === runtime && t.models.some((m) => m.id === id))) return id;
+  const models = runtime === 'claude-code' ? [] : (aiTools(null).find((t) => t.id === runtime && t.works)?.models ?? []);
+  if (models.length) return (models.find((m) => m.id === id) ?? models.find((m) => m.suggested) ?? models[0]!).id;
   return asTier(v, fallback);
 }
 

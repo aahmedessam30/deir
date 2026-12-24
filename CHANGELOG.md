@@ -8,10 +8,15 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
-- **The Features page.** One list of every feature across your organizations and projects: what waits for you, what is
-  being built (its step, who works on it, its criteria passed so far, what it waits for, its cost) and what is done,
-  with filters and a search. Each feature has its own page: the acceptance criteria with the test and reviewer verdicts,
-  why a criterion was sent back, each round, the brief and the plan, and its cost. The flow page stays, one click away.
+- **The Work page.** One list of every work item across your organizations and projects, of every kind: features,
+  fixes, docs changes and designs. It shows what waits for you, what is being built (its step, who works on it, its
+  criteria passed so far, what it waits for, its cost) and what is done, with a kind choice that counts each kind, an
+  organization and a project choice, and a search. Each row says its kind where kinds are mixed. Each item has its own
+  page: its kind, its steps in its lane's words (a fix is reproduced, gets a failing test, then the fix), the acceptance
+  criteria with the test and reviewer verdicts, why a criterion was sent back, each round, the brief and the plan, and
+  its cost. The flow page stays, one click away. An organization's page has a Work tab with its own items, and a
+  project's Features card links to its items on the Work page. Search results open an item's page. Links to the old
+  `/features` addresses still work.
 - **One approval for the criteria and the plan.** "Approve and start" on a draft records its pending G1 and G2, each as its
   own approval; the design gate stays apart. Before that, change, add or remove a criterion in place: it is written to
   the spec. A run that stopped after three failed rounds gets three more with one button. Both work in the laptop's office;

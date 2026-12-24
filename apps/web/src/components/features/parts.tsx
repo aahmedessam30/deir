@@ -140,9 +140,11 @@ export function Origin({ origin, short }: { origin: FeatureListRow['origin']; sh
 /** Server mode: the laptop an item runs on, with its online dot. */
 export function LaptopName({ laptop, since }: { laptop: NonNullable<FeatureListRow['laptop']>; since?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <OnlineDot online={laptop.online} />
-      <bdi>{laptop.name}</bdi>
+    <span className="inline-flex flex-wrap items-center gap-x-1.5">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <OnlineDot online={laptop.online} />
+        <bdi>{laptop.name}</bdi>
+      </span>
       {since && !laptop.online && laptop.last_seen_at ? <span className="text-muted">{t('offline, last seen {time}', { time: relativeTime(laptop.last_seen_at) })}</span> : null}
     </span>
   );

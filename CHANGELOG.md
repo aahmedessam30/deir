@@ -6,6 +6,20 @@ Every notable change to Deir is recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Guard rules a team shares, and stricter ones for one computer.** The `guard:` block of `.deir/project.yaml` is the
+  team's: commit the file, and a teammate who pulls new rules has them on the next tool call. `deir guard set --local`
+  adds rules for this computer in `.deir/local.yaml`, which git never gets and which holds in every worktree. They can
+  only be stricter: more protected branches, more rules on, more refusals. `deir guard show`, the project page and each
+  refusal say who set a rule: Deir's default, the team or this computer. Existing `guard:` blocks work as before.
+
+### Fixed
+
+- Agents can no longer write, move or delete `.deir/project.yaml` or `.deir/local.yaml` with a shell command
+  (a redirection, `sed -i`, `cp`, `rm -rf .deir` and the like). Reading, diffing and committing them still works. The file tools also
+  refuse Deir's protected files when they are named in another letter case, through a link or with `..` in the path.
+
 ## 0.2.0 - 2026-12-24
 
 After updating, open the dashboard's Updates page (or run `deir sync --all`) to bring the agent files of your projects

@@ -5,6 +5,10 @@
 #   command   the program Deir looks for on this computer, to say whether the tool is installed.
 #   models    id is what the agent file's tier says; name and the note (en, ar) are what people read.
 #             suggested marks the one chosen first.
+#   versions  the exact versions of a model a person can pin (id and name). The model's own id stays the
+#             "Latest" choice: it follows each new version.
+#   efforts   the effort levels Deir can set for an agent on that model, lowest first. A model without
+#             them gets none: Deir leaves the effort to the tool.
 #
 # A tool needs an adapter before its status can be "works" (see agent-tools.ts).
 tools:
@@ -13,21 +17,48 @@ tools:
     command: claude
     status: works
     site: https://code.claude.com/docs
+    # The aliases and model ids a subagent's "model" takes, and its "effort" levels by model:
+    # https://code.claude.com/docs/en/sub-agents and https://code.claude.com/docs/en/model-config
     models:
-      - { id: opus, name: Opus, en: "Strongest. For hard problems and careful reviews.", ar: "الأقوى. للمسائل الصعبة والمراجعات الدقيقة." }
-      - { id: sonnet, name: Sonnet, suggested: true, en: "Balanced. Right for most work.", ar: "متوازن. مناسب لمعظم الأعمال." }
-      - { id: haiku, name: Haiku, en: "Fastest and lightest. For short, simple tasks.", ar: "الأسرع والأخف. للمهام القصيرة البسيطة." }
-  # The model ids are OpenAI's (https://learn.chatgpt.com/docs/models); their prices are in codex.ts.
+      - id: fable
+        name: Fable
+        en: "The most capable, and the costliest. For the hardest work."
+        ar: "الأقدر والأعلى تكلفة. لأصعب الأعمال."
+        versions: [{ id: claude-fable-5-2, name: Fable 5.2 }]
+        efforts: [low, medium, high, xhigh, max]
+      - id: opus
+        name: Opus
+        en: "Strong. For hard problems and careful reviews."
+        ar: "قوي. للمسائل الصعبة والمراجعات الدقيقة."
+        versions: [{ id: claude-opus-5-6, name: Opus 5.6 }, { id: claude-opus-5-5, name: Opus 5.5 }]
+        efforts: [low, medium, high, xhigh, max]
+      - id: sonnet
+        name: Sonnet
+        suggested: true
+        en: "Balanced. Right for most work."
+        ar: "متوازن. مناسب لمعظم الأعمال."
+        versions: [{ id: claude-sonnet-5-6, name: Sonnet 5.6 }]
+        efforts: [low, medium, high, xhigh, max]
+      - id: haiku
+        name: Haiku
+        en: "Fastest and lightest. For short, simple tasks."
+        ar: "الأسرع والأخف. للمهام القصيرة البسيطة."
+        versions: [{ id: claude-haiku-5-5, name: Haiku 5.5 }]
+        efforts: [low, medium, high, xhigh, max]
+  # The model ids are OpenAI's (https://learn.chatgpt.com/docs/models); their prices are in codex.ts. The effort is
+  # model_reasoning_effort (https://learn.chatgpt.com/docs/config-file/config-reference), whose levels depend on the
+  # model and the plan. Only the levels the models page names for a model on every plan are here: Astra has Light
+  # (low) and Medium even on Plus, Luna goes up to Max. For Sol and Terra it names none, so they get none.
   - id: codex
     name: Codex
     command: codex
     status: works
     site: https://learn.chatgpt.com/docs/codex/cli
     models:
-      - { id: gpt-6.3-astra, name: GPT-6.3 Astra, en: "Strongest. For hard problems and careful reviews.", ar: "الأقوى. للمسائل الصعبة والمراجعات الدقيقة." }
+      - { id: gpt-6.3-astra, name: GPT-6.3 Astra, efforts: [low, medium], en: "Strongest. For hard problems and careful reviews.", ar: "الأقوى. للمسائل الصعبة والمراجعات الدقيقة." }
       - { id: gpt-6.2-sol, name: GPT-6.2 Sol, suggested: true, en: "Balanced. Right for most work.", ar: "متوازن. مناسب لمعظم الأعمال." }
       - { id: gpt-6.1-terra, name: GPT-6.1 Terra, en: "Lighter. For everyday tasks.", ar: "أخف. للمهام اليومية." }
-      - { id: gpt-6-luna, name: GPT-6 Luna, en: "Fastest and lightest. For short, simple tasks.", ar: "الأسرع والأخف. للمهام القصيرة البسيطة." }
+      - { id: gpt-6-luna, name: GPT-6 Luna, efforts: [low, medium, high, xhigh, max], en: "Fastest and lightest. For short, simple tasks.", ar: "الأسرع والأخف. للمهام القصيرة البسيطة." }
   - { id: gemini-cli, name: Gemini CLI, command: gemini, status: soon }
   - { id: cursor, name: Cursor, command: cursor-agent, status: soon }
   - { id: github-copilot, name: GitHub Copilot, command: copilot, status: soon }

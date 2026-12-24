@@ -45,7 +45,7 @@ describe('custom agents from the CLI', () => {
     assert.ok(!fs.existsSync(path.join(root, '.claude', 'agents', 'nut.md')));
   });
 
-  it('edits the tool and model of a built-in and a custom agent, and gives a built-in one back to Deir', () => {
+  it('edits the tool, model and effort of a built-in and a custom agent, and gives a built-in one back to Deir', () => {
     const roster = path.join(sb.deirHome, 'companies', 'northwind', 'roster.yaml');
     const custom = path.join(sb.deirHome, 'companies', 'northwind', 'agents', 'data-analyst.md');
     const model = (name: string) => /^model: (.*)$/m.exec(fs.readFileSync(path.join(root, '.claude', 'agents', `${name}.md`), 'utf8'))?.[1];
@@ -67,12 +67,32 @@ describe('custom agents from the CLI', () => {
       [['nobody', '--tool', 'claude-code', '--model', 'opus'], /no agent "nobody"/],
       [['data-analyst', '--default'], /custom agent/],
       [['code-reviewer', '--default', '--model', 'opus'], /usage/],
+      [['code-reviewer', '--effort', 'ultra'], /effort of Haiku on Claude Code is one of low, medium, high, xhigh, max/],
+      [['code-reviewer', '--tool', 'codex', '--model', 'gpt-6.2-sol', '--effort', 'high'], /cannot set the effort of GPT-6.2 Sol/],
+      [['code-reviewer', '--tool', 'codex', '--model', 'latest'], /say which model of Codex/],
     ] as [string[], RegExp][]) {
       const r = edit(...args);
       assert.notEqual(r.status, 0, args.join(' '));
       assert.match(r.stderr, why);
     }
     assert.equal(model('maat'), 'haiku', 'a refused edit changes nothing');
+
+    // An exact version with an effort; then the version that follows each new one, which keeps the effort; then no effort.
+    const lines = (name: string) => fs.readFileSync(path.join(root, '.claude', 'agents', `${name}.md`), 'utf8').match(/^(?:model|effort): .*$/gm);
+    const steps: [string[], string[]][] = [
+      [['--model', 'claude-opus-5-5', '--effort', 'xhigh'], ['model: claude-opus-5-5', 'effort: xhigh']],
+      [['--model', 'latest'], ['model: opus', 'effort: xhigh']],
+      [['--effort', 'default'], ['model: opus']],
+    ];
+    for (const [args, want] of steps) {
+      assert.equal(edit('code-reviewer', ...args).status, 0, args.join(' '));
+      assert.deepEqual(lines('maat'), want, args.join(' '));
+    }
+    assert.equal(edit('code-reviewer', '--model', 'claude-sonnet-5-6', '--effort', 'low').status, 0);
+    assert.equal(fs.readFileSync(roster, 'utf8'), '# our team\nagents:\n  code-reviewer: { name: Maat, runtime: claude-code, tier: claude-sonnet-5-6, effort: low } # keeps her name\n');
+    assert.equal(edit('data-analyst', '--effort', 'max').status, 0);
+    assert.deepEqual(lines('willow'), ['model: opus', 'effort: max']);
+    assert.equal(fs.readFileSync(custom, 'utf8'), agentFile().replace('\n---\nYou', '\ntier: opus\neffort: max\n---\nYou'));
 
     assert.equal(edit('code-reviewer', '--default').status, 0);
     assert.equal(model('maat'), was);
@@ -102,7 +122,8 @@ describe('custom agents from the CLI', () => {
       { text: bad({ name: 'Maat' }), field: 'name', message: /already exists/ },
       { text: bad({ description: '' }), field: 'description', message: /required/ },
       { text: bad({ colour: 'blue' }), field: 'colour', message: /unknown field/ },
-      { text: bad({ tier: 'gpt' }), field: 'tier', message: /opus, sonnet, haiku/ },
+      { text: bad({ tier: 'gpt' }), field: 'tier', message: /opus, sonnet, haiku .*claude-opus-5-6/ },
+      { text: bad({ tier: 'claude-haiku-5-5', effort: 'extreme' }), field: 'effort', message: /low, medium, high, xhigh, max for Haiku/ },
       { text: bad({ runtime: 'gemini-cli' }), field: 'runtime', message: /claude-code/ },
       { text: bad({ permission_mode: 'bypassPermissions' }), field: 'permission_mode', message: /not allowed/ },
       { text: bad({ department: 'finance-team' }), field: 'department', message: /no department/ },
@@ -175,10 +196,10 @@ describe('custom agents on the organization page', () => {
     assert.equal((await app.request(`${local}/api/companies/northwind/agents/code-reviewer`, { method: 'DELETE', headers: json })).status, 400, 'built-in agents are not removed');
   });
 
-  it('sets the tool and model of an agent, says which projects it is in, and gives it back to Deir', async () => {
+  it('sets the tool, model and effort of an agent, says which projects it is in, and gives it back to Deir', async () => {
     const url = `${local}/api/companies/northwind/agents`;
     const put = (role: string, body: unknown) => app.request(`${local}/api/companies/northwind/agents/${role}/ai`, { method: 'PUT', headers: json, body: JSON.stringify(body) });
-    type Row = { role: string; runtime: string; tier: string; deir_choice: { runtime: string; tier: string } | null };
+    type Row = { role: string; runtime: string; tier: string; effort: string | null; deir_choice: { runtime: string; tier: string } | null };
     const read = async () => {
       const r = (await (await app.request(url, { headers: json })).json()) as { existing: Row[]; projects: { id: string; agents: string[]; open_sessions: number }[] };
       return { maat: r.existing.find((a) => a.role === 'code-reviewer')!, projects: r.projects };
@@ -191,8 +212,10 @@ describe('custom agents on the organization page', () => {
     assert.equal((await put('code-reviewer', { tool: 'claude-code', model: 'haiku' })).status, 200);
     assert.equal(changed.length, renders + 1, 'its project is rendered again');
     assert.deepEqual((await read()).maat, { ...maat, tier: 'haiku', deir_choice: { runtime: 'claude-code', tier: maat.tier } });
-    for (const [role, body, status] of [['code-reviewer', { tool: 'gemini-cli', model: 'x' }, 400], ['code-reviewer', {}, 400], ['nobody', { default: true }, 404]] as const) assert.equal((await put(role, body)).status, status, role);
-    assert.equal(changed.length, renders + 1, 'a refused change renders nothing');
+    assert.equal((await put('code-reviewer', { tool: 'claude-code', model: 'claude-opus-5-6', effort: 'high' })).status, 200);
+    assert.deepEqual((await read()).maat, { ...maat, tier: 'claude-opus-5-6', effort: 'high', deir_choice: { runtime: 'claude-code', tier: maat.tier } });
+    for (const [role, body, status] of [['code-reviewer', { tool: 'gemini-cli', model: 'x' }, 400], ['code-reviewer', {}, 400], ['code-reviewer', { tool: 'claude-code', model: 'opus', effort: 'ultra' }, 400], ['nobody', { default: true }, 404]] as const) assert.equal((await put(role, body)).status, status, role);
+    assert.equal(changed.length, renders + 2, 'a refused change renders nothing');
     assert.equal((await put('code-reviewer', { default: true })).status, 200);
     assert.deepEqual((await read()).maat, maat);
   });

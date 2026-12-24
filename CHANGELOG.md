@@ -47,11 +47,19 @@ Every notable change to Deir is recorded here. The format follows
   team server, `deir data connect` (or `DEIR_DATABASE_URL` in a container) keeps Deir's state in a Postgres or MySQL
   database, and `deir data connect --copy` brings the rows of `deir.db` along, leaving the file as it was. The address
   is asked for, kept private to you, and out of the agents' reach. See [The database](docs/database.md).
+- **Pin a model version and choose the effort of an agent.** Next to the AI tool, "Edit the agent", "Add an agent" and the
+  summary of a custom agent now have a model list with each exact version (Opus 5.6, Opus 5.5, Fable 5.2, Sonnet 5.6, Haiku
+  5.5) and an effort list (low to max, as the model allows). "Latest" stays the default and follows each new version;
+  "Default" effort leaves it to the tool, so agents you do not touch run as before. Claude Code reads both from the agent's
+  file; on Codex the effort goes with the run, for the models whose levels are known. In a terminal:
+  `deir agent edit <role> --model claude-opus-5-5 --effort high`, `--model latest`, `--effort default`. Agent files and
+  `roster.yaml` take a new `effort` field. Fable is in the model list too.
 
 ### Changed
 
-- The lists of a choice (the AI tool and model of an agent, a department, the agent to copy) open over the page instead of stretching the
-  window they are in. They open upward when there is no room below and stay inside the window, on a phone too.
+- The lists of a choice (the AI tool, model and effort of an agent, a department, the agent to copy) open over the page
+  instead of stretching the window they are in. They open upward when there is no room below and stay inside the window,
+  on a phone too.
 - The template's `company.yaml` no longer lists model prices: Deir knows the list price of each model. Prices you
   edited are kept; the ones Deir wrote there itself are replaced by the list prices.
 

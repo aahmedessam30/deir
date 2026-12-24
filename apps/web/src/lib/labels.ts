@@ -30,6 +30,12 @@ export function slugify(text: string, max = 63): string {
 }
 
 /** The AI tool an agent runs on, by its product name. */
+/** A model id made short for a badge: "claude-opus-5-6" is "opus 5.6"; an alias ("opus") or another tool's id stays. */
+export function modelLabel(id: string): string {
+  const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(id);
+  return m ? `${m[1]} ${m[2]}.${m[3]}` : id;
+}
+
 export function toolName(runtime: string): string {
   return runtime === 'claude-code' ? 'Claude Code' : runtime === 'codex' ? 'Codex' : 'AGENTS.md';
 }

@@ -154,7 +154,7 @@ export async function runAgent(ctx: ProjectContext, agent: AgentDef, run: AgentR
   if (!agent.enabled) throw new AgentRunError('not_possible', `${agent.name} (${agent.role}) is not staffed on this project`);
   const no = toolRefuses(tool, agent);
   if (no) throw new AgentRunError('not_possible', no);
-  checkAiChoice({ tool: agent.runtime, model: agent.tier });
+  checkAiChoice({ tool: agent.runtime, model: agent.tier, ...(agent.effort ? { effort: agent.effort } : {}) });
   if (run.feature) assertMayStart(ctx, loadFeature(root, run.feature), agent.role);
   const check = checkBudget(ctx.home, ctx.company, ctx.project, agent.role, run.feature);
   if (!check.ok) {
@@ -168,7 +168,7 @@ export async function runAgent(ctx: ProjectContext, agent: AgentDef, run: AgentR
   const limits = toolLimits(agent);
   const writable = [...(run.featureDir ? [run.featureDir] : []), ...(agent.department === 'marketing' ? [projectPaths(root).releases] : [])];
   for (const dir of writable) fs.mkdirSync(dir, { recursive: true });
-  const args = tool.args({ model: agent.tier, ...limits, commands: true, git: isGitRepo(run.cwd), writable, secret: secrets(ctx, run.cwd) });
+  const args = tool.args({ model: agent.tier, ...(agent.effort ? { effort: agent.effort } : {}), ...limits, commands: true, git: isGitRepo(run.cwd), writable, secret: secrets(ctx, run.cwd) });
   const before = protectedFiles([run.cwd, root]);
 
   const events = eventStore(root, ctx.home);

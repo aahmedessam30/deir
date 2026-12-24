@@ -55,14 +55,15 @@ describe('an agent written with an AI tool', () => {
     assert.match(input, /"may_not": \[\s*"use the web",\s*"run commands"\s*\]/);
   });
 
-  it('asks Codex with no commands, no web and nothing to write, and reads its answer', async () => {
+  it('asks Codex with no commands, no web and nothing to write, at the chosen effort, and reads its answer', async () => {
     const events = [{ type: 'item.completed', item: { type: 'agent_message', text: 'You are {{name}}.' } }, { type: 'turn.completed', usage: {} }];
     run = async () => ({ code: 0, stdout: events.map((e) => JSON.stringify(e)).join('\n'), stderr: '' });
-    const r = await post(`${url}/write`, { answers, tool: 'codex', model: 'gpt-6.2-sol' });
+    const r = await post(`${url}/write`, { answers, tool: 'codex', model: 'gpt-6-luna', effort: 'high' });
     assert.deepEqual([r.status, await r.json()], [200, { text: 'You are {{name}}.' }]);
     const { file, args } = calls.at(-1)!;
     assert.equal(file, bin('codex'));
-    for (const a of ['features.shell_tool=false', "web_search='disabled'", "permissions.deir.extends=':read-only'"]) assert.ok(args.includes(a), a);
+    for (const a of ['features.shell_tool=false', "web_search='disabled'", "permissions.deir.extends=':read-only'", "model_reasoning_effort='high'"]) assert.ok(args.includes(a), a);
+    assert.equal((await post(`${url}/write`, { answers, tool: 'codex', model: 'gpt-6.2-sol', effort: 'high' })).status, 400, 'Sol takes no effort from Deir');
   });
 
   it('says why nothing was written, and never runs a tool it cannot use', async () => {

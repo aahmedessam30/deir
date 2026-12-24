@@ -23,12 +23,12 @@ export function withDepartment(text: string, department: string): string {
   return head + line + rest;
 }
 
-/** The agent file with another AI tool and model; Claude Code is the tool of a file that names none. */
-export function withAiChoice(text: string, tool: string, model: string): string {
+/** The agent file with another AI tool, model and effort; Claude Code is the tool of a file that names none, the tool's default the effort. */
+export function withAiChoice(text: string, tool: string, model: string, effort?: string): string {
   const { head, rest } = split(text);
   if (!head) return text;
-  const plain = head.replace(/\r?\nruntime:.*$/m, '');
-  const lines = [...(tool === 'claude-code' ? [] : [`runtime: ${tool}`]), `tier: ${model}`].join('\n');
+  const plain = head.replace(/\r?\n(?:runtime|effort):.*$/gm, '');
+  const lines = [...(tool === 'claude-code' ? [] : [`runtime: ${tool}`]), `tier: ${model}`, ...(effort ? [`effort: ${effort}`] : [])].join('\n');
   return (/^tier:.*$/m.test(plain) ? plain.replace(/^tier:.*$/m, () => lines) : `${plain}\n${lines}`) + rest;
 }
 
@@ -112,6 +112,8 @@ export interface Draft {
   may: May;
   tool: string;
   model: string;
+  /** Left out: the tool's own default. */
+  effort?: string | undefined;
 }
 
 /** The answers the instructions are written from: when they change, the instructions may no longer match. */
@@ -144,6 +146,7 @@ export function agentFileFromDraft(d: Draft, body: string, capabilities: string[
     `department: ${d.department}`,
     ...(d.tool === 'claude-code' ? [] : [`runtime: ${d.tool}`]),
     `tier: ${d.model}`,
+    ...(d.effort ? [`effort: ${d.effort}`] : []),
     `tools: ${list(toolsFor(d.may))}`,
     ...(caps.length ? [`capabilities: ${list(caps)}`] : []),
     '---',

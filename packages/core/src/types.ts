@@ -45,8 +45,10 @@ export interface AgentDef {
   slug: string;
   department: string;
   description: string;
-  /** The model: a ModelTier on Claude Code, else one of its tool's models (data/ai-tools.yaml). */
+  /** The model: one of its tool's models, or one of their versions (data/ai-tools.yaml). */
   tier: string;
+  /** The effort level its tool runs it at; unset: the tool's own default. */
+  effort?: string;
   /** Tool names for runtimes that take a tool list (Claude Code). Empty = inherit all. */
   tools: string[];
   /** Stack layers this agent works on ("all" = every layer). */

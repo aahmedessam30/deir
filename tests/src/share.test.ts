@@ -346,6 +346,7 @@ describe('share: the listener', () => {
       ['POST', '/api/skills/proposals/x/accept'],
       ['POST', '/api/projects/northwind/capabilities/design/swap'],
       ['POST', '/api/projects/northwind/staff'],
+      ['POST', '/api/projects/northwind/flows'],
       ['POST', '/api/projects/northwind/optional-skills/lean-build'],
       ['PUT', '/api/companies/northwind/budget'],
       ['POST', '/api/projects/northwind/heavy/release'],

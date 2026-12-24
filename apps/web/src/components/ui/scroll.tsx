@@ -68,6 +68,43 @@ export function ScrollBox({
   );
 }
 
+/**
+ * A scroll area that fades at the bottom and at the inline end while more is hidden there, so a reader sees
+ * that the list goes on. `className` sets its overflow and most height (e.g. `overflow-auto sm:max-h-[420px]`).
+ */
+export function FadeScroll({ children, label, className, bleed }: { children: ReactNode; label: string; className?: string; bleed?: boolean }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState({ below: false, end: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      // In right-to-left pages scrollLeft runs from 0 to negative values, so only its size counts.
+      const below = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
+      const end = el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft) > 1;
+      setMore((m) => (m.below === below && m.end === end ? m : { below, end }));
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    if (el.firstElementChild) ro?.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      ro?.disconnect();
+    };
+  }, []);
+  return (
+    <div className={cn('relative min-w-0', bleed && '-mx-5')}>
+      <div ref={ref} tabIndex={0} role="region" aria-label={label} data-scrollbox="" className={cn('relative min-h-0 overscroll-contain', bleed && 'px-5', className)}>
+        {children}
+      </div>
+      {more.below ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-10 bg-linear-to-t from-surface to-transparent" /> : null}
+      {more.end ? <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 z-[2] w-10 bg-linear-to-l from-surface to-transparent rtl:bg-linear-to-r" /> : null}
+    </div>
+  );
+}
+
 /** The first `step` items, and more on demand. Starts over when the list is a different one (`resetKey`). */
 export function useStepped<T>(items: readonly T[], step = STEP, resetKey?: unknown) {
   const [count, setCount] = useState(step);

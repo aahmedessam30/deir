@@ -1,8 +1,13 @@
-// One project, of an organization (/orgs/:org/projects/:project) or standalone (/projects/:project).
-// Mockup: Project.dc.html. Its stack, the lanes it allows (each work item gets its own lane: Horus picks
-// it per request and you can override it), its budget, the features on a board by stage with their
-// gates, what waits on you here, the staff and the releases. Refreshes when the project's events arrive.
-import { ScrollBox } from '../components/ui/scroll';
+// One project, of an organization (/orgs/:org/projects/:project) or standalone (/projects/:project), in
+// three tabs, each its own URL (components/project/project-tabs.ts):
+//   Overview  the project's own address: what waits on you, the features board with the releases, the
+//             budget and the activity. What you look at every day.
+//   Team      .../team: the staffing and the skills.
+//   Settings  .../settings: the stack, the lanes it allows (Horus picks one per request and you can
+//             override it), the flows, the repository, the guard rules and the server sync.
+// Refreshes when the project's events arrive.
+import { FadeScroll } from '../components/ui/scroll';
+import { cn } from '../lib/cn';
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -15,6 +20,9 @@ import { StaffingCard } from '../components/project/Staffing';
 import { SkillsCard } from '../components/project/SkillsCard';
 import { GuardCard } from '../components/project/GuardCard';
 import { SyncCard } from '../components/project/SyncCard';
+import { ProjectTabBar } from '../components/project/ProjectTabBar';
+import { projectTabOf } from '../components/project/project-tabs';
+import { DONE_SHOWN, doneColumn } from '../components/project/done-column';
 import { ActivityList } from '../components/work/ActivityList';
 import {
   AgentAvatar, approvalKindLabel, budgetLabel, EmptyState, ErrorState, laneLabel, LoadingState, Meter, requesterLabel, stageLabel, usd, usdShort, useLiveReload,
@@ -70,6 +78,40 @@ const COLUMNS: { id: string; label: string; stages: string[] }[] = [
   { id: 'done', label: 'Done', stages: [] },
 ];
 
+/** Board columns: wide enough for a title on two lines; on a phone most of the screen, the next one peeking. */
+const BOARD_COLUMN = 'minmax(min(232px, 78vw), 1fr)';
+const RELEASE_COLUMN = 'minmax(min(280px, 78vw), 320px)';
+
+/**
+ * Lists on this page scroll inside their card from the small-screen breakpoint up, with a most height (so a
+ * short list leaves no empty space). On a phone the lists run in the page: a box scrolling up and down inside
+ * a page that scrolls too catches the thumb. The board is the exception: it swipes sideways a column at a
+ * time, and without a height every short column would leave a gap as tall as the longest one, so there it
+ * keeps most of the screen's height, with its stage headers in view.
+ */
+const INNER_SCROLL = {
+  list: 'sm:max-h-[420px] sm:overflow-y-auto',
+  board: 'max-h-[min(560px,70svh)] snap-x snap-mandatory overflow-auto sm:snap-none',
+  releases: 'snap-x snap-mandatory overflow-x-auto sm:snap-none sm:max-h-[360px]',
+};
+
+/** On a phone, "Waits on you here" shows this many approvals before "Show all". */
+const PHONE_APPROVALS = 5;
+
+/** The quiet full-width button under a list that shows the rest of it, or hides it again. */
+function ListToggle({ expanded, total, onToggle, className }: { expanded: boolean; total: number; onToggle: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className={cn('w-full cursor-pointer rounded-btn border-0 bg-transparent py-2 text-[13px] font-semibold text-lapis hover:bg-active', className)}
+    >
+      {expanded ? t('Show fewer') : t('Show all {n}', { n: formatNumber(total) })}
+    </button>
+  );
+}
+
 function columnOf(f: FeatureRow): string {
   if (f.state === 'done') return 'done';
   return COLUMNS.find((c) => c.stages.includes(f.stage))?.id ?? 'brief';
@@ -79,6 +121,7 @@ export default function Project() {
   const params = useParams();
   const org = params.org ?? null;
   const project = params.project ?? '';
+  const tab = projectTabOf(params.tab);
   const { data, error, loading, reload } = useApi(() => workApi.projectOverview(org, project), [org, project]);
   const activity = useApi(() => workApi.activity({ org, project, limit: 12 }), [org, project]);
   useLiveReload(
@@ -99,14 +142,14 @@ export default function Project() {
     <>
       <PageHeader
         crumbs={crumbs}
-        title={<span className="font-mono text-[28px]">{project}</span>}
+        title={<span className="font-mono text-[28px] [overflow-wrap:anywhere]">{project}</span>}
         description={
           p ? (
             <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
               {p.url ? (
-                <a href={p.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-mono text-[13px] no-underline">
+                <a href={p.url} target="_blank" rel="noreferrer noopener" className="inline-flex min-w-0 items-center gap-1 font-mono text-[13px] no-underline [overflow-wrap:anywhere]">
                   {p.url.replace(/^https?:\/\//, '')}
-                  <ExternalLink size={12} aria-hidden="true" className="rtl:-scale-x-100" />
+                  <ExternalLink size={12} aria-hidden="true" className="flex-none rtl:-scale-x-100" />
                 </a>
               ) : null}
               <span>{p.name}</span>
@@ -127,6 +170,7 @@ export default function Project() {
       {loading && !data ? <LoadingState label={t('Loading the project')} /> : null}
       {data && p ? (
         <>
+          <ProjectTabBar data={data} org={org} project={project} active={tab} />
           {p.synced ? <SyncedCard synced={p.synced} /> : null}
           {!p.initialized && !p.synced ? (
             <Card>
@@ -136,32 +180,47 @@ export default function Project() {
                   ? rich(t('The repo is here but has no {file}. Run {command} in it.'), { file: <code>.deir/project.yaml</code>, command: initCommand })
                   : p.url
                     ? rich(t('Clone the repo ({url}), set its path in your workspace file and import it again, then run {command} in the clone.'), { url: p.url, command: initCommand })
-                    : rich(t('Clone the repo, set its path in your workspace file and import it again, then run {command} in the clone.'), { command: initCommand })}{' '}
-                {t('Its budget below already applies.')}
+                    : rich(t('Clone the repo, set its path in your workspace file and import it again, then run {command} in the clone.'), { command: initCommand })}{tab === 'overview' ? <> {t('Its budget below already applies.')}</> : null}
               </p>
             </Card>
           ) : null}
-          <CardRow min={380}>
-            <StackCard data={data} />
-            <LanesCard data={data} />
-            <BudgetCard data={data} onEdit={() => setEditing(true)} reload={reload} />
-          </CardRow>
-          {data.approvals.some((a) => a.status === 'pending') ? <WaitsOnYou data={data} reload={reload} /> : null}
-          <Board data={data} org={org} project={project} />
-          <StaffingCard data={data} org={org} project={project} reload={reload} />
-          {p.initialized ? <SkillsCard org={org} project={project} /> : null}
-          {data.repo || data.repo_skills?.flows.length ? (
-            <CardRow min={420}>
-              <RepoCard data={data} />
-              <FlowsCard data={data} org={org} project={project} reload={reload} />
-            </CardRow>
+          {tab === 'overview' ? (
+            <>
+              {data.approvals.some((a) => a.status === 'pending' && a.kind !== 'budget') ? <WaitsOnYou data={data} reload={reload} /> : null}
+              <Board data={data} org={org} project={project} />
+              <CardRow min={380}>
+                <BudgetCard data={data} onEdit={() => setEditing(true)} reload={reload} />
+                <Card>
+                  <CardHeader title={t('Activity')} note={t('Latest events in this project')} />
+                  {activity.data?.events.length ? <ActivityList events={activity.data.events} showWhere={false} byDay /> : <p className="m-0 text-[13px] text-muted">{activity.error ?? t('No events yet.')}</p>}
+                </Card>
+              </CardRow>
+            </>
           ) : null}
-          <GuardCard data={data} />
-          <SyncCard key={`${org ?? ''}/${project}`} data={data} org={org} project={project} />
-          <Card>
-            <CardHeader title={t('Activity')} note={t('Latest events in this project')} />
-            {activity.data?.events.length ? <ActivityList events={activity.data.events} showWhere={false} byDay /> : <p className="m-0 text-[13px] text-muted">{activity.error ?? t('No events yet.')}</p>}
-          </Card>
+          {tab === 'team' ? (
+            <>
+              <StaffingCard data={data} org={org} project={project} reload={reload} />
+              {p.initialized ? <SkillsCard org={org} project={project} /> : null}
+            </>
+          ) : null}
+          {tab === 'settings' ? (
+            <>
+              <CardRow min={380}>
+                <StackCard data={data} />
+                <LanesCard data={data} />
+              </CardRow>
+              <FlowsCard data={data} org={org} project={project} reload={reload} />
+              {data.repo ? (
+                <CardRow min={420}>
+                  <RepoCard data={data} />
+                  <GuardCard data={data} />
+                </CardRow>
+              ) : (
+                <GuardCard data={data} />
+              )}
+              <SyncCard key={`${org ?? ''}/${project}`} data={data} org={org} project={project} />
+            </>
+          ) : null}
           <BudgetDialog
             open={editing}
             onClose={() => setEditing(false)}
@@ -317,7 +376,7 @@ function BudgetCard({ data, onEdit, reload }: { data: ProjectOverview; onEdit: (
         {p.daily_limit_usd !== null ? <Meter value={p.spent_today_usd} max={p.daily_limit_usd} label={t('Spend today')} /> : null}
       </div>
       {p.blocked_by_budget ? (
-        <Badge tone="danger" dot>
+        <Badge tone="danger" dot className="h-auto min-h-6 self-start whitespace-normal py-1 [overflow-wrap:anywhere] [&>span[aria-hidden]]:flex-none">
           {t('Paused: {reason}', { reason: p.blocked_by_budget })}
         </Badge>
       ) : null}
@@ -338,15 +397,17 @@ function BudgetCard({ data, onEdit, reload }: { data: ProjectOverview; onEdit: (
 
 function WaitsOnYou({ data, reload }: { data: ProjectOverview; reload: () => void }) {
   const pending = data.approvals.filter((a) => a.status === 'pending' && a.kind !== 'budget');
+  // Phone only: the first few, then "Show all". From the small-screen breakpoint up the card scrolls instead.
+  const [allOnPhone, setAllOnPhone] = useState(false);
   if (!pending.length) return null;
   const title = (slug?: string) => (slug ? data.features.find((f) => f.slug === slug)?.title ?? slug : null);
   return (
     <Card>
       <CardHeader title={t('Waits on you here')} note={tp(pending.length, '{n} decision', '{n} decisions')} />
-      <ScrollBox size="list" label={t('Waits on you here, scrolls')} bleed>
+      <FadeScroll label={t('Waits on you here, scrolls')} className={INNER_SCROLL.list} bleed>
       <ul className="m-0 list-none p-0">
-        {pending.map((a) => (
-          <li key={a.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-line py-3">
+        {pending.map((a, i) => (
+          <li key={a.id} className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-line py-3', !allOnPhone && i >= PHONE_APPROVALS && 'max-sm:hidden')}>
             <span className="w-[112px] flex-none">
               <Badge tone="waiting">{approvalKindLabel(a)}</Badge>
             </span>
@@ -361,7 +422,8 @@ function WaitsOnYou({ data, reload }: { data: ProjectOverview; reload: () => voi
           </li>
         ))}
       </ul>
-      </ScrollBox>
+      </FadeScroll>
+      {pending.length > PHONE_APPROVALS ? <ListToggle expanded={allOnPhone} total={pending.length} onToggle={() => setAllOnPhone((v) => !v)} className="sm:hidden" /> : null}
     </Card>
   );
 }
@@ -372,24 +434,28 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
   const columns = COLUMNS.filter((c) => c.id !== 'design' || data.config?.has_ui !== false || features.some((f) => columnOf(f) === 'design'));
   const pendingGate = (f: FeatureRow) => data.approvals.find((a) => a.feature === f.slug && a.status === 'pending' && (a.kind === 'G1' || a.kind === 'G2' || a.kind === 'GD'));
   const name = (role: string) => data.agents.find((a) => a.role === role)?.name ?? role;
+  const [allDone, setAllDone] = useState(false);
   return (
     <Card>
       <CardHeader
-        title={t('Features')}
+        title={t('Work')}
         note={features.length ? t('{n} in flight · each item has its own lane', { n: formatNumber(inFlight) }) : undefined}
         action={features.length ? <Link to={paths.work({ org, project })} className="text-[13px] font-semibold no-underline">{t('See all in Work')}</Link> : undefined}
       />
       {features.length ? (
-        <div className="-mx-1 overflow-x-auto pb-1">
-          <div className="grid min-w-[880px] gap-2.5 px-1" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(140px, 1fr))` }}>
+        <FadeScroll label={t('Features board, scrolls')} className={cn('pb-1', INNER_SCROLL.board)}>
+          <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columns.length}, ${BOARD_COLUMN})` }}>
             {columns.map((c) => {
-              const items = features.filter((f) => columnOf(f) === c.id);
+              const all = features.filter((f) => columnOf(f) === c.id);
+              // Done keeps the last ones finished in view; the rest wait behind "Show all".
+              const done = c.id === 'done' ? doneColumn(all, allDone) : null;
+              const items = done ? done.shown : all;
               return (
-                <section key={c.id} aria-label={t(c.label)} className="flex min-w-0 flex-col gap-2 rounded-btn bg-subtle p-2">
-                  <h3 className="m-0 flex items-center justify-between px-1 font-sans text-xs font-semibold uppercase tracking-[0.05em] text-muted">
-                    {t(c.label)} <span className="font-mono">{formatNumber(items.length)}</span>
+                <section key={c.id} aria-label={t(c.label)} className="flex min-w-0 snap-start flex-col gap-2 rounded-btn bg-subtle p-2">
+                  {/* Stays in view while the board scrolls down. */}
+                  <h3 className="sticky top-0 z-[1] -mx-2 -mt-2 mb-0 flex items-center justify-between rounded-t-btn bg-subtle px-3 pb-1 pt-2 font-sans text-xs font-semibold uppercase tracking-[0.05em] text-muted">
+                    {t(c.label)} <span className="font-mono">{formatNumber(all.length)}</span>
                   </h3>
-                  <div data-scrollbox="" tabIndex={items.length > 6 ? 0 : -1} aria-label={t('{column}, scrolls', { column: t(c.label) })} className="relative -me-1 flex max-h-[480px] min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain pe-1">
                   {items.map((f) => {
                     const gate = pendingGate(f);
                     const holders = Object.entries(f.agents).filter(([, a]) => a.status === 'ready' || a.status === 'working' || a.status === 'blocked');
@@ -429,12 +495,12 @@ function Board({ data, org, project }: { data: ProjectOverview; org: string | nu
                       </Link>
                     );
                   })}
-                  </div>
+                  {done && all.length > DONE_SHOWN ? <ListToggle expanded={allDone} total={all.length} onToggle={() => setAllDone((v) => !v)} /> : null}
                 </section>
               );
             })}
           </div>
-        </div>
+        </FadeScroll>
       ) : (
         <EmptyState title={t('No features yet')}>{t('Tell Horus what you need in your Claude Code session. It picks the lane (fix, feature, docs or design) and the work shows up here.')}</EmptyState>
       )}
@@ -460,10 +526,10 @@ function Releases({ data, org, project }: { data: ProjectOverview; org: string |
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-3">
       <h3 className="m-0 font-sans text-xs font-semibold uppercase tracking-[0.05em] text-muted">{t('Releases')}</h3>
-      <ScrollBox size="list" label={t('Releases, scrolls')} bleed>
-        <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(260px,100%),1fr))] gap-2 p-0">
+      <FadeScroll label={t('Releases, scrolls')} className={cn('pb-1', INNER_SCROLL.releases)}>
+        <ul className="m-0 grid w-max min-w-full list-none grid-flow-col items-start gap-2 p-0" style={{ gridAutoColumns: RELEASE_COLUMN }}>
           {releases.map((r) => (
-            <li key={r.version} className="flex flex-col gap-1.5 rounded-btn bg-subtle p-2.5">
+            <li key={r.version} className="flex min-w-0 snap-start flex-col gap-1.5 rounded-btn bg-subtle p-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[13px] font-semibold">{r.version}</span>
                 <Badge tone={r.status === 'shipped' ? 'done' : 'live'}>{r.status === 'shipped' ? t('Shipped') : t('In progress')}</Badge>
@@ -488,7 +554,7 @@ function Releases({ data, org, project }: { data: ProjectOverview; org: string |
             </li>
           ))}
         </ul>
-      </ScrollBox>
+      </FadeScroll>
     </div>
   );
 }

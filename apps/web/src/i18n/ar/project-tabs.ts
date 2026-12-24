@@ -1,0 +1,51 @@
+// The project page in tabs (Overview, Team, Settings) and the flows choice on its Settings tab.
+import type { Dictionary } from '../../lib/i18n.js';
+
+export const projectTabs: Dictionary = {
+  Overview: 'نظرة عامة',
+  'Project sections': 'أقسام المشروع',
+  'Waiting on you: {n}': 'بانتظارك: {n}',
+  'Agents switched on': 'الوكلاء المفعَّلون',
+  'a choice waits on you': 'اختيار بانتظارك',
+  'Features board, scrolls': 'لوحة الميزات، قابلة للتمرير',
+  'Both together': 'الاثنان معًا',
+  "This repo's flow only": 'تدفق المستودع فقط',
+  "Deir's lane only": 'مسار Deir فقط',
+  "Deir's steps and approvals, each step done with this repo's own tools, commands and branch rules.": 'خطوات Deir وموافقاته، وتُنفَّذ كل خطوة بأدوات هذا المستودع وأوامره وقواعد فروعه.',
+  "The agents run the repo's flow from start to end. Deir only records it: the steps, its approvals as gates, the cost.": 'يشغّل الوكلاء تدفق المستودع من أوله إلى آخره، ويكتفي Deir بتسجيله: الخطوات، وموافقاته بوصفها بوابات، والتكلفة.',
+  "The agents follow Deir's lane and skip the repo's flow. The repo's other skills still apply.": 'يتبع الوكلاء مسار Deir ولا يشغّلون تدفق المستودع، وتبقى مهارات المستودع الأخرى سارية.',
+  Recommended: 'مُوصى به',
+  'In use until you choose': 'مستخدَم إلى أن تختار',
+  'In use until you save': 'مستخدَم إلى أن تحفظ',
+  'Not chosen yet': 'لم يُختر بعد',
+  'Not saved yet: {mode}.': 'لم يُحفظ بعد: {mode}.',
+  "Saving renders the agents' files again.": 'الحفظ يعيد توليد ملفات الوكلاء.',
+  'Compare the two flows': 'قارن بين التدفقين',
+  'PRs go to {branch}, then the human merges': 'تُرسَل طلبات الدمج (PR) إلى {branch}، ثم تدمجها أنت',
+  'Spec Kit commands for spec, plan and tasks': 'أوامر Spec Kit للمواصفات والخطة والمهام',
+  'chooses a full, medium or small-fix path per task': 'يختار لكل مهمة مسارًا كاملًا أو متوسطًا أو مسار إصلاح صغير',
+  'reads the matching repo skills before planning': 'يقرأ مهارات المستودع المطابقة قبل التخطيط',
+  'tests first': 'الاختبارات أولًا',
+  'phases with a stop for the human at each one': 'مراحل يتوقف عند كل منها في انتظار قرارك',
+  "the repo's own build and test commands": 'أوامر البناء والاختبار الخاصة بالمستودع',
+  'a constitution ({file}) with quality gates': 'دستور ({file}) فيه بوابات للجودة',
+  'one pipeline for every agent: brief, research, spec (G1), design, plan (G2), build, review, QA, security, docs':
+    'مسار واحد لكل الوكلاء: الموجز، والبحث، والمواصفات (G1)، والتصميم، والخطة (G2)، والبناء، والمراجعة، وضمان الجودة، والأمان، والتوثيق',
+  'approvals asked and recorded in the conversation, shown on the dashboard': 'تُطلب الموافقات وتُسجَّل في المحادثة، وتظهر في لوحة التحكم',
+  'Definition of Done checked by deir gate and by the git hooks before a merge': 'يُتحقَّق من معايير الاكتمال (DoD) بالأمر deir gate وبخطافات git قبل الدمج',
+  'staffing, budget and activity per project': 'التوظيف والميزانية والنشاط لكل مشروع',
+  'the fix lane (issue flow): reproduce and root cause, a failing test then the fix, review, QA, security, the human merges':
+    'مسار الإصلاح (تدفق المشكلات): إعادة إظهار الخلل وتحديد سببه الجذري، ثم اختبار يفشل ثم الإصلاح، فالمراجعة، وضمان الجودة، والأمان، ثم تدمجه أنت',
+  'G2 only for a large fix; QA only for the layers the fix touches': 'بوابة G2 للإصلاح الكبير فقط، وضمان الجودة للطبقات التي يمسّها الإصلاح فقط',
+  'Definition of Done checked before the merge, tracked on the dashboard': 'يُتحقَّق من معايير الاكتمال (DoD) قبل الدمج، وتُتابَع في لوحة التحكم',
+  "Your flow carries this team's real rules (branches, commands, gates) and Deir adds staffing, recorded approvals, the DoD check and the dashboard. Both together keeps the two: Deir's steps and approvals, done with your tools.":
+    'يحمل تدفقك قواعد هذا الفريق الفعلية (الفروع والأوامر والبوابات)، ويضيف Deir التوظيف والموافقات المسجَّلة والتحقق من معايير الاكتمال ولوحة التحكم. وخيار «الاثنان معًا» يجمع الأمرين: خطوات Deir وموافقاته، منفَّذةً بأدواتك.',
+  "Deir's lane covers more steps and checks than this repo's flow; its rules can stay as a skill the agents read.":
+    'يغطي مسار Deir خطوات وفحوصًا أكثر من تدفق هذا المستودع، ويمكن أن تبقى قواعده مهارةً يقرؤها الوكلاء.',
+  'Leave without saving': 'غادِر دون حفظ',
+  Stay: 'ابقَ هنا',
+  'Feature flow: “{mode}” is chosen but not saved.': 'تدفق الميزات: اخترت «{mode}» ولم تحفظه.',
+  'Issue flow: “{mode}” is chosen but not saved.': 'تدفق المشكلات: اخترت «{mode}» ولم تحفظه.',
+  'Stay to save it, or leave and keep the flow in use now.': 'ابقَ لتحفظه، أو غادِر ويبقى التدفق المستخدَم الآن كما هو.',
+  'Show fewer': 'عرض أقل',
+};

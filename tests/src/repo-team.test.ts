@@ -65,6 +65,10 @@ describe('the repo has its own skills and flows', () => {
     assert.ok(feature);
     assert.equal(feature?.mode, 'merge');
     assert.equal(feature?.decided, false);
+    // The dashboard words the comparison from these keys in its own language; the terminal keeps the English.
+    assert.deepEqual(feature?.repo_facts, [{ key: 'pr_base', value: 'develop' }, { key: 'speckit' }, { key: 'constitution', value: '.specify/memory/constitution.md' }]);
+    assert.equal(feature?.repo_strengths[0], 'PRs go to develop, then the human merges');
+    assert.equal(feature?.reason_key, 'repo_rules');
     const skill = fs.readFileSync(path.join(repo, '.claude/skills/deir-feature-flow/SKILL.md'), 'utf8');
     assert.match(skill, /feature-workflow/, "the merged flow points at the repo's own skill");
     const agent = deir(sb, ['flow', 'use', 'feature', 'deir'], { cwd: repo, env: { CLAUDECODE: '1' } });
@@ -73,7 +77,12 @@ describe('the repo has its own skills and flows', () => {
     const human = deir(sb, ['flow', 'use', 'feature', 'repo'], { cwd: repo });
     assert.equal(human.status, 0, human.stderr);
     assert.equal(loadProject(repo).flows?.feature, 'repo');
-    assert.match(deir(sb, ['flow'], { cwd: repo }).stdout, /Feature flow: repo feature, feature-workflow {2}now: repo/);
+    assert.match(human.stdout, /is now This repo's flow only \(repo\)/);
+    // The terminal names the modes as the dashboard does; the old "Merge" wording is gone.
+    const flowOut = deir(sb, ['flow'], { cwd: repo }).stdout;
+    assert.match(flowOut, /Feature flow: repo feature, feature-workflow {2}now: This repo's flow only \(repo\)/);
+    assert.match(flowOut, /merge {2}Both together:/);
+    assert.doesNotMatch(flowOut, /\bMerge\b/);
     assert.ok(isProtectedPath(path.join(repo, '.deir/repo-skills.json')));
   });
 });

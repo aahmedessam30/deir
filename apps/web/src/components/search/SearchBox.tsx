@@ -210,7 +210,7 @@ export function SearchBox() {
               enterKeyHint="go"
               value={query}
               maxLength={MAX_QUERY + 20}
-              placeholder={t('Search projects, features, sessions, agents')}
+              placeholder={t('Search projects, work, sessions, agents')}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setOnly(null);

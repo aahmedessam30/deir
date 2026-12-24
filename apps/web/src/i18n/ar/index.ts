@@ -11,6 +11,7 @@ import { share } from './share.js';
 import { phone } from './phone.js';
 import { agents } from './agents.js';
 import { updates } from './updates.js';
+import { projectTabs } from './project-tabs.js';
 import { features } from './features.js';
 
 const COMMON: Dictionary = {
@@ -63,4 +64,4 @@ const COMMON: Dictionary = {
   'Open project': 'فتح المشروع',
 };
 
-export const AR: Dictionary = { ...shell, ...work, ...setup, ...office, ...sessions, ...link, ...phone, ...share, ...agents, ...updates, ...features, ...COMMON };
+export const AR: Dictionary = { ...shell, ...work, ...setup, ...office, ...sessions, ...link, ...phone, ...share, ...agents, ...updates, ...features, ...projectTabs, ...COMMON };

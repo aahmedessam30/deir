@@ -70,7 +70,7 @@ export function GuardCard({ data }: { data: ProjectOverview }) {
             </Badge>
             <span className="flex min-w-0 flex-col">
               <span className="font-semibold">{e.why}</span>
-              <code className="text-xs break-all text-muted" translate="no">
+              <code dir="ltr" className="self-start text-xs break-all text-muted" translate="no">
                 {e.pattern}
               </code>
               <span className="text-xs text-muted">{t(SOURCE_TEXT[e.source])}</span>

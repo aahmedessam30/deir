@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { SUITE_SERVER } from './databases.js';
 import { officeApp } from './office-app.js';
 import {
   authenticate, homeDb, changePassword, consumeResetToken, createResetToken, createSession, createUser, decideToolCall,
@@ -65,7 +66,7 @@ describe('accounts: profile, password, sessions, reset (core)', () => {
     const raw = JSON.stringify(homeDb(sb.deirHome).all('SELECT value_json FROM settings'));
     assert.ok(!raw.includes(second.token), 'only the hash is stored');
     // Windows has no POSIX modes (node reports 0o666); there the file sits in the user's own profile folder.
-    if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(sb.deirHome, 'deir.db')).mode & 0o777, 0o600);
+    if (process.platform !== 'win32' && !SUITE_SERVER) assert.equal(fs.statSync(path.join(sb.deirHome, 'deir.db')).mode & 0o777, 0o600);
     assert.ok(Date.parse(second.expiresAt) - Date.now() <= 30 * 60 * 1000 + 1000);
     assert.throws(() => consumeResetToken(first.token, 'sami-password-2', sb.deirHome), /not valid or has expired/);
     const session = createSession(second.user.id, sb.deirHome).token;

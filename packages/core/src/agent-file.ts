@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
-import type { ModelTier } from './types.js';
+import { aiTools, type AiChoice } from './ai-tools.js';
+import type { RuntimeId } from './types.js';
 
 /** Lowercase, file-safe form of an agent name ("Ptah" -> "ptah"). */
 export function agentSlug(name: string): string {
@@ -14,7 +15,7 @@ export function agentSlug(name: string): string {
 
 /** Frontmatter keys an agent file may have. Any other key is an error, so a typo never passes silently. */
 export const AGENT_FILE_KEYS = [
-  'role', 'name', 'description', 'department', 'tier', 'tools', 'disallowed_tools', 'permission_mode', 'capabilities', 'stack_layers', 'writes', 'enabled',
+  'role', 'name', 'description', 'department', 'runtime', 'tier', 'tools', 'disallowed_tools', 'permission_mode', 'capabilities', 'stack_layers', 'writes', 'enabled',
 ] as const;
 
 /**
@@ -33,7 +34,8 @@ export const CUSTOM_DEPARTMENT = 'custom';
 /** Largest agent file accepted, in bytes. */
 export const AGENT_FILE_MAX_BYTES = 32 * 1024;
 
-const TIERS: readonly ModelTier[] = ['opus', 'sonnet', 'haiku'];
+/** The AI tool of an agent file that names none. */
+const DEFAULT_RUNTIME: RuntimeId = 'claude-code';
 const ID = /^[a-z][a-z0-9-]{1,39}$/;
 // A tool name, optionally with a rule in brackets: Read, WebFetch, Bash(git status:*), mcp__server__tool.
 const TOOL = /^[A-Za-z][\w.-]{0,79}(?:\([^()\n]{1,200}\))?$/;
@@ -45,7 +47,10 @@ export interface AgentFile {
   name: string;
   description: string;
   department: string;
-  tier: ModelTier;
+  /** The AI tool it runs on. */
+  runtime: RuntimeId;
+  /** One of that tool's models. */
+  tier: string;
   tools: string[];
   disallowedTools: string[];
   permissionMode: PermissionMode;
@@ -90,7 +95,8 @@ role: data-analyst            # required. Lowercase id: letters, digits, dashes 
 name: Willow                  # required. The display name; the file is .claude/agents/willow.md.
 description: "Reads the product data and writes a short analysis with charts."   # required, one line.
 department: product           # required. The id of a department of the organization.
-tier: sonnet                  # optional. opus | sonnet | haiku (default sonnet).
+runtime: claude-code          # optional. The AI tool it runs on (default claude-code).
+tier: sonnet                  # optional. The model: opus | sonnet | haiku (default sonnet).
 tools: [Read, Grep, Glob, Write]   # optional. The only tools it may use. Empty: every tool.
 disallowed_tools: [WebFetch]  # optional. Tools it may never use.
 permission_mode: default      # optional. default (asks you as usual) | plan (reads and plans only).
@@ -178,8 +184,13 @@ export function parseAgentFile(raw: string, rules: AgentFileRules = {}): { agent
     problems.push({ field: 'department', message: `no department "${department}" (departments: ${rules.departments.join(', ')})` });
   }
 
-  const tierText = text(meta, 'tier', problems, { max: 10 }) || 'sonnet';
-  if (!(TIERS as readonly string[]).includes(tierText)) problems.push({ field: 'tier', message: `must be one of ${TIERS.join(', ')}` });
+  const works = aiTools(null).filter((t) => t.works);
+  const runtime = text(meta, 'runtime', problems, { max: 40 }) || DEFAULT_RUNTIME;
+  const aiTool = works.find((t) => t.id === runtime);
+  if (!aiTool) problems.push({ field: 'runtime', message: `must be a tool Deir runs agents on (${works.map((t) => t.id).join(', ')})` });
+  const models = aiTool?.models ?? [];
+  const tier = text(meta, 'tier', problems, { max: 60 }) || ((models.find((m) => m.suggested) ?? models[0])?.id ?? '');
+  if (aiTool && !models.some((m) => m.id === tier)) problems.push({ field: 'tier', message: `must be one of ${models.map((m) => m.id).join(', ')}` });
 
   const modeText = text(meta, 'permission_mode', problems, { max: 20 }) || 'default';
   if (!(PERMISSION_MODES as readonly string[]).includes(modeText)) {
@@ -209,7 +220,7 @@ export function parseAgentFile(raw: string, rules: AgentFileRules = {}): { agent
   if (problems.length) return { agent: null, problems };
   return {
     agent: {
-      role, name, description, department, tier: tierText as ModelTier, tools, disallowedTools, permissionMode: modeText as PermissionMode, capabilities,
+      role, name, description, department, runtime: runtime as RuntimeId, tier, tools, disallowedTools, permissionMode: modeText as PermissionMode, capabilities,
       stackLayers: stackLayers.length ? stackLayers : ['all'], writes, enabled, body,
     },
     problems: [],
@@ -227,6 +238,7 @@ export function readAgentFile(raw: string, rules: AgentFileRules = {}): AgentFil
 export function agentFileText(a: AgentFile): string {
   const meta: Record<string, unknown> = { role: a.role, name: a.name, description: a.description };
   if (a.department !== CUSTOM_DEPARTMENT) meta.department = a.department;
+  if (a.runtime !== DEFAULT_RUNTIME) meta.runtime = a.runtime;
   meta.tier = a.tier;
   if (a.tools.length) meta.tools = a.tools;
   if (a.disallowedTools.length) meta.disallowed_tools = a.disallowedTools;
@@ -248,6 +260,14 @@ export function withEnabled(text: string, on: boolean): string {
   const end = text.indexOf('\n---', 3);
   const head = text.slice(0, end).replace(/^enabled:.*\n?/m, '').trimEnd();
   return `${head}${on ? '' : '\nenabled: false'}${text.slice(end)}`;
+}
+
+/** An agent file's text with another tool and model; everything else stays as it is written. */
+export function withAiChoice(text: string, choice: AiChoice): string {
+  const end = text.indexOf('\n---', 3);
+  const head = text.slice(0, end).replace(/^runtime:.*\n?/m, '').trimEnd();
+  const lines = `${choice.tool === DEFAULT_RUNTIME ? '' : `runtime: ${choice.tool}\n`}tier: ${choice.model}`;
+  return (/^tier:/m.test(head) ? head.replace(/^tier:.*$/m, () => lines) : `${head}\n${lines}`) + text.slice(end);
 }
 
 /** The agents/ folder of a scope folder (an organization's, or the workspace's). */

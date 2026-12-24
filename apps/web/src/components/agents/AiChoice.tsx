@@ -41,6 +41,7 @@ export function AiChoiceFields({ tools, local, tool: id, model, disabled, onChan
           </a>
         </p>
       ) : null}
+      {tool?.works && tool.id !== 'claude-code' ? <p className="m-0 text-[13px] text-muted">{t('{tool} works in its own sandbox: no network, no commits. It can always run commands there, and Deir’s safety rules do not check each one, so read its changes.', { tool: tool.name })}</p> : null}
     </>
   );
 }

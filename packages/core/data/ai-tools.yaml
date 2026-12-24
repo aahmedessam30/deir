@@ -6,7 +6,7 @@
 #   models    id is what the agent file's tier says; name and the note (en, ar) are what people read.
 #             suggested marks the one chosen first.
 #
-# A tool needs an adapter before its status can be "works" (see ai-tools.ts).
+# A tool needs an adapter before its status can be "works" (see agent-tools.ts).
 tools:
   - id: claude-code
     name: Claude Code
@@ -17,7 +17,17 @@ tools:
       - { id: opus, name: Opus, en: "Strongest. For hard problems and careful reviews.", ar: "الأقوى. للمسائل الصعبة والمراجعات الدقيقة." }
       - { id: sonnet, name: Sonnet, suggested: true, en: "Balanced. Right for most work.", ar: "متوازن. مناسب لمعظم الأعمال." }
       - { id: haiku, name: Haiku, en: "Fastest and lightest. For short, simple tasks.", ar: "الأسرع والأخف. للمهام القصيرة البسيطة." }
-  - { id: codex, name: Codex, command: codex, status: soon }
+  # The model ids are OpenAI's (https://learn.chatgpt.com/docs/models); their prices are in codex.ts.
+  - id: codex
+    name: Codex
+    command: codex
+    status: works
+    site: https://learn.chatgpt.com/docs/codex/cli
+    models:
+      - { id: gpt-6.3-astra, name: GPT-6.3 Astra, en: "Strongest. For hard problems and careful reviews.", ar: "الأقوى. للمسائل الصعبة والمراجعات الدقيقة." }
+      - { id: gpt-6.2-sol, name: GPT-6.2 Sol, suggested: true, en: "Balanced. Right for most work.", ar: "متوازن. مناسب لمعظم الأعمال." }
+      - { id: gpt-6.1-terra, name: GPT-6.1 Terra, en: "Lighter. For everyday tasks.", ar: "أخف. للمهام اليومية." }
+      - { id: gpt-6-luna, name: GPT-6 Luna, en: "Fastest and lightest. For short, simple tasks.", ar: "الأسرع والأخف. للمهام القصيرة البسيطة." }
   - { id: gemini-cli, name: Gemini CLI, command: gemini, status: soon }
   - { id: cursor, name: Cursor, command: cursor-agent, status: soon }
   - { id: github-copilot, name: GitHub Copilot, command: copilot, status: soon }

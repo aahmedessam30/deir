@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { renderRuntimes } from '@deir/adapters';
 import {
-  addWorktree, buildSessionBoard, cleanupFeatureSession, createFeature, laneFor, listFeatures,
+  addWorktree, agentTool, buildSessionBoard, cleanupFeatureSession, createFeature, laneFor, listFeatures,
   listSessions, listWorktrees, loadContext, loadFeature, registerWorktree, resolveAgent, roleTitle,
   installedSkillPaths, readGitExclude, settleSessionBoard, unregisterWorktree, updateGitExclude, type ProjectContext,
 } from '@deir/core';
@@ -170,6 +170,8 @@ export async function chatCommand(argv: string[]): Promise<number> {
   const agent = resolveAgent(ctx.company, key);
   if (!agent) throw new UsageError(`no agent "${key}" in this company; "deir staff" lists them`);
   if (!agent.enabled) throw new UsageError(`${agent.name} (${agent.role}) is not staffed on this project: "deir staff add ${agent.role}" first`);
+  const tool = agentTool(agent.runtime);
+  if (tool) throw new UsageError(`${agent.name} (${agent.role}) runs on ${tool.name}, one task at a time: deir agent run ${agent.slug} "<task>"`);
   const args = agent.role === 'chief-of-staff' ? [] : ['--agent', agent.slug];
   if (a.bool('print') || isAgentSession()) {
     out(`${agent.name} · ${roleTitle(agent.role)}`, `  cd "${process.cwd()}"`, `  claude ${args.join(' ')}`.trimEnd());

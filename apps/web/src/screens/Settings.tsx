@@ -56,7 +56,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 /** setup: a sentence with the command in its {command} placeholder, so it translates as one string. */
 const RUNTIME_INFO: Record<string, { name: string; what: string; setup: string; command: string }> = {
   'claude-code': { name: 'Claude Code', what: 'Primary. Horus lives here; hooks record approvals, events and spend.', setup: '{command} renders the agents and installs the hooks', command: 'deir sync' },
-  codex: { name: 'Codex', what: 'For agents set to runtime: codex (none by default; every agent runs on Claude).', setup: '{command} renders AGENTS.md and the Codex prompts', command: 'deir sync' },
+  codex: { name: 'Codex', what: 'For the agents you set to Codex on the Team page. Deir starts it for each task.', setup: 'Install Codex, then run {command} once in your terminal', command: 'codex login' },
   generic: { name: 'Other agents via AGENTS.md', what: 'OpenCode, Cursor, Gemini CLI and others read the same instructions.', setup: "Add generic to a project's runtimes, then run {command}", command: 'deir sync' },
 };
 

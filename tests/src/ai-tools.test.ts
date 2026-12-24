@@ -36,7 +36,8 @@ describe('an agent written with an AI tool', () => {
     const { ai } = (await (await app.request(url, { headers })).json()) as { ai: { tools: ReturnType<typeof aiTools>; default: unknown; can_write: boolean } };
     const of = (id: string) => ai.tools.find((t) => t.id === id);
     assert.deepEqual([of('claude-code')?.works, of('claude-code')?.installed], [true, true]);
-    assert.deepEqual([of('codex')?.works, of('codex')?.installed], [false, true], 'found here, but Deir has no adapter for it');
+    assert.deepEqual([of('codex')?.works, of('codex')?.installed], [true, true]);
+    assert.equal(of('gemini-cli')?.works, false);
     assert.equal(of('gemini-cli')?.installed, false);
     assert.deepEqual([ai.default, ai.can_write], [null, true]);
     assert.ok(aiTools(null).every((t) => !t.installed));
@@ -52,6 +53,16 @@ describe('an agent written with an AI tool', () => {
     for (const flag of ['--safe-mode', '--strict-mcp-config', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
     assert.ok(!args.some((a) => a.includes('newsletter')), 'the answers go in on stdin, not on the command line');
     assert.match(input, /"may_not": \[\s*"use the web",\s*"run commands"\s*\]/);
+  });
+
+  it('asks Codex with no commands, no web and nothing to write, and reads its answer', async () => {
+    const events = [{ type: 'item.completed', item: { type: 'agent_message', text: 'You are {{name}}.' } }, { type: 'turn.completed', usage: {} }];
+    run = async () => ({ code: 0, stdout: events.map((e) => JSON.stringify(e)).join('\n'), stderr: '' });
+    const r = await post(`${url}/write`, { answers, tool: 'codex', model: 'gpt-6.2-sol' });
+    assert.deepEqual([r.status, await r.json()], [200, { text: 'You are {{name}}.' }]);
+    const { file, args } = calls.at(-1)!;
+    assert.equal(file, bin('codex'));
+    for (const a of ['features.shell_tool=false', "web_search='disabled'", "permissions.deir.extends=':read-only'"]) assert.ok(args.includes(a), a);
   });
 
   it('says why nothing was written, and never runs a tool it cannot use', async () => {

@@ -27,7 +27,9 @@ sessions board, settings and profile, plus sign-in, setup and password reset.
   `.claude/skills/deir-handoff-<agent>` (one per agent), the `/feature` command, and merges seven hooks
   (PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStart, SubagentStop, Stop) into
   `.claude/settings.local.json` in exec form. Your other settings are kept.
-- **Codex** gets an `AGENTS.md` section and `.agents/skills`. **Cursor, OpenCode, Gemini CLI** and other
+- **Codex** runs any agent you set to it, one task at a time (`deir agent run`), in Codex's own sandbox: the guard does not see
+  its steps (see [Agents on Codex](projects.md#agents-on-codex)). A project rendered for Codex also gets an `AGENTS.md`
+  section and `.agents/skills`. **Cursor, OpenCode, Gemini CLI** and other
   tools that read `AGENTS.md` and Agent Skills use the `generic` runtime. They have no Deir hooks.
 - **Gates are local.** The PreToolUse guard and git hooks (`core.hooksPath=.deir/githooks`: pre-commit, pre-push
   and pre-merge-commit) work with any git host or none: no protected branches, no required CI, no `gh`.
@@ -209,6 +211,8 @@ blocks agents from running it or from writing the state database `deir.db`, from
 `.deir/capabilities.yaml` or the hook settings.
 
 ## What the guard and gates enforce
+
+These rules hold in Claude Code. For an agent on Codex, see [Agents on Codex](projects.md#agents-on-codex).
 
 - Blocked for agents in every project: `--no-verify`, changing `core.hooksPath`, approving a pull request,
   skill or plugin installs, `.env` reads, permission-bypass flags, recording approvals, re-locking

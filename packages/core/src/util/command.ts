@@ -1,4 +1,5 @@
-// Finding an installed program: on the PATH, then in the folders its installer uses.
+// Finding an installed program (on the PATH, then in the folders its installer uses), starting it and stopping it.
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -26,5 +27,31 @@ function names(dir: string): Set<string> {
     return new Set(fs.readdirSync(dir).map(plain));
   } catch {
     return new Set(); // the PATH often names folders that are not there
+  }
+}
+
+/**
+ * Start a program with no window and its input, output and errors piped. A .cmd (Windows) goes through the shell, so
+ * its arguments must be plain: one that is not is refused. `group`: its own process group (macOS, Linux), so
+ * stopTree reaches everything it started.
+ */
+export function startCommand(file: string, args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; group?: boolean }): ChildProcessWithoutNullStreams {
+  const viaShell = /\.(?:cmd|bat)$/i.test(file);
+  if (viaShell && [file, ...args].some((a) => /["%!^&|<>\r\n]/.test(a))) throw new Error('unsafe argument');
+  const options = { cwd: opts.cwd, windowsHide: true, detached: opts.group === true && !windows, ...(opts.env ? { env: opts.env } : {}) };
+  return viaShell ? spawn([file, ...args].map((a) => `"${a}"`).join(' '), { ...options, shell: true }) : spawn(file, args, options);
+}
+
+/** Stop a program started with startCommand, and what it started. */
+export function stopTree(child: ChildProcessWithoutNullStreams, group = false): void {
+  if (!child.pid) return;
+  if (windows) execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, () => undefined);
+  else if (!group) child.kill();
+  else {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch {
+      child.kill('SIGKILL'); // the group is gone already
+    }
   }
 }

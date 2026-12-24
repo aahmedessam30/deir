@@ -877,7 +877,7 @@ function Summary({ agent, text, company, tools, local, written, stale, busy, dep
         <ShieldCheck aria-hidden="true" size={17} className="mt-0.5 flex-none text-malachite" />
         <span>
           {written?.by === 'ai' ? `${t('What it may do comes from your answers. The AI wrote only the instructions.')} ` : ''}
-          {t('Deir’s safety rules always apply: it cannot approve work, read secrets or push to protected branches.')}
+          {agent.runtime === 'claude-code' ? t('Deir’s safety rules always apply: it cannot approve work, read secrets or push to protected branches.') : t('It cannot approve work, commit or push.')}
         </span>
       </p>
     </>

@@ -85,6 +85,8 @@ Work (called by agents and hooks)
   deir agent add --file <agent.md> | --stdin [--replace] | copy <existing> <role> --name <Name> | remove <role>
   deir agent edit <role> --tool <id> --model <id> | --default   the AI tool and model of any agent (built-in or custom)
                                     humans at a terminal only
+  deir agent run <agent> [--feature <slug>] [--timeout <min>] ("<task>" | --file <task.md> | stdin)
+                                    one task for an agent that runs on Codex; prints its answer
   deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
   deir guard set [--local] [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
                                     humans at a terminal only; --local adds stricter rules for this computer (.deir/local.yaml)

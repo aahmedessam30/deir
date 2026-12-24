@@ -194,7 +194,7 @@ export const shell: Dictionary = {
   'Live feed, scrolls': 'السجل المباشر، قابل للتمرير',
   'Needs you, scrolls': 'ما ينتظرك، قابل للتمرير',
   'Notices, scrolls': 'التنبيهات، قابلة للتمرير',
-  'Past decisions, scrolls': 'القرارات السابقة، قابلة للتمرير',
+  'Past approvals, scrolls': 'الموافقات السابقة، قابلة للتمرير',
   'Planned projects, scrolls': 'المشاريع المخططة، قابلة للتمرير',
   'Projects, scrolls': 'المشاريع، قابلة للتمرير',
   'Releases, scrolls': 'الإصدارات، قابلة للتمرير',

@@ -1,7 +1,7 @@
 // Approvals (mockups: Approvals.dc.html, ApprovalsEmpty.dc.html). Every decision waiting on a person, in
 // the projects you can read: gates, skill swaps, budget raises, stacks and releases. Approve or send back
-// here, or answer Horus in chat (a hook records it the same way). Past decisions show where they were
-// made. Refreshes when live events arrive.
+// here, or answer Horus in chat (a hook records it the same way). Past approvals show where they were
+// decided, or that Deir withdrew them. Refreshes when live events arrive.
 import { ScrollBox, ShowMore, useStepped } from '../components/ui/scroll';
 import { CheckCircle2, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
@@ -119,7 +119,7 @@ export default function Approvals() {
               <>
                 {decided.length ? (
                   <Button variant="link" onClick={() => setHistory(true)}>
-                    {t('See past decisions')}
+                    {t('See past approvals')}
                   </Button>
                 ) : null}
                 <ButtonLink to={paths.home()} size="sm">
@@ -147,18 +147,18 @@ export default function Approvals() {
       {data && decided.length ? (
         <section className="flex flex-col gap-3">
           <button type="button" aria-expanded={history} onClick={() => setHistory((h) => !h)} className="cursor-pointer self-start border-0 bg-transparent p-0 font-display text-xl text-ink">
-            {t('Past decisions')} <span className="font-sans text-[13px] text-muted">({decided.length}) {history ? t('Hide') : t('Show')}</span>
+            {t('Past approvals')} <span className="font-sans text-[13px] text-muted">({decided.length}) {history ? t('Hide') : t('Show')}</span>
           </button>
           {history ? (
             <Card className="p-0">
-              <ScrollBox size="table" table label={t('Past decisions, scrolls')}>
+              <ScrollBox size="table" table label={t('Past approvals, scrolls')}>
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col">{t('Decision')}</th>
+                      <th scope="col">{t('Outcome')}</th>
                       <th scope="col">{t('What')}</th>
                       <th scope="col">{t('Where')}</th>
-                      <th scope="col">{t('Decided')}</th>
+                      <th scope="col">{t('Closed|approval')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -179,7 +179,7 @@ export default function Approvals() {
                         <td className="text-[13px] text-muted">{whereLabel(a.org_name ?? a.company, a.project)}</td>
                         <td className="text-[13px] text-muted">
                           {a.decided_at ? <time dateTime={a.decided_at} title={dateTime(a.decided_at)}>{relativeTime(a.decided_at)}</time> : null}
-                          {a.source ? ` · ${sourceLabel(a.source)}` : ''}
+                          {a.status === 'withdrawn' ? ` · ${t('the item started again')}` : a.source ? ` · ${sourceLabel(a.source)}` : ''}
                         </td>
                       </tr>
                     ))}

@@ -4,7 +4,7 @@ import path from 'node:path';
 import {
   activeFeature, asRecord, asString, checkBudget, checkDod, classifyRequest, decide, describeClassification, eventStore, findAgent,
   featureWait, featureWaitLine, guardInScope, decideToolCall, laneFor, listApprovals, listFeatures, loadContext, loadFeature,
-  parseApprovalPrompt, parseKindOverride, pendingLines, projectPaths, readText, changeKind, kindChangeBlock, LOCAL_USER_ID, recordTranscriptSpend,
+  parseApprovalPrompt, parseKindOverride, pendingLines, projectPaths, readText, changeKind, kindChangeBlock, LOCAL_USER_ID, noteKindOverride, recordTranscriptSpend,
   requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
   loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
   type SessionKind, findProjectRoot, projectGuard, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
@@ -131,11 +131,12 @@ function kindOverride(ctx: ProjectContext, prompt: string): string | null {
     const f = loadFeature(ctx.project.root, slug);
     if (f.kind === kind) return `The human confirmed ${slug} is a ${kind} (lane ${f.lane}).`;
     if (!kindChangeBlock(ctx.project, f)) {
-      const r = changeKind(ctx, slug, kind, { actor: 'human:chat', source: 'chat', by: LOCAL_USER_ID });
+      const r = changeKind(ctx, slug, kind, { actor: 'human:chat', by: LOCAL_USER_ID });
       return `Deir recorded the human's override: ${slug} is now a ${kind} on lane ${lane} (was ${f.kind} on ${f.lane}). It starts again at ${r.feature.stage}, like a new item${r.withdrawn.length ? `; the pending approvals ${r.withdrawn.map((a) => a.id).join(', ')} are withdrawn` : ''}${r.moved_to ? `; the earlier documents are in ${r.moved_to}` : ''}. Tell them in one line and run the new lane from its first step.`;
     }
     return `The human asked to treat the work as a ${kind}, but ${slug} is past ${f.stage}; it stays a ${f.kind}. If this is about a new request, create it with --kind ${kind}.`;
   }
+  noteKindOverride(ctx.project.root, kind, ctx.home);
   return `The human wants the next item treated as a ${kind}: create it with "deir feature new ... --kind ${kind}" (lane ${lane}).`;
 }
 

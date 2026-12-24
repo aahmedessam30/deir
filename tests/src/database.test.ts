@@ -121,6 +121,33 @@ for (const server of ['sqlite', ...SERVERS] as const) {
       assert.throws(() => migrate(db(), [...MIGRATIONS, { version: 1000, name: 'bad', sql: 'CREATE TRIGGER t AFTER INSERT ON events BEGIN SELECT 1; END;' }]), /has triggers/);
     });
 
+    it('moves an older database to the withdrawn approval status: rows, row numbers, index and sync triggers stay', () => {
+      const own = server === 'sqlite' ? null : newDatabase(server);
+      const old = new Database(own ? parseDatabaseUrl(own.url) : ':memory:', MIGRATIONS.filter((m) => m.version < 11));
+      try {
+        const add = (id: string, status: string) =>
+          old.run('INSERT INTO approvals (project, id, kind, title, requested_by, requested_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)', 'p', id, 'G1', 'Criteria', 'ba', '2026-01-01T00:00:00.000Z', status);
+        add('ap-000001', 'approved');
+        add('ap-000002', 'pending');
+        assert.throws(() => add('ap-000003', 'withdrawn'), 'the older check refuses it');
+        assert.deepEqual(migrate(old, MIGRATIONS), ['0011_approval_withdrawn']);
+        assert.equal(old.run("UPDATE approvals SET status = 'withdrawn' WHERE id = ?", 'ap-000002'), 1);
+        assert.throws(() => old.run("UPDATE approvals SET status = 'gone' WHERE id = ?", 'ap-000001'));
+        add('ap-000004', 'pending');
+        assert.deepEqual(old.all('SELECT seq, id, status FROM approvals ORDER BY seq').map((r) => ({ ...r })), [
+          { seq: 1, id: 'ap-000001', status: 'approved' }, { seq: 2, id: 'ap-000002', status: 'withdrawn' }, { seq: 3, id: 'ap-000004', status: 'pending' },
+        ]);
+        if (server === 'sqlite') {
+          const kept = old.all<{ name: string }>("SELECT name FROM sqlite_master WHERE tbl_name = 'approvals' AND type IN ('index', 'trigger') AND name NOT LIKE 'sqlite_%' ORDER BY name").map((r) => r.name);
+          assert.deepEqual(kept, ['approvals_project_status', 'sync_approvals_insert', 'sync_approvals_update']);
+        }
+        assert.deepEqual(schemaOf(old), schemaOf(db()));
+      } finally {
+        old.close();
+        own?.drop();
+      }
+    });
+
     it('returns the values SQLite returns: whole numbers, fractions, null, any language, exact case and byte order', () => {
       const d = db();
       writeSetting(sb.deirHome, 'Case', { a: 'سلام 🌙 \\ \' " ?' });

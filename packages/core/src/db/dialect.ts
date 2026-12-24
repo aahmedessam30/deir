@@ -96,6 +96,7 @@ function toMysql(s: string, indexed: Set<string>): string {
 
 /** The statements of a migration for Postgres or MySQL, in order. */
 export function translateMigration(m: Migration, to: RemoteName): string[] {
+  if (m.remote) return [...m.remote[to]];
   const plain = m.sql.replace(/CREATE TRIGGER[\s\S]*?\bEND;/g, '');
   const triggers = m.triggers?.[to];
   if (plain !== m.sql && !triggers) throw new Error(`migration ${m.name} has triggers: write them for ${to} too (Migration.triggers)`);

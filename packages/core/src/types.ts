@@ -381,7 +381,8 @@ export interface Approval {
   data?: Record<string, unknown>;
   requested_by: string;
   requested_at: string;
-  status: 'pending' | Decision;
+  /** withdrawn: Deir closed it because the item started again (its kind changed); nobody decided it. */
+  status: 'pending' | Decision | 'withdrawn';
   decided_at?: string;
   source?: DecisionSource;
   /** Id of the person who decided: a user id in server mode, "local" for the person at this machine. */

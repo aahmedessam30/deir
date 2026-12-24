@@ -32,6 +32,7 @@ function sourceLabel(source: string | null | undefined): string {
 function decidedLine(a: { status: string; decided_at?: string | null; source?: string | null; note?: string | null }): string {
   const time = a.decided_at ? relativeTime(a.decided_at) : '';
   const where = sourceLabel(a.source);
+  if (a.status === 'withdrawn') return t('Withdrawn {time}: the item started again', { time }).trim();
   return `${t(a.status === 'approved' ? 'Approved {time}' : 'Sent back {time}', { time }).trim()}${where ? ` ${where}` : ''}${a.note ? `: “${a.note}”` : ''}`;
 }
 
@@ -333,7 +334,7 @@ export default function FeatureFlow() {
             {gates.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-line py-3">
                 <span className="w-[112px] flex-none">
-                  <Badge tone={a.status === 'pending' ? 'waiting' : a.status === 'approved' ? 'done' : 'danger'}>{approvalKindLabel(a)}</Badge>
+                  <Badge tone={a.status === 'pending' ? 'waiting' : a.status === 'approved' ? 'done' : a.status === 'withdrawn' ? undefined : 'danger'}>{approvalKindLabel(a)}</Badge>
                 </span>
                 <span className="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
                   <span className="font-semibold">{a.title}</span>

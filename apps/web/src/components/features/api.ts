@@ -76,8 +76,8 @@ export interface FeatureDetail extends FeatureListRow {
   text_shared: boolean;
   synced: boolean;
   team: { role: string; name: string }[];
-  /** `earlier`: asked for before the item started again; `withdrawn`: closed when its kind changed. */
-  approvals: (Approval & { canDecide: boolean; decided_by_name: string | null; earlier?: boolean; withdrawn?: boolean })[];
+  /** `earlier`: asked for before the item started again (its kind changed). */
+  approvals: (Approval & { canDecide: boolean; decided_by_name: string | null; earlier?: boolean })[];
   criteria_locked: string | null;
   kind_change: KindChange;
   can: { approve: boolean; edit_criteria: boolean; resume: boolean; change_kind: boolean };

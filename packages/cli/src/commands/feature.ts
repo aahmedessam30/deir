@@ -1,7 +1,7 @@
 // deir feature new|status|kind|list, deir handoff, deir gate, deir graph.
 import {
   activeFeature, assertLaneAllowed, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
-  changeKind, KindChangeError, LOCAL_USER_ID, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
+  changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
@@ -45,8 +45,10 @@ export function featureCommand(argv: string[]): number {
     if (size !== 'small' && size !== 'large') throw new UsageError('--size must be small or large');
     const affects = a.list('affects');
     for (const l of affects) if (!(LAYERS as readonly string[]).includes(l)) throw new UsageError(`--affects: unknown layer "${l}" (layers: ${LAYERS.join(', ')})`);
+    // Who set the kind: a person who typed --kind, or who said it in chat before Horus opened the item; otherwise Horus.
+    const byPerson = c.source === 'override' && given && (!isAgentSession() || takeKindOverride(ctx.project.root, c.kind, ctx.home));
     const s = createFeature(ctx.project.root, {
-      title, kind: c.kind, lane, size, affects: affects as Layer[], ...originOf(),
+      title, kind: c.kind, lane, size, affects: affects as Layer[], ...originOf(), ...(byPerson ? { kind_set_by: LOCAL_USER_ID } : {}),
       ...(a.str('slug') ? { slug: a.str('slug') } : {}), ...(a.str('brief') ? { brief: a.str('brief') } : {}),
     });
     if (a.bool('json')) outJson(s);
@@ -152,7 +154,7 @@ export function featureCommand(argv: string[]): number {
     const slug = featureOrActive(ctx, a.positionals.length > 1 ? a.positionals[0] : a.str('feature'));
     let r: ReturnType<typeof changeKind>;
     try {
-      r = changeKind(ctx, slug, kind, { actor: 'human:cli', source: 'cli', by: LOCAL_USER_ID });
+      r = changeKind(ctx, slug, kind, { actor: 'human:cli', by: LOCAL_USER_ID });
     } catch (e) {
       if (e instanceof KindChangeError) {
         err(e.message);

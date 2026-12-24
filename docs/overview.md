@@ -63,12 +63,14 @@ lanes:
   `deir feature kind <slug> fix` in your terminal (agents cannot). Horus passes
   `deir feature new "<title>" --kind fix` for a new one. A lane the project does not allow is refused.
 - **A new kind starts the item again** from the first step of the new kind's lane, as a new item would. Its
-  pending G1, G2 and GD approvals are withdrawn (recorded as sent back, with a note), approvals given before no
+  pending G1, G2 and GD approvals are withdrawn (their own status: nobody decided them), approvals given before no
   longer count, and the documents the agents wrote (spec, plan, research, design) move to
   `.deir/features/<slug>/previous/<time>-<old kind>/`. The brief (your request), the slug, the branch, the budget,
   the cost so far and the history stay. "Before the build" means the item is at a step before its lane's build
   step (the builders' step; the tech writer's in the docs lane, the designer's in the design lane), nobody has
-  been handed that step or a later one, and no tests are recorded for it. The item records who set the kind.
+  been handed that step or a later one, and no tests are recorded for it. In the docs and design lanes the item
+  can also change at that step while its writer has only been handed it and has not started. The item records who
+  set the kind: you, when you typed `--kind`, said it in chat or used Change; otherwise Horus, from your wording.
 - Each item records `kind` (feature, fix, docs, design), `lane`, `size` (small or large) and `affects` (the
   layers it touches).
 - **fix lane**: brief → reproduce and plan (Imhotep) → design and its critique when the fix touches UI → build

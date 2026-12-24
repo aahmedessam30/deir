@@ -202,6 +202,8 @@ export interface NewFeature {
   brief?: string;
   actor?: string;
   origin?: FeatureOrigin;
+  /** Who set the kind, when a person did (see FeatureStatus.kind_set_by); absent: Horus chose it. */
+  kind_set_by?: string;
 }
 
 /** Create a feature (its status, and a folder with brief.md and evidence/), and make it the active feature. */
@@ -231,6 +233,7 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
     gates: {},
     agents: {},
     ...(opts.origin ? { origin: opts.origin } : {}),
+    ...(opts.kind_set_by ? { kind_set_by: opts.kind_set_by } : {}),
   };
   saveFeature(root, status);
   setActiveFeature(root, slug);

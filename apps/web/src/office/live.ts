@@ -13,6 +13,7 @@
 //                                that role works (agent.stopped: it messages the session back, done).
 //   approval.requested           the requester walks to your desk and waits (gold); Needs you lists it.
 //   approval.decided             the waiting agent goes back to work (approved) or to idle (rejected).
+//   approval.withdrawn           the waiting agent stops asking and goes idle; the feed says Deir withdrew it.
 //   file.read / file.write       tool use: the agent is busy at the desk (faience; a write also flashes).
 //   gate.result                  DoD passes: done; misses: failed (red ochre), with what is missing.
 //   feature.created              the chief of staff (or the actor) is busy; the feed names the feature.
@@ -141,6 +142,12 @@ export function eventToOffice(e: OfficeEvent, roster: Roster, mains: SessionMain
       const note = asText(d.note);
       const what = `${t(decision === 'rejected' ? 'Rejected {kind}{feature}' : 'Approved {kind}{feature}', { kind: asText(d.kind) || t('approval'), feature: feat })}${note ? `: ${short(note, 60)}` : ''}`;
       return { actions: id ? [{ t: 'resolve', id, decision }] : [], feed: { ...base, from: name(e.actor), to: null, text: what, kind: 'you' }, approvals: true };
+    }
+    case 'approval.withdrawn': {
+      // Deir closed it (the item started again): the waiting agent stops asking; nobody decided it.
+      const id = asText(d.id);
+      const text = t('Withdrawn {kind}{feature}: the item started again', { kind: asText(d.kind) || t('approval'), feature: feat });
+      return { actions: id ? [{ t: 'resolve', id, decision: 'rejected' }] : [], feed: { ...base, from: 'Deir', to: null, text, kind: 'msg' }, approvals: true };
     }
     case 'file.write':
     case 'file.read': {

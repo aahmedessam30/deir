@@ -266,8 +266,9 @@ works on it now; and its cost. **Open the flow** opens the item's graph of agent
 - **Change** beside the kind, until the build starts, lists the four kinds with what each goes through (the
   current one, and any whose lane the project does not allow, cannot be chosen). After a confirmation that says
   what is set aside and what stays, the item starts again from the first step of the new kind's lane, as
-  `deir feature kind` does (see [overview](overview.md)). The page then says "Kind set by" and the person's name;
-  before any change it says the kind was chosen by Horus. The same people who approve the criteria and the plan
+  `deir feature kind` does (see [overview](overview.md)). The page says "Kind set by" and the person's name when a
+  person set it (Change, `--kind` in a terminal, or in chat), and "Kind chosen by Horus" otherwise. The approvals
+  it withdrew show as "Withdrawn". The same people who approve the criteria and the plan
   can do it.
 
 Changing a criterion, trying more rounds and changing the kind change files, so they work in the office of the

@@ -165,7 +165,7 @@ export default function Approvals() {
                     {past.shown.map((a) => (
                       <tr key={a.id}>
                         <td>
-                          <Badge tone={a.status === 'approved' ? 'done' : 'danger'}>{a.status === 'approved' ? t('Approved') : t('Sent back')}</Badge>
+                          {a.status === 'withdrawn' ? <Badge>{t('Withdrawn|approval')}</Badge> : <Badge tone={a.status === 'approved' ? 'done' : 'danger'}>{a.status === 'approved' ? t('Approved') : t('Sent back')}</Badge>}
                         </td>
                         <th scope="row">
                           <span className="flex flex-col gap-0.5">

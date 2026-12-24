@@ -172,7 +172,11 @@ export const features: Dictionary = {
   'Starting again…': 'جارٍ البدء من جديد…',
   'Kind changed to {kind}. {title} starts again.': 'تغيّر النوع إلى {kind}. يبدأ «{title}» من جديد.',
   'changed the kind to {kind}; the item started again': 'غيّر النوع إلى {kind}، وبدأ العنصر من جديد',
-  '{what} withdrawn with the change of kind': 'سُحبت {what} مع تغيير النوع',
+  'Withdrawn|approval': 'مسحوبة',
+  '{what}, when the kind changed': '{what}، عند تغيير النوع',
+  'Withdrawn {time}: the item started again': 'سُحبت {time}: بدأ العنصر من جديد',
+  'withdrew {kind} {id}: the item started again': 'سحب {kind} {id}: بدأ العنصر من جديد',
+  'Withdrawn {kind}{feature}: the item started again': 'سُحبت موافقة {kind}{feature}: بدأ العنصر من جديد',
 
   // The project's sync card
   'Share criteria and plan text with the server': 'مشاركة نص المعايير والخطة مع الخادم',

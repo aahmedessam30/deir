@@ -1,12 +1,13 @@
 // Changing a work item's kind before its build starts: from its page or "deir feature kind", by the people who
 // approve its criteria and plan. The item starts again from the first step of the new kind's lane: its pending
-// approvals are withdrawn, approvals from before no longer count, its documents are set aside; the brief stays.
-// Once the build started it is refused. The server and the phone refusals are in synced-pages and share.
+// approvals are withdrawn (nobody decided them), approvals from before no longer count, its documents are set
+// aside; the brief stays. Once the build started it is refused; a docs item until its writer starts. Who set the
+// kind is recorded: the person who typed it or said it in chat, else Horus. The server and the phone refusals are in synced-pages and share.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { checkCommand, decide, eventStore, isApproved, listApprovals, loadContext, loadFeature, request, updateFeature } from '@deir/core';
+import { checkCommand, decide, eventStore, isApproved, listApprovals, loadContext, loadFeature, noteKindOverride, request, updateFeature } from '@deir/core';
 import { officeApp } from './office-app.js';
 import { deir, initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -46,7 +47,7 @@ describe('changing the kind of a work item', () => {
     });
 
     const page = (await send('GET', `${P}/features/${slug}`)).body;
-    assert.deepEqual([page.can.change_kind, page.kind_change.blocked, page.kind_change.set_by_name], [true, null, null]);
+    assert.deepEqual([page.can.change_kind, page.kind_change.blocked, typeof page.kind_change.set_by_name], [true, null, 'string'], 'typed with --kind: set by the person');
     assert.deepEqual(page.kind_change.choices.map((c: { kind: string; lane: string; allowed: boolean }) => `${c.kind}:${c.lane}:${c.allowed}`), ['feature:full:true', 'fix:fix:true', 'docs:docs:true', 'design:design:true']);
 
     const { status, body } = await send('POST', `${P}/features/${slug}/kind`, { kind: 'fix' });
@@ -55,8 +56,8 @@ describe('changing the kind of a work item', () => {
     const f = loadFeature(repo, slug);
     assert.deepEqual([f.kind, f.lane, f.stage, f.gates, f.agents, f.title], ['fix', 'fix', 'brief', {}, {}, 'Fix the send button']);
     const g2now = listApprovals(repo, { feature: slug }).find((a) => a.id === g2.id)!;
-    assert.equal(g2now.status, 'rejected');
-    assert.match(g2now.note ?? '', /^Withdrawn/);
+    assert.deepEqual([g2now.status, g2now.decided_by, g2now.source], ['withdrawn', undefined, undefined], 'withdrawn, not decided by anyone');
+    assert.ok(!eventStore(repo, sb.deirHome).list({ feature: slug }).some((x) => x.type === 'approval.decided' && (x.data as { id: string }).id === g2.id));
     assert.equal(isApproved(repo, 'G1', slug), false, 'the G1 approved for the earlier lane does not count');
     assert.deepEqual(fs.readdirSync(dir(slug)).sort(), ['brief.md', 'evidence', 'previous']);
     const [setAside] = fs.readdirSync(path.join(dir(slug), 'previous'));
@@ -68,6 +69,7 @@ describe('changing the kind of a work item', () => {
     const after = (await send('GET', `/api/projects/willow-studio/features/${slug}?org=northwind`)).body;
     assert.equal(typeof after.kind_change.set_by_name, 'string');
     assert.ok(after.approvals.find((a: { id: string }) => a.id === g2.id).earlier);
+    assert.equal((await send('GET', '/api/approvals?status=withdrawn')).body.length, 1);
     assert.equal((await send('POST', `${P}/features/${slug}/kind`, { kind: 'fix' })).body.error.code, 'kind_unchanged');
     assert.equal((await send('POST', `/api/projects/willow-studio/features/${slug}/kind?org=northwind`, { kind: 'chore' })).status, 400);
   });
@@ -86,6 +88,28 @@ describe('changing the kind of a work item', () => {
     assert.equal(cli.status, 1);
     assert.match(cli.stderr, /only before the build starts/);
     assert.equal(loadFeature(repo, 'checkout').kind, 'feature');
+  });
+
+  it('a docs item can change until its writer starts', async () => {
+    assert.equal(deir(sb, ['feature', 'new', 'Install guide', '--kind', 'docs'], { cwd: repo }).status, 0);
+    updateFeature(repo, 'install-guide', (f) => {
+      f.stage = 'docs';
+      f.agents = { 'tech-writer': { status: 'ready', at: f.updated_at } };
+    });
+    assert.equal((await send('GET', `${P}/features/install-guide`)).body.can.change_kind, true, 'handed to the writer, not started');
+    updateFeature(repo, 'install-guide', (f) => {
+      f.agents = { 'tech-writer': { status: 'working', at: f.updated_at } };
+    });
+    assert.equal((await send('POST', `${P}/features/install-guide/kind`, { kind: 'feature' })).body.error.code, 'build_started');
+  });
+
+  it('records who set the kind: the person at the terminal or in chat, else Horus', () => {
+    const agent = { CLAUDECODE: '1' };
+    assert.equal(deir(sb, ['feature', 'new', 'Login fails on Safari'], { cwd: repo }).status, 0);
+    assert.equal(deir(sb, ['feature', 'new', 'Footer links', '--kind', 'fix'], { cwd: repo, env: agent }).status, 0);
+    noteKindOverride(repo, 'fix');
+    assert.equal(deir(sb, ['feature', 'new', 'Header links', '--kind', 'fix'], { cwd: repo, env: agent }).status, 0);
+    assert.deepEqual(['login-fails-on-safari', 'footer-links', 'header-links'].map((s) => loadFeature(repo, s).kind_set_by ?? 'horus'), ['horus', 'horus', 'local']);
   });
 
   it('the terminal command restarts the item for the human only; an agent session and its commands are refused', () => {

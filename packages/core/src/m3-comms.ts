@@ -176,6 +176,13 @@ function messageOf(e: DeirEvent, requesters: Map<string, string>): Omit<CommMess
         status: decision,
       };
     }
+    case 'approval.withdrawn': {
+      // Deir closed it (the item started again): a status line, not anyone's decision.
+      const id = asString(d.id);
+      const what = asString(d.kind);
+      const reason = asString(d.reason);
+      return { ...base, kind: 'status', from: SYSTEM, to: null, text: `Withdrawn${what ? ` ${what}` : ''}${reason ? `: ${reason}` : ''}`, ...(id ? { ref: id } : {}), ...(what ? { approval_kind: what } : {}), status: 'withdrawn' };
+    }
     case 'feature.created': {
       const title = asString(d.title, e.feature ?? '');
       const lane = asString(d.lane);
@@ -322,7 +329,8 @@ export function workSpansOf(org: string | null, project: string, events: DeirEve
         out.push(s);
         break;
       }
-      case 'approval.decided': {
+      case 'approval.decided':
+      case 'approval.withdrawn': {
         const s = waiting.get(asString(d.id));
         if (s) {
           s.end = e.at;

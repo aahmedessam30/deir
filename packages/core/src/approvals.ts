@@ -179,6 +179,20 @@ export function appendDecision(root: string, id: string, decision: Decision, sou
 }
 
 /**
+ * Close a pending approval that no longer applies (the item it waits for started again). Not a decision: no
+ * source and no decider are recorded, only when it was closed and why. Low level: use `withdraw` in decisions.ts.
+ */
+export function withdrawApprovalRow(root: string, id: string, note: string): Approval {
+  const { db, project } = scope(root);
+  const a = getApproval(root, id);
+  if (!a) throw new Error(`no approval with id ${id}`);
+  const at = nowIso();
+  const changed = db.run("UPDATE approvals SET status = 'withdrawn', decided_at = ?, note = ? WHERE project = ? AND id = ? AND status = 'pending'", at, note || null, project, a.id);
+  if (!changed) throw new Error(`approval ${id} is already ${getApproval(root, id)?.status ?? 'decided'}`);
+  return { ...a, status: 'withdrawn', decided_at: at, ...(note ? { note } : {}) };
+}
+
+/**
  * True when the latest approval of this kind (and feature, and ref) is approved. An item that started again (its
  * kind changed) counts only the approvals asked for after that.
  */

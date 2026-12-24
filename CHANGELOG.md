@@ -23,9 +23,14 @@ Every notable change to Deir is recorded here. The format follows
   a server shows them read only.
 - **Change an item's kind before its build.** "Change" beside the kind on an item's page, or
   `deir feature kind <slug> <kind>` in a terminal, turns a feature into a fix (or docs, or a design) until the build
-  starts. The item starts again from the first step of the new kind's lane: its pending approvals are withdrawn, earlier
-  approvals no longer count, and the drafts are set aside in the item's folder; the request, cost and history stay. The
-  page says who set the kind. Saying "make it a fix" in chat does the same. Laptop only; agents cannot do it.
+  starts (a docs item until its writer starts). The item starts again from the first step of the new kind's lane: its
+  pending approvals are withdrawn, earlier approvals no longer count, and the drafts are set aside in the item's folder;
+  the request, cost and history stay. The page says who set the kind: the person who typed `--kind` or said it in
+  chat, or Horus. Saying "make it a fix" in chat does the same. Laptop only; agents cannot do it.
+- **Withdrawn approvals.** An approval can now be withdrawn as well as approved or sent back: Deir closes it when
+  the item it waits for starts again. It shows as "Withdrawn" on the item's page, on Approvals and in the
+  communications feed, and counts as nobody's decision. The database moves older approvals over on its own
+  (SQLite, Postgres and MySQL), and a synced server takes the new status from laptops.
 - **Where a feature was started.** A feature asked for in a Claude Code session says so on its page and in the list.
 - **Share criteria and plan text with the server.** A per-project switch, off by default. When it is on, a linked laptop
   also sends the text of each feature's criteria, brief and plan, and the reviewers' reasons; when it is off, the server

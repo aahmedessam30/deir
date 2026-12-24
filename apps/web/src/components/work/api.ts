@@ -24,7 +24,8 @@ export interface Approval {
   data?: Record<string, unknown>;
   requested_by: string;
   requested_at: string;
-  status: 'pending' | 'approved' | 'rejected';
+  /** withdrawn: Deir closed it when the item started again; nobody decided it. */
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
   decided_at?: string;
   source?: 'chat' | 'dashboard' | 'cli' | 'server';
   decided_by?: string;

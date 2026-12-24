@@ -208,8 +208,6 @@ export class FeaturesController {
       decided_by_name: this.nameOf(user, a.decided_by),
       canDecide: canDecideOn(user, a.kind, org, project),
       earlier: a.requested_at < since,
-      // Withdrawn by the kind change: asked for before it, closed by it.
-      withdrawn: a.requested_at < since && a.status === 'rejected' && (a.decided_at ?? '') >= since,
     }));
     const writable = !!s.ctx && !s.synced;
     const decider = canProject(user, 'decide_gate', org, project);
@@ -299,7 +297,7 @@ export class FeaturesController {
     const kind = asString(asRecord(raw).kind);
     if (!isWorkKind(kind)) throw new HttpError(400, 'kind must be feature, fix, docs or design');
     try {
-      const r = changeKind(ctx, slug, kind, { actor: 'human:dashboard', source: 'dashboard', by: user.id });
+      const r = changeKind(ctx, slug, kind, { actor: 'human:dashboard', by: user.id });
       return { kind: r.feature.kind, lane: r.feature.lane, stage: r.feature.stage, from: r.from, withdrawn: r.withdrawn.map((a) => a.id), moved_to: r.moved_to };
     } catch (e) {
       if (e instanceof KindChangeError) throw new AppError(409, e.code, e.message);

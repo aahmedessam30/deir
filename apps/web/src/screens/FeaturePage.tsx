@@ -644,9 +644,10 @@ function Happened({ f }: { f: FeatureDetail }) {
               </Line>
             ) : null}
             {decided.map((a) =>
-              a.withdrawn ? (
+              a.status === 'withdrawn' ? (
                 <Line key={a.id} at={a.decided_at!}>
-                  <span className="text-muted">{t('{what} withdrawn with the change of kind', { what: approvalKindLabel(a) })}</span>
+                  <Badge className="me-2">{t('Withdrawn|approval')}</Badge>
+                  <span className="text-muted">{t('{what}, when the kind changed', { what: approvalKindLabel(a) })}</span>
                 </Line>
               ) : (
                 <Line key={a.id} at={a.decided_at!}>

@@ -6,14 +6,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { listApprovals } from './approvals.js';
-import { decide } from './decisions.js';
+import { withdraw } from './decisions.js';
 import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
 import { isBuilder, isItemGate, loadLane, stepIndexForRole } from './pipelines.js';
 import { laneFor, type ProjectContext } from './project.js';
 import { ensureDir, nowIso } from './util/fs.js';
-import type { Approval, DecisionSource, FeatureStatus, Lane, Project, WorkKind } from './types.js';
+import { projectKey } from './db/database.js';
+import { readSetting, writeSetting } from './db/settings.js';
+import { deirHome } from './paths.js';
+import type { Approval, FeatureStatus, Lane, Project, WorkKind } from './types.js';
 import { WORK_KINDS } from './types.js';
 
 /** Why a kind change was refused: the build started, the lane is not allowed here, or the kind is the same. */
@@ -45,17 +48,44 @@ export function buildStepIndex(lane: Lane): number {
  * Why the item's kind can no longer change, or null while it can. It can while the item is at a step before its
  * lane's build step (buildStepIndex): nobody has been handed the build (that moves the stage to it, QA writing
  * the tests first included), no agent of the build step or a later one has worked on it, and the runner has not
- * recorded a build or a test file. A stage the lane does not have (merge, or an older lane's) counts as past.
+ * recorded a build or a test file. In a lane whose build step is one writer's (the tech writer's in docs, the
+ * designer's in design) it can also while the item is at that step and its writer was only handed it (ready,
+ * not started). A stage the lane does not have (merge, or an older lane's) counts as past.
  */
 export function kindChangeBlock(project: Project, f: FeatureStatus): string | null {
   const lane = loadLane(f.lane);
   const buildAt = buildStepIndex(lane);
+  const writer = lane.steps[buildAt]?.role !== 'builders';
   const at = lane.steps.findIndex((s) => s.id === f.stage);
   const past = `${f.slug} is past the start of its build (stage ${f.stage}); its kind stays ${f.kind}`;
-  if (at < 0 || at >= buildAt) return past;
+  if (at < 0 || at > buildAt || (at === buildAt && !writer)) return past;
   if (f.run?.build_started_at || Object.keys(f.run?.tests ?? {}).length) return past;
-  const started = Object.keys(f.agents).some((role) => isBuilder(project, role) || stepIndexForRole(lane, project, role) >= buildAt);
+  const started = Object.entries(f.agents).some(([role, a]) => {
+    if (isBuilder(project, role)) return true;
+    const i = stepIndexForRole(lane, project, role);
+    return i > buildAt || (i === buildAt && (!writer || a.status !== 'ready'));
+  });
   return started ? past : null;
+}
+
+/** How long the human's word on the next item's kind waits for Horus to open it. */
+const OVERRIDE_MINUTES = 60;
+const overrideKey = (root: string) => `kind_override:${projectKey(root)}`;
+
+/** The human said in chat which kind the next item is ("make it a fix" with no item open): Horus opens it next. */
+export function noteKindOverride(root: string, kind: WorkKind, home: string = deirHome()): void {
+  writeSetting(home, overrideKey(root), { kind, at: nowIso() });
+}
+
+/**
+ * True when the human said in chat, within the last hour, that the next item is of this kind; the note is used
+ * once. Horus opening an item of that kind then records the person, not Horus, as having set it.
+ */
+export function takeKindOverride(root: string, kind: WorkKind, home: string = deirHome()): boolean {
+  const v = readSetting(home, overrideKey(root)) as { kind?: unknown; at?: unknown } | null | undefined;
+  if (!v || v.kind !== kind || typeof v.at !== 'string' || Date.now() - Date.parse(v.at) > OVERRIDE_MINUTES * 60_000) return false;
+  writeSetting(home, overrideKey(root), null);
+  return true;
 }
 
 /** One kind the item could change to: its lane in this project, and why not when the project does not allow it. */
@@ -75,10 +105,9 @@ export function kindChoices(project: Project): KindChoice[] {
   });
 }
 
-/** Who changes the kind: the event's actor ("human:dashboard"), the decision source, and the person's id ("local": at this laptop). */
+/** Who changes the kind: the event's actor ("human:dashboard") and the person's id ("local": at this laptop). */
 export interface KindChangeBy {
   actor: string;
-  source: DecisionSource;
   by: string;
 }
 
@@ -118,13 +147,12 @@ export function changeKind(ctx: ProjectContext, slug: string, kind: WorkKind, wh
   if (blocked) throw new KindChangeError('build_started', `${blocked}. The kind changes only before the build starts.`);
   const lane = loadLane(choice.lane);
   const first = lane.steps[0]?.id ?? 'brief';
-  // The approvals that wait for the earlier lane's documents are withdrawn, each recorded as itself; they were
-  // asked for before the restart and decided at or after it, which is how a page tells them apart.
+  // The approvals that wait for the earlier lane's documents are withdrawn, each recorded as itself.
   const at = nowIso();
-  const note = `Withdrawn: the kind changed to ${kind}, so the item starts again.`;
+  const note = `The kind changed to ${kind}, so the item starts again.`;
   const withdrawn = listApprovals(root, { feature: slug, status: 'pending' })
     .filter((a) => isItemGate(a.kind))
-    .map((a) => decide(ctx, a.id, 'rejected', who.source, note, who.by));
+    .map((a) => withdraw(ctx, a.id, note, 'deir'));
   const moved = setAsideDrafts(root, before, at);
   const feature = updateFeature(root, slug, (f) => {
     f.kind = kind;

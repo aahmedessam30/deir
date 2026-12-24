@@ -5,7 +5,7 @@
 **An AI company in your terminal: a team of named AI agents that turns a request into a merged change, with you approving every gate. Bring the AI coding tools you already use: Claude Code, Codex, Gemini CLI, Cursor, or any mix of them.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-c9973a.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.1-1f2937.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.0-1f2937.svg)](CHANGELOG.md)
 [![CI](https://github.com/aahmedessam30/deir/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/aahmedessam30/deir/actions/workflows/ci.yml)
 
 [Docs](docs/install.md) · [How it works](docs/overview.md) · [Roadmap](ROADMAP.md) · [العربية](README.ar.md)

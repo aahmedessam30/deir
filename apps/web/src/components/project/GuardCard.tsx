@@ -54,7 +54,7 @@ export function GuardCard({ data }: { data: ProjectOverview }) {
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {guard.rules.map((r) => (
           <li key={r.id} className="flex items-start gap-3">
-            <Badge tone={r.on ? 'danger' : 'neutral'} className="mt-px w-[96px] justify-center">
+            <Badge tone={r.on ? 'danger' : 'neutral'} className="mt-px w-[96px] shrink-0 justify-center">
               {r.on ? t('Not allowed') : t('Allowed')}
             </Badge>
             <span className="flex min-w-0 flex-col">
@@ -65,7 +65,7 @@ export function GuardCard({ data }: { data: ProjectOverview }) {
         ))}
         {guard.extra.map((e) => (
           <li key={`${e.source}:${e.pattern}`} className="flex items-start gap-3">
-            <Badge tone="danger" className="mt-px w-[96px] justify-center">
+            <Badge tone="danger" className="mt-px w-[96px] shrink-0 justify-center">
               {t('Not allowed')}
             </Badge>
             <span className="flex min-w-0 flex-col">

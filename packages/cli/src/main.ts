@@ -96,6 +96,8 @@ Work (called by agents and hooks)
   deir skills accept <id> --cap <c> --skill <s> | reject <id> | sources [list|add <url>|remove <url>]   humans only
   deir budget [--json]              spend today and this month; budgets ("unlimited" unless capped)
   deir budget --feature <slug>      what one feature cost: in all, by agent and by day
+  deir budget reprice [--dry-run]  correct, once, the costs recorded before the price fix; humans at a terminal only
+                                    (agents: --dry-run)
   deir budget set --feature <slug> unlimited | limited --max <usd>
   deir budget set unlimited | limited --monthly <usd> [--daily <usd>] [--org <id>] [--project <id>] [--agent-daily <usd>]
                                     humans at a terminal only; a standalone project: --project <id> (no --org)

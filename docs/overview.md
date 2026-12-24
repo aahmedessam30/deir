@@ -330,6 +330,11 @@ budget: { mode: unlimited, per_agent: { daily_usd: 5 } }      # per-agent caps a
   the same feature. The feature's page shows the cost in all, by agent and by day, and each card on the project
   page shows its total. `deir budget --feature <slug>` prints the same. Spend with no feature (from before Deir
   recorded it, or from work outside one) is shown as not linked to a feature, never shared out.
+- **Costs recorded before the price fix.** `deir budget reprice --dry-run` shows what they come to at the right
+  prices; `deir budget reprice` (a person at a terminal, once) corrects them. Each session's transcripts are read
+  again up to where they were counted, what was recorded after the fix stays, and the rest is shared among the older
+  rows of the same session and agent as before. Rows whose transcript is gone stay as recorded. On a laptop linked to a
+  server it refuses, since the server keeps the costs it was sent.
 - **A limit per feature.** Unlimited by default, or the most the whole feature may cost:
   `deir budget set limited --feature <slug> --max 10`, or **Set a limit** on its page (whoever may set the project's
   budget). At the limit, work on that feature stops and asks for a `budget` raise like any other cap; other

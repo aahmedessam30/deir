@@ -279,12 +279,18 @@ export interface ProjectSync {
   on: boolean;
 }
 
+/** Who set a guard rule: Deir's default, the team (.deir/project.yaml) or this computer (.deir/local.yaml). */
+export type GuardSource = 'default' | 'project' | 'local';
+
 /** A project's guard rules ("deir guard show"). */
 export interface GuardView {
   source: 'project' | 'default';
   protected_branches: string[];
-  rules: { id: string; label: string; on: boolean; default_on: boolean }[];
-  extra: { pattern: string; why: string }[];
+  branch_sources: Record<string, GuardSource>;
+  rules: { id: string; label: string; on: boolean; default_on: boolean; source: GuardSource }[];
+  extra: { pattern: string; why: string; source: GuardSource }[];
+  /** Rules .deir/local.yaml tries to allow while they are on (no effect). */
+  ignored: string[];
   error?: string;
 }
 

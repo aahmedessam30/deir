@@ -38,7 +38,8 @@ sessions board, settings and profile, plus sign-in, setup and password reset.
   `.claude/settings.local.json` (the hooks; `deir sync` lists it in `.git/info/exclude` when no rule of the repo
   ignores it) and `.deir/local.yaml` (`heavy_lock`, this computer's guard rules). The pre-commit hook, and `deir privacy check`
   (`--all` for every tracked file), refuse a commit that adds one of these files or names your home folder, the
-  clone's own path, `DEIR_HOME` or the Deir install. If `deir` is not on PATH, run `npm link` in the Deir folder;
+  clone's own path, `DEIR_HOME`, the Deir install or the `heavy_lock` file. Only the lines a commit adds or edits
+  count; `--all` reads whole files. If `deir` is not on PATH, run `npm link` in the Deir folder;
   until then the session start tells the agents the full command.
 - **Files are the source of truth.** YAML, Markdown and JSONL in `DEIR_HOME` (default `~/.deir`) and in each
   repo's `.deir/`. No database in v0 (events go through an `EventStore` interface so SQLite can come later).

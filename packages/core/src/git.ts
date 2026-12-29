@@ -22,6 +22,12 @@ export function git(cwd: string, args: string[]): { status: number; stdout: stri
   return { status: r.status ?? 1, stdout: (r.stdout ?? '').trim(), stderr: (r.stderr ?? '').trim() };
 }
 
+/** Run git and keep its output as it is: git() trims it, and stops at 1 MB. Null when git fails. */
+export function gitOutput(cwd: string, args: string[]): string | null {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1024 ** 3 });
+  return r.status === 0 ? r.stdout : null;
+}
+
 /** True when `dir` is inside a git work tree. */
 export function isGitRepo(dir: string): boolean {
   return git(dir, ['rev-parse', '--is-inside-work-tree']).stdout === 'true';

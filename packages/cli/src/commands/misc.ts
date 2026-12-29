@@ -213,7 +213,7 @@ export async function githookCommand(argv: string[]): Promise<number> {
     if (!found.length) return 0;
     err(
       ...privacyLines(found),
-      'deir: refused. These belong to this machine only: unstage the file ("git restore --staged <file>") or take the path out.',
+      'deir: commit refused. These belong to this machine only.',
     );
     return 1;
   }

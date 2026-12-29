@@ -100,6 +100,12 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- **The pre-commit privacy check blocks only what a commit adds.** It read whole files, so a path of your machine
+  committed long ago refused every later change to that file. Now only the lines a commit adds or edits count, also
+  after a rename or a merge with conflicts; `deir privacy check --all` still reads whole files. The shared heavy lock is
+  matched by its own path, no longer by the folder it sits in. A refusal names the file, the line, the path and how
+  to fix it. Line numbers are right in files that start with blank lines, and files between 1 and 2 MB, skipped before,
+  are checked.
 - A long file path in a project's activity, a long project name and a long budget pause reason no longer run past the
   card on a phone.
 - **Spend is worked out at the right prices.** Each model has its own price (one price per tier made Opus 5.5 and

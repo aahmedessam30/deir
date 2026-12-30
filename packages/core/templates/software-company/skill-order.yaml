@@ -36,7 +36,7 @@ roles:
 # When to read a catalog skill that is on call. One that is not here says it with the first sentence of its own
 # description. Kept short: these lines are in the agent files.
 when:
-  arabic-rtl: Open it for any page in Arabic or another right-to-left language.
+  arabic-rtl: Required before you draw or build any page in Arabic, Urdu or another right-to-left language.
   i18n-best-practices: Texts to translate, plurals, dates and numbers.
   security-audit: An audit of the whole project. Before a first release, or when the human asks.
   claude-security: A scan of the whole project. Before a first release, or when the human asks.
@@ -64,7 +64,7 @@ areas:
   qa-e2e: { words: [playwright, cypress, e2e, visual-baseline, maestro, detox], first: [e2e] }
   tdd: { words: [pest, phpunit, vitest, jest, pytest, tdd, test-quality, test-writer, testing, speckit-implement], first: [tdd, testing] }
   ui-design: { words: [arabic-design, design-system, ui-ux, frontend-design, responsive, brand, design-conventions, design-guidelines, design-rules], first: [design-system] }
-  i18n-rtl: { words: [rtl, i18n, l10n, localization, translations, locale-aware] }
+  i18n-rtl: { words: [rtl, arabic, urdu, i18n, l10n, localization, translations, locale-aware] }
   design-critique: { words: [accessibility, a11y, web-design-guidelines, design-critique, ux-copy, design-conventions, design-guidelines, design-rules] }
   devops: { words: [docker, deploy, deployment, github-actions, ci-cd, terraform, kubernetes, helm], first: [deploy, deployment] }
   docs: { words: [readme, docs, documentation, adr, changelog] }

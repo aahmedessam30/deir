@@ -82,7 +82,23 @@ describe('what an agent starts with', () => {
     assert.equal(start('design-critic')[0], 'project-conventions');
     set({ languages: { ui: ['ar'] } });
     assert.deepEqual(start('ui-designer'), ['project-conventions', 'impeccable', 'design-look']);
-    assert.match(skills('ui-designer').on_call.find((s) => s.name === 'arabic-rtl')?.when ?? '', /Arabic or another right-to-left language/);
+    assert.match(skills('ui-designer').on_call.find((s) => s.name === 'arabic-rtl')?.when ?? '', /Arabic, Urdu or another right-to-left language/);
+  });
+
+  it("an Arabic page: the designer must open the Arabic skill first, the project's own before Deir's, and the critic sends it back otherwise", () => {
+    own('project-conventions', 'shop-arabic');
+    set({ languages: { ui: ['ur'] } });
+    const told = onCall('ui-designer');
+    assert.ok(told.includes('shop-arabic') || start('ui-designer').includes('shop-arabic'));
+    assert.ok(told.includes('arabic-rtl'));
+    assert.equal(deir(sb, ['sync'], { cwd: repo }).status, 0);
+    const card = (role: string) => fs.readFileSync(path.join(repo, '.claude', 'agents', `${role}.md`), 'utf8');
+    const designer = card('khepri');
+    const step = designer.indexOf('## Before you draw a page in Arabic or Urdu');
+    assert.ok(step > 0 && step < designer.indexOf('## Look at good work before you draw'));
+    assert.match(designer, /project's own Arabic or RTL skill first/);
+    for (const c of [designer, card('bastet')]) assert.match(c, /Arabic skill opened:/);
+    assert.match(card('bastet'), /reject the design whatever its look/);
   });
 
   it('two equal skills for one place: neither starts, both are on call, and the tie is reported', () => {

@@ -49,6 +49,8 @@ export * from './git.js';
 export * from './item-base.js';
 export * from './review-change.js';
 export * from './reproduce.js';
+export * from './built-pages.js';
+export * from './pictures.js';
 export * from './update-backup.js';
 export * from './permissions.js';
 export * from './auth.js';

@@ -6,7 +6,7 @@ import {
   findProjectRoot, LAYER_LABELS, LAYERS, listCompanies, loadCompany, loadContext, loadLane, loadProject, lockCapabilities, mergeDetectedStack,
   mergeStack, orgOf, projectPaths, proposeStack, readLock, registerProject, resolveProjectPath, resolveStackId, RUNTIMES, saveProject,
   scopesOfProject, searchStacks, stackHasUi, stackIds, stackLine, stackPending, stackProblems, stackSkills, writeDeirGitignore,
-  updateBackupsDir, writeProjectStack, clearGitExclude, loadScope, staffRoles, suggestStaff, type Layer, type Project, type RuntimeId, type Stack,
+  updateBackupsDir, writeProjectStack, clearGitExclude, loadScope, staffRoles, suggestStaff, trackedPicturesNote, type Layer, type Project, type RuntimeId, type Stack,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 import { planSync, syncProject, updateProject } from '../render.js';
@@ -184,6 +184,8 @@ function syncMany(org: string | undefined, one: string | null, dry: boolean): nu
       if (changes.length) changed++;
       out(changes.length ? `${label}: ${changes.length} ${changes.length === 1 ? 'file' : 'files'} ${dry ? 'would change' : 'brought up to date'}` : `${label}: up to date`);
       if (dry) out(...changes.map((c) => `  ${c.kind.padEnd(6)} ${c.path}`));
+      const pictures = trackedPicturesNote(root);
+      if (pictures.length) out(...pictures);
     } catch (e) {
       failed++;
       err(`${root}: ${e instanceof Error ? e.message : String(e)}`);

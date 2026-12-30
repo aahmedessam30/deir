@@ -247,6 +247,29 @@ export function missingCriteria(project: Project, slug: string, lane: Lane): str
   return `no acceptance criteria in ${file}: the ${lane.name} lane requires them; add "- AC-1: <text>" lines to ${file}, numbered from AC-1, and run "deir ac check --feature ${slug}"`;
 }
 
+/** Whether a command or its output shows a password: the clear forms only, not one read from the environment. */
+export function namesPassword(text: string): boolean {
+  const value = String.raw`["']?(?!(?:true|false|null|none|\d)\b)(?![-$%{<*\["'\s])\S`;
+  return [
+    new RegExp(String.raw`(?:^|\s)--?(?:password|passwd|pwd)(?:=|\s+)${value}`, 'i'),
+    new RegExp(String.raw`(?:^|[\s"'&?;])\w*passw(?:or)?d=${value}`, 'i'),
+    /:\/\/[^\s/:@]+:[^\s/:@$%{<*[]+@/,
+  ].some((re) => re.test(text));
+}
+
+/** Where qa.md and the text files in evidence/ show a password: "file:line". */
+export function passwordsIn(dir: string): string[] {
+  const evidence = path.join(dir, 'evidence');
+  const files = fs.existsSync(evidence)
+    ? fs.readdirSync(evidence, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile() && /\.(?:txt|log|md|json|ya?ml|csv|html?|xml|sh)$/i.test(e.name))
+        .map((e) => path.join(e.parentPath, e.name))
+    : [];
+  return [path.join(dir, 'qa.md'), ...files.sort()]
+    .filter((f) => fs.existsSync(f))
+    .flatMap((f) => readText(f).split('\n').flatMap((l, i) => (namesPassword(l) ? [`${path.relative(dir, f).split(path.sep).join('/')}:${i + 1}`] : [])));
+}
+
 /** One criterion and the test evidence for it. pass: a PASS row tagged with it and no failing one. */
 export interface AcceptanceCoverage {
   id: string;

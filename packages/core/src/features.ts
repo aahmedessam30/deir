@@ -9,6 +9,7 @@ import { deirHome, projectPaths } from './paths.js';
 import { ensureDir, nowIso, readJson, slugify, writeText } from './util/fs.js';
 import { asArray, asNumber, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { eventStore } from './events.js';
+import { ignorePictures } from './pictures.js';
 import { setActiveFeature } from './project.js';
 import type { AcVerdict, AgentProgress, FeatureOrigin, FeatureStatus, GateState, ItemBase, Layer, RunState, WorkKind } from './types.js';
 import { FEATURE_ORIGINS, LAYERS, WORK_KINDS } from './types.js';
@@ -62,6 +63,15 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if (restarted) s.restarted_at = restarted;
   const rules = asNumber(r.rules);
   if (rules > 0) s.rules = rules;
+  if (r.found === true) s.found = true;
+  if (isRecord(r.pictures)) {
+    const [built, seen] = [asRecord(r.pictures.built), asRecord(r.pictures.seen)];
+    const ui = optString(built.ui);
+    s.pictures = {
+      ...(built.at ? { built: { at: asString(built.at), shown: asString(built.shown), ...(ui ? { ui } : {}) } } : {}),
+      ...(seen.shown ? { seen: { shown: asString(seen.shown), looks: asNumber(seen.looks), text: asString(seen.text) } } : {}),
+    };
+  }
   const b = asRecord(r.base);
   if (/^[0-9a-f]{40,64}$/.test(asString(b.commit))) {
     const branch = optString(b.branch);
@@ -205,7 +215,7 @@ export function setFeatureBudget(root: string, slug: string, maxUsd: number | un
   });
 }
 
-/** The checks a new item starts with. 1: a fix is reproduced first. An item from before has none of them. */
+/** The checks a new item starts with. 1: a fix is reproduced first, and the built pages are pictured. An item from before has none of them. */
 export const ITEM_RULES = 1;
 
 /** Options for a new feature. */
@@ -230,6 +240,7 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
   if (!slug) throw new Error('the feature needs a title with Latin letters or digits, or a --slug');
   const dir = projectPaths(root).feature(slug);
   if (hasFeature(root, slug)) throw new Error(`feature "${slug}" already exists`);
+  const found = fs.existsSync(dir) && fs.readdirSync(dir).some((f) => f === 'pictures.json' || (f.endsWith('.md') && f !== 'brief.md'));
   ensureDir(path.join(dir, 'evidence'));
   writeText(path.join(dir, 'evidence', '.gitkeep'), '');
   writeText(
@@ -251,10 +262,12 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
     gates: {},
     agents: {},
     rules: ITEM_RULES,
+    ...(found ? { found } : {}),
     ...(opts.origin ? { origin: opts.origin } : {}),
     ...(opts.kind_set_by ? { kind_set_by: opts.kind_set_by } : {}),
   };
   saveFeature(root, status);
+  ignorePictures(root);
   setActiveFeature(root, slug);
   eventStore(root).append({ type: 'feature.created', feature: slug, actor: opts.actor ?? 'chief-of-staff', data: { title: opts.title, kind: status.kind, lane: opts.lane, size: status.size, ...(opts.origin ? { origin: opts.origin } : {}) } });
   return status;

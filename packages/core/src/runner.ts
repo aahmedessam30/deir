@@ -67,6 +67,9 @@ export interface RunView {
   next: { who: string[]; why: string };
   /** The reviews stopped for the human: a PASS was refused twice for the same reason (review-change.ts). */
   held?: boolean;
+  /** The state of the built pages (runNext in built-pages.ts); `pages_wait`: they come first, and `next` is about them. */
+  pages?: string;
+  pages_wait?: boolean;
 }
 
 export function emptyRun(): RunState {
@@ -240,9 +243,11 @@ export function runStatus(project: Project, slug: string): RunView {
 /** One line for the chief of staff (and the Stop hook): the next agent and why. */
 export function runNextLine(view: RunView): string {
   if (view.held) return `${view.feature} (review): next human: ${view.next.why}`;
-  if (!view.active) return `${view.feature}: the runner does not apply (${view.inactive}).`;
-  if (view.stage === 'passed') return `${view.feature}: ${view.next.why}.`;
-  return `${view.feature} (${view.stage}, round ${view.round}): next ${view.next.who.join(' + ') || 'nobody'}: ${view.next.why}.`;
+  if (view.pages_wait) return `${view.feature} (built pages): next ${view.next.who.join(' + ')}: ${view.next.why}.`;
+  const pages = view.pages ? ` ${view.pages[0]!.toUpperCase()}${view.pages.slice(1)}.` : '';
+  if (!view.active) return `${view.feature}: the runner does not apply (${view.inactive}).${pages}`;
+  if (view.stage === 'passed') return `${view.feature}: ${view.next.why}.${pages}`;
+  return `${view.feature} (${view.stage}, round ${view.round}): next ${view.next.who.join(' + ') || 'nobody'}: ${view.next.why}.${pages}`;
 }
 
 function save(project: Project, slug: string, change: (run: RunState) => void): RunState {
@@ -363,6 +368,24 @@ export function recordReview(project: Project, slug: string, role: string): RunV
   return runStatus(project, slug);
 }
 
+/** Whether the tests are green and only the reviews are left, or done. */
+export const reviewLeft = (view: RunView): boolean => view.stage === 'review' || view.stage === 'passed';
+
+/**
+ * Whether the round's review is under way when `role` ends its turn: a reviewer gave its verdicts, or `role` wrote its
+ * first ones, for every criterion. Its file from an earlier round is no new review.
+ */
+export function reviewBegun(project: Project, slug: string, role: string): boolean {
+  const view = runStatus(project, slug);
+  if (!view.active || view.stage !== 'review') return false;
+  const reviews = loadFeature(project.root, slug).run?.reviews ?? {};
+  if (Object.values(reviews).some((r) => r.round === view.round)) return true;
+  const file = view.reviewers.find((r) => r.role === role)?.file;
+  if (!file || reviews[role]) return false;
+  const { verdicts } = parseAcVerdicts(readText(path.join(projectPaths(project.root).feature(slug), file)));
+  return view.criteria.length > 0 && view.criteria.every((c) => verdicts[c.id]);
+}
+
 /** The human resumes a stopped run: it gets RUN_ROUND_LIMIT more failed rounds. */
 export function resumeRun(project: Project, slug: string, actor = 'human:cli'): RunState {
   const run = loadFeature(project.root, slug).run;
@@ -382,16 +405,17 @@ export function resumeRun(project: Project, slug: string, actor = 'human:cli'): 
  * changed with no reason; after a failed round only a builder hands the work on; a stopped run goes nowhere but
  * to the chief of staff. Steps before the build (a plan to fix, say) are always allowed. Throws RunRefusedError.
  * Returns the step the item is at when that is not the receiver's own step: QA writing the tests first works
- * at the build step, not at its later qa step.
+ * at the build step, not at its later qa step. `pictureStep`: QA hands on from the pictures of the built pages,
+ * which is no review of the criteria.
  */
-export function checkRunHandoff(project: Project, feature: FeatureStatus, from: string, to: string): string | null {
+export function checkRunHandoff(project: Project, feature: FeatureStatus, from: string, to: string, pictureStep = false): string | null {
   if (to === 'chief-of-staff') return null;
   // A lane that requires criteria starts no code without them, with or without a test framework.
   const missing = builderRoles(project).includes(to) ? missingCriteria(project, feature.slug, loadLane(feature.lane)) : null;
   if (missing) throw new RunRefusedError(`the build of ${feature.slug} cannot start: ${missing}.`);
   if (inactiveReason(project, feature)) return null;
   let view = runStatus(project, feature.slug);
-  if (view.stage === 'review' && view.reviewers.some((r) => r.role === from)) view = recordReview(project, feature.slug, from);
+  if (!pictureStep && view.stage === 'review' && view.reviewers.some((r) => r.role === from)) view = recordReview(project, feature.slug, from);
   const lane = loadLane(feature.lane);
   const buildAt = lane.steps.findIndex((s) => s.role === 'builders');
   const toAt = to === 'human' ? lane.steps.length : stepIndexForRole(lane, project, to);

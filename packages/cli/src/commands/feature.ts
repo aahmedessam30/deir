@@ -1,7 +1,7 @@
 // deir feature new|status|kind|list, deir handoff, deir gate, deir graph.
 import {
   activeFeature, assertLaneAllowed, enabledAgents, preloadPlan, preloadSource, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
-  handoffNotes, itemChange, itemChangeLines, ItemBaseError, nothingChanged, setItemBase, changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
+  handoffNotes, trackedPicturesNote, itemChange, itemChangeLines, ItemBaseError, nothingChanged, setItemBase, changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
@@ -244,7 +244,7 @@ export function gateCommand(argv: string[]): number {
   }
   const r = runGate(ctx.project, slug, 'cli');
   if (a.bool('json')) outJson(r);
-  else out(...formatGate(r));
+  else out(...formatGate(r), ...trackedPicturesNote(ctx.project.root));
   return r.ok ? 0 : 1;
 }
 

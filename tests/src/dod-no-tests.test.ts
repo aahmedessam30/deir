@@ -19,7 +19,7 @@ const done = (rows: string[]) => ({
   [`${dir}/spec.md`]: '- AC-1: The form sends the message\n',
   [`${dir}/review.md`]: '# Review\nVerdict: PASS\n',
   [`${dir}/security.md`]: '# Security\nVerdict: PASS\n',
-  [`${dir}/qa.md`]: qa(rows),
+  [`${dir}/qa.md`]: `Built pages: not pictured: no browser in these tests\n${qa(rows)}`,
   [`${dir}/docs.md`]: 'Docs updated: README.md\n',
 });
 

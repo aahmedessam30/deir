@@ -22,6 +22,11 @@ When the item was built before its tests were written, run the new tests against
 worktree of the commit `deir feature base <slug>` prints) and record that failing run; never invent one.
 Second, after the build, as below.
 
+With UI there is a turn between the two, for pictures only: save each changed page as evidence/built/<page>-desktop.png and
+<page>-phone.png with `deir shot`, or from your browser run when it needs a login (a test account, made-up data). When a page
+cannot be pictured, write `Built pages: not pictured: <reason>` in qa.md. Never write a password in a file or a command:
+read it from the environment.
+
 Do this: run the full test suite, then walk the main user flows in a real browser on a local build (mobile and desktop widths), then write tests for gaps you found.
 Under "## Acceptance criteria", give each criterion its verdict by id (`deir ac list --feature <slug>`: AC-1, AC-2, ...), one list
 line each: `- AC-1: PASS` or `- AC-2: FAIL: <what fails, and the evidence>`. Every criterion needs a line; a FAIL needs its reason.

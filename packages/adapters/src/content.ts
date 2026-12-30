@@ -252,6 +252,10 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
 - The design holds only the build of the UI. In the full lane, hand off to the designer and the architect together once
   G1 is approved: the plan does not wait for the design, the critic or GD. The backend builder starts on the API and the
   data once the plan is done (G2 approved where the lane asks for it); its writes to UI files are refused until the design is ready.
+- After the build, before the code review, QA pictures the built pages. For a new page, or a reach of page or shared, the
+  critic compares them with the design: two looks at most, then ask the human. A local change has no critic: send the human
+  the pictures before and after that \`${d} run next\` names; it also says who goes next. When it says NOT REVIEWED, tell the human so.
+- Item pictures never go in git. When they are not on this computer, the written verdicts stand: do not redo the design.
 - deir refuses a handoff to a UI builder until the design is done and, where GD applies, approved. An item with no UI: create it with \`--affects\` naming its layers.
 
 `
@@ -356,7 +360,7 @@ ${
       ? "- Builders follow the repo's branch, commit and PR rules (above). They end each commit message with the trailer\n  `Deir-Feature: <slug>`. They never push to a protected branch or merge."
       : '- Builders work on the branch deir/<slug> (`git switch -c deir/<slug>`) and end each commit message with the trailer\n  `Deir-Feature: <slug>`. They never push to main or merge.'
   }
-- Code review, QA and security can run in parallel after the build. Their heavy steps (full suite, build, Docker)
+- Code review, QA and security can run in parallel after the build (with UI: once the built pages are checked). Their heavy steps (full suite, build, Docker)
   run one session at a time: \`${d} heavy run -- <command>\`.
 - Acceptance criteria are numbered: spec.md (plan.md in the fix lane) lists each one as \`- AC-1: <text>\`, from AC-1
   with no gaps. The full lane requires them, also for an item already in progress: with none, no builder can
@@ -373,7 +377,7 @@ ${
      while a test file QA wrote changed with no recorded reason (\`${d} run edit --file <path> --reason "..."\`).
   3. Review by criterion: the code reviewer and QA each write \`- AC-1: PASS\` or \`- AC-1: FAIL: <reason>\` per criterion.
   4. A FAIL goes straight back to the builders with its reason. After 3 failed rounds the runner stops: tell the human in
-     one line and wait; only they resume it (\`deir run resume\`). \`${d} run status --feature <slug>\` shows every criterion.
+     one line and wait; only they resume it (\`deir run resume\`). After a fix, the reviewers read only what changed. \`${d} run status --feature <slug>\` shows every criterion.
 - A fix starts with the architect, who runs the bug and writes \`Reproduced: yes\` or \`Reproduced: no\` in plan.md. After a
   \`no\`, stop: tell the human first that the bug was not reproduced, then what was tried, and request G2. Only their approval
   lets the work go on. With \`No test: <reason>\` in plan.md there is no failing test to wait for: go on to the builders.

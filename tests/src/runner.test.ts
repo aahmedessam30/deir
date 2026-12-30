@@ -76,6 +76,9 @@ describe('the runner: tests first, green before review, per-criterion verdicts, 
     assert.equal(r.status, 1);
     assert.match(r.stderr, /ContactTest\.php changed since QA wrote the tests/);
     assert.equal(run(['run', 'edit', '--feature', slug, '--file', testFile, '--reason', 'the thank-you test was missing', '--by', 'backend-builder']).status, 0);
+    r = handoff('backend-builder', 'code-reviewer');
+    assert.match(r.stderr, /the built pages come before the code review/);
+    fs.appendFileSync(`${repo}/${dir}/qa.md`, '\nBuilt pages: not pictured: no browser on this machine\n');
     assert.equal(handoff('backend-builder', 'code-reviewer').status, 0);
     assert.match(run(['run', 'status', '--feature', slug]).stdout, /test changed: tests\/Feature\/ContactTest\.php by backend-builder: the thank-you test was missing/);
   });

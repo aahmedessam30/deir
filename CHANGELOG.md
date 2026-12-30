@@ -8,6 +8,16 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **The built page against the design.** After the build of an item with UI, QA pictures the built pages on desktop and
+  phone. For a new page, or a change that reaches a whole page or shared parts, the design critic compares them with the
+  accepted design before the code review; two looks at most, then you decide about the pictures you are shown. A local change has
+  no critic: you get the pictures before and after. With no pictures the work goes on, and you are told the page was not reviewed.
+  `deir budget --feature` shows what the comparison cost. Items already open keep the checks they started with.
+- **Item pictures stay out of git.** Mockups, pictures, videos and traces of work items are ignored in every project, and
+  the pre-commit check refuses new ones; `pictures.json` keeps their names and dates. A computer without them relies on the
+  written verdicts. Pictures already in git are named, never removed.
+- **No password in the evidence.** `deir evidence add` refuses a command or a result with a password in it, and `deir gate` names the
+  lines of qa.md and the evidence files that show one.
 - **A fix starts with the bug seen to happen.** The architect runs the bug, changes no code, and writes the steps and
   `Reproduced: yes` or `Reproduced: no` in plan.md; then QA writes the test that fails because of it, then the builder fixes.
   A bug that could not be reproduced stops there, and only your approval (G2, on a small fix too) lets it go on; one you gave before the plan said so does not count. A fix with

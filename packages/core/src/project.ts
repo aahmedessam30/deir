@@ -545,10 +545,14 @@ export function writeDeirGitignore(root: string): void {
   writeText(path.join(projectPaths(root).dir, '.gitignore'), deirGitignore());
 }
 
+/** Pictures, videos and traces of a work item: never in git (pictures.ts). */
+export const PICTURE_TYPES: readonly string[] = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'webm', 'mp4', 'zip', 'har'];
+
 /** The text of .deir/.gitignore. */
 export function deirGitignore(): string {
   return (
     '# machine-local: settings and paths of this laptop, hook scripts with absolute paths, session state, the heavy lock\nlocal.yaml\nlocal/\ngithooks/\nheavy.lock\n' +
-      '# the state database lives in DEIR_HOME, never here; old state files kept after the one-time import\n*.db\n*.db-wal\n*.db-shm\n*.db-journal\n*.migrated-*\n'
+      '# the state database lives in DEIR_HOME, never here; old state files kept after the one-time import\n*.db\n*.db-wal\n*.db-shm\n*.db-journal\n*.migrated-*\n' +
+      `# pictures and recordings of work items: they can show real pages and data\n${PICTURE_TYPES.map((t) => `features/**/*.${t}`).join('\n')}\n`
   );
 }

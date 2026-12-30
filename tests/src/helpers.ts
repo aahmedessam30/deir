@@ -169,6 +169,7 @@ export function doneFiles(slug: string): Record<string, string> {
       '| a11y | npx playwright test a11y | PASS (0 violations) |',
       '',
       '- AC-1: PASS',
+      'Built pages: not pictured: no browser in these tests',
       '',
       'Verdict: PASS',
       '',

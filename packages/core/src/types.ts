@@ -324,6 +324,15 @@ export interface FeatureStatus {
   reviewed?: Record<string, string>;
   /** A reviewer's PASS that was refused: why, and how often for that reason. */
   refused?: Record<string, { why: 'empty' | 'unknown'; times: number; attempt: string; at: string }>;
+  /** The item's documents were here before the item was: they came with git, from another computer. */
+  found?: boolean;
+  /** What the pictures of the built pages show, as this computer saw it (built-pages.ts); never in a file of the repo. */
+  pictures?: {
+    /** QA's: `ui` is the state of the UI files they show, `shown` a hash of the pictures, or "none". */
+    built?: { at: string; ui?: string; shown: string };
+    /** The critic's last look, and how many there were. */
+    seen?: { shown: string; looks: number; text: string };
+  };
   /** Where the item's change starts (item-base.ts); absent until its work has a branch, and on older items. */
   base?: ItemBase;
   /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */

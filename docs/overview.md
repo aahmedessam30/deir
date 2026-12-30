@@ -231,10 +231,37 @@ The design holds only the build of the UI:
   frontend builder's) until all three steps hold, so Horus cannot send a visual change straight to one.
 
 `deir feature status` says whether the design is ready, and the Stop hook says what waits for you and what goes on.
-`deir gate` checks the design again in the Definition of Done, and Bastet's verdict on the built pages when you asked for
-one. The rules are in `packages/core/data/dod.yaml`
+`deir gate` checks the design again in the Definition of Done, and the built pages (below). The rules are in `packages/core/data/dod.yaml`
 (`design`). Hathor is the brand and visual identity designer: on request she writes `brand.md` (palette,
 typefaces, logo direction, imagery) for Khepri to build on; she does not design pages.
+
+### The built page against the design
+
+After the build of an item with UI, and before the code review, `deir run next` sends QA to picture each changed page on
+a desktop and a phone screen, into `.deir/features/<slug>/evidence/built/`. QA uses `deir shot`, or its own browser run when
+the page needs a login, with a test account and made-up data. That turn is no review.
+
+- **A new page, or a change whose reach is page or shared:** Bastet compares the pictures with the accepted design. A
+  difference goes back to the builders. Two looks at most, a later change of the look included; then Deir asks you (an
+  approval of kind `other`, ref `built-pages`). In chat: "approve built pages", or "موافق على الصفحة المبنية". Approve to accept
+  the page as it is; reject to send it back to the builders, and the new pictures come to you. Your answer covers the pictures
+  you were asked about: when the look changes after it, you are asked again.
+- **A local change:** no critic. `deir run next` and `deir gate` name the pictures before and after, and Horus sends them to you.
+- **No pictures:** QA writes `Built pages: not pictured: <reason>` in qa.md, the work goes on, and Deir says that the page was
+  NOT REVIEWED.
+- When a later fix changes the UI files, QA takes new pictures, and Bastet looks again only when they differ. The comparison is
+  exact: a page that shows the time differs every time. Deir knows UI files by their name, so it does not see a look that
+  changed in a plain code file; and when it does not know where the item's change starts, it says that it cannot see any.
+- The pictures, and those of the design, never go in git: `.deir/.gitignore`, this clone's `.git/info/exclude` and the
+  pre-commit check keep them out. Only their names and dates do, in the item's `pictures.json`. On another computer Deir says
+  that the pictures are not there, or not known, the written verdicts stand, and nothing waits for them. Pictures that are in git
+  from before are named by `deir gate` and `deir sync`, and never removed for you.
+- `deir evidence add` refuses a command or a result with a password in it, and `deir gate` names each line of qa.md and of the text
+  files in `evidence/` that shows one. Both know only the clear forms, such as `--password <value>`.
+- `deir budget --feature <slug>` shows what the look at the built pages cost: what Bastet spent on the item after the first
+  handoff to a UI builder. QA's time for the pictures is part of QA's own cost.
+
+Items opened before this keep the checks they started with.
 
 ## New projects without code
 

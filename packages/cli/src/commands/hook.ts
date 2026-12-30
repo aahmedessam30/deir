@@ -8,7 +8,7 @@ import {
   requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
   loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
   type SessionKind, findProjectRoot, projectGuard, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
-  recordItemBase, runNextLine, runStatus, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
+  recordItemBase, runNext, runNextLine, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -336,15 +336,15 @@ function stopEvent(input: HookInput, subagent: boolean): number {
     return 0;
   }
   // The runner's loop is not through yet: say who goes next and why, in one line, instead of the whole DoD.
-  const run = runStatus(ctx.project, slug);
+  const run = runNext(ctx.project, slug);
   const steps = loadLane(feature.lane).steps;
   const atBuild = steps.findIndex((s) => s.id === feature.stage) >= steps.findIndex((s) => s.role === 'builders');
-  if (run.held || (run.active && run.stage !== 'passed' && atBuild)) {
+  if (run.held || run.pages_wait || (run.active && run.stage !== 'passed' && atBuild)) {
     notes.push(runNextLine(run));
     emit({ systemMessage: `Deir: ${notes.join(' ')}` });
     return 0;
   }
-  const dod = checkDod(ctx.project, slug);
+  const dod = checkDod(ctx.project, slug, run.pages ? { ok: true, text: run.pages, who: [] } : undefined);
   notes.push(dod.ok ? `Definition of Done passes for ${slug}: ready for the human to merge.` : `Definition of Done for ${slug} still misses: ${dod.missing.join('; ')}.`);
   emit({ systemMessage: `Deir: ${notes.join(' ')}` });
   return 0;

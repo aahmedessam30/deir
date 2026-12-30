@@ -45,7 +45,7 @@ describe('acceptance criteria in the CLI and the Definition of Done', () => {
       [`${dir}/review.md`]: '# Review\nVerdict: PASS\n',
       [`${dir}/security.md`]: '# Security\nVerdict: PASS\n',
       [`${dir}/docs.md`]: 'Docs updated: README.md\n',
-      [`${dir}/qa.md`]: '# QA\n## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| build | npm run build | PASS |\n| lint | npm run lint | N/A |\n| typecheck | npx tsc | N/A |\n\nVerdict: PASS\n',
+      [`${dir}/qa.md`]: '# QA\nBuilt pages: not pictured: no browser in these tests\n## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| build | npm run build | PASS |\n| lint | npm run lint | N/A |\n| typecheck | npx tsc | N/A |\n\nVerdict: PASS\n',
     });
   });
   after(() => sb.cleanup());
@@ -98,7 +98,7 @@ describe('acceptance criteria in the CLI and the Definition of Done', () => {
   it('with no criteria, the full lane fails an item in progress and says what to add; a lane on "auto" passes it', () => {
     writeFiles(repo, {
       [`${dir}/spec.md`]: '# Spec\nA contact form.\n',
-      [`${dir}/qa.md`]: '# QA\n## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| build | npm run build | PASS |\n| lint | - | N/A |\n| typecheck | - | N/A |\n\nVerdict: PASS\n',
+      [`${dir}/qa.md`]: '# QA\nBuilt pages: not pictured: no browser in these tests\n## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| build | npm run build | PASS |\n| lint | - | N/A |\n| typecheck | - | N/A |\n\nVerdict: PASS\n',
     });
     const add = /no acceptance criteria in spec\.md: the full lane requires them; add "- AC-1: <text>" lines to spec\.md/;
     const cases: [string, string[], number, RegExp][] = [

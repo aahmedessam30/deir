@@ -10,12 +10,14 @@ import { gateApplies, gateHolds, isBuilder, isItemGate, isUiBuilder, loadLane, s
 import { stackPending } from './stack-approval.js';
 import { assertNotPastPause, FeaturePausedError } from './feature-pause.js';
 import { checkRunHandoff, recordReview, RunRefusedError } from './runner.js';
+import { builtPages, notePictures, picturesDue, pictureTurn, type BuiltPages } from './built-pages.js';
+import { ignorePictures } from './pictures.js';
 import { recordItemBase } from './item-base.js';
 import { acceptPass, reviewsStopped, startsReview } from './review-change.js';
 import { assertReproduced, gateApproved, notReproduced, reproduceNote } from './reproduce.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
 import { nowIso } from './util/fs.js';
-import type { AgentProgress, FeatureStatus } from './types.js';
+import type { AgentProgress, FeatureStatus, Lane } from './types.js';
 
 /** A handoff from one agent to another. */
 export interface HandoffInput {
@@ -77,8 +79,26 @@ export function gatesBefore(ctx: ProjectContext, feature: FeatureStatus, role: s
     .filter((gate) => gateHolds(gate, ctx.project, role));
 }
 
-/** Throws when `role` may not start on the feature yet: an unapproved gate or stack, no design, or a pause before it. */
-export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role: string): void {
+const buildStep = (lane: Lane) => lane.steps.findIndex((s) => s.role === 'builders');
+/** Whether a role works after the build on this lane; the human then gets the finished item. */
+const pastBuild = (ctx: ProjectContext, lane: Lane, role: string) =>
+  role !== 'chief-of-staff' && buildStep(lane) >= 0 && (role === 'human' || stepIndexForRole(lane, ctx.project, role) > buildStep(lane));
+
+/** Nobody past the build starts while the built pages wait. QA does, for their pictures, also after a fix of them. */
+function assertPagesDone(ctx: ProjectContext, feature: FeatureStatus, role: string, pages: BuiltPages | null): void {
+  const lane = loadLane(feature.lane);
+  if (!pages || pages.ok || !pastBuild(ctx, lane, role)) return;
+  // An item goes to the human with a question at any time before the build.
+  if (role === 'human' && lane.steps.findIndex((s) => s.id === feature.stage) < buildStep(lane)) return;
+  if (role === 'qa-tester' && !pages.who.some((w) => w === 'design-critic' || w === 'human')) return;
+  throw new RunRefusedError(`the built pages come before the code review: ${pages.text}. Next: ${pages.who.join(' + ')}.`);
+}
+
+/**
+ * Throws when `role` may not start on the feature yet: an unapproved gate or stack, no design, a pause before it, or
+ * built pages that wait (a handoff checks those itself, after the tests: `pagesWait` false).
+ */
+export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role: string, pagesWait = true): void {
   for (const gate of gatesBefore(ctx, feature, role)) {
     if (!gateApproved(ctx.project.root, gate, feature)) {
       const guess = gate === 'G2' && notReproduced(ctx.project.root, feature);
@@ -98,21 +118,41 @@ export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role
   assertReproduced(ctx.project, feature, role);
   const stopped = feature.refused && startsReview(ctx.project, feature, role) ? reviewsStopped(ctx.project, feature) : null;
   if (stopped) throw new RunRefusedError(`${feature.slug}: ${stopped}`);
+  if (pagesWait && pastBuild(ctx, lane, role)) assertPagesDone(ctx, feature, role, builtPages(ctx.project, feature));
+}
+
+/**
+ * Write down the pictures `from` leaves, and say where the built pages are when that matters: for a role past the
+ * build, or after QA. `pictures`: QA's turn was only for the pictures, and is no review.
+ */
+function notePagesOf(ctx: ProjectContext, slug: string, from: string, to?: string): { pages: BuiltPages | null; pictures: boolean } {
+  const { project } = ctx;
+  const before = loadFeature(project.root, slug);
+  const qa = from === 'qa-tester';
+  const due = qa && picturesDue(project, before);
+  notePictures(project, slug, from);
+  if (!qa && !(to && pastBuild(ctx, loadLane(before.lane), to))) return { pages: null, pictures: false };
+  const pages = builtPages(project, loadFeature(project.root, slug), from);
+  return { pages, pictures: qa && pictureTurn(project, slug, due, pages) };
 }
 
 /** Record a handoff: event, sender status, receiver ready, stage moved. Throws on a skipped gate. */
 export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus {
   const root = ctx.project.root;
-  const feature = loadFeature(root, input.feature);
   const from = roleOf(ctx, input.from);
   const to = roleOf(ctx, input.to);
-  assertMayStart(ctx, feature, to);
+  const { pages, pictures } = notePagesOf(ctx, input.feature, from, to);
+  const feature = loadFeature(root, input.feature);
+  assertMayStart(ctx, feature, to, false);
   const lane = loadLane(feature.lane);
   const idx = stepIndexForRole(lane, ctx.project, to);
   // A PASS counts only on a change Deir can see; a FAIL always does.
-  acceptPass(ctx.project, feature.slug, from);
+  if (!pictures) acceptPass(ctx.project, feature.slug, from);
   // The tests-first loop: RED before the build, green before the review, per-criterion verdicts, at most 3 failed rounds.
-  const runStep = checkRunHandoff(ctx.project, feature, from, to);
+  // QA at work on the pictures is still at the build step.
+  const forPictures = to === 'qa-tester' && !!pages && !pages.ok ? (lane.steps[buildStep(lane)]?.id ?? null) : null;
+  const runStep = checkRunHandoff(ctx.project, feature, from, to, pictures) ?? forPictures;
+  assertPagesDone(ctx, feature, to, pages);
   const at = nowIso();
   const updated = updateFeature(root, feature.slug, (s) => {
     s.agents[from] = { status: input.status ?? 'done', at, ...(input.note ? { note: input.note } : {}) };
@@ -132,6 +172,7 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
   });
   setActiveFeature(root, feature.slug);
   recordItemBase(ctx.project, feature.slug);
+  ignorePictures(root);
   return updated;
 }
 
@@ -175,6 +216,7 @@ export function recordAgentEnd(ctx: ProjectContext, slug: string, role: string, 
   });
   // A reviewer that stopped without a handoff line: its per-criterion verdicts still count for the round.
   try {
+    if (notePagesOf(ctx, slug, role).pictures) return [];
     acceptPass(ctx.project, slug, role);
     recordReview(ctx.project, slug, role);
   } catch (e) {

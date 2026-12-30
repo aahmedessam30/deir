@@ -3,6 +3,7 @@
 import { appendDecision, listApprovals, requestApproval, withdrawApprovalRow, type ApprovalRequest } from './approvals.js';
 import { applySkillDecision } from './capabilities.js';
 import { eventStore } from './events.js';
+import { BUILT_REF, builtShown } from './built-pages.js';
 import { listFeatures, loadFeature, updateFeature } from './features.js';
 import { isItemGate, loadLane } from './pipelines.js';
 import { askedBeforeNo, notReproduced, planTitle } from './reproduce.js';
@@ -21,6 +22,14 @@ export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
     for (const old of listApprovals(root, { feature: known.slug, status: 'pending' })) {
       if (old.kind === 'G2') withdraw(ctx, old.id, 'the plan now says that the bug was not reproduced', req.requested_by);
     }
+  }
+  // The answer about the built pages covers the pictures it was asked about: one that waits for older ones is asked again.
+  const shown = req.kind === 'other' && req.ref === BUILT_REF && req.feature ? builtShown(ctx.project, req.feature) : null;
+  if (shown) {
+    for (const old of listApprovals(root, { feature: req.feature!, status: 'pending' })) {
+      if (old.kind === 'other' && old.ref === BUILT_REF && old.data?.shown !== shown) withdraw(ctx, old.id, 'there are newer pictures of the built pages', req.requested_by);
+    }
+    req = { ...req, data: { ...req.data, shown } };
   }
   const guess = known && notReproduced(root, known);
   const a = requestApproval(root, known ? { ...req, title: planTitle(root, known, req.title), ...(guess ? { data: { ...req.data, reproduced: 'no' } } : {}) } : req);

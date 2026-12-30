@@ -8,7 +8,7 @@ import {
   requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
   loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
   type SessionKind, findProjectRoot, projectGuard, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
-  runNextLine, runStatus, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
+  recordItemBase, runNextLine, runStatus, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -230,7 +230,7 @@ function sessionStart(input: HookInput): number {
 
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-/** PostToolUse: record reads and writes of feature files, for the handoff graph. */
+/** PostToolUse: record reads and writes of feature files, for the handoff graph, and where the item's branch starts. */
 function postToolUse(input: HookInput): number {
   const ctx = tryLoadContext(cwdOf(input));
   const tool = asString(input.tool_name);
@@ -239,7 +239,14 @@ function postToolUse(input: HookInput): number {
   const file = asString(ti.file_path) || asString(ti.notebook_path);
   if (!file) return 0;
   // Real paths on both sides: in a worktree the root comes from git (real), the file path as the tool wrote it.
-  const rel = path.relative(realPath(projectPaths(ctx.project.root).features), realPath(path.resolve(cwdOf(input), file))).split(path.sep);
+  const written = realPath(path.resolve(cwdOf(input), file));
+  if (tool !== 'Read' && path.relative(realPath(projectPaths(ctx.project.root).dir), written).startsWith('..')) {
+    // The first files of the work: from here on its branch is there, so write down where it starts.
+    const item = workingFeature(ctx.project.root, cwdOf(input), asString(input.session_id));
+    if (item) recordItemBase(ctx.project, item, cwdOf(input));
+    return 0;
+  }
+  const rel = path.relative(realPath(projectPaths(ctx.project.root).features), written).split(path.sep);
   const [slug, ...rest] = rel;
   if (!slug || slug === '..' || !rest.length || !listFeatures(ctx.project.root).includes(slug)) return 0;
   eventStore(ctx.project.root).append({

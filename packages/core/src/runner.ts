@@ -190,7 +190,7 @@ export function runStatus(project: Project, slug: string): RunView {
   } else if (!view.testFiles.length || noRed.length) {
     view.stage = 'tests';
     const late = noRed.length && builtBeforeTests(project, feature)
-      ? `this item was in progress before its tests were written, and follows the runner too: ${ids(noRed)} ${noRed.length === 1 ? 'needs' : 'need'} a failing (RED) run first, against the code from before the change (a worktree of the base branch, say); `
+      ? `this item was in progress before its tests were written, and follows the runner too: ${ids(noRed)} ${noRed.length === 1 ? 'needs' : 'need'} a failing (RED) run first, against the code from before the change (a worktree of the commit "deir feature base" prints); `
       : '';
     view.next = {
       who: ['qa-tester'],

@@ -11,6 +11,7 @@ import { gateApplies, gateHolds, isBuilder, isItemGate, isUiBuilder, loadLane, s
 import { stackPending } from './stack-approval.js';
 import { assertNotPastPause, FeaturePausedError } from './feature-pause.js';
 import { checkRunHandoff, recordReview, RunRefusedError } from './runner.js';
+import { recordItemBase } from './item-base.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
 import { nowIso } from './util/fs.js';
 import type { AgentProgress, ApprovalKind, FeatureStatus } from './types.js';
@@ -121,6 +122,7 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
     data: { from, to, files: input.files ?? [], note: input.note ?? '', status: input.status ?? 'done' },
   });
   setActiveFeature(root, feature.slug);
+  recordItemBase(ctx.project, feature.slug);
   return updated;
 }
 

@@ -104,13 +104,14 @@ export function agentInstructions(agent: AgentDef, ctx: RenderContext, end?: str
 }
 
 /** What an agent is told when Deir starts it on another tool, for one task: its instructions, how it runs there, the task. */
-export function runPrompt(agent: AgentDef, ctx: RenderContext, run: { task: string; tool: string; cwd: string; feature?: string; featureDir?: string }): string {
+export function runPrompt(agent: AgentDef, ctx: RenderContext, run: { task: string; tool: string; cwd: string; feature?: string; featureDir?: string; base?: string[] }): string {
   const own = ctx.project.heavy;
   const next = nextAgents(agent, ctx)[0]?.slug ?? 'horus';
   const how = [
     '## How you run here',
     `Deir started you on ${run.tool} for one task, in ${run.cwd}. Nobody can answer a question while you work: when something you need is missing, stop and ask it in your answer.`,
     run.feature ? `You work on the feature "${run.feature}". Its files are in ${run.featureDir}; that folder and the one you run in are the only ones you may write.` : 'No feature is open. The folder you run in is the only one you may write.',
+    ...(run.base ? ['What `deir feature base` prints for you:', ...run.base] : []),
     '- You run in a sandbox with no network. Do not look for a way around it: a step it refuses is a step for somebody else.',
     '- You cannot commit. Leave your changes in the files; the chief of staff reads and commits them.',
     '- You cannot run `deir`. Where your instructions tell you to, write the exact command in your answer under "For the chief of staff" instead.',

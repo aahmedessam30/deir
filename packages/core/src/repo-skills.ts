@@ -299,6 +299,9 @@ export interface FlowComparison {
   reason: string;
 }
 
+/** The branch a flow's text sends its PRs to. */
+const prBase = (text: string): string | undefined => /PR (?:in)?to `([\w./-]+)`/i.exec(text)?.[1] ?? /PR (?:in)?to (develop|main|master|staging|dev)\b/i.exec(text)?.[1];
+
 /** Facts about a repo flow skill, read from its text (base branch, Spec Kit, stops for the human). */
 function flowFacts(root: string, scan: RepoScan, names: string[]): RepoFlowFact[] {
   const facts = new Map<string, RepoFlowFact>();
@@ -308,7 +311,7 @@ function flowFacts(root: string, scan: RepoScan, names: string[]): RepoFlowFact[
     if (!s) continue;
     const file = s.kind === 'skill' ? path.join(root, ...s.path.split('/'), 'SKILL.md') : path.join(root, ...s.path.split('/'));
     const text = readText(file);
-    const base = /PR (?:in)?to `([\w./-]+)`/i.exec(text)?.[1] ?? /PR (?:in)?to (develop|main|master|staging|dev)\b/i.exec(text)?.[1];
+    const base = prBase(text);
     if (base) add('pr_base', base);
     if (/speckit-|Spec Kit/i.test(text)) add('speckit');
     if (/Path A|full cycle/i.test(text) && /small fix/i.test(text)) add('paths');
@@ -319,6 +322,14 @@ function flowFacts(root: string, scan: RepoScan, names: string[]): RepoFlowFact[
   }
   if (scan.tools.constitution) add('constitution', scan.tools.constitution);
   return [...facts.values()];
+}
+
+/** The branches the repo's own flows name for its PRs ("PR to `develop`"): its flow skills, and .deir/flow.md. */
+export function prBases(root: string): string[] {
+  const scan = scanRepo(root);
+  const names = Object.values(scan.flows).flatMap((n) => n ?? []);
+  const own = prBase(readText(path.join(projectPaths(root).dir, 'flow.md')));
+  return [...new Set([...flowFacts(root, scan, names).flatMap((f) => (f.key === 'pr_base' && f.value ? [f.value] : [])), ...(own ? [own] : [])])];
 }
 
 /** Compare each of the repo's flows with Deir's lane for it, with a recommendation. */

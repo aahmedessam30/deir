@@ -318,12 +318,26 @@ export interface FeatureStatus {
   origin?: FeatureOrigin;
   /** When the item last started again from its lane's first step (its kind changed); approvals asked before it no longer count. */
   restarted_at?: string;
+  /** Where the item's change starts (item-base.ts); absent until its work has a branch, and on older items. */
+  base?: ItemBase;
   /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */
   kind_set_by?: string;
   created_at: string;
   updated_at: string;
   gates: Record<string, GateState>;
   agents: Record<string, AgentProgress>;
+}
+
+/** Where the change of a work item starts, and how Deir knows. */
+export interface ItemBase {
+  /** The branch the work was made from, when known. */
+  branch?: string;
+  commit: string;
+  /** The branch the work is on. */
+  head: string;
+  /** Deir made the branch, git's log of it, the project's own base branch, or named by hand. */
+  how: 'session' | 'log' | 'project' | 'set';
+  at: string;
 }
 
 /** Where a work item was started. Older items have none. */

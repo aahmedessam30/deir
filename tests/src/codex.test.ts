@@ -41,6 +41,7 @@ describe('an agent that runs on Codex', () => {
     const call = codex.calls().at(-1)!;
     assert.equal(fs.realpathSync.native(call.cwd), fs.realpathSync.native(wt));
     assert.match(call.prompt, /You are Maat[\s\S]*## Your task\nLook at the contact form/);
+    assert.match(call.prompt, /`deir feature base` prints for you:\nThe change of contact-form starts at [0-9a-f]{40} \(from main\)[\s\S]*nothing to review/);
     assert.ok(!call.args.some((a) => a.includes('contact form')), 'the task goes in on stdin');
     assert.equal(call.args[call.args.indexOf('--model') + 1], 'gpt-6.2-sol');
     assert.ok(call.args.includes("approval_policy='never'") && call.args.includes('permissions.deir.network.enabled=false'));

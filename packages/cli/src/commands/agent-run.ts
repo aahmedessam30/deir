@@ -5,7 +5,7 @@
 // chosen on the Team page: there is no option for them here.
 import fs from 'node:fs';
 import path from 'node:path';
-import { AGENT_RUN_MINUTES, agentPlace, agentTool, isAuthPath, isSecretPath, isSharePath, loadContext, resolveAgent, runAgent } from '@deir/core';
+import { AGENT_RUN_MINUTES, agentPlace, agentTool, isAuthPath, isSecretPath, isSharePath, itemChange, itemChangeLines, ItemBaseError, loadContext, nothingChanged, resolveAgent, runAgent, type ProjectContext } from '@deir/core';
 import { runPrompt } from '@deir/adapters';
 import { err, isAgentSession, out, outJson, parse, readStdin, UsageError } from '../args.js';
 import { renderContext } from '../render.js';
@@ -16,6 +16,19 @@ function taskFile(file: string): string {
   const abs = path.resolve(file);
   if ([isSecretPath, isAuthPath, isSharePath].some((secret) => secret(abs))) throw new UsageError(`${file} holds secrets: it is not given to an agent`);
   return fs.readFileSync(abs, 'utf8');
+}
+
+/** What "deir feature base" says, for a reviewer that cannot run it: the change to read, or why there is none to review. */
+function reviewBase(ctx: ProjectContext, role: string, slug: string, cwd: string): string[] | undefined {
+  if (!['code-reviewer', 'security-reviewer', 'qa-tester'].includes(role)) return undefined;
+  try {
+    const c = itemChange(ctx.project, slug, cwd);
+    const empty = nothingChanged(c);
+    return [...itemChangeLines(c), ...(empty ? [`It fails: ${empty}`] : [])];
+  } catch (e) {
+    if (!(e instanceof ItemBaseError)) throw e;
+    return [`It fails: ${e.message}`];
+  }
 }
 
 export async function agentRunCommand(argv: string[]): Promise<number> {
@@ -37,12 +50,13 @@ export async function agentRunCommand(argv: string[]): Promise<number> {
 
   const session = isAgentSession() ? process.env.CLAUDE_CODE_SESSION_ID : undefined;
   const place = agentPlace(ctx.project.root, process.cwd(), a.str('feature'), session);
+  const base = place.feature ? reviewBase(ctx, agent.role, place.feature, place.cwd) : undefined;
   const stop = new AbortController();
   const onSignal = () => stop.abort();
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
   for (const s of signals) process.on(s, onSignal);
   try {
-    const r = await runAgent(ctx, agent, { ...place, prompt: runPrompt(agent, renderContext(ctx), { task, tool: tool.name, ...place }), session, timeoutMs: minutes * 60_000, signal: stop.signal });
+    const r = await runAgent(ctx, agent, { ...place, prompt: runPrompt(agent, renderContext(ctx), { task, tool: tool.name, ...place, ...(base ? { base } : {}) }), session, timeoutMs: minutes * 60_000, signal: stop.signal });
     if (a.bool('json')) {
       outJson({ agent: agent.role, tool: tool.id, model: agent.tier, feature: place.feature ?? null, ...r });
       return r.problem ? 1 : 0;

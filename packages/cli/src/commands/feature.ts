@@ -1,7 +1,7 @@
 // deir feature new|status|kind|list, deir handoff, deir gate, deir graph.
 import {
   activeFeature, assertLaneAllowed, enabledAgents, preloadPlan, preloadSource, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
-  changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
+  itemChange, itemChangeLines, ItemBaseError, nothingChanged, setItemBase, changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
@@ -171,6 +171,25 @@ export function featureCommand(argv: string[]): number {
       );
     return 0;
   }
+  if (sub === 'base') {
+    // Where the item's change starts, for the reviewers and for QA. An unknown start or an empty change is an error.
+    const a = parse(rest, { set: { type: 'string' }, feature: { type: 'string' }, json: { type: 'boolean' } });
+    const slug = featureOrActive(ctx, a.positionals[0] ?? a.str('feature'));
+    try {
+      const ref = a.str('set');
+      if (ref) setItemBase(ctx.project, slug, ref);
+      const c = itemChange(ctx.project, slug);
+      const empty = nothingChanged(c);
+      if (a.bool('json')) outJson({ ...c, empty: Boolean(empty) });
+      else out(...itemChangeLines(c));
+      if (empty && !ref) err(empty);
+      return empty && !ref ? 1 : 0;
+    } catch (e) {
+      if (!(e instanceof ItemBaseError)) throw e;
+      err(e.message);
+      return 1;
+    }
+  }
   if (sub === 'list') {
     const active = activeFeature(ctx.project.root);
     for (const f of listFeatures(ctx.project.root)) {
@@ -179,7 +198,7 @@ export function featureCommand(argv: string[]): number {
     }
     return 0;
   }
-  throw new UsageError('usage: deir feature new|classify|status|preview|pause|resume|kind|list');
+  throw new UsageError('usage: deir feature new|classify|status|preview|base|pause|resume|kind|list');
 }
 
 const STATUSES: readonly AgentProgress['status'][] = ['done', 'blocked', 'failed'];

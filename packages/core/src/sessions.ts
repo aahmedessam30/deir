@@ -210,8 +210,8 @@ export function parseMention(company: Company, text: string): { agent: AgentDef;
   return agent ? { agent, message: m[2]!.trim() } : null;
 }
 
-/** Create a git worktree for a feature's branch (new branch from `base` when it does not exist yet). */
-export function addWorktree(root: string, wtPath: string, branch: string, base?: string): void {
+/** Create a git worktree for a feature's branch (new branch from `base` when it does not exist yet: true then). */
+export function addWorktree(root: string, wtPath: string, branch: string, base?: string): boolean {
   const git = (args: string[]) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
   let exists = true;
   try {
@@ -220,6 +220,7 @@ export function addWorktree(root: string, wtPath: string, branch: string, base?:
     exists = false;
   }
   git(exists ? ['worktree', 'add', wtPath, branch] : ['worktree', 'add', '-b', branch, wtPath, ...(base ? [base] : [])]);
+  return !exists;
 }
 
 /** What SessionStart tells the main thread about its role in this session. */

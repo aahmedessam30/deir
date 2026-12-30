@@ -2,7 +2,7 @@
 
 ## Commands
 
-`deir --version | init [--new] | sync | stack detect [--merge]|propose|set|catalog [<search>] | feature new|classify|status|preview|list | handoff |
+`deir --version | init [--new] | sync | stack detect [--merge]|propose|set|catalog [<search>] | feature new|classify|status|preview|base|list | handoff |
 gate [--design] | shot <url|file>|--side | ac list|check|status | evidence add|list | run status|next|tests|edit|resume | approval request|list|decide | release new|add|ship|list | cap list|add|swap|add-skill|verify|lock|on|off |
 budget [set] | graph | githooks install | privacy check [--all] | hook <event> | office | workspace import | project list|move|sync |
 staff [list]|enable|disable|add|remove | agent list|show|format|add|copy|remove | guard [show]|set [--local] | flow [use] |

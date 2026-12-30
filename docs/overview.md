@@ -147,8 +147,22 @@ of staff does not decide the order: `deir run next --feature <slug>` names the a
 
 Features already in progress follow the runner too, even past the build. Such an item goes back to QA first:
 `deir run next` names the criteria that still need a RED run. QA writes their tests and runs them against the code from
-before the change (a worktree of the base branch, say), records both, and the loop goes on from there. An item without
+before the change (a worktree of the commit `deir feature base` prints), records both, and the loop goes on from there. An item without
 criteria on a lane that does not require them, or a project without a test framework, is checked as before.
+
+## Reviewing only this item's change
+
+The code reviewer, the security reviewer and QA read one item's change, not everything between two branches. Deir writes
+down the branch an item was made from and its start commit as soon as the work has a branch: when `deir session start`
+makes it, or at the first handoff or file written on a branch a builder made. `deir feature base <slug>` prints that
+commit, the `git diff` to run (it shows files that are not committed yet too) and the files git does not know yet.
+
+- A branch made from another feature branch starts there, not at main.
+- When the branch takes its base in later (a merge or a rebase), what came from there is left out.
+- An older item with nothing written down uses the project's own base branch: the one its flow names for PRs, or the
+  only main-type branch there is. With `main` and `develop` both there, or on another item's branch, the command fails
+  and Horus asks you; `deir feature base <slug> --set <branch>` keeps your answer.
+- When nothing changed since the start, the command fails: an empty review is not a pass.
 
 ## Design before code
 

@@ -8,6 +8,10 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **Reviews of this item's change only.** Deir writes down the branch and the commit an item's work started from as soon
+  as it has a branch. `deir feature base` prints the `git diff` to read, with files not committed yet and new files, and
+  the code reviewer, the security reviewer and QA use it instead of a fixed `git diff main...HEAD`. When Deir cannot
+  tell where an older item started, it asks; `--set <branch>` keeps the answer. An empty change is an error, not a pass.
 - **The Work page.** One list of every work item across your organizations and projects, of every kind: features,
   fixes, docs changes and designs. It shows what waits for you, what is being built (its step, who works on it, its
   criteria passed so far, what it waits for, its cost) and what is done, with a kind choice that counts each kind, an

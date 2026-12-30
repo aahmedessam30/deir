@@ -10,7 +10,7 @@ import { ensureDir, nowIso, readJson, slugify, writeText } from './util/fs.js';
 import { asArray, asNumber, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { eventStore } from './events.js';
 import { setActiveFeature } from './project.js';
-import type { AcVerdict, AgentProgress, FeatureOrigin, FeatureStatus, GateState, Layer, RunState, WorkKind } from './types.js';
+import type { AcVerdict, AgentProgress, FeatureOrigin, FeatureStatus, GateState, ItemBase, Layer, RunState, WorkKind } from './types.js';
 import { FEATURE_ORIGINS, LAYERS, WORK_KINDS } from './types.js';
 
 const GATE_STATES: readonly GateState[] = ['pending', 'approved', 'rejected', 'pass', 'fail'];
@@ -60,6 +60,12 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if ((FEATURE_ORIGINS as readonly string[]).includes(origin)) s.origin = origin as FeatureOrigin;
   const restarted = optString(r.restarted_at);
   if (restarted) s.restarted_at = restarted;
+  const b = asRecord(r.base);
+  if (/^[0-9a-f]{40,64}$/.test(asString(b.commit))) {
+    const branch = optString(b.branch);
+    const how = asString(b.how) as ItemBase['how'];
+    s.base = { ...(branch ? { branch } : {}), commit: asString(b.commit), head: asString(b.head), how: ['session', 'log', 'project', 'set'].includes(how) ? how : 'log', at: asString(b.at) };
+  }
   const setBy = optString(r.kind_set_by);
   if (setBy) s.kind_set_by = setBy;
   return s;

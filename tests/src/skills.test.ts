@@ -195,9 +195,9 @@ describe('deir skills install', () => {
     assert.match(fs.readFileSync(path.join(other, '.claude', 'skills', 'tdd', 'SKILL.md'), 'utf8'), /My own/);
   });
 
-  it('writes only the skill folders of a source, so a repo with paths too long for Windows installs', () => {
+  it('writes only the skill folders of a source and its license files, so a repo with paths too long for Windows installs', () => {
     const source = path.join(sb.dir, 'big-source');
-    writeFiles(source, { 'skills/tdd/SKILL.md': '---\nname: tdd\n---\nTest first.\n', 'skills/tdd/more/notes.md': 'Notes.\n', 'src/app.js': 'x\n', 'kits/[ui]/SKILL.blade.php': 'x\n' });
+    writeFiles(source, { 'skills/tdd/SKILL.md': '---\nname: tdd\n---\nTest first.\n', 'skills/tdd/more/notes.md': 'Notes.\n', 'src/app.js': 'x\n', 'kits/[ui]/SKILL.blade.php': 'x\n', LICENSE: 'MIT\n', 'notice.md': 'By Sam.\n' });
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Sam Carter', '-c', 'user.email=sam@example.com', ...args], { cwd: source, encoding: 'utf8' }).trim();
     git('init', '--quiet');
     git('add', '.');
@@ -208,7 +208,7 @@ describe('deir skills install', () => {
     assert.equal(gitFetch(pathToFileURL(source).href, 'HEAD', dest), git('rev-parse', 'HEAD'));
     const written = fs.readdirSync(dest, { recursive: true, withFileTypes: true })
       .filter((e) => e.isFile()).map((e) => path.relative(dest, path.join(e.parentPath, e.name)).split(path.sep).join('/')).filter((f) => !f.startsWith('.git/')).sort();
-    assert.deepEqual(written, ['kits/[ui]/SKILL.blade.php', 'skills/tdd/SKILL.md', 'skills/tdd/more/notes.md']);
+    assert.deepEqual(written, ['LICENSE', 'kits/[ui]/SKILL.blade.php', 'notice.md', 'skills/tdd/SKILL.md', 'skills/tdd/more/notes.md']);
   });
 
   it('says why a fetch failed and leaves no partial download, not even an old one', () => {

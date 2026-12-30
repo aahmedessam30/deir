@@ -212,15 +212,16 @@ export const gitFetch: Fetcher = (repoUrl, ref, dest) => {
   git(['config', 'core.longpaths', 'true'], dest); // this copy only
   git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', repoUrl, ref], dest);
   const commit = git(['rev-parse', 'FETCH_HEAD^{commit}'], dest);
-  const folders = git(['ls-tree', '-r', '-z', '--name-only', commit], dest)
-    .split('\0')
+  const files = git(['ls-tree', '-r', '-z', '--name-only', commit], dest).split('\0');
+  const folders = files
     .filter((f) => /(^|\/)SKILL\.[^/]+$/.test(f))
     .map((f) => path.posix.dirname(f));
   if (!folders.length) return commit;
   // A skill at the top of the repo is the whole repo.
   if (!folders.includes('.')) {
-    const patterns = [...new Set(folders)].map((d) => `/${d.replace(/[\\*?[\]]/g, '\\$&')}/`);
-    git(['sparse-checkout', 'set', '--no-cone', '--stdin'], dest, `${[...patterns, '/LICEN[CS]E*', '/NOTICE*'].join('\n')}\n`);
+    // Exact names: where git ignores case, a pattern such as LICEN[CS]E* matches nothing.
+    const patterns = [...[...new Set(folders)].map((d) => `${d}/`), ...files.filter((f) => LICENSE_FILE.test(f))].map((p) => `/${p.replace(/[\\*?[\]]/g, '\\$&')}`);
+    git(['sparse-checkout', 'set', '--no-cone', '--stdin'], dest, `${patterns.join('\n')}\n`);
   }
   git(['checkout', '--quiet', commit], dest);
   return commit;

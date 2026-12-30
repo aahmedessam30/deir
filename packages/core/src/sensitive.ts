@@ -1,6 +1,7 @@
 // Whether a work item changes money, sign-in or permissions: read from what changed (paths, and lines added or
 // removed), never from the words of the request. Such a change needs a full security review before the merge
 // (dod.ts), or a person's recorded reason. The words are data: data/dod.yaml, `sensitive`.
+import fs from 'node:fs';
 import path from 'node:path';
 import { eventStore } from './events.js';
 import { updateFeature } from './features.js';
@@ -80,6 +81,8 @@ function baseOf(cwd: string, tip: string): string | null {
   return [...new Set(bases)].reduce((a, b) => (git(cwd, ['merge-base', '--is-ancestor', a, b]).status === 0 ? b : a));
 }
 
+const NEW_FILE_MAX = 2 * 1024 * 1024;
+
 /** The files the item changed, each with its added and removed lines; null when git cannot say. */
 function changedLines(project: Project, feature: FeatureStatus): Map<string, string[]> | null {
   const { cwd, tip } = workOf(project, feature);
@@ -105,12 +108,16 @@ function changedLines(project: Project, feature: FeatureStatus): Map<string, str
       const file = name.startsWith('"') ? name : name.slice(2);
       at = out.get(file) ?? [];
       out.set(file, at);
-    }
-    else if (line.startsWith('@@')) hunk = true;
+    } else if (line.startsWith('@@')) hunk = true;
     else if (hunk && /^[-+]/.test(line)) at?.push(line.slice(1));
   }
   // git lists paths from the top of the repository, ls-files from the folder it runs in.
-  for (const f of fresh.split('\0').filter(Boolean)) out.set(f, readText(path.join(cwd, f)).split('\n'));
+  for (const f of fresh.split('\0').filter(Boolean)) {
+    const file = path.join(cwd, f);
+    // A new file this large is data, not code: its path still counts.
+    const small = (fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0) <= NEW_FILE_MAX;
+    out.set(f, small ? readText(file).split('\n') : []);
+  }
   return out;
 }
 

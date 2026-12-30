@@ -7,7 +7,7 @@ import { dataDir, projectPaths } from './paths.js';
 import { readText, readYaml } from './util/fs.js';
 import { asBool, asRecord, asString, asStringList } from './util/coerce.js';
 import { isApproved } from './approvals.js';
-import { checkDesign, designRequired } from './design-gate.js';
+import { builtPagesCheck, checkDesign, designRequired } from './design-gate.js';
 import { loadFeature, updateFeature } from './features.js';
 import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
@@ -108,6 +108,9 @@ export function checkDod(project: Project, slug: string): GateResult {
     const design = checkDesign(project.root, slug);
     lines.push(...design.lines);
     missing.push(...design.missing);
+    const built = builtPagesCheck(project.root, slug);
+    if (built) lines.push(built);
+    if (built && !built.ok) missing.push('built pages the design critic accepts');
   }
 
   for (const f of lane.dod?.reviews ?? dod.reviews) {

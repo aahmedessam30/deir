@@ -76,11 +76,13 @@ lanes:
   layers it touches).
 - **fix lane**: brief → reproduce and plan (Imhotep) → design and its critique when the fix touches UI → build
   with a regression test → code review → QA for the affected layers only (`--affects backend`) → security review
-  of what the fix touches → Definition of Done → your merge. No G1; G2 and GD only for a large fix (`--size large`).
+  of what the fix touches → Definition of Done → your merge. No G1; G2 only for a large fix (`--size large`); GD as in
+  [Design before code](#design-before-code).
   No docs.md needed.
 - **docs lane**: brief → the tech writer writes the docs → the code reviewer checks them against the code →
   Definition of Done (review.md and docs.md only) → your merge.
-- **full** (features) and **design** work as before, with GD after the design review. `fast` still exists for a
+- **full** (features) and **design** work as before, with GD after the design review (a local
+  change in the full lane skips it). `fast` still exists for a
   project that allows it, with the same design steps as the fix lane.
 - A lane can set its own Definition of Done in its YAML (`dod: { reviews, tests: stack|affected|none, docs, acceptance: auto|required|none }`).
 
@@ -153,17 +155,43 @@ criteria on a lane that does not require them, or a project without a test frame
 An item touches UI when its `--affects` names a UI layer (frontend, mobile, desktop, game), or, with no
 `--affects`, when the project has UI. For such an item, in every lane that builds code:
 
-1. **Khepri, the UI designer**, writes `design.md` after the research and the spec (a fix: after the plan) with
-   these headings, each filled: Layouts (per section, desktop and phone), Type scale, Spacing, Colour, Components
-   and states, Motion (what moves, when, duration, easing), and RTL and Arabic text. Mockups go in
-   `.deir/features/<slug>/design/` as images you can open: Figma frames exported as PNG, or static mockups
-   (PNG, JPG, WebP, SVG, HTML or PDF), at least one per view, named with it (`hero-desktop.png`, `hero-phone.png`).
-2. **Bastet, the design critic**, reviews the design against stated principles (complete, purpose, hierarchy,
-   not a template, states, motion, accessibility and RTL) and ends `design-review.md` with `Verdict: PASS` or
-   `Verdict: FAIL`.
-3. **You approve the design (GD)** for a new page or section (full and design lanes, and a large fix or fast
-   item): Horus runs `deir approval request --kind GD --feature <slug>`, sends you the mockups, and you answer
-   in chat ("approve the design", "موافق على التصميم"). A small fix or fast item skips GD, not steps 1 and 2.
+1. **Khepri, the UI designer**, names the kind of work first: a **change** to a page that exists, a **new page**, or a
+   **new product**. For a change, only what you asked for changes; another problem Khepri sees is written down, not fixed. For a
+   new page or product the design starts from a real example: the product's own pages when you said their look is worth
+   following, or a page or picture you give. With neither, Khepri stops and Horus asks you. You get one version, unless
+   you ask for more. Khepri looks at each mockup on a desktop and a phone screen, fixes the weakest part, and hands over
+   the pictures in `.deir/features/<slug>/design/` with a short `design.md`.
+2. **Bastet, the design critic**, takes the pictures again and judges the look before reading the designer's reasons:
+   professional work, or AI-made? Then the issues. `design-review.md` ends with `Verdict: ACCEPTED`,
+   `Verdict: ACCEPTED WITH CHANGES` (a list of exact changes, which Khepri makes) or `Verdict: REJECTED` (the look itself has
+   to change). A good page is not rejected over a small fault. Two rounds at most, then it comes to you.
+3. **You approve the design (GD)** for every new page or product, in every lane. For a change it depends on the
+   `Reach:` line both of them write: `page` (the look of a whole page) and `shared` (a component on three pages or more,
+   or global styles, the header or the menu) wait for you; `local` (one place) goes on. When they disagree, or one of
+   them does not say, it waits. Horus sends you the pictures before and after either way, and you answer in chat
+   ("approve the design", "موافق على التصميم").
+
+`deir gate --design --feature <slug>` shows what is missing without recording anything, and names the design skills Khepri
+and Bastet work without because they are not installed. It asks for:
+
+| Kind | `design.md` | Pictures (PNG, JPG or WebP) |
+| --- | --- | --- |
+| change | `Kind:` and `Reach:` lines; New and reused, States, Phone, RTL | the page as it is now (`current-*`) and the design, desktop and phone |
+| new page | `Kind:` line; the same sections | the closest page as it is now (`current-*`) and the design, desktop and phone |
+| new product | `Kind:` line; Idea, Type, Colour, Spacing, Components and states, Motion, Phone, RTL | the design, desktop and phone |
+
+A design that already passed under the earlier rules (no `Kind:` line, `Verdict: PASS`) stays passed.
+
+**Pictures.** `deir shot <url|file>` pictures a page at 1440 and 390 pixels wide with the Chrome, Edge or Chromium on this
+computer (`DEIR_BROWSER` names another), in parts when it is long, and warns when the page is wider than the screen.
+`deir shot --side <example.png> <design.png>` puts two pictures next to each other. The browser starts with an empty
+profile: it has no logins, and it cannot open a phone or desktop app. For those, or with no browser, the agents ask you for a
+screenshot.
+
+**Design notes.** `.deir/design-notes.md` holds the design rules you approved for the project, one line each with its reason;
+both agents read it first. Horus offers a line when you ask for the same kind of thing again, shows it to you, and writes it only
+after your yes. Rejecting a design never writes a rule. The file is committed with the project, so your team gets it on their next pull. In a project with `git_exclude` it stays out of
+git like Deir's other files: it is on that computer only.
 
 The design holds only the build of the UI:
 
@@ -176,8 +204,9 @@ The design holds only the build of the UI:
 - **The UI waits.** `deir handoff` refuses a handoff to the frontend or mobile builder (desktop and game work is the
   frontend builder's) until all three steps hold, so Horus cannot send a visual change straight to one.
 
-`deir feature status` says whether the design is ready, and the Stop hook says what waits for you and what goes on. `deir gate --design --feature <slug>` shows what is missing without recording anything,
-and `deir gate` checks the same in the Definition of Done. The rules are in `packages/core/data/dod.yaml`
+`deir feature status` says whether the design is ready, and the Stop hook says what waits for you and what goes on.
+`deir gate` checks the design again in the Definition of Done, and Bastet's verdict on the built pages when you asked for
+one. The rules are in `packages/core/data/dod.yaml`
 (`design`). Hathor is the brand and visual identity designer: on request she writes `brand.md` (palette,
 typefaces, logo direction, imagery) for Khepri to build on; she does not design pages.
 

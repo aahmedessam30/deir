@@ -11,7 +11,7 @@ import path from 'node:path';
 import { lockCapabilities, memberId, memberLocked, readLock, resolveAll, reviewInstalled } from './capabilities.js';
 import { projectPaths } from './paths.js';
 import { scanSkill } from './skill-scan.js';
-import { asArray, asRecord, asString, isRecord } from './util/coerce.js';
+import { asArray, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
 import { nowIso, readJson, readText, writeJson } from './util/fs.js';
 import { hashPath, listFilesRecursive } from './util/hash.js';
 import type { Company, Project, SkillScan } from './types.js';
@@ -34,6 +34,8 @@ export interface InstallItem {
   repoUrl?: string;
   fetchRef?: string;
   subpath?: string;
+  /** Files and folders of the skill left out of the installed copy (the catalog's `omit`). */
+  omit?: string[];
   note?: string;
 }
 
@@ -54,6 +56,8 @@ export interface InstallRecord {
   capabilities: string[];
   /** The commit the source was fetched at: the pinned version. */
   commit: string;
+  /** What the catalog left out when it was installed. */
+  omit?: string[];
   skills: InstalledSkill[];
   installed_at: string;
 }
@@ -90,6 +94,7 @@ export function readInstalled(root: string): Record<string, InstallRecord> {
   const out: Record<string, InstallRecord> = {};
   for (const [id, v] of Object.entries(raw)) {
     if (!isRecord(v)) continue;
+    const omit = asStringList(v.omit);
     out[id] = {
       id,
       skill: asString(v.skill),
@@ -103,6 +108,7 @@ export function readInstalled(root: string): Record<string, InstallRecord> {
         scan: { status: asRecord(s.scan).status === 'flagged' ? 'flagged' : asRecord(s.scan).status === 'clean' ? 'clean' : 'not-scanned', findings: asArray(asRecord(s.scan).findings).map((f) => asString(f)) },
       })),
       installed_at: asString(v.installed_at),
+      ...(omit.length ? { omit } : {}),
     };
   }
   return out;
@@ -156,6 +162,7 @@ export function installPlan(project: Project, company: Company, home: string): I
       }
       const item: InstallItem = { id, capabilities: [r.id], skill: m.skill, names: skillNames(m.skill), source: m.source ?? '', kind: 'manual' };
       if (m.ref && m.ref !== 'to-pin') item.ref = m.ref;
+      if (m.omit) item.omit = m.omit;
       const gh = m.source ? parseGithubSource(m.source) : null;
       if (gh) {
         item.kind = 'github';
@@ -189,15 +196,15 @@ function fetchError(e: unknown): string {
 function clearStaleFetches(cacheRoot: string): void {
   if (!fs.existsSync(cacheRoot)) return;
   for (const n of fs.readdirSync(cacheRoot)) {
-    const at = Number(/^tmp-\d+-(\d+)$/.exec(n)?.[1]);
+    const at = Number(/^tmp-\d+-(\d+)(?:-stage)?$/.exec(n)?.[1]);
     if (at && Date.now() - at > 3_600_000) fs.rmSync(path.join(cacheRoot, n), { recursive: true, force: true });
   }
 }
 
 /**
  * Default fetcher: a shallow fetch of exactly one ref (a commit, a branch or HEAD) with git, writing only the
- * folders that hold a SKILL.md (or a SKILL.* template). The rest of a repo can be huge, and can have paths
- * longer than Windows allows (vercel/next.js), which would stop the checkout.
+ * folders that hold a SKILL.md (or a SKILL.* template) and the repo's license files. The rest of a repo can be
+ * huge, and can have paths longer than Windows allows (vercel/next.js), which would stop the checkout.
  */
 export const gitFetch: Fetcher = (repoUrl, ref, dest) => {
   fs.mkdirSync(dest, { recursive: true });
@@ -205,14 +212,15 @@ export const gitFetch: Fetcher = (repoUrl, ref, dest) => {
   git(['config', 'core.longpaths', 'true'], dest); // this copy only
   git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', repoUrl, ref], dest);
   const commit = git(['rev-parse', 'FETCH_HEAD^{commit}'], dest);
-  const folders = git(['ls-tree', '-r', '-z', '--name-only', commit], dest)
-    .split('\0')
+  const files = git(['ls-tree', '-r', '-z', '--name-only', commit], dest).split('\0');
+  const folders = files
     .filter((f) => /(^|\/)SKILL\.[^/]+$/.test(f))
     .map((f) => path.posix.dirname(f));
   if (!folders.length) return commit;
   // A skill at the top of the repo is the whole repo.
   if (!folders.includes('.')) {
-    const patterns = [...new Set(folders)].map((d) => `/${d.replace(/[\\*?[\]]/g, '\\$&')}/`);
+    // Exact names: where git ignores case, a pattern such as LICEN[CS]E* matches nothing.
+    const patterns = [...[...new Set(folders)].map((d) => `${d}/`), ...files.filter((f) => LICENSE_FILE.test(f))].map((p) => `/${p.replace(/[\\*?[\]]/g, '\\$&')}`);
     git(['sparse-checkout', 'set', '--no-cone', '--stdin'], dest, `${patterns.join('\n')}\n`);
   }
   git(['checkout', '--quiet', commit], dest);
@@ -235,10 +243,37 @@ export function findSkillFolders(base: string): { dir: string; folder: string; n
   return out;
 }
 
-function copyDir(src: string, dst: string): void {
+/** Copy a skill folder without git data, packages and what the catalog leaves out. */
+function copySkill(src: string, dst: string, omit: string[] = []): void {
   fs.rmSync(dst, { recursive: true, force: true });
-  fs.cpSync(src, dst, { recursive: true, filter: (p) => !p.split(/[\\/]/).includes('.git') });
+  const out = omit.map((o) => o.replace(/\/+$/, ''));
+  fs.cpSync(src, dst, {
+    recursive: true,
+    filter: (p) => {
+      const parts = path.relative(src, p).split(/[\\/]/);
+      return !parts.includes('.git') && !parts.includes('node_modules') && !out.some((o) => o === parts.slice(0, o.split('/').length).join('/'));
+    },
+  });
 }
+
+const LICENSE_FILE = /^(?:licen[cs]e|notice)(?:\.\w+)?$/i;
+
+/** The license and credit files at the top of a checkout. */
+function licenseFiles(checkout: string): string[] {
+  return fs.existsSync(checkout) ? fs.readdirSync(checkout).filter((f) => LICENSE_FILE.test(f)) : [];
+}
+
+/** The folder to install: the skill as the source has it, or a trimmed copy that carries the source's license files. */
+function stageSkill(hit: string, checkout: string, item: InstallItem, stage: string): string {
+  if (!item.omit) return hit;
+  const dir = path.join(stage, path.basename(hit));
+  copySkill(hit, dir, item.omit);
+  const own = licenseFiles(dir).map((f) => path.parse(f).name.toLowerCase());
+  for (const f of licenseFiles(checkout)) if (!own.includes(path.parse(f).name.toLowerCase())) fs.copyFileSync(path.join(checkout, f), path.join(dir, f));
+  return dir;
+}
+
+const sameOmit = (rec: InstallRecord, item: InstallItem): boolean => (rec.omit ?? []).join('\n') === (item.omit ?? []).join('\n');
 
 export interface InstallOptions {
   /** Fetch function (tests pass a fake). */
@@ -280,7 +315,9 @@ export function installSkills(project: Project, company: Company, home: string, 
       // A copy from before may hold only another item's folder: use it when it has every skill asked for.
       const pinned = item.ref ? path.join(cacheRoot, item.ref) : '';
       const has = pinned && fs.existsSync(pinned) ? findSkillFolders(item.subpath ? path.join(pinned, item.subpath) : pinned) : [];
-      const cachedPin = has.length && item.names.every((n) => has.some((f) => f.folder === n || f.name === n)) ? pinned : null;
+      // A trimmed copy needs the source's license files, which copies from before do not have.
+      const complete = has.length && item.names.every((n) => has.some((f) => f.folder === n || f.name === n)) && (!item.omit || licenseFiles(pinned).length);
+      const cachedPin = complete ? pinned : null;
       if (cachedPin) {
         checkout = cachedPin;
         res.commit = item.ref;
@@ -291,7 +328,7 @@ export function installSkills(project: Project, company: Company, home: string, 
         fs.renameSync(tmp, checkout);
         res.commit = commit;
       }
-      if (prev && prev.commit === res.commit && prev.skills.every((s) => fs.existsSync(path.join(project.root, s.path)) && hashPath(path.join(project.root, s.path)).sha256 === s.sha256)) {
+      if (prev && prev.commit === res.commit && sameOmit(prev, item) && prev.skills.every((s) => fs.existsSync(path.join(project.root, s.path)) && hashPath(path.join(project.root, s.path)).sha256 === s.sha256)) {
         res.status = 'up-to-date';
         res.installed = prev.skills;
         continue;
@@ -304,14 +341,16 @@ export function installSkills(project: Project, company: Company, home: string, 
     }
     const found = findSkillFolders(item.subpath ? path.join(checkout, item.subpath) : checkout);
     const wanted = item.names.length ? item.names : found.map((f) => f.folder);
-    const record: InstallRecord = { id: item.id, skill: item.skill, source: item.source, capabilities: item.capabilities, commit: res.commit ?? '', skills: [], installed_at: nowIso() };
+    const record: InstallRecord = { id: item.id, skill: item.skill, source: item.source, capabilities: item.capabilities, commit: res.commit ?? '', ...(item.omit ? { omit: item.omit } : {}), skills: [], installed_at: nowIso() };
+    const stage = `${tmp}-stage`;
     for (const name of wanted) {
       const hit = found.find((f) => f.folder === name) ?? found.find((f) => f.name === name);
       if (!hit) {
         res.missing.push(name);
         continue;
       }
-      const scan = scanSkill(hit.dir);
+      const dir = stageSkill(hit.dir, checkout, item, stage);
+      const scan = scanSkill(dir);
       if (scan.status === 'flagged' && !allow.has(hit.folder)) {
         res.flagged.push({ name: hit.folder, findings: scan.findings });
         continue;
@@ -321,11 +360,18 @@ export function installSkills(project: Project, company: Company, home: string, 
         res.conflicts.push(hit.folder);
         continue;
       }
-      copyDir(hit.dir, dst);
+      copySkill(dir, dst);
       ours.add(hit.folder);
+      // The folder now holds this item's skill: an item that installed it before (another source) no longer does.
+      for (const [id, rec] of Object.entries(installed)) {
+        if (id === item.id || !rec.skills.some((s) => s.name === hit.folder)) continue;
+        rec.skills = rec.skills.filter((s) => s.name !== hit.folder);
+        if (!rec.skills.length) delete installed[id];
+      }
       const rel = path.relative(project.root, dst).split(path.sep).join('/');
       record.skills.push({ name: hit.folder, path: rel, sha256: hashPath(dst).sha256, scan });
     }
+    fs.rmSync(stage, { recursive: true, force: true });
     res.installed = record.skills;
     if (record.skills.length) {
       installed[item.id] = record;
@@ -356,7 +402,7 @@ export interface InstallStatusItem {
   /** The version: the pinned ref of the catalog, else the commit it was installed at. */
   ref: string | null;
   capabilities: string[];
-  /** new: never installed; update: the catalog pins another version, installed files are gone, or the lock
+  /** new: never installed; update: the catalog pins another version or leaves out other files, installed files are gone, or the lock
    * reviewed another skill or version for its capability; installed. */
   status: 'new' | 'update' | 'installed';
 }
@@ -383,7 +429,7 @@ export function installStatus(project: Project, company: Company, home: string):
         const pin = item.ref && /^[0-9a-f]{7,40}$/i.test(item.ref) ? item.ref.toLowerCase() : null;
         const moved = !!pin && !rec.commit.toLowerCase().startsWith(pin) && !pin.startsWith(rec.commit.toLowerCase());
         const gone = rec.skills.some((s) => !fs.existsSync(path.join(project.root, ...s.path.split('/'), 'SKILL.md')));
-        status = moved || gone || unreviewed(item.id, item.capabilities) ? 'update' : 'installed';
+        status = moved || gone || !sameOmit(rec, item) || unreviewed(item.id, item.capabilities) ? 'update' : 'installed';
       }
       const names = item.names.length ? item.names : rec?.skills.length ? rec.skills.map((s) => s.name) : [item.skill];
       return { id: item.id, names, skill: item.skill, source: item.source, ref: item.ref ?? (rec?.commit || null), capabilities: item.capabilities, status };

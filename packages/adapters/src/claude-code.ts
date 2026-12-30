@@ -2,7 +2,7 @@
 // command, and hooks for PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, SubagentStart,
 // SubagentStop and Stop.
 import { agentTool, aiModelOf, aiTools, type AgentDef } from '@deir/core';
-import { agentInstructions, featureFlowSkill, handoffSkill, preloadSkills } from './content.js';
+import { agentInstructions, featureFlowSkill, handoffSkill, preloadSkills, shippedSkillFiles } from './content.js';
 import { GENERATED_MARK, type Adapter, type FileWrite, type HookMatcherGroup, type HookSettings, type RenderContext } from './types.js';
 
 /** Hook events and the CLI subcommand each one runs. */
@@ -60,6 +60,7 @@ export const claudeCodeAdapter: Adapter = {
     for (const agent of agents) {
       files.push({ path: `.claude/skills/deir-handoff-${agent.slug}/SKILL.md`, content: handoffSkill(agent, ctx, GENERATED_MARK), mode: 'replace' });
     }
+    files.push(...shippedSkillFiles(ctx, '.claude/skills'));
     files.push({ path: '.claude/commands/feature.md', content: FEATURE_COMMAND, mode: 'replace' });
     return files;
   },

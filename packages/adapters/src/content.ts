@@ -1,8 +1,11 @@
 // Text shared by every runtime: agent instructions, the orchestration skill for the chief of staff,
 // and one handoff skill per agent.
-import { agentTool, applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
+import fs from 'node:fs';
+import path from 'node:path';
+import { agentTool, applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, readText, repoConventions, repoSkillsFor, shippedSkills, stackLine, stackPending, stepAgents } from '@deir/core';
 import type { AgentDef } from '@deir/core';
-import type { RenderContext } from './types.js';
+import { isForeignFile } from './apply.js';
+import { GENERATED_MARK, type FileWrite, type RenderContext } from './types.js';
 
 /** Replace {{name}}, {{company}} and {{project}} in a card body. */
 export function fillCard(agent: AgentDef, ctx: RenderContext): string {
@@ -48,6 +51,18 @@ export function preloadSkills(agent: AgentDef, ctx: RenderContext): string[] {
   return preloadPlan(agent, ctx).map((e) => e.name);
 }
 
+/** The files of the skills that ship with Deir, under `base`. A folder of that name the repo owns stays as it is. */
+export function shippedSkillFiles(ctx: RenderContext, base: string): FileWrite[] {
+  return shippedSkills(ctx.agents, ctx.company).flatMap(({ name, dir }) => {
+    if (isForeignFile(path.join(ctx.project.root, ...base.split('/'), name, 'SKILL.md'))) return [];
+    return fs.readdirSync(dir).map((f): FileWrite => {
+      const text = readText(path.join(dir, f)).replace(/\r\n/g, '\n');
+      const front = /^---\n[\s\S]*?\n---\n/.exec(text)?.[0] ?? '';
+      return { path: `${base}/${name}/${f}`, content: `${front}${front && '\n'}${GENERATED_MARK}\n${front ? '' : '\n'}${text.slice(front.length)}`, mode: 'replace' };
+    });
+  });
+}
+
 /** The agent that usually comes after this one in the project's default lane. */
 export function nextAgents(agent: AgentDef, ctx: RenderContext): AgentDef[] {
   const steps = applicableSteps(loadLane(laneFor(ctx.project, 'feature')), ctx.project);
@@ -78,6 +93,7 @@ export function agentInstructions(agent: AgentDef, ctx: RenderContext, end?: str
   const conventions = ctx.repo && agent.department !== 'marketing' ? repoConventions(ctx.repo) : [];
   if (conventions.length) skills.unshift(`- Read first, for any change: ${conventions.join(', ')} (this repo's conventions)`);
   if (ctx.repo?.tools.constitution) skills.unshift(`- The repo's constitution, ${ctx.repo.tools.constitution}, wins over Deir's defaults and over any skill.`);
+  for (const s of shippedSkills([agent], ctx.company)) skills.push(`- ${s.name}: comes with Deir (.claude/skills or .agents/skills)`);
   if (skills.length) {
     parts.push(['## Skills for this project', ...skills, 'If a skill is not installed, follow the official docs of the stack. Never install a skill yourself.'].join('\n'));
   }
@@ -138,7 +154,7 @@ export function handoffSkill(agent: AgentDef, ctx: RenderContext, mark: string):
 
 Use this when your step on a feature is done, blocked or failed.
 
-1. Make sure you wrote ${writes} in .deir/features/<slug>/. Review files end with "Verdict: PASS" or "Verdict: FAIL".
+1. Make sure you wrote ${writes} in .deir/features/<slug>/. ${agent.role === 'design-critic' ? 'It ends with "Verdict: ACCEPTED", "Verdict: ACCEPTED WITH CHANGES" or "Verdict: REJECTED".' : 'Review files end with "Verdict: PASS" or "Verdict: FAIL".'}
 2. Usually the next agent is ${nextText}.${next.length > 1 ? ' They work in parallel: record one handoff for each that can start now.' : ''}
 3. Record the handoff. If you can run shell commands:
    \`${d} handoff --feature <slug> --from ${agent.slug} --to ${nextSlug} --files ${agent.writes.join(',') || '<files>'} --note "<one line>"\`
@@ -155,7 +171,7 @@ Never run "approval decide", never write the state database (deir.db) or capabil
 
 function stepLine(ctx: RenderContext, s: ReturnType<typeof applicableSteps>[number]): string {
   const who = s.check ? 'deir checks the Definition of Done' : s.role === 'human' ? 'the human merges' : stepAgents(s, ctx.project, ctx.company).map((a) => `${a.name} (${a.slug})`).join(' + ');
-  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
+  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_by === 'reach' ? ' (a new page or product, or a change whose reach is page or shared)' : s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
   return `   - ${s.id}: ${who}${s.writes.length ? `, writes ${s.writes.join(', ')}` : ''}${gate}${s.note ? `. ${s.note}` : ''}`;
 }
 
@@ -220,10 +236,18 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
     ? `## Design before any build that touches UI
 - Every item that changes what people see goes to ${designer ? `${designer.name} (${designer.slug})` : 'the UI designer'} and then the design critic before a UI builder (frontend, mobile, desktop, game), however small:
   a colour, a spacing, a new button. Never send a visual or UI change straight to a builder, the backend builder included, and never build it yourself.
-- The designer writes design.md (layouts per section for desktop and phone, type scale, spacing, colour use, components
-  and their states, motion, RTL and Arabic text rules) and mockups in .deir/features/<slug>/design/ (at least one desktop
-  and one phone image, named with the view). The critic ends design-review.md with "Verdict: PASS" or sends it back.
-- A new page or section also needs the human's GD approval. A small fix or fast item skips GD, not the design steps.
+- In brief.md, name the example the human gave (a page, a site, a picture), and say whether they like the product's current
+  look when they told you. When the designer comes back blocked with a question, ask the human that question and hand their
+  answer back; never answer it yourself.
+- The designer names the kind of work (change, new page, new product) in design.md, makes one version, and puts rendered
+  pictures in .deir/features/<slug>/design/: the page as it was (current-*) and the design, on desktop and phone.
+- The critic ends design-review.md with ACCEPTED, ACCEPTED WITH CHANGES (the designer makes the listed changes, the critic
+  looks again) or REJECTED (the designer starts the look again, the critic looks again). Two rounds at most. Changes left
+  after the second go to the designer once more, not to the critic; a design rejected twice goes to the human, with the
+  pictures and the critic's reasons.
+- The human approves (GD) every new page or product, and a change whose reach is page or shared. A local change does not
+  wait. Either way, always send the human the pictures, before and after, with "Also noticed" and the critic's notes.
+- When \`${d} gate --design --feature <slug>\` prints a NOTE that an agent works without a skill, tell the human in one line.
 - The design holds only the build of the UI. In the full lane, hand off to the designer and the architect together once
   G1 is approved: the plan does not wait for the design, the critic or GD. The backend builder starts on the API and the
   data once the plan is done (G2 approved where the lane asks for it); its writes to UI files are refused until the design is ready.
@@ -312,7 +336,7 @@ Delegate each step to its subagent by name, giving it the slug. After each step,
 
 ${startedSection}## Approvals happen in this conversation
 1. When a gate step is done, register it: \`${d} approval request --kind G1 --feature <slug> --title "Spec for <title>"\` (G2 for the plan,
-   GD for the design once the design critic passed it; send the human the mockups in design/ with it).
+   GD for the design once the design critic accepted it; send the human the pictures in design/ with it).
 2. Ask the human here, in their language, naming the gate and the item, for example:
    "G1 (spec) for <slug> is ready: approve, or reject with a reason?" / "الـ spec بتاع <slug> جاهز (G1): موافق ولا عندك تعديلات؟"
 3. Wait for their reply. A hook reads their own words and records the decision; you then see a "Deir recorded" note.

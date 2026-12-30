@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { projectPaths } from './paths.js';
 import { nowIso, readJson, readYaml, writeJson, writeYaml } from './util/fs.js';
-import { asArray, asRecord, asString, isRecord, optString } from './util/coerce.js';
+import { asArray, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { hashPath, sha256 } from './util/hash.js';
 import { scanSkill } from './skill-scan.js';
 import { requestApproval } from './approvals.js';
@@ -29,6 +29,8 @@ export interface ResolvedCapability {
   via: string;
   /** An optional capability that is on for this project. */
   optional?: boolean;
+  /** Its skills a person chose (an override of the organization or the project), by memberId; absent: all from the catalog. */
+  chosen?: string[];
 }
 
 /** Read one skill: "pack:skill" or { skill, source, ref, license, path }. */
@@ -42,6 +44,8 @@ export function parseSkillRef(v: unknown): SkillRef | undefined {
     const val = optString(r[k]);
     if (val) m[k] = val;
   }
+  const omit = asStringList(r.omit);
+  if (omit.length) m.omit = omit;
   return m;
 }
 
@@ -122,6 +126,13 @@ export function loadCapabilities(project: Project, company: Company, _home: stri
   return out;
 }
 
+/** The skills the template's catalog names. A bound skill that is not among them is a person's own choice. */
+function catalogMembers(template: string): Set<string> {
+  const defs = new Map<string, CapabilityDef>();
+  mergeLayer(defs, path.join(templateDir(template), 'capabilities.yaml'));
+  return new Set([...defs.values()].flatMap((d) => [d.default, d.pin, ...Object.values(d.by_stack)]).flatMap((b) => b?.skills ?? []).map(memberId));
+}
+
 /** Resolve one capability for a stack: pin, then the first matching by_stack entry, then default. */
 export function resolveCapability(def: CapabilityDef, stack: Stack): ResolvedCapability | null {
   if (def.pin) return { id: def.id, binding: def.pin, via: 'pin' };
@@ -167,12 +178,15 @@ export function resolveAll(project: Project, company: Company, home: string): Re
   const defs = loadCapabilities(project, company, home);
   const used = new Set(enabledAgents(company).flatMap((a) => a.capabilities));
   for (const id of defs.keys()) if (defs.get(id)?.pin) used.add(id);
+  const catalog = catalogMembers(company.template);
   const out: ResolvedCapability[] = [];
   for (const id of [...used].sort()) {
     const def = defs.get(id);
     if (!capabilityOn(project, def)) continue;
     const r = def && resolveCapability(def, project.stack);
-    if (r) out.push(def.optional && !def.pin ? { ...r, optional: true } : r);
+    if (!r) continue;
+    const chosen = r.binding.skills.map(memberId).filter((m) => !catalog.has(m));
+    out.push({ ...r, ...(def.optional && !def.pin ? { optional: true } : {}), ...(chosen.length ? { chosen } : {}) });
   }
   return out;
 }
@@ -245,7 +259,7 @@ export function fingerprint(root: string, m: SkillRef): Pick<SkillLockEntry, 'sh
     const abs = path.resolve(root, m.path);
     if (fs.existsSync(abs)) return { sha256: hashPath(abs).sha256, hash_of: 'content', scan: scanSkill(abs) };
   }
-  const descriptor = JSON.stringify({ skill: m.skill, source: m.source ?? '', path: m.path ?? '', ...(m.ref ? { ref: m.ref } : {}) });
+  const descriptor = JSON.stringify({ skill: m.skill, source: m.source ?? '', path: m.path ?? '', ...(m.ref ? { ref: m.ref } : {}), ...(m.omit ? { omit: m.omit } : {}) });
   return { sha256: sha256(descriptor), hash_of: 'descriptor', scan: { status: 'not-scanned', findings: [] } };
 }
 
@@ -300,7 +314,8 @@ export function reviewInstalled(project: Project, company: Company, home: string
     const skills: SkillLockEntry[] = [];
     for (const m of r.binding.skills) {
       const exact = old.find((o) => sameMember(o, m));
-      if (!want.has(memberId(m)) || exact?.review === 'pending-review' || exact?.review === 'approved') {
+      const reviewed = exact?.review === 'approved' && exact.sha256 === fingerprint(project.root, m).sha256;
+      if (!want.has(memberId(m)) || exact?.review === 'pending-review' || reviewed) {
         const keep = exact ?? old.find((o) => memberId(o) === memberId(m));
         if (keep) skills.push(keep);
         continue;

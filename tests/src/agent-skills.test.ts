@@ -185,6 +185,70 @@ describe('agents preload their installed skills', () => {
   });
 });
 
+describe('the skills the design agents load', () => {
+  let sb: Sandbox;
+  let repo: string;
+  const SOURCES: Record<string, Record<string, string>> = {
+    'pbakaus/impeccable': { '.claude/skills/impeccable/SKILL.md': skill('impeccable'), '.claude/skills/impeccable/scripts/run.mjs': 'x\n', LICENSE: 'Apache License 2.0\n' },
+    'nextlevelbuilder/ui-ux-pro-max-skill': { 'skills/ui-ux-pro-max/SKILL.md': skill('ui-ux-pro-max') },
+    'anthropics/skills': { 'skills/frontend-design/SKILL.md': skill('frontend-design') },
+    'knowledge-work-plugins': Object.fromEntries(['design-critique', 'accessibility-review', 'ux-copy'].map((n) => [`design/skills/${n}/SKILL.md`, skill(n)])),
+    'heydamir/unslop': { 'skills/unslop/SKILL.md': skill('unslop'), LICENSE: 'CC BY 4.0\n' },
+    'halimabobaker/arabic-rtl-skill': { 'arabic-rtl/SKILL.md': skill('arabic-rtl') },
+    'example/our-look': { 'skills/our-look/SKILL.md': skill('our-look') },
+  };
+  const skillsOf = (role: string): string[] => {
+    const r = deir(sb, ['sync'], { cwd: repo });
+    assert.equal(r.status, 0, r.stderr);
+    return frontMatter(repo, loadContext(repo).company.departments.flatMap((d) => d.agents).find((a) => a.role === role)?.slug ?? '').skills;
+  };
+  const install = () => {
+    const ctx = loadContext(repo);
+    installSkills(ctx.project, ctx.company, ctx.home, { fetch: fakeFetch(SOURCES) });
+  };
+  before(() => {
+    sb = sandbox();
+    repo = initProject(sb, 'design-skills');
+  });
+  after(() => sb.cleanup());
+
+  it('load what their cards name, in that order; the shared one comes with Deir, before any install', () => {
+    assert.deepEqual(skillsOf('ui-designer'), ['design-look']);
+    install();
+    assert.deepEqual(skillsOf('ui-designer'), ['impeccable', 'design-look']);
+    assert.deepEqual(skillsOf('design-critic'), ['design-look', 'design-critique', 'accessibility-review']);
+    assert.deepEqual(skillsOf('visual-identity'), ['ui-ux-pro-max', 'frontend-design']);
+    const look = path.join(repo, '.claude', 'skills', 'design-look');
+    assert.match(fs.readFileSync(path.join(look, 'SKILL.md'), 'utf8'), /^---\nname: design-look\n[\s\S]*Impeccable/);
+    assert.match(fs.readFileSync(path.join(look, 'LICENSE.md'), 'utf8'), /Apache License/);
+    // Reference files of the catalog stay on call, never loaded from the start.
+    assert.ok(fs.existsSync(path.join(repo, '.claude', 'skills', 'unslop', 'LICENSE')));
+  });
+
+  it('the designer loads the right-to-left skill when a screen language is written that way, the project deciding over the organization', () => {
+    const file = path.join(repo, '.deir', 'project.yaml');
+    const before = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, `${before}languages: { ui: [en, ar-EG] }\n`);
+    assert.deepEqual(skillsOf('ui-designer'), ['impeccable', 'design-look', 'arabic-rtl']);
+    fs.writeFileSync(file, `${before}languages: { ui: [en, fr] }\n`);
+    assert.deepEqual(skillsOf('ui-designer'), ['impeccable', 'design-look']);
+    // The project's list survives another change of its settings.
+    assert.equal(deir(sb, ['cap', 'off', 'lean-build'], { cwd: repo }).status, 0);
+    assert.deepEqual(loadProject(repo).languages, { ui: ['en', 'fr'] });
+  });
+
+  it("a person's own skill comes before the card's, and a skill folder of the repo is never replaced", () => {
+    writeFiles(repo, { '.deir/capabilities.yaml': 'capabilities:\n  ui-design:\n    default: { skill: our-look, source: https://github.com/example/our-look }\n' });
+    install();
+    assert.deepEqual(skillsOf('ui-designer'), ['our-look', 'design-look']);
+    assert.deepEqual(skillsOf('visual-identity'), ['our-look']);
+    const mine = '---\nname: design-look\n---\nOur own rules.\n';
+    writeFiles(repo, { '.claude/skills/design-look/SKILL.md': mine });
+    skillsOf('ui-designer');
+    assert.equal(fs.readFileSync(path.join(repo, '.claude', 'skills', 'design-look', 'SKILL.md'), 'utf8'), mine);
+  });
+});
+
 describe('skills Deir no longer suggests', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages', 'core');
   const catalog = fs.readFileSync(path.join(root, 'templates', 'software-company', 'capabilities.yaml'), 'utf8');

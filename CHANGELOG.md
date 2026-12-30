@@ -69,6 +69,15 @@ Every notable change to Deir is recorded here. The format follows
   file; on Codex the effort goes with the run, for the models whose levels are known. In a terminal:
   `deir agent edit <role> --model claude-opus-5-5 --effort high`, `--model latest`, `--effort default`. Agent files and
   `roster.yaml` take a new `effort` field. Fable is in the model list too.
+- **Pictures of a page: `deir shot <url|file>`.** At 1440 and 390 pixels wide, with the Chrome, Edge or Chromium already on
+  the computer (Windows, macOS, Linux) and nothing to install. Long pages also come in readable parts, a page wider than the
+  screen gives a warning, and `--side <example.png> <design.png>` puts two pictures next to each other. No browser, a page
+  behind a login or a phone app: the agents ask you for a screenshot.
+- **Design notes.** `.deir/design-notes.md` keeps the design rules you approved for a project, one line each. Khepri and Bastet
+  read it first. A line is written only after you see it and say yes.
+- **A project can name the languages of its screens** (`languages: { ui: [ar, en] }` in `.deir/project.yaml`), over its
+  organization's.
+- **A catalog skill can be installed without some of its files** (`omit`), with the license files of its source.
 
 ### Changed
 
@@ -97,6 +106,21 @@ Every notable change to Deir is recorded here. The format follows
   on a phone too.
 - The template's `company.yaml` no longer lists model prices: Deir knows the list price of each model. Prices you
   edited are kept; the ones Deir wrote there itself are replaced by the list prices.
+- **Khepri designs like a designer and Bastet judges like one.** Khepri names the kind of work (a change, a new page, a new
+  product), starts from real pages or an example you give and asks you when there is none, makes one version, looks at it on
+  desktop and phone and fixes the weakest part. For a change, only what you asked for changes; other problems are written
+  down. Bastet takes the pictures again and first answers whether this is professional work or looks AI-made, then lists the
+  issues. The verdict has three grades: `ACCEPTED`, `ACCEPTED WITH CHANGES` and `REJECTED`, with two rounds at most.
+- **What waits for your approval of the design (GD).** Every new page or product, in every lane, small fixes included. A
+  change waits when it reaches a whole page or shared parts, and no longer when it is in one place (Khepri and Bastet must
+  both say so). You get the pictures before and after either way.
+- **`design.md` is shorter and the pictures lead.** Its headings follow the kind of work, mockups are rendered pictures (PNG, JPG
+  or WebP; no longer SVG, HTML or PDF), and an existing page is pictured as it was. Designs that already passed stay passed.
+  `deir gate --design` also names the design skills the agents work without.
+- **The design agents load the skills their cards name.** Khepri: `impeccable` and the new `design-look`, which comes with Deir, and
+  `arabic-rtl` for a right-to-left language. Bastet: `design-look`, `design-critique` and `accessibility-review`. A skill you
+  chose yourself still loads first, and the other agents load what they did. `impeccable` is now installed without its
+  scripts, hooks and make-several-versions guides, and `unslop` joins the catalog: install skills again to get them.
 
 ### Fixed
 
@@ -118,6 +142,8 @@ Every notable change to Deir is recorded here. The format follows
 - Agents can no longer write, move or delete `.deir/project.yaml` or `.deir/local.yaml` with a shell command
   (a redirection, `sed -i`, `cp`, `rm -rf .deir` and the like). Reading, diffing and committing them still works. The file tools also
   refuse Deir's protected files when they are named in another letter case, through a link or with `..` in the path.
+- Installing a skill no longer copies `node_modules` folders inside it, which the scan does not read.
+- A design the critic sent back after the build no longer stops the handoff to the builders who fix it.
 
 ## 0.2.0 - 2026-12-24
 

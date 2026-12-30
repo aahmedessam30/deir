@@ -1,6 +1,6 @@
 // deir feature new|status|kind|list, deir handoff, deir gate, deir graph.
 import {
-  activeFeature, assertLaneAllowed, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
+  activeFeature, assertLaneAllowed, enabledAgents, preloadPlan, preloadSource, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
   changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
@@ -211,11 +211,16 @@ export function gateCommand(argv: string[]): number {
   const ctx = loadContext();
   const slug = featureOrActive(ctx, a.str('feature') ?? a.positionals[0]);
   if (a.bool('design')) {
-    // The designer's own check before the handoff: design.md, the mockups and the critic's verdict. Records nothing.
+    // The designer's own check before the handoff: design.md, the pictures and the critic's verdict. Records nothing.
     const d = checkDesign(ctx.project.root, slug);
-    const r = { ok: d.missing.length === 0, feature: slug, ...d };
+    const src = preloadSource(ctx);
+    const without = enabledAgents(ctx.company)
+      .filter((g) => g.role === 'ui-designer' || g.role === 'design-critic')
+      .map((g) => ({ name: g.name, role: g.role, skills: preloadPlan(g, src, { pending: true }).filter((s) => !s.ready).map((s) => s.name) }))
+      .filter((g) => g.skills.length);
+    const r = { ok: d.missing.length === 0, feature: slug, ...d, without };
     if (a.bool('json')) outJson(r);
-    else out(...d.lines.map((l) => `${l.ok ? 'PASS' : 'FAIL'}  ${l.text}`), r.ok ? `Design ready for ${slug}.` : `Design not ready for ${slug}. Missing: ${d.missing.join('; ')}`);
+    else out(...d.lines.map((l) => `${l.ok ? 'PASS' : 'FAIL'}  ${l.text}`), ...without.map((g) => `NOTE  ${g.name} (${g.role}) works without these skills, which are not installed: ${g.skills.join(', ')}`), r.ok ? `Design ready for ${slug}.` : `Design not ready for ${slug}. Missing: ${d.missing.join('; ')}`);
     return r.ok ? 0 : 1;
   }
   const r = runGate(ctx.project, slug, 'cli');

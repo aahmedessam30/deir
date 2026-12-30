@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { projectPaths } from './paths.js';
 import { nowIso, readJson, readYaml, writeJson, writeYaml } from './util/fs.js';
-import { asArray, asRecord, asString, isRecord, optString } from './util/coerce.js';
+import { asArray, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { hashPath, sha256 } from './util/hash.js';
 import { scanSkill } from './skill-scan.js';
 import { requestApproval } from './approvals.js';
@@ -42,6 +42,8 @@ export function parseSkillRef(v: unknown): SkillRef | undefined {
     const val = optString(r[k]);
     if (val) m[k] = val;
   }
+  const omit = asStringList(r.omit);
+  if (omit.length) m.omit = omit;
   return m;
 }
 
@@ -245,7 +247,7 @@ export function fingerprint(root: string, m: SkillRef): Pick<SkillLockEntry, 'sh
     const abs = path.resolve(root, m.path);
     if (fs.existsSync(abs)) return { sha256: hashPath(abs).sha256, hash_of: 'content', scan: scanSkill(abs) };
   }
-  const descriptor = JSON.stringify({ skill: m.skill, source: m.source ?? '', path: m.path ?? '', ...(m.ref ? { ref: m.ref } : {}) });
+  const descriptor = JSON.stringify({ skill: m.skill, source: m.source ?? '', path: m.path ?? '', ...(m.ref ? { ref: m.ref } : {}), ...(m.omit ? { omit: m.omit } : {}) });
   return { sha256: sha256(descriptor), hash_of: 'descriptor', scan: { status: 'not-scanned', findings: [] } };
 }
 
@@ -300,7 +302,8 @@ export function reviewInstalled(project: Project, company: Company, home: string
     const skills: SkillLockEntry[] = [];
     for (const m of r.binding.skills) {
       const exact = old.find((o) => sameMember(o, m));
-      if (!want.has(memberId(m)) || exact?.review === 'pending-review' || exact?.review === 'approved') {
+      const reviewed = exact?.review === 'approved' && exact.sha256 === fingerprint(project.root, m).sha256;
+      if (!want.has(memberId(m)) || exact?.review === 'pending-review' || reviewed) {
         const keep = exact ?? old.find((o) => memberId(o) === memberId(m));
         if (keep) skills.push(keep);
         continue;

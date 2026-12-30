@@ -400,6 +400,8 @@ export interface SkillRef {
   license?: string;
   /** Local folder or SKILL.md, relative to the repo root; hashed when present. */
   path?: string;
+  /** Files and folders of the skill that are not installed, relative to its folder (license and credit files stay). */
+  omit?: string[];
 }
 
 /**

@@ -37,12 +37,28 @@ capabilities:
       skills:
         - { skill: ui-ux-pro-max, source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill, ref: 80fd422b1306cf0f0680810561858a2c22d9f877, license: MIT }
         - { skill: "anthropic-skills:frontend-design", source: https://github.com/anthropics/skills, ref: c82f95bc9d46711013adb11f692bcd915f559ce0, license: Apache-2.0 }
+        # impeccable: its Claude Code copy, without its launcher, hooks and live mode, and without the guides that
+        # make several versions to choose from (the designer makes one). Its license and notice are installed with it.
+        - skill: impeccable
+          source: https://github.com/pbakaus/impeccable/tree/46fe6de8d5e75961bf8c950f2b6126ca9044c7a6/.claude/skills
+          ref: 46fe6de8d5e75961bf8c950f2b6126ca9044c7a6
+          license: Apache-2.0
+          omit: [scripts, reference/degraded, reference/bolder.md, reference/component-review.md, reference/craft.md, reference/critique.md,
+            reference/doctor.md, reference/document.md, reference/generate.md, reference/hooks.md, reference/init.md, reference/live.md,
+            reference/live-setup.md, reference/mode-operate.md, reference/mode-persuade.md, reference/mode-read.md, reference/new-work.md,
+            reference/new-work-comp.md, reference/new-work-world.md, reference/overdrive.md, reference/region-map.md, reference/routing.md,
+            reference/shape.md, reference/visualize.md]
   design-critique:
     description: Critique of designs and built pages, accessibility (WCAG 2.1 AA) and UX copy.
     default:
       skills:
-        - { skill: impeccable, source: https://github.com/pbakaus/impeccable, ref: 46fe6de8d5e75961bf8c950f2b6126ca9044c7a6, license: Apache-2.0 }
         - { skill: "knowledge-work:design-critique,accessibility-review,ux-copy", source: https://github.com/anthropics/knowledge-work-plugins, ref: cda82fc853026cda5cfac488ea6d931cf5c89859, license: Apache-2.0 }
+        # unslop, by Damir Sokolovsky (@heydamir): the critic reads its signs of an AI-made page, on call only.
+        - skill: unslop
+          source: https://github.com/heydamir/unslop/tree/86c7e48a902b3ebab404a79489efdf16ae068773/skills
+          ref: 86c7e48a902b3ebab404a79489efdf16ae068773
+          license: CC-BY-4.0
+          omit: [scripts, agents, references/refs, references/refs.md]
   tdd:
     description: Test-driven development and verification before completion.
     default: { skill: "superpowers:test-driven-development", source: https://github.com/obra/superpowers, ref: 522986dabe61efd8bee711a6ffe30df679cf6195, license: MIT }

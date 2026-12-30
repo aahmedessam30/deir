@@ -7,6 +7,7 @@ import { readYaml } from './util/fs.js';
 import { asArray, asBool, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import type { AgentDef, Company, FeatureStatus, Lane, LaneDod, PipelineStep, Project } from './types.js';
 import { enabledAgents } from './company.js';
+import { designNeedsApproval } from './design-files.js';
 
 /** Names of the lanes that ship with Deir. */
 export function listLanes(): string[] {
@@ -32,6 +33,7 @@ export function loadLane(name: string): Lane {
     if (check) step.check = check;
     if (gate) step.gate = gate;
     if (gate && asBool(r.gate_optional, false)) step.gate_optional = true;
+    if (gate && r.gate_by === 'reach') step.gate_by = 'reach';
     if (when) step.when = when;
     if (after) step.after = after;
     if (note) step.note = note;
@@ -133,13 +135,19 @@ export function stepAgents(step: PipelineStep, project: Project, company: Compan
   return chief ? [chief] : [];
 }
 
+/** What a gate check reads of an item and its project; the item's name and the project's folder give it the design. */
+type GateItem = Pick<FeatureStatus, 'size'> & Partial<Pick<FeatureStatus, 'affects' | 'slug'>>;
+type GateProject = Pick<Project, 'has_ui'> & Partial<Pick<Project, 'root'>>;
+
 /**
  * True when a step's gate applies to this item (optional gates apply to large items only). With the project,
- * the gate of a UI-only step applies only when the item touches UI.
+ * the gate of a UI-only step applies only when the item touches UI, and the design's own kind and reach decide
+ * its approval once design.md names them.
  */
-export function gateApplies(step: PipelineStep, feature?: Pick<FeatureStatus, 'size'> & Partial<Pick<FeatureStatus, 'affects'>>, project?: Pick<Project, 'has_ui'>): boolean {
-  if (!step.gate || (step.gate_optional && feature?.size !== 'large')) return false;
-  return !project || stepApplies(step, project, feature);
+export function gateApplies(step: PipelineStep, feature?: GateItem, project?: GateProject): boolean {
+  if (!step.gate || (project && !stepApplies(step, project, feature))) return false;
+  const byDesign = step.gate_by === 'reach' && project?.root && feature?.slug ? designNeedsApproval(project.root, feature.slug) : undefined;
+  return byDesign ?? (!step.gate_optional || feature?.size === 'large');
 }
 
 /**
@@ -147,7 +155,7 @@ export function gateApplies(step: PipelineStep, feature?: Pick<FeatureStatus, 's
  * only for a large item; without an item they are left out. With the project, UI-only gates count only
  * for an item that touches UI.
  */
-export function laneApprovalGates(lane: Lane, feature?: Pick<FeatureStatus, 'size'> & Partial<Pick<FeatureStatus, 'affects'>>, project?: Pick<Project, 'has_ui'>): string[] {
+export function laneApprovalGates(lane: Lane, feature?: GateItem, project?: GateProject): string[] {
   return lane.steps.filter((s) => gateApplies(s, feature, project)).map((s) => s.gate).filter(isItemGate);
 }
 

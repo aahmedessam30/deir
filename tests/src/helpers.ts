@@ -127,17 +127,24 @@ export function initProject(sb: Sandbox, name = 'repo', extra: string[] = [], op
 }
 
 /** A design.md with every section the design gate asks for. */
-export const DESIGN_MD = ['Layouts', 'Type scale', 'Spacing', 'Colour', 'Components and states', 'Motion', 'RTL and Arabic text']
-  .map((h) => `## ${h}\nSee the mockups.\n`)
-  .join('\n');
+const sections = (names: string[]) => names.map((h) => `## ${h}\nSee the pictures.\n`).join('\n');
+export const DESIGN_MD = `Kind: new product\n\n${sections(['The idea', 'Type', 'Colour', 'Spacing', 'Components and states', 'Motion', 'Phone', 'RTL'])}`;
+
+/** design.md of a change to a page that exists, and the pictures of that page as it was. */
+export const changeFiles = (reach: string): Record<string, string> => ({
+  'design.md': `Kind: change\nReach: ${reach}\n\n${sections(['New and reused', 'States', 'Phone', 'RTL'])}`,
+  'design/current-checkout-desktop.png': 'png',
+  'design/current-checkout-phone.png': 'png',
+  'design-review.md': `## The look\nIt belongs here.\nReach: ${reach}\nVerdict: ACCEPTED\n`,
+});
 
 /** The UI designer's and the design critic's files for an item, with any of them replaced or removed (null). */
 export function designFiles(slug: string, over: Record<string, string | null> = {}): Record<string, string> {
   const all: Record<string, string | null> = {
     'design.md': DESIGN_MD,
     'design/checkout-desktop.png': 'png',
-    'design/checkout-phone.svg': '<svg/>',
-    'design-review.md': 'Holds on every principle.\nVerdict: PASS\n',
+    'design/checkout-phone.png': 'png',
+    'design-review.md': '## The look\nProfessional work.\nVerdict: ACCEPTED\n',
     ...over,
   };
   return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== null).map(([f, c]) => [`.deir/features/${slug}/${f}`, c]));

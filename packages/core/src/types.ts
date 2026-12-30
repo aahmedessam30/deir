@@ -487,6 +487,8 @@ export interface PipelineStep {
   gate?: string;
   /** True when the gate applies to large items only (G2 in the fix lane). */
   gate_optional?: boolean;
+  /** "reach": once the design names its kind of work, that decides whether the gate applies (GD; design-files.ts). */
+  gate_by?: 'reach';
   when?: string;
   /** The step this one starts after, when that is not the step above it: it runs beside the steps between them. */
   after?: string;

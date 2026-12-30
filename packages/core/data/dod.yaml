@@ -6,22 +6,31 @@ approvals:                    # gates of the feature's lane that must be approve
   from_lane: true             # every gate named G1/G2/GD in the lane's steps (GD: the design, for an item with UI)
 
 design:                       # an item that touches UI: what must exist before a UI builder starts on it
-  file: design.md             # by the UI designer; each heading below present and filled ("a|b" = either word)
-  sections:
-    - Layouts                 # per section of each page: desktop and phone layout
-    - Type scale
-    - Spacing
-    - Colour|Color            # colour use: tokens, where each colour goes, contrast
-    - Components|States       # components and their states (default, hover, focus, disabled, loading, empty, error)
-    - Motion                  # what moves, when, duration, easing
-    - RTL|Arabic              # RTL and Arabic text rules ("none: no RTL language" when the project has none)
-  mockups:                    # viewable images in .deir/features/<slug>/design/ (Figma frames exported, or static mockups)
+  file: design.md             # by the UI designer; its "Kind:" line picks the headings below, each present and filled ("a|b" = either word)
+  sections:                   # a change also has a "Reach: local | page | shared" line
+    change: [New|Reused, States, Phone, RTL|Arabic]
+    new page: [New|Reused, States, Phone, RTL|Arabic]
+    new product:
+      - Idea                  # the one idea, from what the product is
+      - Type
+      - Colour|Color          # tokens, where each colour goes, contrast
+      - Spacing
+      - Components|States     # components and their states (default, hover, focus, disabled, loading, empty, error)
+      - Motion                # what moves, when, duration, easing, the reduced-motion fallback
+      - Phone
+      - RTL|Arabic            # "None" when the project has no RTL language
+  mockups:                    # rendered pictures in .deir/features/<slug>/design/ (deir shot, or frames exported from Figma)
     folder: design
-    types: [png, jpg, jpeg, webp, svg, html, pdf]
+    types: [png, jpg, jpeg, webp]
     views:                    # at least one file per view; the view is in the file name, e.g. hero-desktop.png
       desktop: [desktop]
       phone: [phone, mobile]
-  review: design-review.md    # by the design critic, ending with "Verdict: PASS"
+    current: current-         # the page as it is now, asked for when the product exists (a change or a new page); not a mockup
+    side: side-               # the example and the design next to each other; not a mockup
+  before:                     # a design without a "Kind:" line that already ended with "Verdict: PASS" is checked as it was then
+    sections: [Layouts, Type scale, Spacing, Colour|Color, Components|States, Motion, RTL|Arabic]
+    types: [png, jpg, jpeg, webp, svg, html, pdf]
+  review: design-review.md    # by the design critic, ending with "Verdict: ACCEPTED", "ACCEPTED WITH CHANGES" or "REJECTED"
   ui_files:                   # what the backend builder may not write until the design is ready and approved
     types: [tsx, jsx, vue, svelte, astro, css, scss, sass, less, styl, html, htm, blade.php, twig, erb, haml, slim, ejs, hbs, pug, njk, jinja, jinja2, liquid, heex, cshtml, razor, xaml, qml, storyboard, xib]
     except: [email, emails, mail, mails, docs, test, tests, __tests__, fixtures, evidence]   # folders where such files are not UI

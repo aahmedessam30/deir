@@ -1,12 +1,13 @@
-// The design gate: a change people can see reaches a UI builder only through the UI designer (design.md with every
-// required section, desktop and phone mockups) and the design critic's PASS; a new page also needs the human's GD.
+// The design gate: a change people can see reaches a UI builder only through the UI designer (design.md with its
+// kind of work, desktop and phone pictures) and the design critic; a new page, or a change that reaches further than one
+// place, also needs the human's GD.
 // Planning and backend work do not wait for it, and the guard keeps the backend builder off UI files meanwhile.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { buildGraph, checkDesign, decide, isUiFile, listApprovals, loadContext, loadFeature, requestApproval } from '@deir/core';
-import { deir, DESIGN_MD, designFiles, hook, initProject, sandbox, testsFirst, writeFiles, type Sandbox } from './helpers.js';
+import { buildGraph, builtPagesCheck, checkDesign, decide, isUiFile, laneApprovalGates, listApprovals, loadContext, loadFeature, loadLane, requestApproval } from '@deir/core';
+import { changeFiles, deir, DESIGN_MD, designFiles, hook, initProject, sandbox, testsFirst, writeFiles, type Sandbox } from './helpers.js';
 
 describe('design gate', () => {
   let sb: Sandbox;
@@ -18,14 +19,28 @@ describe('design gate', () => {
   });
   after(() => sb.cleanup());
 
-  it('checks design.md sections, one mockup per view and the critic verdict', () => {
+  it("checks design.md for its kind of work, the pictures per view and the critic's verdict", () => {
+    const old = ['Layouts', 'Type scale', 'Spacing', 'Colour', 'Components', 'Motion', 'RTL'].map((h) => `## ${h}\nSee the board.\n`).join('\n');
+    const review = (...lines: string[]) => ({ 'design-review.md': `${lines.join('\n')}\n` });
     const cases: [string, Record<string, string | null>, RegExp | null][] = [
-      ['complete', {}, null],
-      ['no motion section', { 'design.md': DESIGN_MD.replace('## Motion\nSee the mockups.\n', '') }, /sections: motion/],
-      ['an empty heading', { 'design.md': DESIGN_MD.replace('## Spacing\nSee the mockups.\n', '## Spacing\n') }, /sections: spacing/],
-      ['no phone mockup', { 'design/checkout-phone.svg': null }, /a phone mockup in design\//],
+      ['a new product', {}, null],
+      ['no kind of work', { 'design.md': DESIGN_MD.replace('Kind: new product\n', '') }, /line "Kind: change \| new page \| new product"/],
+      ['no motion section', { 'design.md': DESIGN_MD.replace('## Motion\nSee the pictures.\n', '') }, /sections: motion/],
+      ['an empty heading', { 'design.md': DESIGN_MD.replace('## Spacing\nSee the pictures.\n', '## Spacing\n') }, /sections: spacing/],
+      ['a change', changeFiles('local'), null],
+      ['a change that does not say how far it reaches', { ...changeFiles('local'), 'design.md': changeFiles('')['design.md'] ?? '' }, /line "Reach: local \| page \| shared"/],
+      ['a change without the page as it was', { ...changeFiles('local'), 'design/current-checkout-phone.png': null }, /phone picture of the current page/],
+      ['a new page without its neighbour', { 'design.md': (changeFiles('local')['design.md'] ?? '').replace('Kind: change\nReach: local', '**Kind:** New page') }, /desktop picture of the current page/],
+      ['only pictures that are not the design', { 'design/checkout-phone.png': null, 'design/current-home-phone.png': 'png', 'design/side-home-phone.png': 'png' }, /a phone mockup in design\//],
+      ['a page that was never pictured', { 'design/checkout-phone.png': null, 'design/checkout-phone.html': '<p>' }, /a phone mockup in design\//],
       ['an empty desktop file', { 'design/checkout-desktop.png': '' }, /a desktop mockup in design\//],
-      ['the critic failed it', { 'design-review.md': 'Contrast too low.\nVerdict: FAIL\n' }, /design-review\.md with "Verdict: PASS"/],
+      ['rejected', review('Looks made by AI.', 'Verdict: REJECTED'), /a design the critic accepts/],
+      ['a verdict of another kind', review('Fine.', 'Verdict: PASS'), /ending with "Verdict: ACCEPTED"/],
+      ['changes to make', review('# Round 1', 'Verdict: ACCEPTED WITH CHANGES'), /the critic's second look/],
+      ['changes left in the last round', review('# Round 1', 'x', '## Round 2', '**Verdict: ACCEPTED WITH CHANGES**'), /the critic's last changes, recorded/],
+      ['the last changes made', { ...review('# Round 1', 'x', '## Round 2', 'Verdict: ACCEPTED WITH CHANGES'), 'design.md': `${DESIGN_MD}\nLast changes: made, new pictures taken\n` }, null],
+      ['built pages the critic sent back do not reopen the design', review('Verdict: ACCEPTED', '', '## Built pages', 'The button lost its colour.', 'Verdict: REJECTED'), null],
+      ['passed before the kind of work was asked for', { 'design.md': old, 'design/checkout-phone.png': null, 'design/board-phone.svg': '<svg/>', ...review('Holds.', 'Verdict: PASS') }, null],
     ];
     for (const [i, [name, over, missing]] of cases.entries()) {
       const slug = `case-${i}`;
@@ -36,6 +51,47 @@ describe('design gate', () => {
     }
   });
 
+  it('the human approves a new page and a change that reaches a page or shared parts, in every lane; a local change does not wait', () => {
+    const page = { ...changeFiles('page'), 'design.md': (changeFiles('page')['design.md'] ?? '').replace('Kind: change\nReach: page', 'Kind: new page') };
+    const cases: [string, 'full' | 'fix' | 'fast', Record<string, string>, boolean][] = [
+      ['nothing designed yet, new feature', 'full', {}, true],
+      ['nothing designed yet, small fix', 'fix', {}, false],
+      ['a local change', 'full', changeFiles('local'), false],
+      ['a local change, not reviewed yet', 'full', { 'design.md': changeFiles('local')['design.md'] ?? '' }, false],
+      ['a change to the look of the page', 'fix', changeFiles('page'), true],
+      ['a change to shared parts', 'fast', changeFiles('shared'), true],
+      ['the critic says it reaches further', 'fix', { ...changeFiles('local'), 'design-review.md': 'Reach: shared\nVerdict: ACCEPTED\n' }, true],
+      ['the critic does not say', 'fix', { ...changeFiles('local'), 'design-review.md': 'Verdict: ACCEPTED\n' }, true],
+      ['no reach', 'fix', { ...changeFiles('local'), 'design.md': 'Kind: change\n' }, true],
+      ['a new page in a small fix', 'fix', page, true],
+      ['a new page in the fast lane', 'fast', page, true],
+    ];
+    const { project } = loadContext(repo);
+    for (const [i, [name, lane, files, waits]] of cases.entries()) {
+      const slug = `reach-${i}`;
+      writeFiles(repo, Object.fromEntries(Object.entries(files).map(([f, c]) => [`.deir/features/${slug}/${f}`, c])));
+      assert.equal(laneApprovalGates(loadLane(lane), { slug, size: 'small', affects: ['frontend'] }, project).includes('GD'), waits, name);
+    }
+  });
+
+  it("the critic's verdict on the built pages holds the Definition of Done, not the design", () => {
+    const cases: [string, boolean | undefined][] = [['', undefined], ['## Built pages\nAs designed.\nVerdict: ACCEPTED\n', true], ['## Built pages\nVerdict: ACCEPTED WITH CHANGES\n', false]];
+    for (const [built, ok] of cases) {
+      writeFiles(repo, designFiles('built', { 'design-review.md': `Verdict: ACCEPTED\n\n${built}` }));
+      assert.equal(builtPagesCheck(repo, 'built')?.ok, ok, built);
+    }
+  });
+
+  it('deir gate --design names the design skills the agents work without', () => {
+    assert.equal(run(['feature', 'new', 'Without skills', '--slug', 'without-skills']).status, 0);
+    writeFiles(repo, designFiles('without-skills'));
+    const r = run(['gate', '--design', 'without-skills']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /NOTE {2}Khepri \(ui-designer\) works without these skills, which are not installed: impeccable/);
+    assert.match(r.stdout, /NOTE {2}Bastet \(design-critic\).*: design-critique, accessibility-review/);
+    assert.doesNotMatch(r.stdout, /design-look/);
+  });
+
   it('refuses a small UI fix to a UI builder without the design, and lets a backend fix through', () => {
     assert.equal(run(['feature', 'new', 'Checkout button colour is wrong', '--kind', 'fix', '--affects', 'frontend', '--slug', 'button-colour']).status, 0);
     assert.equal(run(['feature', 'new', 'Invoice total is wrong', '--kind', 'fix', '--affects', 'backend', '--slug', 'invoice-total']).status, 0);
@@ -44,10 +100,10 @@ describe('design gate', () => {
     assert.match(refused.stderr, /changes what people see: no UI builder starts before the design is done/);
     assert.equal(run(['handoff', '--feature', 'invoice-total', '--from', 'horus', '--to', 'ptah']).status, 0, 'no UI, no design step');
 
-    writeFiles(repo, designFiles('button-colour'));
+    writeFiles(repo, designFiles('button-colour', changeFiles('local')));
     const ok = run(['handoff', '--feature', 'button-colour', '--from', 'bastet', '--to', 'neith', '--files', 'design-review.md']);
     assert.equal(ok.status, 0, ok.stderr);
-    assert.equal(listApprovals(repo).filter((a) => a.feature === 'button-colour').length, 0, 'a small fix needs no GD');
+    assert.equal(listApprovals(repo).filter((a) => a.feature === 'button-colour').length, 0, 'a local change needs no GD');
   });
 
   it('a new page waits for GD, which the human approves in chat', () => {

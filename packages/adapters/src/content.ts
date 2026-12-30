@@ -171,7 +171,7 @@ Never run "approval decide", never write the state database (deir.db) or capabil
 
 function stepLine(ctx: RenderContext, s: ReturnType<typeof applicableSteps>[number]): string {
   const who = s.check ? 'deir checks the Definition of Done' : s.role === 'human' ? 'the human merges' : stepAgents(s, ctx.project, ctx.company).map((a) => `${a.name} (${a.slug})`).join(' + ');
-  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
+  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_by === 'reach' ? ' (a new page or product, or a change whose reach is page or shared)' : s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
   return `   - ${s.id}: ${who}${s.writes.length ? `, writes ${s.writes.join(', ')}` : ''}${gate}${s.note ? `. ${s.note}` : ''}`;
 }
 

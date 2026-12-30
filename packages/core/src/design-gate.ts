@@ -1,12 +1,13 @@
 // The design gate: no builder of the UI starts on a work item that touches UI until the designer's work is in the
-// feature folder (design.md with every required section, and a mockup per required view in design/) and the
-// design critic ended design-review.md with "Verdict: PASS". The human's design approval (GD) is a lane gate.
+// feature folder (design.md with its kind of work and that kind's sections, and a picture per required view in
+// design/) and the design critic accepted it in design-review.md. The human's design approval (GD) is a lane gate.
 // Planning and backend work go on meanwhile; the guard keeps the backend builder off UI files until then.
 // The rules live in data/dod.yaml ("design"); handoff() and the Definition of Done use them.
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, projectPaths } from './paths.js';
 import { isApproved } from './approvals.js';
+import { DESIGN_KINDS, designKind, designReach, lastTextLine, reviewParts, type DesignKind } from './design-files.js';
 import { laneApprovalGates, loadLane, touchesUi } from './pipelines.js';
 import { readText, readYaml } from './util/fs.js';
 import { asRecord, asString, asStringList } from './util/coerce.js';
@@ -15,10 +16,14 @@ import type { FeatureStatus, GateLine, Project } from './types.js';
 /** What design.md and the mockups must hold (data/dod.yaml "design"). */
 export interface DesignRules {
   file: string;
-  /** Headings design.md must have; each entry lists the words that may name it ("Colour|Color"). */
-  sections: string[][];
+  /** Headings design.md must have, by kind of work; each entry lists the words that may name it ("Colour|Color"). */
+  sections: Record<DesignKind, string[][]>;
+  /** The headings and picture types of designs from before the kind of work was asked for. */
+  before: { sections: string[][]; types: string[] };
   folder: string;
   types: string[];
+  /** Pictures that are not the design: the page as it is now, and comparisons, by the start of their name. */
+  not: { current: string; side: string };
   /** View -> words one of its mockup file names must contain (phone -> phone, mobile). */
   views: Record<string, string[]>;
   review: string;
@@ -29,20 +34,21 @@ export interface DesignRules {
 export function loadDesignRules(): DesignRules {
   const d = asRecord(asRecord(readYaml(path.join(dataDir(), 'dod.yaml'))).design);
   const m = asRecord(d.mockups);
+  const by = asRecord(d.sections);
+  const before = asRecord(d.before);
+  const words = (v: unknown) => asStringList(v).map((s) => s.split('|').map((w) => w.trim().toLowerCase()).filter(Boolean));
   const ui = asRecord(d.ui_files);
   return {
     file: asString(d.file, 'design.md'),
-    sections: asStringList(d.sections).map((s) => s.split('|').map((w) => w.trim().toLowerCase()).filter(Boolean)),
+    sections: Object.fromEntries(DESIGN_KINDS.map((k) => [k, words(by[k])])) as Record<DesignKind, string[][]>,
+    before: { sections: words(before.sections), types: asStringList(before.types) },
     folder: asString(m.folder, 'design'),
     types: asStringList(m.types).map((t) => t.toLowerCase()),
+    not: { current: asString(m.current, 'current-'), side: asString(m.side, 'side-') },
     views: Object.fromEntries(Object.entries(asRecord(m.views)).map(([v, words]) => [v, asStringList(words).map((w) => w.toLowerCase())])),
     review: asString(d.review, 'design-review.md'),
     uiFiles: { types: asStringList(ui.types).map((t) => t.toLowerCase()), except: asStringList(ui.except).map((t) => t.toLowerCase()) },
   };
-}
-
-function lastLine(file: string): string {
-  return (readText(file).split('\n').filter((l) => l.trim() !== '').pop() ?? '').trim();
 }
 
 /** Headings of a Markdown text with whether any text follows each before the next heading. */
@@ -57,8 +63,23 @@ function headings(text: string): { title: string; filled: boolean }[] {
 }
 
 /**
- * Check the designer's and the design critic's files for one item. Reads files only. The GD approval is
- * checked by the callers (the lane's gates), not here.
+ * What the critic's review still asks for before the build, or null when the design is accepted. Changes listed in the
+ * first round are looked at again; the ones of the second, last round are the designer's to make and record.
+ */
+function reviewWaits(review: string, design: string): string | null {
+  const verdict = lastTextLine(review);
+  if (/^Verdict:\s*ACCEPTED\.?$/i.test(verdict)) return null;
+  if (/^Verdict:\s*ACCEPTED WITH CHANGES\.?$/i.test(verdict)) {
+    if (!/^#+.*\bround 2\b/im.test(review)) return "the critic's listed changes, then the critic's second look";
+    return /^[\s>#*_-]*Last changes[*_]*[ \t]*:[ \t*_]*made\b/im.test(design) ? null : 'the critic\'s last changes, recorded in design.md ("Last changes: made")';
+  }
+  if (/^Verdict:\s*REJECTED\.?$/i.test(verdict)) return 'a design the critic accepts (the last one was rejected)';
+  return 'design-review.md ending with "Verdict: ACCEPTED", "ACCEPTED WITH CHANGES" or "REJECTED"';
+}
+
+/**
+ * Check the designer's and the design critic's files for one item, before the build. Reads files only. The GD approval
+ * is checked by the callers (the lane's gates), not here.
  */
 export function checkDesign(root: string, slug: string, rules: DesignRules = loadDesignRules()): { lines: GateLine[]; missing: string[] } {
   const dir = projectPaths(root).feature(slug);
@@ -68,10 +89,24 @@ export function checkDesign(root: string, slug: string, rules: DesignRules = loa
   const fail = (text: string, what: string) => (lines.push({ ok: false, text }), missing.push(what));
 
   const file = path.join(dir, rules.file);
+  const design = readText(file);
+  const review = path.join(dir, rules.review);
+  const { design: reviewed } = reviewParts(readText(review));
+  const kind = designKind(design);
+  // A design the critic passed before the kind of work was asked for stays passed, by the rules of its time.
+  const old = !kind && /^Verdict:\s*PASS$/i.test(lastTextLine(reviewed));
+  const types = old ? rules.before.types : rules.types;
   if (!fs.existsSync(file)) fail(`${rules.file} missing`, `${rules.file} from the UI designer`);
+  else if (!kind && !old) fail(`${rules.file} does not name the kind of work`, `${rules.file} line "Kind: ${DESIGN_KINDS.join(' | ')}"`);
   else {
-    const found = headings(readText(file));
-    const absent = rules.sections.filter((words) => !found.some((h) => h.filled && words.some((w) => h.title.includes(w))));
+    if (kind) pass(`kind of work: ${kind}`);
+    if (kind === 'change') {
+      const reach = designReach(design);
+      if (reach) pass(`reach: ${reach}`);
+      else fail(`${rules.file} does not say how far the change reaches`, `${rules.file} line "Reach: local | page | shared"`);
+    }
+    const found = headings(design);
+    const absent = (kind ? rules.sections[kind] : rules.before.sections).filter((words) => !found.some((h) => h.filled && words.some((w) => h.title.includes(w))));
     if (absent.length) {
       const names = absent.map((w) => w.join('/')).join(', ');
       fail(`${rules.file} has no filled section for: ${names}`, `${rules.file} sections: ${names}`);
@@ -81,21 +116,36 @@ export function checkDesign(root: string, slug: string, rules: DesignRules = loa
   const folder = path.join(dir, rules.folder);
   const mockups = fs.existsSync(folder)
     ? fs.readdirSync(folder, { recursive: true, withFileTypes: true })
-        .filter((e) => e.isFile() && rules.types.includes(path.extname(e.name).slice(1).toLowerCase()))
+        .filter((e) => e.isFile() && types.includes(path.extname(e.name).slice(1).toLowerCase()))
         .filter((e) => fs.statSync(path.join(e.parentPath, e.name)).size > 0)
         .map((e) => e.name.toLowerCase())
     : [];
+  const { current, side } = rules.not;
+  const now = mockups.filter((n) => n.startsWith(current));
+  const drawn = old ? mockups : mockups.filter((n) => !n.startsWith(current) && !n.startsWith(side));
   for (const [view, words] of Object.entries(rules.views)) {
-    const hit = mockups.find((n) => words.some((w) => n.includes(w)));
+    // What exists already is pictured first, so the design is made from it and can be compared with it.
+    if (kind && kind !== 'new product' && !now.some((n) => words.some((w) => n.includes(w)))) {
+      fail(`no ${view} picture of the page as it is now in ${rules.folder}/ (${current}<page>-${view}.png)`, `a ${view} picture of the current page (${rules.folder}/${current}<page>-${view}.png)`);
+    }
+    const hit = drawn.find((n) => words.some((w) => n.includes(w)));
     if (hit) pass(`mockup for ${view}: ${rules.folder}/${hit}`);
-    else fail(`no ${view} mockup in ${rules.folder}/ (a ${rules.types.join('/')} file named with ${words.join(' or ')})`, `a ${view} mockup in ${rules.folder}/`);
+    else fail(`no ${view} mockup in ${rules.folder}/ (a ${types.join('/')} file named with ${words.join(' or ')})`, `a ${view} mockup in ${rules.folder}/`);
   }
 
-  const review = path.join(dir, rules.review);
+  const waits = old ? null : reviewWaits(reviewed, design);
   if (!fs.existsSync(review)) fail(`${rules.review} missing`, `${rules.review} from the design critic`);
-  else if (/^Verdict:\s*PASS$/i.test(lastLine(review))) pass(`${rules.review} Verdict: PASS`);
-  else fail(`${rules.review} (${lastLine(review) || 'empty'})`, `${rules.review} with "Verdict: PASS"`);
+  else if (waits) fail(`${rules.review} (${lastTextLine(reviewed) || 'empty'})`, waits);
+  else pass(`${rules.review} ${lastTextLine(reviewed)}`);
   return { lines, missing };
+}
+
+/** The critic's verdict on the built pages, when they looked at them: the Definition of Done asks that it is not open. */
+export function builtPagesCheck(root: string, slug: string, rules: DesignRules = loadDesignRules()): GateLine | null {
+  const { built } = reviewParts(readText(path.join(projectPaths(root).feature(slug), rules.review)));
+  if (!built) return null;
+  const verdict = lastTextLine(built);
+  return { ok: /^Verdict:\s*ACCEPTED\.?$/i.test(verdict), text: `${rules.review}, built pages: ${verdict}` };
 }
 
 /** Whether the item needs the design work before a UI builder starts: its lane builds code and it touches UI. */

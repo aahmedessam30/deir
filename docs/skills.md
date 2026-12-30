@@ -18,7 +18,9 @@ deir skills sources add https://github.com/owner/repo --note "why"   # allow a s
 ```
 
 Every source is fetched at one commit, scanned and copied; a skill the scan flags is skipped until you read it
-and pass `--allow-flagged <name>`. Search only reads: nothing it finds is used until you accept it, and only
+and pass `--allow-flagged <name>`. A catalog entry can leave files out (`omit: [scripts]`): they are not
+installed, the scan reads the copy that is, and the source's license files go in with it. `impeccable` comes without its scripts
+and hooks this way. Search only reads: nothing it finds is used until you accept it, and only
 from an **allowed source** (the catalog's own, plus the ones you add in `DEIR_HOME/skills/sources.yaml`). The
 **Skills** page shows the same registry per project, the discovery proposals, and the allowed sources
 (`github.com/owner/repo` links).
@@ -29,6 +31,18 @@ Each agent loads up to three installed skills from the start (Claude Code's `ski
 once they are reviewed: installing a skill, from the dashboard or `deir skills install --yes`, is that review.
 When the catalog moves a capability to another skill or version, its skill shows **Update** until you install
 it again; until then agents still call it on demand.
+For most agents Deir picks one skill per capability in turn. The design agents' cards name theirs:
+
+| Agent | Loads from the start | On call |
+| --- | --- | --- |
+| Khepri (UI designer) | `impeccable`, `design-look`, and `arabic-rtl` when a screen language is right to left | `ui-ux-pro-max`, `frontend-design` |
+| Bastet (design critic) | `design-look`, `design-critique`, `accessibility-review` | `unslop` (its lists of signs), `webapp-testing` |
+| Hathor (visual identity) | `ui-ux-pro-max`, `frontend-design` | `impeccable` |
+
+`design-look` comes with Deir; `deir sync` writes it, and never over a skill folder of that name you made. A skill you chose
+for one of their capabilities (`deir cap swap`, your organization's or project's `capabilities.yaml`, or the repo's own)
+loads before these.
+
 Every other installed skill stays on call: any agent can use it when it needs one, and it costs tokens only
 when used. The project page's **Skills** card shows both, per agent, and which skills load only once
 installed.

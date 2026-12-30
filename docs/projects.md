@@ -132,6 +132,10 @@ page under "From this repo". `skill_sources: { <capability>: catalog }` in proje
 anyway. Deir never overwrites a file it did not make: when a name is taken (the team's own
 `.claude/commands/feature.md`), Deir writes its copy as `deir-feature.md` and says so.
 
+**The languages of its screens.** An organization says them once (`languages.ui` in its `company.yaml`). A project that
+differs says its own in `.deir/project.yaml`: `languages: { ui: [ar, en] }`. With a right-to-left language in the list, the
+designer loads the RTL skill from the start.
+
 **One flow per kind of work.** When the repo has its own feature flow or issue flow, `deir flow` (and the
 project's Settings tab) puts it next to Deir's lane, with what each does better and a recommendation. You
 choose per flow: `deir flow use feature merge|repo|deir`. `merge` is "Both together", the default: Deir's

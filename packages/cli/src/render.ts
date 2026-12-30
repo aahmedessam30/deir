@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planRuntimes, renderRuntimes, type FileChange, type RenderContext, type RenderReport } from '@deir/adapters';
-import { addToBackup, afterInstall, backupBeforeUpdate, deirGitignore, extraSkills, installPlan, installProblem, installSkills, readInstalled, removeExtraSkills, type Fetcher, type InstallProblem, describeProjectGuard, enabledAgents, ensureLocalIgnored, writeDeirGitignore, projectPaths, installedForAgents, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, loadContext, orgOf, readLock, refreshRepoSkills, resolveAll, scanRepo, staleGitHooks, type CliInvocation, type ProjectContext } from '@deir/core';
+import { addToBackup, afterInstall, backupBeforeUpdate, deirGitignore, extraSkills, installPlan, installProblem, installSkills, readInstalled, removeExtraSkills, type Fetcher, type InstallProblem, describeProjectGuard, enabledAgents, ensureLocalIgnored, ignorePictures, trackedPicturesNote, writeDeirGitignore, projectPaths, installedForAgents, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, loadContext, orgOf, readLock, refreshRepoSkills, resolveAll, scanRepo, staleGitHooks, type CliInvocation, type ProjectContext } from '@deir/core';
 
 /** Absolute path of the CLI entry (dist/main.js). */
 export function cliEntry(): string {
@@ -169,6 +169,8 @@ export function syncProject(ctx: ProjectContext, opts: { githooks: boolean; forc
   // This machine's files (hooks with its paths) never go in git, team repo or not.
   const local = [...(report.settings ? [path.relative(ctx.project.root, report.settings)] : []), 'CLAUDE.local.md'];
   const kept = isGitRepo(ctx.project.root) ? ensureLocalIgnored(ctx.project.root, local) : null;
+  ignorePictures(ctx.project.root);
+  lines.push(...trackedPicturesNote(ctx.project.root));
   if (kept?.length) lines.push(`kept this machine's files out of git (.git/info/exclude): ${kept.join(', ')}`);
   if (!deirOnPath() && !process.env.DEIR_COMMAND) {
     lines.push('note: "deir" is not on PATH, and the agent files call it by that name. Run "npm link" in the Deir folder (or install it globally) so agents can run it.');

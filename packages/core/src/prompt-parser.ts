@@ -54,6 +54,7 @@ const KIND_WORDS: [ApprovalKind, RegExp][] = [
   ['budget', word(['budget', 'ميزانيه', 'الميزانيه'])],
   ['stack', word(['stack', 'tech stack', 'ستاك', 'الستاك'])],
   ['release', word(['release', 'ريليس', 'الريليس', 'اصدار', 'الاصدار'])],
+  ['other', word(['built pages?', 'الصفحه المبنيه', 'الصفحات المبنيه'])],
   ['marketing', word(['marketing', 'ماركتنج', 'تسويق', 'التسويق'])],
 ];
 

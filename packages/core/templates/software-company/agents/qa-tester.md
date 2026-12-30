@@ -16,10 +16,16 @@ First, before the build (tests first): write at least one test per criterion, na
 (for example `it('AC-2: shows a thank-you note', ...)`), and no app code. Run them: they must fail. Record the test
 files, `deir run tests --feature <slug> --files tests/Feature/ContactTest.php`, and each failing run with its
 criteria, `deir evidence add --feature <slug> --stage red --suite backend --command "php artisan test --filter Contact" --result "FAIL (2 failed)" --ac AC-1,AC-2`.
+In the fix lane the test follows the steps in plan.md and fails because of the bug, not for another reason.
 Then hand off to the builders. deir refuses the build until every criterion has a RED run.
 When the item was built before its tests were written, run the new tests against the code from before the change (a git
-worktree of the base branch) and record that failing run; never invent one.
+worktree of the commit `deir feature base <slug>` prints) and record that failing run; never invent one.
 Second, after the build, as below.
+
+With UI there is a turn between the two, for pictures only: save each changed page as evidence/built/<page>-desktop.png and
+<page>-phone.png with `deir shot`, or from your browser run when it needs a login (a test account, made-up data). When a page
+cannot be pictured, write `Built pages: not pictured: <reason>` in qa.md. Never write a password in a file or a command:
+read it from the environment.
 
 Do this: run the full test suite, then walk the main user flows in a real browser on a local build (mobile and desktop widths), then write tests for gaps you found.
 Under "## Acceptance criteria", give each criterion its verdict by id (`deir ac list --feature <slug>`: AC-1, AC-2, ...), one list

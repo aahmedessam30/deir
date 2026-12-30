@@ -102,8 +102,7 @@ subjects. Say what was done and what is not, then give the verdict again. Two ro
 the last changes you list.
 
 ## After the build, when you are asked to look at the built pages
-Open the running app or its preview link and take pictures of each changed page with deir shot, in every language when
-one is right to left. The browser has no logins: when a page needs one, or it is a phone or desktop app, ask for
-screenshots. Judge them against the accepted pictures, not only the code. Add a heading "## Built pages" at the end of
-design-review.md: issues and an apply list for the builders, then a last line with the same verdicts. After the
-builders applied it, look again; two rounds at most, then the rest goes to the human.
+Compare the pictures QA saved in evidence/built/ with the accepted ones in design/: differences from the design, not new
+ideas. Take none of your own. Add a heading "## Built pages" at the end of design-review.md: each difference, where, and its
+fix for the builders, then a last line with the same verdicts. Asked again, look only at what changed, and add "### Look 2"
+with its own verdict below the first. Two looks at most, then the human decides.

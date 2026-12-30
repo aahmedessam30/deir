@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, before, describe, it, type TestContext } from 'node:test';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { createSession, createUser, listApprovals, recordSpend, loadCompany, readLock, setMember, setProjectMember } from '@deir/core';
 import { deir, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
@@ -22,6 +22,11 @@ function ledger(sb: Sandbox, rows: { company: string; project: string; agent: st
   const today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   for (const r of rows) recordSpend(sb.deirHome, { day: r.day ?? today, company: r.company, project: r.project, agent: r.agent, usd: r.usd, input_tokens: 10, output_tokens: 5, source: 'test' });
 }
+
+const SPENT = [
+  { company: 'northwind', project: 'willow-studio', agent: 'backend-builder', usd: 4.1 },
+  { company: 'northwind', project: 'willow-studio', agent: 'chief-of-staff', usd: 1.2 },
+];
 
 describe('M2 routes: local mode', () => {
   let sb: Sandbox;
@@ -46,10 +51,7 @@ describe('M2 routes: local mode', () => {
     const ws = path.join(sb.dir, 'ws.yaml');
     writeFiles(sb.dir, { 'ws.yaml': 'organizations:\n  - id: northwind\n    name: Northwind\n    projects:\n      - id: northwind-web\n        name: Northwind website\n        status: planned\n        repo: { url: https://git.example.com/k/web }\n' });
     assert.equal(deir(sb, ['workspace', 'import', ws], { cwd: sb.dir }).status, 0);
-    ledger(sb, [
-      { company: 'northwind', project: 'willow-studio', agent: 'backend-builder', usd: 4.1 },
-      { company: 'northwind', project: 'willow-studio', agent: 'chief-of-staff', usd: 1.2 },
-    ]);
+    ledger(sb, SPENT);
     app = officeApp({ home: sb.deirHome, token, pollMs: 20 });
   });
   after(() => sb.cleanup());
@@ -140,7 +142,10 @@ describe('M2 routes: local mode', () => {
     assert.equal((await get('/api/home')).stats.waiting_on_you, 0);
   });
 
-  it('budget: Unlimited by default; set and clear at organization and project level, including a project not cloned', async () => {
+  it('budget: Unlimited by default; set and clear at organization and project level, including a project not cloned', async (t: TestContext) => {
+    // A fixed day: near the end of a month the forecast stop falls in the next one, and stop_day is rightly null.
+    t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 0, 15, 12) });
+    ledger(sb, SPENT);
     let b = await get('/api/budget/overview');
     assert.equal(b.totals.limits_set, 0);
     const k = b.organizations.find((o: Json) => o.id === 'northwind');
@@ -157,7 +162,7 @@ describe('M2 routes: local mode', () => {
     const vd = b.organizations.find((o: Json) => o.id === 'northwind').projects.find((p: Json) => p.id === 'willow-studio');
     assert.equal(vd.monthly_limit_usd, 6);
     assert.equal(vd.budget_source, 'registry');
-    assert.ok(vd.stop_day !== null, 'a forecast stop inside the month');
+    assert.equal(vd.stop_day, 17, '$5.30 by the 15th reaches $6 on the 17th');
     assert.equal(b.totals.nearest_stop.project, 'willow-studio');
 
     assert.equal((await send('PUT', '/api/companies/northwind/budget', { mode: 'unlimited' })).status, 200);

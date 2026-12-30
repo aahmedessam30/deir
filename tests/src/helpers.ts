@@ -169,12 +169,19 @@ export function doneFiles(slug: string): Record<string, string> {
       '| a11y | npx playwright test a11y | PASS (0 violations) |',
       '',
       '- AC-1: PASS',
+      'Built pages: not pictured: no browser in these tests',
       '',
       'Verdict: PASS',
       '',
     ].join('\n'),
     [`${d}/docs.md`]: 'Docs updated: README.md\n',
   };
+}
+
+/** The item's own branch with a small change on it: what a reviewer passes. */
+export function startWork(sb: Sandbox, root: string, slug: string): void {
+  git(sb, root, ['switch', '-q', '-c', `deir/${slug}`]);
+  writeFiles(root, { [`app/${slug}.php`]: `<?php // ${slug}\n` });
 }
 
 /** What the runner asks before a build: a spec with one criterion, its test file and the failing (RED) run. */

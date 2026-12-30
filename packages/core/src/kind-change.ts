@@ -8,7 +8,7 @@ import path from 'node:path';
 import { listApprovals } from './approvals.js';
 import { withdraw } from './decisions.js';
 import { eventStore } from './events.js';
-import { loadFeature, updateFeature } from './features.js';
+import { ITEM_RULES, loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
 import { isBuilder, isItemGate, loadLane, stepIndexForRole } from './pipelines.js';
 import { laneFor, type ProjectContext } from './project.js';
@@ -161,8 +161,12 @@ export function changeKind(ctx: ProjectContext, slug: string, kind: WorkKind, wh
     f.gates = {};
     f.agents = {};
     delete f.run;
+    delete f.reviewed;
+    delete f.refused;
+    delete f.pictures;
     if (f.pause_after && !lane.steps.some((s) => s.id === f.pause_after)) delete f.pause_after;
     f.restarted_at = at;
+    f.rules = ITEM_RULES;
     f.kind_set_by = who.by;
   });
   eventStore(root).append({

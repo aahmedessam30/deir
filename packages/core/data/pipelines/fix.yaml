@@ -1,20 +1,21 @@
-# Bug fix. No spec gate (G1). The plan gate (G2) applies only to a large fix (deir feature new --size large).
+# Bug fix. No spec gate (G1). The plan gate (G2) applies to a large fix (deir feature new --size large), and to any fix
+# whose bug could not be reproduced (plan.md: "Reproduced: no").
 # QA needs test evidence for the affected layers only (deir feature new --affects backend); security
 # reviews only what the fix touches. Same code review and Definition of Done as every lane that ships code.
 # A fix that touches UI (--affects frontend, mobile, desktop or game; or no --affects on a project with UI) goes
 # through the designer and the design critic before a UI builder starts, however small. The human approves (GD) a new page, and a change that reaches a whole page or shared parts.
 name: fix
-description: "The issue flow: an issue or bug from report to human merge; reproduce first, a failing test then the fix, G2 only for a large fix, QA for the affected layer."
+description: "The issue flow: an issue or bug from report to human merge; reproduce first, a failing test then the fix, G2 for a large fix or a bug that was not reproduced, QA for the affected layer."
 dod:
   reviews: [review.md, qa.md, security.md]
   tests: affected        # test evidence rows for the item's affected layers (the whole stack when none is set)
   docs: false
 steps:
   - { id: brief,          role: chief-of-staff,    reads: [],                                 writes: [brief.md], note: "The report in the human's words: what happens, what should happen, where, and which layer." }
-  - { id: reproduce-plan, role: architect,         reads: [brief.md],                         writes: [plan.md], gate: G2, gate_optional: true, note: "Reproduce the bug first (steps, failing test or log), then the root cause and the smallest fix. G2 only when the fix is large." }
+  - { id: reproduce-plan, role: architect,         reads: [brief.md],                         writes: [plan.md], gate: G2, gate_by: reproduced, gate_optional: true, note: "Run the app or its tests until the bug shows, and change no code. plan.md: the steps, a line 'Reproduced: yes' or 'Reproduced: no', the root cause, the smallest fix, and the criteria for the failing test (or 'No test: <reason>'). Not reproduced: stop, and tell the human what was tried." }
   - { id: design,         role: ui-designer,       reads: [brief.md, plan.md],                writes: [design.md], when: has_ui, note: "Only the changed parts: design.md, and desktop and phone pictures in design/, before and after." }
   - { id: design-review,  role: design-critic,     reads: [design.md, brief.md],              writes: [design-review.md], when: has_ui, gate: GD, gate_by: reach, gate_optional: true }
-  - { id: build,          role: builders,          reads: [brief.md, plan.md, design.md],     writes: [build-log.md], note: "Write a test that fails before the fix and passes after it. When the fix touches UI, only the UI builders wait for the design." }
+  - { id: build,          role: builders,          reads: [brief.md, plan.md, design.md],     writes: [build-log.md], note: "QA wrote the test that fails because of the bug: make it pass. When the fix touches UI, only the UI builders wait for the design." }
   - { id: review,         role: code-reviewer,     reads: [brief.md, plan.md, build-log.md],  writes: [review.md] }
   - { id: qa,             role: qa-tester,         reads: [brief.md, build-log.md],           writes: [qa.md], note: "Test evidence for the affected layer(s) only, including the regression test." }
   - { id: security,       role: security-reviewer, reads: [plan.md, build-log.md],            writes: [security.md], note: "Review what the fix touches. A fix to money, sign-in or permissions, however small, gets a full review of the change. If it touches none of these, nor input handling, secrets, crypto or dependencies, say so in one line and end with Verdict: PASS." }

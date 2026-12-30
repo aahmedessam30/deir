@@ -322,6 +322,23 @@ export interface FeatureStatus {
   origin?: FeatureOrigin;
   /** When the item last started again from its lane's first step (its kind changed); approvals asked before it no longer count. */
   restarted_at?: string;
+  /** Which of Deir's checks the item started with (ITEM_RULES in features.ts); absent on older items, which keep theirs. */
+  rules?: number;
+  /** When each reviewer's PASS was accepted, on a change Deir saw (review-change.ts). */
+  reviewed?: Record<string, string>;
+  /** A reviewer's PASS that was refused: why, and how often for that reason. */
+  refused?: Record<string, { why: 'empty' | 'unknown'; times: number; attempt: string; at: string }>;
+  /** The item's documents were here before the item was: they came with git, from another computer. */
+  found?: boolean;
+  /** What the pictures of the built pages show, as this computer saw it (built-pages.ts); never in a file of the repo. */
+  pictures?: {
+    /** QA's: `ui` is the state of the UI files they show, `shown` a hash of the pictures, or "none". */
+    built?: { at: string; ui?: string; shown: string };
+    /** The critic's last look, and how many there were. */
+    seen?: { shown: string; looks: number; text: string };
+  };
+  /** Where the item's change starts (item-base.ts); absent until its work has a branch, and on older items. */
+  base?: ItemBase;
   /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */
   kind_set_by?: string;
   /** Opened since a change to money, sign-in or permissions needs a full security review; absent on older items. */
@@ -332,6 +349,18 @@ export interface FeatureStatus {
   updated_at: string;
   gates: Record<string, GateState>;
   agents: Record<string, AgentProgress>;
+}
+
+/** Where the change of a work item starts, and how Deir knows. */
+export interface ItemBase {
+  /** The branch the work was made from, when known. */
+  branch?: string;
+  commit: string;
+  /** The branch the work is on. */
+  head: string;
+  /** Deir made the branch, git's log of it, the project's own base branch, or named by hand. */
+  how: 'session' | 'log' | 'project' | 'set';
+  at: string;
 }
 
 /** Where a work item was started. Older items have none. */
@@ -495,8 +524,11 @@ export interface PipelineStep {
   gate?: string;
   /** True when the gate applies to large items only (G2 in the fix lane). */
   gate_optional?: boolean;
-  /** "reach": once the design names its kind of work, that decides whether the gate applies (GD; design-files.ts). */
-  gate_by?: 'reach';
+  /**
+   * "reach": once the design names its kind of work, that decides whether the gate applies (GD; design-files.ts).
+   * "reproduced": the gate applies, whatever the size, when plan.md says the bug was not reproduced (G2; reproduce.ts).
+   */
+  gate_by?: 'reach' | 'reproduced';
   when?: string;
   /** The step this one starts after, when that is not the step above it: it runs beside the steps between them. */
   after?: string;

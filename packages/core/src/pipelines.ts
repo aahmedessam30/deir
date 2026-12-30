@@ -8,6 +8,7 @@ import { asArray, asBool, asRecord, asString, asStringList, isRecord, optString 
 import type { AgentDef, Company, FeatureStatus, Lane, LaneDod, PipelineStep, Project } from './types.js';
 import { enabledAgents } from './company.js';
 import { designNeedsApproval } from './design-files.js';
+import { reproduced } from './reproduce.js';
 
 /** Names of the lanes that ship with Deir. */
 export function listLanes(): string[] {
@@ -33,7 +34,7 @@ export function loadLane(name: string): Lane {
     if (check) step.check = check;
     if (gate) step.gate = gate;
     if (gate && asBool(r.gate_optional, false)) step.gate_optional = true;
-    if (gate && r.gate_by === 'reach') step.gate_by = 'reach';
+    if (gate && (r.gate_by === 'reach' || r.gate_by === 'reproduced')) step.gate_by = r.gate_by;
     if (when) step.when = when;
     if (after) step.after = after;
     if (note) step.note = note;
@@ -136,16 +137,17 @@ export function stepAgents(step: PipelineStep, project: Project, company: Compan
 }
 
 /** What a gate check reads of an item and its project; the item's name and the project's folder give it the design. */
-type GateItem = Pick<FeatureStatus, 'size'> & Partial<Pick<FeatureStatus, 'affects' | 'slug'>>;
+type GateItem = Pick<FeatureStatus, 'size'> & Partial<Pick<FeatureStatus, 'affects' | 'slug' | 'rules'>>;
 type GateProject = Pick<Project, 'has_ui'> & Partial<Pick<Project, 'root'>>;
 
 /**
  * True when a step's gate applies to this item (optional gates apply to large items only). With the project,
  * the gate of a UI-only step applies only when the item touches UI, and the design's own kind and reach decide
- * its approval once design.md names them.
+ * its approval once design.md names them. A bug that was not reproduced needs the plan approved, whatever its size.
  */
 export function gateApplies(step: PipelineStep, feature?: GateItem, project?: GateProject): boolean {
   if (!step.gate || (project && !stepApplies(step, project, feature))) return false;
+  if (step.gate_by === 'reproduced' && project?.root && feature?.slug && feature.rules && reproduced(project.root, feature.slug) === 'no') return true;
   const byDesign = step.gate_by === 'reach' && project?.root && feature?.slug ? designNeedsApproval(project.root, feature.slug) : undefined;
   return byDesign ?? (!step.gate_optional || feature?.size === 'large');
 }

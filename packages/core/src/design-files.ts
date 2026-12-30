@@ -11,7 +11,7 @@ export type DesignKind = (typeof DESIGN_KINDS)[number];
 export type DesignReach = 'local' | 'page' | 'shared';
 
 /** The value of a "Name: value" line that is one of `values`, in any case and with Markdown marks around it. */
-function lineValue<T extends string>(text: string, name: string, values: readonly T[]): T | undefined {
+export function lineValue<T extends string>(text: string, name: string, values: readonly T[]): T | undefined {
   const m = new RegExp(`^[\\s>#*_-]*${name}[*_]*[ \\t]*:[ \\t*_]*(${values.join('|')})\\b`, 'im').exec(text);
   return values.find((v) => v === m?.[1]?.toLowerCase());
 }

@@ -11,6 +11,7 @@ import { eventStore } from './events.js';
 import { workingFeature } from './feature-spend.js';
 import { hasFeature, loadFeature, updateFeature } from './features.js';
 import { isGitRepo } from './git.js';
+import { noChange, refusePass, startsReview } from './review-change.js';
 import { assertMayStart, handoffLine, recordAgentEnd } from './handoff.js';
 import { projectPaths } from './paths.js';
 import type { ProjectContext } from './project.js';
@@ -60,6 +61,8 @@ export interface AgentRun extends AgentPlace {
   env?: NodeJS.ProcessEnv;
   /** Stops the run. */
   signal?: AbortSignal;
+  /** An ordinary question: the agent writes nothing, and its answer is no step, no handoff and no review. */
+  question?: boolean;
 }
 
 export interface AgentRunResult {
@@ -155,7 +158,13 @@ export async function runAgent(ctx: ProjectContext, agent: AgentDef, run: AgentR
   const no = toolRefuses(tool, agent);
   if (no) throw new AgentRunError('not_possible', no);
   checkAiChoice({ tool: agent.runtime, model: agent.tier, ...(agent.effort ? { effort: agent.effort } : {}) });
-  if (run.feature) assertMayStart(ctx, loadFeature(root, run.feature), agent.role);
+  if (run.feature && !run.question) {
+    const feature = loadFeature(root, run.feature);
+    assertMayStart(ctx, feature, agent.role);
+    // A run costs money: none is spent on a review with nothing to review.
+    const no = startsReview(ctx.project, feature, agent.role) ? noChange(ctx.project, run.feature, run.cwd) : null;
+    if (no) throw new AgentRunError('not_possible', `${agent.name} did not start: ${refusePass(ctx.project, run.feature, agent.role, no, nowIso())} For an ordinary question, use --question.`);
+  }
   const check = checkBudget(ctx.home, ctx.company, ctx.project, agent.role, run.feature);
   if (!check.ok) {
     const a = requestBudgetRaise(ctx.company, ctx.project, check);
@@ -165,8 +174,8 @@ export async function runAgent(ctx: ProjectContext, agent: AgentDef, run: AgentR
   const file = aiToolFile(tool.id, env);
   if (!file) throw new AgentRunError('not_installed', `${tool.name} is not installed on this computer, so ${agent.name} did not start. Install it and run "${tool.signIn}", or choose another AI tool for ${agent.name} on the Team page.`);
 
-  const limits = toolLimits(agent);
-  const writable = [...(run.featureDir ? [run.featureDir] : []), ...(agent.department === 'marketing' ? [projectPaths(root).releases] : [])];
+  const limits = { ...toolLimits(agent), ...(run.question ? { write: false } : {}) };
+  const writable = run.question ? [] : [...(run.featureDir ? [run.featureDir] : []), ...(agent.department === 'marketing' ? [projectPaths(root).releases] : [])];
   for (const dir of writable) fs.mkdirSync(dir, { recursive: true });
   const args = tool.args({ model: agent.tier, ...(agent.effort ? { effort: agent.effort } : {}), ...limits, commands: true, git: isGitRepo(run.cwd), writable, secret: secrets(ctx, run.cwd) });
   const before = protectedFiles([run.cwd, root]);
@@ -224,7 +233,7 @@ export async function runAgent(ctx: ProjectContext, agent: AgentDef, run: AgentR
   });
   if (session) touchSession(root, session);
 
-  if (run.feature) {
+  if (run.feature && !run.question) {
     if (result.problem) updateFeature(root, run.feature, (s) => void (s.agents[agent.role] = { status: 'failed', at: nowIso(), note: result.problem! }));
     else result.notes = recordAgentEnd(ctx, run.feature, agent.role, handoffLine(text));
   }

@@ -1,10 +1,14 @@
 // What each feature cost: which feature a session's spend belongs to, and a project's spend summed by feature.
 import { projectLedger, type LedgerEntry } from './budget.js';
+import { eventStore } from './events.js';
 import { hasFeature, loadFeature } from './features.js';
 import { doneTimes, featureState, shippedFeatures } from './m2-dashboard.js';
+import { isUiBuilder } from './pipelines.js';
 import { activeFeature } from './project.js';
 import { listReleases, loadRelease } from './releases.js';
 import { listSessions, loadSession, worktreeFor } from './sessions.js';
+import type { Project } from './types.js';
+import { asString } from './util/coerce.js';
 
 /**
  * The feature a session works on now: the one its worktree or its session is for, else the project's active
@@ -35,6 +39,15 @@ export interface FeatureSpend {
 export interface ProjectFeatureSpend {
   features: Map<string, FeatureSpend>;
   unlinked_usd: number;
+}
+
+/** What the design critic spent on an item once its UI was being built: the look at the built pages. Null before that. */
+export function builtPagesSpend(home: string, company: string, project: Project, slug: string): { usd: number; input_tokens: number; output_tokens: number } | null {
+  const since = hasFeature(project.root, slug) ? (loadFeature(project.root, slug).restarted_at ?? '') : '';
+  const start = eventStore(project.root).list().find((e) => e.type === 'handoff' && e.feature === slug && e.at >= since && isUiBuilder(project, asString(e.data?.to)))?.at;
+  if (!start) return null;
+  const s = spendByFeature(home, company, project.id, (e) => e.agent === 'design-critic' && e.at >= start).features.get(slug);
+  return { usd: s?.usd ?? 0, input_tokens: s?.input_tokens ?? 0, output_tokens: s?.output_tokens ?? 0 };
 }
 
 /** Sums a project's ledger by feature. `only` picks the entries that count (default: all). */

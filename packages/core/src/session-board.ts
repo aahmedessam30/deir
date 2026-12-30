@@ -146,7 +146,7 @@ export interface BoardOptions {
 }
 
 /** Files Deir itself puts in a worktree (the rendered agents, hooks and skills, its AGENTS.md section). */
-const DEIR_MADE = (p: string) => /^(\.claude|\.agents|\.codex)\//.test(p) || p === 'AGENTS.md';
+export const isDeirMade = (p: string): boolean => /^(\.claude|\.agents|\.codex)\//.test(p) || p === 'AGENTS.md';
 
 /**
  * What git would keep a worktree for: the human's own changes (anything but Deir's rendered files), or
@@ -164,7 +164,7 @@ export function worktreeChanges(dir: string): { yours: string[]; deirs: string[]
   for (const line of out.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const p = line.slice(3).replace(/^"|"$/g, '').split(' -> ').pop()!;
-    (DEIR_MADE(p) ? deirs : yours).push(p);
+    (isDeirMade(p) ? deirs : yours).push(p);
   }
   return { yours, deirs };
 }

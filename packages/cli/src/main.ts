@@ -55,6 +55,8 @@ Work (called by agents and hooks)
   deir feature resume [--feature <slug>]               go on after a pause (humans only)
   deir feature kind [<slug>] feature|fix|docs|design   change the kind before the build starts; the item starts again
                                     on the new kind's lane (humans only)
+  deir feature base [<slug>] [--set <branch>] [--json]   where the item's change starts, the git diff to review and the new files;
+                                    --set names the branch it was made from, when Deir cannot tell
   deir handoff --feature <slug> --from <agent> --to <agent> [--files a,b] [--note text] [--status done|blocked|failed]
   deir gate [--feature <slug>]      Definition of Done of the item's lane (exit 1 when it fails)
   deir gate --design [--feature <slug>]   only the design work (design.md, mockups, the critic's verdict); records nothing
@@ -92,7 +94,7 @@ Work (called by agents and hooks)
   deir agent edit <role> [--tool <id>] [--model <id>|latest] [--effort <level>|default] | --default
                                     the AI tool, model and effort of any agent (built-in or custom)
                                     humans at a terminal only
-  deir agent run <agent> [--feature <slug>] [--timeout <min>] ("<task>" | --file <task.md> | stdin)
+  deir agent run <agent> [--feature <slug>] [--timeout <min>] [--question] ("<task>" | --file <task.md> | stdin)
                                     one task for an agent that runs on Codex; prints its answer
   deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
   deir guard set [--local] [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]

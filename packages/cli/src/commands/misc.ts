@@ -1,7 +1,7 @@
 // deir budget, deir githooks install, deir githook <name> (run by git), deir office.
 import { askNameOnce } from './prefs.js';
 import {
-  budgetProblems, budgetReport, checkBudget, companyExists, deirHome, describeBudget, ensureLocalCert, featureLimit, findAgent, findProjectEntry, hasFeature, installGitHooks, loadCompany, portInUse,
+  budgetProblems, budgetReport, builtPagesSpend, checkBudget, companyExists, deirHome, describeBudget, ensureLocalCert, featureLimit, findAgent, findProjectEntry, hasFeature, installGitHooks, loadCompany, portInUse,
   loadContext, orgOf, parseBudgetPolicy, privacyCheck, privacyLines, prePushCheck, preMergeCommitCheck, projectBudget, repriceOldSpend, RepriceError, scopesOfProject, setCompanyBudget, setFeatureBudget, setProjectBudget, spendByFeature, tryLoadContext, workingFeature,
   type BudgetPolicy, type FeatureSpend, type ProjectContext, type ScopeStatus,
 } from '@deir/core';
@@ -45,12 +45,14 @@ function featureReport(ctx: ProjectContext, slug: string, json: boolean): number
   const { root } = ctx.project;
   if (!hasFeature(root, slug)) throw new UsageError(`no feature "${slug}"`);
   const spend = spendByFeature(ctx.home, ctx.company.id, ctx.project.id).features.get(slug);
+  const pages = builtPagesSpend(ctx.home, ctx.company.id, ctx.project, slug);
   if (json) {
-    outJson({ feature: slug, usd: 0, input_tokens: 0, output_tokens: 0, agents: [], days: [], ...spend, limit_usd: featureLimit(root, slug)?.limitUsd ?? null });
+    outJson({ feature: slug, usd: 0, input_tokens: 0, output_tokens: 0, agents: [], days: [], ...spend, limit_usd: featureLimit(root, slug)?.limitUsd ?? null, built_pages: pages });
     return 0;
   }
   out(featureLine(root, slug, spend));
   for (const a of spend?.agents ?? []) out(`  ${findAgent(ctx.company, a.agent)?.name ?? a.agent}: $${a.usd.toFixed(2)}`);
+  if (pages) out(`  built pages against the design (the critic, after the build started): $${pages.usd.toFixed(4)}, ${pages.input_tokens} tokens in, ${pages.output_tokens} out`);
   for (const d of spend?.days ?? []) out(`  ${d.day}: $${d.usd.toFixed(2)}`);
   return 0;
 }

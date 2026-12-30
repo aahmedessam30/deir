@@ -9,8 +9,9 @@ import { deirHome, projectPaths } from './paths.js';
 import { ensureDir, nowIso, readJson, slugify, writeText } from './util/fs.js';
 import { asArray, asNumber, asRecord, asString, asStringList, isRecord, optString } from './util/coerce.js';
 import { eventStore } from './events.js';
+import { ignorePictures } from './pictures.js';
 import { setActiveFeature } from './project.js';
-import type { AcVerdict, AgentProgress, FeatureOrigin, FeatureStatus, GateState, Layer, RunState, WorkKind } from './types.js';
+import type { AcVerdict, AgentProgress, FeatureOrigin, FeatureStatus, GateState, ItemBase, Layer, RunState, WorkKind } from './types.js';
 import { FEATURE_ORIGINS, LAYERS, WORK_KINDS } from './types.js';
 
 const GATE_STATES: readonly GateState[] = ['pending', 'approved', 'rejected', 'pass', 'fail'];
@@ -60,6 +61,30 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if ((FEATURE_ORIGINS as readonly string[]).includes(origin)) s.origin = origin as FeatureOrigin;
   const restarted = optString(r.restarted_at);
   if (restarted) s.restarted_at = restarted;
+  const rules = asNumber(r.rules);
+  if (rules > 0) s.rules = rules;
+  if (r.found === true) s.found = true;
+  if (isRecord(r.pictures)) {
+    const [built, seen] = [asRecord(r.pictures.built), asRecord(r.pictures.seen)];
+    const ui = optString(built.ui);
+    s.pictures = {
+      ...(built.at ? { built: { at: asString(built.at), shown: asString(built.shown), ...(ui ? { ui } : {}) } } : {}),
+      ...(seen.shown ? { seen: { shown: asString(seen.shown), looks: asNumber(seen.looks), text: asString(seen.text) } } : {}),
+    };
+  }
+  const b = asRecord(r.base);
+  if (/^[0-9a-f]{40,64}$/.test(asString(b.commit))) {
+    const branch = optString(b.branch);
+    const how = asString(b.how) as ItemBase['how'];
+    s.base = { ...(branch ? { branch } : {}), commit: asString(b.commit), head: asString(b.head), how: ['session', 'log', 'project', 'set'].includes(how) ? how : 'log', at: asString(b.at) };
+  }
+  const reviewed = Object.entries(asRecord(r.reviewed)).filter((e): e is [string, string] => typeof e[1] === 'string');
+  if (reviewed.length) s.reviewed = Object.fromEntries(reviewed);
+  const refused = Object.entries(asRecord(r.refused)).map(([role, v]) => {
+    const x = asRecord(v);
+    return [role, { why: x.why === 'empty' ? ('empty' as const) : ('unknown' as const), times: asNumber(x.times), attempt: asString(x.attempt), at: asString(x.at) }] as const;
+  });
+  if (refused.length) s.refused = Object.fromEntries(refused);
   const setBy = optString(r.kind_set_by);
   if (setBy) s.kind_set_by = setBy;
   if (r.full_review === true) s.full_review = true;
@@ -195,6 +220,9 @@ export function setFeatureBudget(root: string, slug: string, maxUsd: number | un
   });
 }
 
+/** The checks a new item starts with. 1: a fix is reproduced first, and the built pages are pictured. An item from before has none of them. */
+export const ITEM_RULES = 1;
+
 /** Options for a new feature. */
 export interface NewFeature {
   title: string;
@@ -217,6 +245,7 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
   if (!slug) throw new Error('the feature needs a title with Latin letters or digits, or a --slug');
   const dir = projectPaths(root).feature(slug);
   if (hasFeature(root, slug)) throw new Error(`feature "${slug}" already exists`);
+  const found = fs.existsSync(dir) && fs.readdirSync(dir).some((f) => f === 'pictures.json' || (f.endsWith('.md') && f !== 'brief.md'));
   ensureDir(path.join(dir, 'evidence'));
   writeText(path.join(dir, 'evidence', '.gitkeep'), '');
   writeText(
@@ -238,10 +267,13 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
     gates: {},
     agents: {},
     full_review: true,
+    rules: ITEM_RULES,
+    ...(found ? { found } : {}),
     ...(opts.origin ? { origin: opts.origin } : {}),
     ...(opts.kind_set_by ? { kind_set_by: opts.kind_set_by } : {}),
   };
   saveFeature(root, status);
+  ignorePictures(root);
   setActiveFeature(root, slug);
   eventStore(root).append({ type: 'feature.created', feature: slug, actor: opts.actor ?? 'chief-of-staff', data: { title: opts.title, kind: status.kind, lane: opts.lane, size: status.size, ...(opts.origin ? { origin: opts.origin } : {}) } });
   return status;

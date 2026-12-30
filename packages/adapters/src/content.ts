@@ -93,13 +93,14 @@ export function agentInstructions(agent: AgentDef, ctx: RenderContext, end?: str
 }
 
 /** What an agent is told when Deir starts it on another tool, for one task: its instructions, how it runs there, the task. */
-export function runPrompt(agent: AgentDef, ctx: RenderContext, run: { task: string; tool: string; cwd: string; feature?: string; featureDir?: string }): string {
+export function runPrompt(agent: AgentDef, ctx: RenderContext, run: { task: string; tool: string; cwd: string; feature?: string; featureDir?: string; base?: string[]; question?: boolean }): string {
   const own = ctx.project.heavy;
   const next = nextAgents(agent, ctx)[0]?.slug ?? 'horus';
   const how = [
     '## How you run here',
     `Deir started you on ${run.tool} for one task, in ${run.cwd}. Nobody can answer a question while you work: when something you need is missing, stop and ask it in your answer.`,
-    run.feature ? `You work on the feature "${run.feature}". Its files are in ${run.featureDir}; that folder and the one you run in are the only ones you may write.` : 'No feature is open. The folder you run in is the only one you may write.',
+    run.feature ? `You work on the feature "${run.feature}". Its files are in ${run.featureDir}; ${run.question ? 'This is a question: answer it, write no file and give no verdict.' : 'that folder and the one you run in are the only ones you may write.'}` : 'No feature is open. The folder you run in is the only one you may write.',
+    ...(run.base ? ['What `deir feature base` prints for you:', ...run.base] : []),
     '- You run in a sandbox with no network. Do not look for a way around it: a step it refuses is a step for somebody else.',
     '- You cannot commit. Leave your changes in the files; the chief of staff reads and commits them.',
     '- You cannot run `deir`. Where your instructions tell you to, write the exact command in your answer under "For the chief of staff" instead.',
@@ -110,7 +111,7 @@ export function runPrompt(agent: AgentDef, ctx: RenderContext, run: { task: stri
   ].join('\n');
   const end = [
     '## Your answer',
-    `Say what you did, the files you changed, and what is left.${run.feature ? ` End with one line, which Deir records:\n\`HANDOFF: to=${next} files=${agent.writes.join(',') || '<files>'} status=done note=<one line>\`\nUse status=blocked or status=failed when that is the case.` : ''}`,
+    `Say what you did, the files you changed, and what is left.${run.feature && !run.question ? ` End with one line, which Deir records:\n\`HANDOFF: to=${next} files=${agent.writes.join(',') || '<files>'} status=done note=<one line>\`\nUse status=blocked or status=failed when that is the case.` : ''}`,
   ].join('\n');
   return `${agentInstructions(agent, ctx, [how, end])}\n\n## Your task\n${run.task}\n`;
 }
@@ -160,7 +161,7 @@ Never run "approval decide", never write the state database (deir.db) or capabil
 
 function stepLine(ctx: RenderContext, s: ReturnType<typeof applicableSteps>[number]): string {
   const who = s.check ? 'deir checks the Definition of Done' : s.role === 'human' ? 'the human merges' : stepAgents(s, ctx.project, ctx.company).map((a) => `${a.name} (${a.slug})`).join(' + ');
-  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_by === 'reach' ? ' (a new page or product, or a change whose reach is page or shared)' : s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
+  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_by === 'reach' ? ' (a new page or product, or a change whose reach is page or shared)' : s.gate_by === 'reproduced' ? ' (a large item, or a bug that was not reproduced)' : s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
   return `   - ${s.id}: ${who}${s.writes.length ? `, writes ${s.writes.join(', ')}` : ''}${gate}${s.note ? `. ${s.note}` : ''}`;
 }
 
@@ -240,6 +241,10 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
 - The design holds only the build of the UI. In the full lane, hand off to the designer and the architect together once
   G1 is approved: the plan does not wait for the design, the critic or GD. The backend builder starts on the API and the
   data once the plan is done (G2 approved where the lane asks for it); its writes to UI files are refused until the design is ready.
+- After the build, before the code review, QA pictures the built pages. For a new page, or a reach of page or shared, the
+  critic compares them with the design: two looks at most, then ask the human. A local change has no critic: send the human
+  the pictures before and after that \`${d} run next\` names; it also says who goes next. When it says NOT REVIEWED, tell the human so.
+- Item pictures never go in git. When they are not on this computer, the written verdicts stand: do not redo the design.
 - deir refuses a handoff to a UI builder until the design is done and, where GD applies, approved. An item with no UI: create it with \`--affects\` naming its layers.
 
 `
@@ -266,6 +271,8 @@ TASK
   \`Deir-Feature: <slug>\` trailer, and run what it lists under "For the chief of staff" when you agree with it.
 - When the command says the tool is not installed or not signed in, a budget is used up, or the run failed, tell the human that in one
   line. Never do that agent's work yourself or give it to another agent unless the human says so.
+- A question that is no step of the work: add \`--question\`. It writes nothing and counts as no review. A review with nothing to
+  review does not start: do what the message says.
 
 `
     : '';
@@ -342,7 +349,7 @@ ${
       ? "- Builders follow the repo's branch, commit and PR rules (above). They end each commit message with the trailer\n  `Deir-Feature: <slug>`. They never push to a protected branch or merge."
       : '- Builders work on the branch deir/<slug> (`git switch -c deir/<slug>`) and end each commit message with the trailer\n  `Deir-Feature: <slug>`. They never push to main or merge.'
   }
-- Code review, QA and security can run in parallel after the build. Their heavy steps (full suite, build, Docker)
+- Code review, QA and security can run in parallel after the build (with UI: once the built pages are checked). Their heavy steps (full suite, build, Docker)
   run one session at a time: \`${d} heavy run -- <command>\`.
 - Acceptance criteria are numbered: spec.md (plan.md in the fix lane) lists each one as \`- AC-1: <text>\`, from AC-1
   with no gaps. The full lane requires them, also for an item already in progress: with none, no builder can
@@ -359,7 +366,10 @@ ${
      while a test file QA wrote changed with no recorded reason (\`${d} run edit --file <path> --reason "..."\`).
   3. Review by criterion: the code reviewer and QA each write \`- AC-1: PASS\` or \`- AC-1: FAIL: <reason>\` per criterion.
   4. A FAIL goes straight back to the builders with its reason. After 3 failed rounds the runner stops: tell the human in
-     one line and wait; only they resume it (\`deir run resume\`). \`${d} run status --feature <slug>\` shows every criterion.
+     one line and wait; only they resume it (\`deir run resume\`). After a fix, the reviewers read only what changed. \`${d} run status --feature <slug>\` shows every criterion.
+- A fix starts with the architect, who runs the bug and writes \`Reproduced: yes\` or \`Reproduced: no\` in plan.md. After a
+  \`no\`, stop: tell the human first that the bug was not reproduced, then what was tried, and request G2. Only their approval
+  lets the work go on. With \`No test: <reason>\` in plan.md there is no failing test to wait for: go on to the builders.
 - \`${d} gate --feature <slug>\` checks the Definition of Done of the item's lane. Send every missing item back to its owner.
 - When it passes, tell the human the item is ready to merge. The human merges and pushes; the local git hooks
   (pre-push, pre-merge-commit) check the Definition of Done again, with any git host.

@@ -30,6 +30,31 @@ Every notable change to Deir is recorded here. The format follows
 - **A full security review for money, sign-in and permissions.** When a change touches one of them, `deir gate` asks for a
   full review of that change, however small it is. Only a person can let one through, with a reason that is kept
   (`deir feature skip-review`). Items opened before the update are not affected.
+- **The built page against the design.** After the build of an item with UI, QA pictures the built pages on desktop and
+  phone. For a new page, or a change that reaches a whole page or shared parts, the design critic compares them with the
+  accepted design before the code review; two looks at most, then you decide about the pictures you are shown. A local change has
+  no critic: you get the pictures before and after. With no pictures the work goes on, and you are told the page was not reviewed.
+  `deir budget --feature` shows what the comparison cost. Items already open keep the checks they started with.
+- **Item pictures stay out of git.** Mockups, pictures, videos and traces of work items are ignored in every project, and
+  the pre-commit check refuses new ones; `pictures.json` keeps their names and dates. A computer without them relies on the
+  written verdicts. Pictures already in git are named, never removed.
+- **No password in the evidence.** `deir evidence add` refuses a command or a result with a password in it, and `deir gate` names the
+  lines of qa.md and the evidence files that show one.
+- **A fix starts with the bug seen to happen.** The architect runs the bug, changes no code, and writes the steps and
+  `Reproduced: yes` or `Reproduced: no` in plan.md; then QA writes the test that fails because of it, then the builder fixes.
+  A bug that could not be reproduced stops there, and only your approval (G2, on a small fix too) lets it go on; one you gave before the plan said so does not count. A fix with
+  no sensible test says why in plan.md (`No test: <reason>`). Fixes already open keep the checks they started with.
+- **Reviews of this item's change only.** Deir writes down the branch and the commit an item's work started from as soon
+  as it has a branch. `deir feature base` prints the `git diff` to read, with files not committed yet and new files, and
+  the code reviewer, the security reviewer and QA use it instead of a fixed `git diff main...HEAD`. When Deir cannot
+  tell where an older item started, it asks; `--set <branch>` keeps the answer. An empty change is an error, not a pass.
+- **No PASS without a change to review.** Deir refuses a PASS of the code reviewer, the security reviewer or QA when nothing
+  changed or it does not know where the work started, at the handoff and in the Definition of Done, on Claude Code and on
+  Codex. It says why and how to go on (`deir feature base <slug> --set <branch or commit>`, then the review again). A FAIL still
+  counts; a refused PASS is no review round; refused twice for the same reason, it stops and asks you. An accepted PASS stands
+  after the merge, and older items that passed their gate keep it.
+- **`deir agent run --question`.** An ordinary question to an agent on Codex: it writes nothing and counts as no review. A review
+  with nothing to review no longer starts there, so it costs nothing.
 - **The Work page.** One list of every work item across your organizations and projects, of every kind: features,
   fixes, docs changes and designs. It shows what waits for you, what is being built (its step, who works on it, its
   criteria passed so far, what it waits for, its cost) and what is done, with a kind choice that counts each kind, an

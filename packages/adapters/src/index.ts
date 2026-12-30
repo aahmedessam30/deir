@@ -10,7 +10,7 @@ import type { Adapter, FileWrite, RenderContext } from './types.js';
 export * from './types.js';
 export * from './apply.js';
 export * from './content.js';
-export { claudeCodeAdapter, CLAUDE_HOOK_EVENTS } from './claude-code.js';
+export { agentFile, claudeCodeAdapter, CLAUDE_HOOK_EVENTS } from './claude-code.js';
 export { codexAdapter, genericAdapter } from './agents-md.js';
 
 /** Every adapter, by runtime id. */

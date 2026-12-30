@@ -503,7 +503,7 @@ export function installStatus(project: Project, company: Company, home: string):
 }
 
 /** True when a folder named `name` under the checkout holds a templated skill (SKILL.blade.php and the like). */
-function hasTemplate(checkout: string, name: string): boolean {
+export function hasTemplate(checkout: string, name: string): boolean {
   const walk = (dir: string, depth: number): boolean => {
     if (depth > 8) return false;
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

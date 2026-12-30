@@ -9,6 +9,7 @@ import {
   type InstallItem, type InstallResult, type MissingReason, type ProjectContext,
 } from '@deir/core';
 import { isAgentSession, out, outJson, parse, UsageError } from '../args.js';
+import { compareLines, compareProject } from '../skills-compare.js';
 import { skillsDiscoveryCommand } from './skills-discovery.js';
 
 /** The projects a command works on: the one around the cwd (or --repo), or with --all every cloned one. */
@@ -133,6 +134,13 @@ export async function skillsCommand(argv: string[]): Promise<number> {
       );
     }
     return rows.some((r) => r.check.changed.length || r.check.missing.length) ? 1 : 0;
+  }
+  if (sub === 'compare') {
+    const a = parse(rest, { all: { type: 'boolean' }, repo: { type: 'string' }, json: { type: 'boolean' } });
+    const all = targets(a).map(compareProject);
+    if (a.bool('json')) outJson(all);
+    else out(...compareLines(all));
+    return 0;
   }
   if (sub === 'decline') {
     const a = parse(rest, { undo: { type: 'boolean' }, repo: { type: 'string' } });

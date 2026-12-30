@@ -30,12 +30,14 @@ function matchLines(text: string, re: RegExp): number[] {
   return [...lines];
 }
 
-/** Scan a skill folder (or a single SKILL.md). */
-export function scanSkill(target: string): SkillScan {
+/** Scan a skill folder (or a single SKILL.md), without the files and folders left out of the installed copy. */
+export function scanSkill(target: string, omit: string[] = []): SkillScan {
   if (!fs.existsSync(target)) return { status: 'not-scanned', findings: [] };
   const isDir = fs.statSync(target).isDirectory();
   const root = isDir ? target : path.dirname(target);
-  const files = isDir ? listFilesRecursive(target) : [path.basename(target)];
+  const out = omit.map((o) => o.replace(/\/+$/, ''));
+  const left = (rel: string) => out.some((o) => rel === o || rel.replace(/\\/g, '/').startsWith(`${o}/`));
+  const files = isDir ? listFilesRecursive(target).filter((rel) => !left(rel)) : [path.basename(target)];
   const findings: string[] = [];
   let scripts = 0;
   for (const rel of files) {

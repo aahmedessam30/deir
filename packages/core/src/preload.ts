@@ -6,10 +6,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { memberId, readLock, resolveAll, type ResolvedCapability } from './capabilities.js';
-import { templateDir } from './company.js';
+import { orgOf, templateDir } from './company.js';
 import type { ProjectContext } from './project.js';
 import { conventionsFor, firstSentence, frontMatter, readRepoSkills, repoSkillsFor, unplacedSkills, type RepoScan, type RepoSkill } from './repo-skills.js';
 import { chosenSkills, skillSource } from './skill-choices.js';
+import { heldSkills, readInstallProblems, type InstallProblem } from './skill-problems.js';
 import { loadSkillOrder, rankInArea, type SkillOrder } from './skill-order.js';
 import { askedFor, readInstalled, wantedNames, type InstallRecord } from './skills-install.js';
 import { readText } from './util/fs.js';
@@ -27,6 +28,8 @@ export interface PreloadSource {
   repo?: RepoScan;
   /** Installed records, with only the skill folders still on disk that an agent may use (installedForAgents). */
   installed?: InstallRecord[];
+  /** What the last installs left out: never named as something that will load. */
+  problems?: Record<string, InstallProblem>;
 }
 
 /** One skill an agent loads from the start or has on call. */
@@ -79,6 +82,7 @@ export function preloadSource(ctx: ProjectContext, repo: RepoScan = readRepoSkil
     lock: readLock(root),
     repo,
     installed: installedForAgents(root),
+    problems: readInstallProblems(ctx.home, orgOf(ctx.company), ctx.project.id),
   };
 }
 
@@ -120,7 +124,9 @@ function catalogEntries(cap: string, src: PreloadSource, pending: boolean): { al
       for (const s of askedFor(m.skill, rec?.skills ?? [], r.chosen?.includes(memberId(m)))) all.push({ ...base, name: s.name, ref: s.commit ?? (rec?.commit || m.ref), ready: true });
     }
     if (pending && !m.path) {
+      const held = heldSkills({ id: memberId(m), ...(m.ref && m.ref !== 'to-pin' ? { ref: m.ref } : {}) }, src.problems ?? {});
       for (const name of wantedNames(m.skill)) {
+        if (held.some((h) => h.name === name)) continue;
         const folder = rec?.skills.find((s) => s.asked === name)?.name ?? name;
         if (!all.some((e) => e.name === folder)) all.push({ ...base, name, ...(m.ref && m.ref !== 'to-pin' ? { ref: m.ref } : {}), ready: false });
       }
@@ -248,7 +254,7 @@ function whenToRead(e: PreloadEntry, src: PreloadSource, order: SkillOrder): str
   const known = order.when[e.name];
   if (known) return known;
   const file = src.installed?.flatMap((r) => r.skills).find((s) => s.name === e.name)?.path;
-  return file ? firstSentence(frontMatter(readText(path.join(src.project.root, ...file.split('/'), 'SKILL.md'))).description ?? '') : '';
+  return file ? firstSentence(frontMatter(readText(path.resolve(src.project.root, file, 'SKILL.md'))).description ?? '') : '';
 }
 
 /** The skills an agent starts with (see agentSkills). */

@@ -19,6 +19,17 @@ const RISKS: { why: string; re: RegExp }[] = [
 
 const SCRIPT_EXT = new Set(['.sh', '.ps1', '.bat', '.cmd', '.py', '.js', '.mjs', '.ts']);
 
+/** The lines a pattern matches on, counted from 1. */
+function matchLines(text: string, re: RegExp): number[] {
+  const lines = new Set<number>();
+  for (const m of text.matchAll(new RegExp(re.source, `${re.flags}g`))) {
+    // A pattern may begin with the line break before its words.
+    const at = m.index + (/^\s*/.exec(m[0])?.[0].length ?? 0);
+    lines.add(text.slice(0, at).split('\n').length);
+  }
+  return [...lines];
+}
+
 /** Scan a skill folder (or a single SKILL.md). */
 export function scanSkill(target: string): SkillScan {
   if (!fs.existsSync(target)) return { status: 'not-scanned', findings: [] };
@@ -30,7 +41,12 @@ export function scanSkill(target: string): SkillScan {
   for (const rel of files) {
     if (SCRIPT_EXT.has(path.extname(rel).toLowerCase())) scripts += 1;
     const text = readText(path.join(root, rel));
-    for (const r of RISKS) if (r.re.test(text)) findings.push(`${rel}: ${r.why}`);
+    for (const r of RISKS) {
+      const lines = matchLines(text, r.re);
+      if (!lines.length) continue;
+      const more = lines.length - 1;
+      findings.push(`${rel}:${lines[0]}: ${r.why}${more ? ` (and ${more} more line${more > 1 ? 's' : ''})` : ''}`);
+    }
   }
   const flagged = findings.length > 0;
   if (scripts) findings.push(`info: ships ${scripts} script file(s); read them before approving`);

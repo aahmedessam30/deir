@@ -158,8 +158,19 @@ describe('installing skills in place', () => {
     assert.equal(allowed.status, 'done');
     assert.ok(fs.existsSync(path.join(root, '.claude', 'skills', name, 'SKILL.md')));
     c = await card(app);
-    assert.equal(c.install.items.find((i) => i.id === item.id)?.problem, null);
+    assert.notEqual(c.install.items.find((i) => i.id === item.id)?.problem?.kind, 'flagged');
     extra.clear();
+  });
+
+  it('a skill the person does not want leaves the list, and comes back when they take it back', async () => {
+    const item = (await card(app)).install.items.find((i) => i.status === 'new' && i.names.length === 1)!;
+    const decline = (body: unknown) => app.request(`${local}/api/projects/willow-studio/skills/decline?org=northwind`, { method: 'POST', headers: json, body: JSON.stringify(body) });
+    assert.equal((await decline({ names: item.names })).status, 400);
+    assert.equal((await decline({ names: ['no-such-skill'], declined: true })).status, 400);
+    assert.equal((await decline({ names: item.names, declined: true })).status, 200);
+    assert.ok(!(await card(app)).install.items.some((i) => i.id === item.id));
+    assert.equal((await decline({ names: item.names, declined: false })).status, 200);
+    assert.ok((await card(app)).install.items.some((i) => i.id === item.id));
   });
 });
 

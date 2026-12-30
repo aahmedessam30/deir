@@ -9,7 +9,7 @@ import {
   abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, canDecideOn, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
   installPlan, installSkills, installStatus, listApprovals, missingStackTools, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan, preloadSource,
   readGitExclude, readInstalled, readLock, readProposals, readRepoSkills, readSkillsPr, rejectProposal, removeSource, resolveAll, resolveCapability, setOptionalCapability,
-  startBranchInstall, installProblem, readInstallProblems, updateInstallProblems, type InstallProblem, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type Principal,
+  startBranchInstall, installProblem, readInstallProblems, setSkillDeclined, type InstallProblem, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type Principal,
 } from '@deir/core';
 import { allContexts, canCtx, needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -226,6 +226,17 @@ export class SkillsController {
     return this.setOptional(user, req, org || null, project, cap, body);
   }
 
+  @Post(`${ORG}/skills/decline`)
+  @HttpCode(200)
+  orgDecline(@User() user: Principal, @Req() req: DeirRequest, @Param('org') org: string, @Param('project') project: string, @Body() body: unknown): unknown {
+    return this.decline(user, req, org, project, body);
+  }
+  @Post(`${ONE}/skills/decline`)
+  @HttpCode(200)
+  oneDecline(@User() user: Principal, @Req() req: DeirRequest, @Query('org') org: string | undefined, @Param('project') project: string, @Body() body: unknown): unknown {
+    return this.decline(user, req, org || null, project, body);
+  }
+
   @Post(`${ORG}/skills/install`)
   @HttpCode(202)
   orgInstall(@User() user: Principal, @Req() req: DeirRequest, @Param('org') org: string, @Param('project') project: string, @Body() body: unknown): unknown {
@@ -349,7 +360,7 @@ export class SkillsController {
           ref: i.ref ? i.ref.slice(0, 7) : null,
           status: inPr ? ('in-pr' as const) : i.status,
           // Why it did not install the last time (the scan stopped it, or its package makes it).
-          problem: i.status === 'installed' || inPr ? null : (problems[i.id] ?? null),
+          problem: inPr ? null : (problems[i.id] ?? null),
           agents: enabled
             .filter((a) => a.capabilities.some((c) => i.capabilities.includes(c)))
             .map((a) => ({ role: a.role, name: a.name, department: roles.get(a.role)?.department ?? '', department_index: roles.get(a.role)?.index ?? 0, department_colour: roles.get(a.role)?.colour })),
@@ -423,7 +434,6 @@ export class SkillsController {
 
   private async runInstall(job: InstallJob, ctx: ReturnType<typeof projectContext>, org: string | null, project: string, label: (id: string) => string, allow: string[]): Promise<void> {
     const opts = { ...(this.options.skillsFetch ? { fetch: this.options.skillsFetch } : {}), ...(allow.length ? { allowFlagged: allow } : {}) };
-    const seen: Record<string, InstallProblem | null> = {};
     let work: BranchWork | null = null;
     try {
       if (job.mode === 'branch') {
@@ -439,7 +449,6 @@ export class SkillsController {
           job.installed.push(...r.installed.map((s) => s.name));
           const why = installProblem(r);
           if (why) job.problems.push({ id, ...why });
-          seen[id] = why;
         }
         job.done++;
       }
@@ -464,8 +473,6 @@ export class SkillsController {
       job.message = messageOf(e);
       if (work) abandonBranchInstall(work);
     }
-    // Why each skill did not install stays on the card until it installs.
-    updateInstallProblems(this.home, org, project, seen);
     this.options.onProjectChanged?.(ctx.project.root);
   }
 
@@ -474,6 +481,23 @@ export class SkillsController {
     const job = this.jobs.get(id);
     if (!job || job.key !== projectLabel(org, project)) throw new HttpError(404, 'no such install');
     return { job: this.jobView(job) };
+  }
+
+  // "I don't want it": remembered for the project, and taken back the same way.
+  private decline(user: Principal, req: DeirRequest, org: string | null, project: string, raw: unknown): unknown {
+    needProject(user, 'swap_capability', org, project);
+    if (req.phone) throw new HttpError(403, 'not allowed from a phone: refuse skills at the computer');
+    const body = asRecord(raw);
+    const names = asArray(body.names).map((n) => asString(n)).filter(Boolean);
+    if (!names.length || typeof body.declined !== 'boolean') throw new HttpError(400, 'names and declined (true or false) are required');
+    const ctx = projectContext(this.home, org, project, this.options.mode === 'server');
+    try {
+      setSkillDeclined(ctx, names, body.declined);
+    } catch (e) {
+      throw new HttpError(400, messageOf(e));
+    }
+    this.options.onProjectChanged?.(ctx.project.root);
+    return { ok: true, declined: ctx.project.skills_declined ?? [] };
   }
 
   private setOptional(user: Principal, req: DeirRequest, org: string | null, project: string, cap: string, raw: unknown): unknown {

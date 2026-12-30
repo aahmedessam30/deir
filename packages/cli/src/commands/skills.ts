@@ -5,8 +5,8 @@
 // through the usual "skill" approval and scan.
 import path from 'node:path';
 import {
-  allProjectRoots, deirHome, installedSkillPaths, installPlan, readGitExclude, updateGitExclude, repoCoveredCapabilities, installSkills, listCompanies, loadContext, readInstalled, verifyInstalled,
-  type InstallItem, type InstallResult, type ProjectContext,
+  agentSkills, allProjectRoots, deirHome, enabledAgents, missingSkills, preloadSource, readRepoSkills, setSkillDeclined, unplacedSkills, installedSkillPaths, installPlan, readGitExclude, updateGitExclude, repoCoveredCapabilities, installSkills, listCompanies, loadContext, readInstalled, verifyInstalled,
+  type InstallItem, type InstallResult, type MissingReason, type ProjectContext,
 } from '@deir/core';
 import { isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 import { skillsDiscoveryCommand } from './skills-discovery.js';
@@ -44,6 +44,41 @@ function resultLines(results: InstallResult[]): string[] {
     if (r.conflicts.length) lines.push(`      kept your own folder, not overwritten: ${r.conflicts.map((c) => `.claude/skills/${c}`).join(', ')}`);
     if (r.message) lines.push(`      ${r.message}`);
   }
+  return lines;
+}
+
+const REASONS: Record<MissingReason, string> = {
+  scan: 'stopped by the scan',
+  template: "a template: its package makes it in the project",
+  closed: 'closed to agents (only a person can run it)',
+  declined: 'you said no ("deir skills decline --undo" takes it back)',
+  'not-in-source': 'not in the source',
+  'own-folder': 'the project has another folder of that name',
+  'by-hand': 'install it by hand',
+  failed: 'the download failed',
+  'not-installed': 'not installed yet',
+};
+
+/** What the agents miss and why, and what a person has to order or place. */
+function gapLines(ctx: ProjectContext): string[] {
+  const lines: string[] = [];
+  const all = missingSkills(ctx);
+  const missing = all.filter((m) => m.reason !== 'not-installed');
+  const waiting = all.filter((m) => m.reason === 'not-installed').map((m) => m.name);
+  if (waiting.length) lines.push(`  not installed yet (${waiting.length}): ${waiting.join(', ')}`);
+  if (missing.length) lines.push(`  not available to the agents (${missing.length}):`);
+  for (const m of missing) {
+    lines.push(`    ${m.name}  (${m.capabilities.join(', ')}; ${m.agents.join(', ') || 'no agent'}): ${REASONS[m.reason]}`);
+    for (const f of m.findings ?? []) lines.push(`        ${f}`);
+    if (m.message) lines.push(`        ${m.message}`);
+  }
+  const src = preloadSource(ctx);
+  for (const a of enabledAgents(ctx.company)) {
+    const { undecided } = agentSkills(a, src);
+    if (undecided.length) lines.push(`  equally important for ${a.name}, so none of them starts: ${undecided.join(', ')}. Name the ones to start in project.yaml, agent_skills: { ${a.role}: [...] }`);
+  }
+  const unplaced = unplacedSkills(readRepoSkills(ctx.project.root));
+  if (unplaced.length) lines.push(`  no area for: ${unplaced.join(', ')} (on call for the architect and the builders)`);
   return lines;
 }
 
@@ -87,16 +122,27 @@ export async function skillsCommand(argv: string[]): Promise<number> {
     const a = parse(rest, { all: { type: 'boolean' }, repo: { type: 'string' }, json: { type: 'boolean' } });
     const rows = targets(a).map((ctx) => ({ ctx, installed: readInstalled(ctx.project.root), check: verifyInstalled(ctx.project.root), plan: installPlan(ctx.project, ctx.company, ctx.home) }));
     if (a.bool('json')) {
-      outJson(rows.map((r) => ({ org: r.ctx.project.company, project: r.ctx.project.id, installed: r.installed, ...r.check, planned: r.plan.length })));
+      outJson(rows.map((r) => ({ org: r.ctx.project.company, project: r.ctx.project.id, installed: r.installed, ...r.check, planned: r.plan.length, missing_skills: missingSkills(r.ctx) })));
       return 0;
     }
     for (const r of rows) {
       const notYet = r.plan.filter((i) => i.kind === 'github' && !r.installed[i.id]).length;
       out(
         `${r.ctx.project.company ? `${r.ctx.project.company}/` : ''}${r.ctx.project.id}: ${r.check.total} skills installed${notYet ? `, ${notYet} sources not installed yet` : ''}${r.check.changed.length ? `; CHANGED since install: ${r.check.changed.join(', ')}` : ''}${r.check.missing.length ? `; missing: ${r.check.missing.join(', ')}` : ''}`,
+        ...gapLines(r.ctx),
       );
     }
     return rows.some((r) => r.check.changed.length || r.check.missing.length) ? 1 : 0;
+  }
+  if (sub === 'decline') {
+    const a = parse(rest, { undo: { type: 'boolean' }, repo: { type: 'string' } });
+    if (isAgentSession()) throw new UsageError('agents do not refuse skills: the human runs "deir skills decline" in their own terminal');
+    const names = a.positionals.flatMap((n) => n.split(',')).filter(Boolean);
+    if (!names.length) throw new UsageError('usage: deir skills decline <skill>... [--undo]');
+    const ctx = loadContext(a.str('repo') ? path.resolve(a.str('repo') ?? '.') : process.cwd());
+    setSkillDeclined(ctx, names, !a.bool('undo'));
+    out(a.bool('undo') ? `${names.join(', ')}: offered again in ${ctx.project.id}.` : `${names.join(', ')}: not offered or used in ${ctx.project.id} again.`, 'Run "deir sync" to write the agent files again.');
+    return 0;
   }
   return skillsDiscoveryCommand(sub, rest);
 }

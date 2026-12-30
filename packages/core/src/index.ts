@@ -56,6 +56,8 @@ export * from './m2-dashboard.js';
 export * from './m3-comms.js';
 export * from './m3-project-setup.js';
 export * from './skills-install.js';
+export * from './skill-problems.js';
+export * from './skills-missing.js';
 export * from './skills-install-branch.js';
 export * from './skills-discovery.js';
 export * from './repo-skills.js';

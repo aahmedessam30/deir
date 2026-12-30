@@ -9,9 +9,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { lockCapabilities, memberId, memberLocked, readLock, resolveAll, reviewInstalled } from './capabilities.js';
+import { orgOf } from './company.js';
 import { projectPaths } from './paths.js';
 import { skillSource } from './skill-choices.js';
 import { essentialSkills } from './skill-order.js';
+import { heldSkills, keepInstallProblems, readInstallProblems } from './skill-problems.js';
 import { scanSkill } from './skill-scan.js';
 import { asArray, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
 import { nowIso, readJson, readText, writeJson } from './util/fs.js';
@@ -48,6 +50,10 @@ export interface InstalledSkill {
   path: string;
   sha256: string;
   scan: SkillScan;
+  /** The name the catalog asks for it by, when its folder is called otherwise. */
+  asked?: string;
+  /** Its own version, when the scan stopped the newer one and this copy stayed. */
+  commit?: string;
 }
 
 /** What one install of one item left on disk. */
@@ -72,10 +78,14 @@ export interface InstallResult {
   installed: InstalledSkill[];
   /** Names asked for that the source does not have. */
   missing: string[];
+  /** The missing ones that are templates their package renders into the project. */
+  templates: string[];
   /** Skills not installed because the scan flagged them, with the findings. */
   flagged: { name: string; findings: string[] }[];
   /** Skills not installed because another skill of that name is already there. */
   conflicts: string[];
+  /** Up to date, and what is left out is known already: nothing was tried again. */
+  held?: true;
   message?: string;
 }
 
@@ -107,6 +117,8 @@ export function readInstalled(root: string): Record<string, InstallRecord> {
         name: asString(s.name),
         path: asString(s.path),
         sha256: asString(s.sha256),
+        ...(s.asked ? { asked: asString(s.asked) } : {}),
+        ...(s.commit ? { commit: asString(s.commit) } : {}),
         scan: { status: asRecord(s.scan).status === 'flagged' ? 'flagged' : asRecord(s.scan).status === 'clean' ? 'clean' : 'not-scanned', findings: asArray(asRecord(s.scan).findings).map((f) => asString(f)) },
       })),
       installed_at: asString(v.installed_at),
@@ -137,10 +149,16 @@ export function wantedNames(skill: string): string[] {
   return names.length ? names : [skill];
 }
 
-/** The skills of an install record an entry still asks for: older versions installed every skill of a source with no names. */
-export function askedFor<T extends { name: string }>(skill: string, have: T[]): T[] {
-  const named = wantedNames(skill).flatMap((n) => have.filter((s) => s.name === n));
-  return named.length || skillNames(skill).length ? named : have;
+/** The skills of an install record an entry asks for. With `all`, a person's entry with no names keeps every skill an older version installed for it. */
+export function askedFor<T extends { name: string; asked?: string }>(skill: string, have: T[], all = false): T[] {
+  const named = wantedNames(skill).flatMap((n) => have.filter((s) => s.name === n || s.asked === n));
+  return named.length || skillNames(skill).length || !all ? named : have;
+}
+
+/** The installed copy of a skill the catalog asks for by this name, when its files are there. */
+export function isInstalled(root: string, rec: InstallRecord | undefined, name: string): InstalledSkill | undefined {
+  const have = rec?.skills.find((s) => s.name === name || s.asked === name);
+  return have && fs.existsSync(path.join(root, ...have.path.split('/'), 'SKILL.md')) ? have : undefined;
 }
 
 /** Parse a GitHub source: https://github.com/<owner>/<repo>[/tree/<ref>/<path>]. */
@@ -167,6 +185,7 @@ export function installPlan(project: Project, company: Company, home: string): I
   const items = new Map<string, InstallItem>();
   const covered = new Set(repoCoveredCapabilities(project, company, home).map((c) => c.capability));
   const essential = essentialSkills(company.template);
+  const declined = new Set(project.skills_declined ?? []);
   const own = new Set(readRepoSkills(project.root).skills.filter((s) => s.kind === 'skill').map((s) => s.name));
   for (const r of resolveAll(project, company, home)) {
     if (covered.has(r.id) && skillSource(project, company, r.id) === 'repo') continue;
@@ -174,7 +193,7 @@ export function installPlan(project: Project, company: Company, home: string): I
       const id = memberId(m);
       const all = wantedNames(m.skill);
       const only = covered.has(r.id) && !r.chosen?.includes(id);
-      const names = all.filter((n) => !own.has(n) && (!only || essential.has(n)));
+      const names = all.filter((n) => !own.has(n) && !declined.has(n) && (!only || essential.has(n)));
       if (!names.length) continue;
       const have = items.get(id);
       if (have) {
@@ -322,9 +341,10 @@ export function installSkills(project: Project, company: Company, home: string, 
   const results: InstallResult[] = [];
   const skillsDir = path.join(project.root, '.claude', 'skills');
   const only = opts.only ? new Set(opts.only) : null;
+  const problems = readInstallProblems(home, orgOf(company), project.id);
   for (const item of installPlan(project, company, home)) {
     if (only && !only.has(item.id)) continue;
-    const res: InstallResult = { item, status: 'manual', installed: [], missing: [], flagged: [], conflicts: [] };
+    const res: InstallResult = { item, status: 'manual', installed: [], missing: [], templates: [], flagged: [], conflicts: [] };
     results.push(res);
     if (item.kind !== 'github' || !item.repoUrl) {
       res.message = item.note;
@@ -353,9 +373,13 @@ export function installSkills(project: Project, company: Company, home: string, 
         fs.renameSync(tmp, checkout);
         res.commit = commit;
       }
-      if (prev && prev.commit === res.commit && sameOmit(prev, item) && prev.skills.every((s) => fs.existsSync(path.join(project.root, s.path)) && hashPath(path.join(project.root, s.path)).sha256 === s.sha256)) {
+      const left = item.names.filter((n) => !isInstalled(project.root, prev, n));
+      const known = heldSkills(item, problems);
+      const settled = left.every((n) => known.some((h) => h.name === n) && !allow.has(n));
+      if (prev && settled && prev.commit === res.commit && sameOmit(prev, item) && prev.skills.every((s) => fs.existsSync(path.join(project.root, s.path)) && hashPath(path.join(project.root, s.path)).sha256 === s.sha256)) {
         res.status = 'up-to-date';
         res.installed = prev.skills;
+        if (left.length) res.held = true;
         continue;
       }
     } catch (e) {
@@ -368,24 +392,27 @@ export function installSkills(project: Project, company: Company, home: string, 
     const bare = !skillNames(item.skill).length;
     const known = item.names.some((n) => found.some((f) => f.folder === n || f.name === n));
     // A source with one skill under another name than the entry's: that one is meant.
-    const wanted = bare && !known && found.length === 1 ? found.map((f) => f.folder) : item.names;
+    const single = bare && !known && found.length === 1 ? found[0] : undefined;
     const record: InstallRecord = { id: item.id, skill: item.skill, source: item.source, capabilities: item.capabilities, commit: res.commit ?? '', ...(item.omit ? { omit: item.omit } : {}), skills: [], installed_at: nowIso() };
     const stage = `${tmp}-stage`;
-    for (const name of wanted) {
-      const hit = found.find((f) => f.folder === name) ?? found.find((f) => f.name === name);
+    for (const name of item.names) {
+      const hit = single ?? found.find((f) => f.folder === name) ?? found.find((f) => f.name === name);
       if (!hit) {
         res.missing.push(name);
         continue;
       }
       const dir = stageSkill(hit.dir, checkout, item, stage);
       const scan = scanSkill(dir);
-      if (scan.status === 'flagged' && !allow.has(hit.folder)) {
-        res.flagged.push({ name: hit.folder, findings: scan.findings });
+      const before = installed[item.id]?.skills.find((s) => s.name === hit.folder);
+      // The same files as the copy that is on record: a person allowed them then.
+      if (scan.status === 'flagged' && !allow.has(hit.folder) && !allow.has(name) && before?.sha256 !== hashPath(dir).sha256) {
+        res.flagged.push({ name, findings: scan.findings });
+        if (before && fs.existsSync(path.join(project.root, ...before.path.split('/')))) record.skills.push({ ...before, commit: before.commit ?? installed[item.id]?.commit ?? '' });
         continue;
       }
       const dst = path.join(skillsDir, hit.folder);
       if (fs.existsSync(dst) && !ours.has(hit.folder)) {
-        res.conflicts.push(hit.folder);
+        res.conflicts.push(name);
         continue;
       }
       copySkill(dir, dst);
@@ -397,7 +424,7 @@ export function installSkills(project: Project, company: Company, home: string, 
         if (!rec.skills.length) delete installed[id];
       }
       const rel = path.relative(project.root, dst).split(path.sep).join('/');
-      record.skills.push({ name: hit.folder, path: rel, sha256: hashPath(dst).sha256, scan });
+      record.skills.push({ name: hit.folder, path: rel, sha256: hashPath(dst).sha256, scan, ...(name !== hit.folder ? { asked: name } : {}) });
     }
     fs.rmSync(stage, { recursive: true, force: true });
     res.installed = record.skills;
@@ -411,9 +438,11 @@ export function installSkills(project: Project, company: Company, home: string, 
     }
     if (!found.length) res.message = 'the source has no SKILL.md folders (it may install its skills its own way)';
     const templated = res.missing.filter((n) => hasTemplate(checkout, n));
+    res.templates = templated;
     if (templated.length) res.message = `${templated.join(', ')} ${templated.length === 1 ? 'is a template' : 'are templates'} (SKILL.blade.php) that the package renders into the project itself, e.g. "php artisan boost:install"`;
   }
   writeInstalled(project.root, installed);
+  keepInstallProblems(project, company, home, results);
   // An optional capability that is on by default was never switched on, so never locked: the human's install
   // is its review, as "deir cap on" would be.
   const locked = readLock(project.root).capabilities;
@@ -427,8 +456,10 @@ export function installSkills(project: Project, company: Company, home: string, 
 export interface InstallStatusItem {
   /** source#skill, as in the plan. */
   id: string;
-  /** The skill folders it installs. */
+  /** The skills it asks for. */
   names: string[];
+  /** The ones an install would add or bring up to date now: not the ones known to be left out again. */
+  todo: string[];
   skill: string;
   source: string;
   /** The version: the pinned ref of the catalog, else the commit it was installed at. */
@@ -443,6 +474,7 @@ export interface InstallStatusItem {
 export function installStatus(project: Project, company: Company, home: string): InstallStatusItem[] {
   const done = readInstalled(project.root);
   const lock = readLock(project.root);
+  const problems = readInstallProblems(home, orgOf(company), project.id);
   const resolved = resolveAll(project, company, home);
   // Installed, but the lock reviewed another skill or version for its capability: agents do not load it from
   // the start until the human installs (reviews) it again.
@@ -455,15 +487,18 @@ export function installStatus(project: Project, company: Company, home: string):
     .filter((i) => i.kind === 'github')
     .map((item) => {
       const rec = done[item.id];
+      const held = heldSkills(item, problems).map((h) => h.name);
       let status: InstallStatusItem['status'] = 'new';
       if (rec && rec.skills.length) {
         // A catalog pin to a commit that is not the installed one: an update. A branch or tag name never is.
         const pin = item.ref && /^[0-9a-f]{7,40}$/i.test(item.ref) ? item.ref.toLowerCase() : null;
         const moved = !!pin && !rec.commit.toLowerCase().startsWith(pin) && !pin.startsWith(rec.commit.toLowerCase());
         const gone = rec.skills.some((s) => !fs.existsSync(path.join(project.root, ...s.path.split('/'), 'SKILL.md')));
-        status = moved || gone || !sameOmit(rec, item) || unreviewed(item.id, item.capabilities) ? 'update' : 'installed';
+        const left = item.names.some((n) => !isInstalled(project.root, rec, n) && !held.includes(n));
+        status = moved || gone || left || !sameOmit(rec, item) || unreviewed(item.id, item.capabilities) ? 'update' : 'installed';
       }
-      return { id: item.id, names: item.names, skill: item.skill, source: item.source, ref: item.ref ?? (rec?.commit || null), capabilities: item.capabilities, status };
+      const todo = status === 'installed' ? [] : item.names.filter((n) => !held.includes(n));
+      return { id: item.id, names: item.names, todo, skill: item.skill, source: item.source, ref: item.ref ?? (rec?.commit || null), capabilities: item.capabilities, status };
     });
 }
 

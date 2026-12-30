@@ -98,6 +98,7 @@ export function shippedSkills(agents: Pick<AgentDef, 'role'>[], company: Pick<Co
 
 /** The catalog's skills of one area for this project, in its order: the usable ones, and with `pending` the others too. */
 function catalogEntries(cap: string, src: PreloadSource, pending: boolean): { all: PreloadEntry[]; chosen: PreloadEntry[] } {
+  const wanted = (e: PreloadEntry) => !src.project.skills_declined?.includes(e.name);
   const all: PreloadEntry[] = [];
   const chosen: PreloadEntry[] = [];
   const r = src.capabilities.find((c) => c.id === cap);
@@ -116,17 +117,18 @@ function catalogEntries(cap: string, src: PreloadSource, pending: boolean): { al
       }
     } else if (l?.review === 'approved') {
       // A skill the scan flagged is installed only when a person allowed it, so it loads like the others.
-      for (const s of askedFor(m.skill, rec?.skills ?? [])) all.push({ ...base, name: s.name, ref: rec?.commit || m.ref, ready: true });
+      for (const s of askedFor(m.skill, rec?.skills ?? [], r.chosen?.includes(memberId(m)))) all.push({ ...base, name: s.name, ref: s.commit ?? (rec?.commit || m.ref), ready: true });
     }
     if (pending && !m.path) {
       for (const name of wantedNames(m.skill)) {
-        if (!all.some((e) => e.name === name)) all.push({ ...base, name, ...(m.ref && m.ref !== 'to-pin' ? { ref: m.ref } : {}), ready: false });
+        const folder = rec?.skills.find((s) => s.asked === name)?.name ?? name;
+        if (!all.some((e) => e.name === folder)) all.push({ ...base, name, ...(m.ref && m.ref !== 'to-pin' ? { ref: m.ref } : {}), ready: false });
       }
     }
     // Bound by a person, or an optional area a person switched on here: their choice.
     if (r.chosen?.includes(memberId(m)) || src.project.optional_capabilities?.includes(cap)) chosen.push(...all.slice(from));
   }
-  return { all, chosen };
+  return { all: all.filter(wanted), chosen: chosen.filter(wanted) };
 }
 
 /**
@@ -169,7 +171,7 @@ export function agentSkills(agent: Pick<AgentDef, 'role' | 'department' | 'capab
     return { area, own, catalog: all.filter(notOwn), chosen: chosen.filter(notOwn) };
   });
   const shipped = shippedSkills([agent], src.company)
-    .filter((s) => !ownNames.has(s.name))
+    .filter((s) => !ownNames.has(s.name) && !src.project.skills_declined?.includes(s.name))
     .map((s): PreloadEntry => ({ name: s.name, capability: agent.capabilities[0] ?? '', source: 'Deir', ready: true }));
   const catalog = areas.flatMap((a) => a.catalog);
   const find = (name: string): PreloadEntry | undefined => ownNamed([name])[0] ?? catalog.find((e) => e.name === name) ?? shipped.find((e) => e.name === name);

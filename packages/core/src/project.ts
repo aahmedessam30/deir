@@ -252,6 +252,8 @@ export function loadProject(root: string): Project {
   }
   if (Object.keys(fl).length) project.flows = fl;
   Object.assign(project, parseSkillChoices(cfg));
+  const declined = asStringList(cfg.skills_declined).map((n) => n.trim()).filter(Boolean);
+  if (declined.length) project.skills_declined = [...new Set(declined)];
   const optionalCaps = asStringList(cfg.optional_capabilities).map((c) => c.trim()).filter(Boolean);
   if (optionalCaps.length) project.optional_capabilities = [...new Set(optionalCaps)];
   const optionalOff = asStringList(cfg.optional_capabilities_off).map((c) => c.trim()).filter((c) => c && !optionalCaps.includes(c));
@@ -377,6 +379,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
   if (cfg.flows && Object.keys(cfg.flows).length) data.flows = cfg.flows;
   if (cfg.skill_sources && Object.keys(cfg.skill_sources).length) data.skill_sources = cfg.skill_sources;
   if (cfg.agent_skills && Object.keys(cfg.agent_skills).length) data.agent_skills = cfg.agent_skills;
+  if (cfg.skills_declined?.length) data.skills_declined = cfg.skills_declined;
   if (cfg.optional_capabilities?.length) data.optional_capabilities = cfg.optional_capabilities;
   if (cfg.optional_capabilities_off?.length) data.optional_capabilities_off = cfg.optional_capabilities_off;
   if (cfg.languages) data.languages = cfg.languages;
@@ -403,6 +406,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'flows (optional): per flow (feature, fix) when the repo has its own: deir, repo or merge ("deir flow use"). Absent: merge.',
       'skill_sources (optional): per capability, where the repo has skills of its own: repo (only those), catalog (only Deir\'s) or both (the default).',
       'agent_skills (optional): per role, the skills it starts with, in order, e.g. { backend-builder: [our-api-rules] }. At most three load.',
+      'skills_declined (optional): skills of the catalog you do not want here ("deir skills decline"): never offered again.',
       'optional_capabilities (optional): optional capabilities switched on here, e.g. [terse-output] ("deir cap on").',
       'optional_capabilities_off (optional): optional capabilities switched off here, e.g. [lean-build] ("deir cap off"). lean-build and lean-review are on unless listed here.',
       'languages (optional): the languages of its screens when they are not the organization\'s, e.g. { ui: [ar, en] }.',

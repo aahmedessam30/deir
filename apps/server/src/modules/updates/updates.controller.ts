@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import {
-  allAgents, allProjectRoots, allScopes, asRecord, asString, canProject, installStatus, listCompanies, loadContext, orgOf, parseGithubSource, readInstallProblems, readSkillsPr, type Principal, type ProjectContext,
+  allAgents, allProjectRoots, allScopes, asRecord, asString, canProject, installStatus, listCompanies, loadContext, orgOf, parseGithubSource, missingSkills, type MissingSkillInfo, readSkillsPr, type Principal, type ProjectContext,
 } from '@deir/core';
 import { needProject, projectContext, projectLabel } from '../../common/access.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
@@ -33,6 +33,8 @@ interface Behind {
   skills: MissingSkill[];
   /** Missing skills an install here would not add: the scan stopped them, their package makes them, or they wait in an open pull request. */
   skills_held: number;
+  /** Every skill the agents would use and do not have, with the reason. */
+  missing: MissingSkillInfo[];
   error: string | null;
 }
 
@@ -105,25 +107,25 @@ export class UpdatesController {
       const files = this.options.projectUpdates?.plan(ctx) ?? [];
       compared = { name: ctx.project.name, org_name: orgOf(ctx.company) ? ctx.company.name : null, files, agents: agentsIn(files, ctx), ...this.missingSkills(ctx), error: null };
     } catch (e) {
-      compared = { name: id, org_name: null, files: [], agents: { added: [], updated: [], removed: [] }, skills: [], skills_held: 0, error: messageOf(e) };
+      compared = { name: id, org_name: null, files: [], agents: { added: [], updated: [], removed: [] }, skills: [], skills_held: 0, missing: [], error: messageOf(e) };
     }
     this.seen.set(key, { at: Date.now(), stamp, compared });
     return compared;
   }
 
-  private missingSkills(ctx: ProjectContext): Pick<Behind, 'skills' | 'skills_held'> {
+  private missingSkills(ctx: ProjectContext): Pick<Behind, 'skills' | 'skills_held' | 'missing'> {
     const org = orgOf(ctx.company);
-    const problems = readInstallProblems(this.options.home, org, ctx.project.id);
     const inPr = readSkillsPr(this.options.home, org, ctx.project.id)?.ids ?? [];
     const missing = installStatus(ctx.project, ctx.company, this.options.home).filter((i) => i.status !== 'installed');
     // A failed download may work now; what the scan stopped or a package makes will not, until the person acts.
-    const held = (id: string) => inPr.includes(id) || ['flagged', 'template'].includes(problems[id]?.kind ?? '');
+    const held = (i: { id: string; todo: string[] }) => inPr.includes(i.id) || !i.todo.length;
     return {
-      skills: missing.filter((i) => !held(i.id)).map((i) => {
+      skills: missing.filter((i) => !held(i)).map((i) => {
         const gh = parseGithubSource(i.source);
-        return { id: i.id, names: i.names, source: gh ? `${gh.owner}/${gh.repo}` : i.source, ref: i.ref ? i.ref.slice(0, 7) : null, update: i.status === 'update' };
+        return { id: i.id, names: i.todo, source: gh ? `${gh.owner}/${gh.repo}` : i.source, ref: i.ref ? i.ref.slice(0, 7) : null, update: i.status === 'update' };
       }),
-      skills_held: missing.filter((i) => held(i.id)).length,
+      skills_held: missing.filter((i) => held(i)).length,
+      missing: missingSkills(ctx),
     };
   }
 }

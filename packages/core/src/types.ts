@@ -214,6 +214,8 @@ export interface ProjectConfig {
   skill_sources?: Record<string, AreaSkills>;
   /** Per role, the skills a person chose for it to start with, in order. */
   agent_skills?: Record<string, string[]>;
+  /** Skills of the catalog a person does not want here: never offered, never used. */
+  skills_declined?: string[];
   /** Optional capabilities switched on here (capabilities.yaml marks them `optional: true`). */
   optional_capabilities?: string[];
   /** Optional capabilities switched off here, kept even for those that are on by default ("deir cap off"). */

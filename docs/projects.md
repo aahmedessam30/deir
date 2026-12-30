@@ -124,12 +124,11 @@ on the other side. Relative paths and `~` are resolved from the file's folder.
 
 ## Team repos: their own skills, flows and git
 
-**The repo's own skills win.** `deir init` and `deir sync` scan `.claude/skills`, `.claude/commands`,
-`.claude/agents`, `.agents/skills`, AGENTS.md, CLAUDE.md and Spec Kit (`.specify`). Each skill is mapped to
-the capability whose job it does (`deir skills install` shows `= backend-build: this repo's own ...`). For
-those capabilities the agents use the repo's skills and Deir installs nothing; the rest show on the Skills
-page under "From this repo". `skill_sources: { <capability>: catalog }` in project.yaml picks the catalog
-anyway. Deir never overwrites a file it did not make: when a name is taken (the team's own
+**The repo's own skills come first.** `deir init` and `deir sync` scan `.claude/skills`, `.claude/commands`,
+`.claude/agents`, `.agents/skills`, AGENTS.md, CLAUDE.md and Spec Kit (`.specify`). Each skill is placed by the words of
+its name in the areas it is about, and a conventions skill reaches every role it concerns. The agents read them first and
+Deir's beside them ([how the two work together](skills.md#a-projects-own-skills-and-deirs)); the Skills page lists them
+under "From this repo". `skill_sources` in project.yaml keeps only one of the two for an area. Deir never overwrites a file it did not make: when a name is taken (the team's own
 `.claude/commands/feature.md`), Deir writes its copy as `deir-feature.md` and says so.
 
 **The languages of its screens.** An organization says them once (`languages.ui` in its `company.yaml`). A project that
@@ -276,7 +275,7 @@ The department comes from the list, or is made there with **New department**. An
 end of the Team page, until you choose one.
 
 A custom agent works like a built-in one: `deir sync` renders it, its skills come from its capabilities under the
-same rules (at most three preloaded, reviewed skills only), and the guard applies to it. A project with its own
+same rules (at most three from the start, reviewed skills only), and the guard applies to it. A project with its own
 staff list gets it once you add it there: `deir staff add data-analyst`. Only people add, copy, change or remove
 agents: the CLI refuses agent sessions, and the guard refuses agents `deir agent add|copy|edit|remove` and
 the files under `agents/`. A file that fails the checks (after a hand edit, say) is left out and listed by

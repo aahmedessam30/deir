@@ -47,8 +47,8 @@ describe('one update', () => {
   const has = (name: string) => fs.existsSync(path.join(root, '.claude', 'skills', name, 'SKILL.md'));
   const extras = () => extraSkills(ctx()).map((e) => e.name);
   const row = async (): Promise<Row> => ((await (await app.request(`${local}/api/updates?fresh=1`, { headers: json })).json()) as { projects: Row[] }).projects[0]!;
-  const post = async (route: string, body: Record<string, unknown> = {}) => {
-    const res = await app.request(`${local}/api/updates/${route}`, { method: 'POST', headers: json, body: JSON.stringify({ org: 'northwind', project: 'willow-studio', ...body }) });
+  const post = async (url: string, body: Record<string, unknown> = {}) => {
+    const res = await app.request(`${local}${url}`, { method: 'POST', headers: json, body: JSON.stringify({ org: 'northwind', project: 'willow-studio', ...body }) });
     return { status: res.status, body: (await res.json()) as { changed: number; backup: string; installed: string[]; removed: string[]; problems: { id: string }[] } };
   };
   const mine = (r: Row) => r.skills.filter((s) => s.source === 'example/kit');
@@ -90,14 +90,14 @@ describe('one update', () => {
   });
 
   it('refuses a skill or a removal that was not offered', async () => {
-    assert.equal((await post('apply', { install: ['github:nobody/nothing#x'] })).status, 409);
-    assert.equal((await post('apply', { remove: ['edited'] })).status, 409);
-    assert.equal((await post('apply', { remove: ['../../src'] })).status, 409);
+    assert.equal((await post('/api/updates/apply', { install: ['github:nobody/nothing#x'] })).status, 409);
+    assert.equal((await post('/api/updates/apply', { remove: ['edited'] })).status, 409);
+    assert.equal((await post('/api/updates/apply', { remove: ['../../src'] })).status, 409);
     assert.ok(has('edited') && has('leftover'));
   });
 
   it('without skills to install or remove it leaves them as they are', async () => {
-    const { status, body } = await post('apply');
+    const { status, body } = await post('/api/updates/apply');
     assert.equal(status, 200);
     assert.deepEqual([body.installed, body.removed], [[], []]);
     assert.ok(has('leftover') && !has('fresh'));
@@ -105,7 +105,7 @@ describe('one update', () => {
 
   it('one call backs up, installs, removes and writes the agents; no sync is left to run', async () => {
     const r = await row();
-    const { status, body } = await post('apply', { install: mine(r).map((s) => s.id), remove: r.extra.map((e) => e.name) });
+    const { status, body } = await post('/api/updates/apply', { install: mine(r).map((s) => s.id), remove: r.extra.map((e) => e.name) });
     assert.equal(status, 200);
     assert.deepEqual(body.installed, ['steady', 'fresh']);
     assert.deepEqual(body.removed, ['leftover']);
@@ -146,9 +146,9 @@ describe('one update', () => {
   it('goes back to both only when asked, and only for the areas set to Deir’s skills', async () => {
     fs.appendFileSync(path.join(root, '.deir', 'project.yaml'), '\nskill_sources:\n  qa-e2e: catalog\n  security: repo\n');
     assert.deepEqual((await row()).catalog_only, ['qa-e2e']);
-    assert.equal((await post('apply')).status, 200);
+    assert.equal((await post('/api/updates/apply')).status, 200);
     assert.deepEqual((await row()).catalog_only, ['qa-e2e'], 'an update does not change it');
-    assert.equal((await post('both')).status, 200);
+    assert.equal((await post('/api/updates/both')).status, 200);
     assert.deepEqual((await row()).catalog_only, []);
     assert.deepEqual(ctx().project.skill_sources, { security: 'repo' });
   });

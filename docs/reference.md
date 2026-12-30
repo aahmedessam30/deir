@@ -8,7 +8,7 @@ budget [set] | graph | githooks install | privacy check [--all] | hook <event> |
 staff [list]|enable|disable|add|remove | agent list|show|format|add|copy|remove | guard [show]|set [--local] | flow [use] |
 user add|list|passwd|reset-link | member add|remove|list [--org <id> | --project <id>] |
 session start|list|board|close|cleanup | chat <agent> | heavy run|status|release |
-skills install|status|find|proposals|accept|reject|sources | prefs [language|persona|name] |
+skills install|status|compare|decline|find|proposals|accept|reject|sources | prefs [language|persona|name] |
 service install|uninstall|start|stop|restart|status|domain | data status|import [--dry-run]|connect [--copy]|disconnect |
 link <server-url> | link status | unlink | share [--lan|--keep]|stop|list|revoke|tailscale`.
 Run `deir help` for the flags.

@@ -60,7 +60,7 @@ describe('deir init --new', () => {
     assert.equal(p.stack_proposed_by, undefined);
     assert.equal(p.has_ui, true);
     assert.equal(p.status, 'new', 'still no code');
-    assert.match(fs.readFileSync(path.join(repo, '.claude', 'agents', 'ptah.md'), 'utf8'), /laravel-boost/);
+    assert.match(fs.readFileSync(path.join(repo, '.claude', 'agents', 'ptah.md'), 'utf8'), /backend=laravel/);
     assert.equal(deir(sb, ['handoff', '--feature', 'landing', '--from', 'imhotep', '--to', 'neith'], { cwd: repo }).status, 1, 'G1/G2 still apply');
   });
 

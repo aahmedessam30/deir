@@ -170,7 +170,8 @@ describe('installing skills in place', () => {
     assert.equal((await decline({ names: ['no-such-skill'], declined: true })).status, 400);
     assert.equal((await decline({ names: item.names, declined: true })).status, 200);
     assert.ok(!(await card(app)).install.items.some((i) => i.id === item.id));
-    assert.equal((await decline({ names: item.names, declined: false })).status, 200);
+    const back = await app.request(`${local}/api/companies/northwind/projects/willow-studio/skills/decline`, { method: 'POST', headers: json, body: JSON.stringify({ names: item.names, declined: false }) });
+    assert.equal(back.status, 200);
     assert.ok((await card(app)).install.items.some((i) => i.id === item.id));
   });
 });

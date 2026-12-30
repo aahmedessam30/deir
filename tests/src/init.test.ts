@@ -51,7 +51,8 @@ describe('deir init end to end (temp git repo)', () => {
     const ptah = fs.readFileSync(path.join(repo, '.claude', 'agents', 'ptah.md'), 'utf8');
     assert.match(ptah, /^---\nname: ptah\n/);
     assert.match(ptah, /\nmodel: opus\n/);
-    assert.match(ptah, /laravel-boost/);
+    assert.match(ptah, /backend=laravel/);
+    assert.doesNotMatch(ptah, /laravel-b/, 'a skill that is not installed is not named');
     assert.match(fs.readFileSync(path.join(repo, '.claude', 'agents', 'thoth.md'), 'utf8'), /\nmodel: sonnet\n/);
 
     // the orchestration skill, a handoff skill per agent, the /feature command and AGENTS.md

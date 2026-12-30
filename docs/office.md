@@ -285,18 +285,26 @@ A project keeps the agent files Deir wrote the last time it was synced. When thi
 differently, or a project is missing skills, Home shows an **Updates** card, and its page lists the projects by
 organization with what would change in each.
 
-- **Update agents** does what `deir sync` does, one project after another. The files that change are first copied to
-  `DEIR_HOME/backups/updates/<time>-<organization>-<project>/` (the newest 200 are kept). Only files Deir wrote, its own
-  section of `AGENTS.md` and its hooks in `.claude/settings.local.json` change. A project where a session may be
-  open is named at the end: close the session and open it again so it loads the new agents.
-- **Install skills** downloads from the sources it lists, after you confirm. The skills are copied into each project and
-  not committed. A skill the scan stops is not installed; allow it on the project's page after reading it.
+- **Update** first shows everything it would do: the files that change, the skills to install with the sources they come
+  from, and the skills no longer used. Leave out the installs or the removals if you want. Then it brings one project
+  after another up to date in one step: it copies what changes to
+  `DEIR_HOME/backups/updates/<time>-<organization>-<project>/` (the newest 200 are kept), installs, removes, and writes the
+  agents once. Only files Deir wrote, the skills on the list, its own section of `AGENTS.md` and its hooks in
+  `.claude/settings.local.json` change. A project where a session may be open is named at the end: close the session and
+  open it again so it loads the new agents.
+- **Skills to install** are copied into each project and not committed. A skill the scan stops is not installed; allow it
+  on the project's page after reading it. Each missing skill says why, and **I don't want it** stops Deir offering it there.
+- **Skills no longer used** are ones Deir installed that its catalog no longer asks for, or that you refused. A skill
+  that is in git, that you edited or that you chose is never removed.
+- **Use the project's skills too** shows on a project set to Deir's skills only (`skill_sources: { <area>: catalog }`). It
+  goes back to both; the next update then shows what changes. Deir never changes that setting by itself.
 - Owners and admins, at the computer. A paired phone sees the two counts on Home.
 - In a terminal: `deir sync --all`, or `deir sync --org <id>` for one organization; add `--dry-run` to only see
   what would change. Agents may only use `--dry-run`.
 
 API: `GET /api/updates` (`?counts=1` for the counts, `?fresh=1` to compare again now) and `POST /api/updates/apply` with
-`{ org, project }`.
+`{ org, project, install, remove }` (item ids and skill names from the list; nothing is installed or removed without them).
+`POST /api/updates/both` with `{ org, project }` goes back to both.
 
 ## The Office floor
 

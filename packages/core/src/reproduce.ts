@@ -4,12 +4,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { featureAcceptance } from './acceptance.js';
+import { isApproved, listApprovals } from './approvals.js';
 import { lineValue } from './design-files.js';
 import { projectPaths } from './paths.js';
 import { isBuilder, loadLane } from './pipelines.js';
 import { flowMode, scanRepo } from './repo-skills.js';
 import { hasNoTests } from './test-framework.js';
-import type { FeatureStatus, Project } from './types.js';
+import type { ApprovalKind, FeatureStatus, Project } from './types.js';
 import { readText } from './util/fs.js';
 
 /** Thrown when a fix would start before the bug was reproduced. */
@@ -58,7 +59,21 @@ export function reproduceNote(project: Project, feature: FeatureStatus, role: st
   return missing && repoLeads(project) ? `note: ${missing}. The project's own flow leads, so the work goes on.` : null;
 }
 
+/** Whether the plan now says the bug was not seen, on an item that has to say so. */
+export const notReproduced = (root: string, feature: FeatureStatus): boolean => reproducesFirst(feature) && reproduced(root, feature.slug) === 'no';
+
+/** The item's last plan approval was asked for while plan.md did not yet say "Reproduced: no": it is no yes to going on without seeing the bug. */
+export function askedBeforeNo(root: string, feature: FeatureStatus): boolean {
+  if (!notReproduced(root, feature)) return false;
+  const last = listApprovals(root, { feature: feature.slug }).filter((a) => a.kind === 'G2').at(-1);
+  return !!last && last.data?.reproduced !== 'no';
+}
+
+/** Whether a gate of an item is approved, for what its files say now. */
+export const gateApproved = (root: string, gate: string, feature: FeatureStatus): boolean =>
+  isApproved(root, gate as ApprovalKind, feature.slug) && !(gate === 'G2' && askedBeforeNo(root, feature));
+
 /** The title of a plan approval: its first words say that the bug was not reproduced. */
 export function planTitle(root: string, feature: FeatureStatus, title: string): string {
-  return reproducesFirst(feature) && reproduced(root, feature.slug) === 'no' && !/^not reproduced\b/i.test(title) ? `Not reproduced: ${title}` : title;
+  return notReproduced(root, feature) && !/^not reproduced\b/i.test(title) ? `Not reproduced: ${title}` : title;
 }

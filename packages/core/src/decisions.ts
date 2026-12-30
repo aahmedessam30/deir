@@ -1,11 +1,11 @@
 // The one place approvals are requested and decided, so every path (chat hook, dashboard, terminal)
 // records the same events and applies the same effects.
-import { appendDecision, requestApproval, withdrawApprovalRow, type ApprovalRequest } from './approvals.js';
+import { appendDecision, listApprovals, requestApproval, withdrawApprovalRow, type ApprovalRequest } from './approvals.js';
 import { applySkillDecision } from './capabilities.js';
 import { eventStore } from './events.js';
 import { listFeatures, loadFeature, updateFeature } from './features.js';
 import { isItemGate, loadLane } from './pipelines.js';
-import { planTitle } from './reproduce.js';
+import { askedBeforeNo, notReproduced, planTitle } from './reproduce.js';
 import { markMarketingDone, shipRelease } from './releases.js';
 import { applyStackDecision } from './stack-approval.js';
 import { LOCAL_USER_ID } from './permissions.js';
@@ -16,7 +16,14 @@ import type { Approval, Decision, DecisionSource } from './types.js';
 export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
   const { root } = ctx.project;
   const known = req.kind === 'G2' && req.feature && listFeatures(root).includes(req.feature) ? loadFeature(root, req.feature) : null;
-  const a = requestApproval(root, known ? { ...req, title: planTitle(root, known, req.title) } : req);
+  // One that waits from before plan.md said "Reproduced: no" asks the human something else: it is asked again.
+  if (known && askedBeforeNo(root, known)) {
+    for (const old of listApprovals(root, { feature: known.slug, status: 'pending' })) {
+      if (old.kind === 'G2') withdraw(ctx, old.id, 'the plan now says that the bug was not reproduced', req.requested_by);
+    }
+  }
+  const guess = known && notReproduced(root, known);
+  const a = requestApproval(root, known ? { ...req, title: planTitle(root, known, req.title), ...(guess ? { data: { ...req.data, reproduced: 'no' } } : {}) } : req);
   eventStore(ctx.project.root).append({
     type: 'approval.requested',
     actor: req.requested_by,

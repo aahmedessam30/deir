@@ -6,15 +6,15 @@ import path from 'node:path';
 import { dataDir, projectPaths } from './paths.js';
 import { readText, readYaml } from './util/fs.js';
 import { asBool, asRecord, asString, asStringList } from './util/coerce.js';
-import { isApproved } from './approvals.js';
 import { builtPagesCheck, checkDesign, designRequired } from './design-gate.js';
 import { loadFeature, updateFeature } from './features.js';
 import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
 import { acceptanceMode, acceptanceStatus, missingCriteria, testEvidenceRows } from './acceptance.js';
+import { gateApproved } from './reproduce.js';
 import { runStatus } from './runner.js';
 import { acceptPass, noChange, passProblem, REVIEW_ROLES, verdictFile, type NoChange } from './review-change.js';
-import type { ApprovalKind, FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
+import type { FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
 
 interface DodConfig {
   approvalsFromLane: boolean;
@@ -100,7 +100,7 @@ export function checkDod(project: Project, slug: string): GateResult {
 
   if (dod.approvalsFromLane) {
     for (const gate of laneApprovalGates(lane, feature, project)) {
-      if (isApproved(project.root, gate as ApprovalKind, slug)) pass(`approval ${gate}`);
+      if (gateApproved(project.root, gate, feature)) pass(`approval ${gate}`);
       else fail(`approval ${gate} not given`, `${gate} approval from the human (ask in chat)`);
     }
   }

@@ -81,7 +81,8 @@ lanes:
   - Imhotep runs the bug, changes no code, and writes the steps and `Reproduced: yes` or `Reproduced: no` in plan.md.
     Without that line no test and no fix starts.
   - `Reproduced: no` stops the work, also on a small fix. Horus tells you what was tried, and the request for G2 starts
-    with "Not reproduced". Approve it to go on without seeing the bug.
+    with "Not reproduced". Approve it to go on without seeing the bug. A G2 you gave
+    before plan.md said `no` does not count: it is asked again.
   - When no sensible test exists (a typo in a word), `No test: <reason>` in plan.md takes the place of the criteria.
   - Where the repo's own fix flow or `.deir/flow.md` leads, a missing line is only a note. Fixes opened before this keep
     the checks they started with.

@@ -2,7 +2,6 @@
 // that would skip a gate the human has not approved (for example building before G2), a handoff to a UI builder
 // before the designer and the design critic are done, and one that the runner refuses (runner.ts: the tests-first
 // loop of an item with numbered acceptance criteria).
-import { isApproved } from './approvals.js';
 import { findAgent } from './company.js';
 import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
@@ -13,10 +12,10 @@ import { assertNotPastPause, FeaturePausedError } from './feature-pause.js';
 import { checkRunHandoff, recordReview, RunRefusedError } from './runner.js';
 import { recordItemBase } from './item-base.js';
 import { acceptPass, reviewsStopped, startsReview } from './review-change.js';
-import { assertReproduced, reproduced, reproduceNote, reproducesFirst } from './reproduce.js';
+import { assertReproduced, gateApproved, notReproduced, reproduceNote } from './reproduce.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
 import { nowIso } from './util/fs.js';
-import type { AgentProgress, ApprovalKind, FeatureStatus } from './types.js';
+import type { AgentProgress, FeatureStatus } from './types.js';
 
 /** A handoff from one agent to another. */
 export interface HandoffInput {
@@ -81,8 +80,8 @@ export function gatesBefore(ctx: ProjectContext, feature: FeatureStatus, role: s
 /** Throws when `role` may not start on the feature yet: an unapproved gate or stack, no design, or a pause before it. */
 export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role: string): void {
   for (const gate of gatesBefore(ctx, feature, role)) {
-    if (!isApproved(ctx.project.root, gate as ApprovalKind, feature.slug)) {
-      const guess = gate === 'G2' && reproducesFirst(feature) && reproduced(ctx.project.root, feature.slug) === 'no';
+    if (!gateApproved(ctx.project.root, gate, feature)) {
+      const guess = gate === 'G2' && notReproduced(ctx.project.root, feature);
       throw new GateNotApprovedError(gate, feature.slug, guess ? 'plan.md says the bug was not reproduced, and nobody fixes a guess: tell the human what was tried, and that approving means going on without seeing the bug. ' : '');
     }
   }

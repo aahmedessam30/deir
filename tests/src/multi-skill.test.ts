@@ -43,8 +43,7 @@ describe('multi-skill capabilities', () => {
     assert.equal(lock?.skills.length, 4);
     assert.equal(lock?.review, 'approved');
     const sekhmet = fs.readFileSync(path.join(repo, '.claude', 'agents', 'sekhmet.md'), 'utf8');
-    assert.match(sekhmet, /security-audit: 4 skills used together/);
-    assert.match(sekhmet, /trailofbits:differential-review/);
+    assert.doesNotMatch(sekhmet, /differential-review|claude-security/, 'no skill is named as available before it is installed');
   });
 
   it('a swap replaces the whole set with local skills; approval locks each one; verify names the one whose content changed', () => {

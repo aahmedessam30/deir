@@ -7,11 +7,12 @@ import { deirHome, homePaths, templatesDir } from './paths.js';
 import { parseYaml, readText, readYaml, writeText, writeYaml } from './util/fs.js';
 import { asArray, asBool, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
 import { aiModelOf, aiTools } from './ai-tools.js';
+import { parseSkillChoices } from './skill-choices.js';
 import { agentSlug, CUSTOM_DEPARTMENT, loadCustomAgentFiles, type CustomAgentProblem } from './agent-file.js';
 import { readOrgDepartments } from './org-departments.js';
 import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
 import { ownPrices } from './prices.js';
-import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, PreloadChoice, RuntimeId } from './types.js';
+import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, RuntimeId } from './types.js';
 import { RUNTIMES } from './types.js';
 
 /** A parsed agent card: frontmatter fields and body. */
@@ -23,7 +24,6 @@ export interface AgentCard {
   stackLayers: string[];
   capabilities: string[];
   writes: string[];
-  preload?: PreloadChoice[];
   body: string;
 }
 
@@ -69,16 +69,8 @@ export function parseCard(text: string, file = 'card'): AgentCard {
     stackLayers: asStringList(meta.stack_layers),
     capabilities: asStringList(meta.capabilities),
     writes: asStringList(meta.writes),
-    ...(meta.preload ? { preload: parsePreload(meta.preload) } : {}),
     body: (m[2] ?? '').trim(),
   };
-}
-
-function parsePreload(v: unknown): PreloadChoice[] {
-  return asArray(v).map((p): PreloadChoice => {
-    const r = asRecord(p);
-    return isRecord(p) ? { skill: asString(r.skill), ...(r.when === 'rtl_ui' ? { when: 'rtl_ui' } : {}) } : { skill: asString(p) };
-  }).filter((p) => p.skill);
 }
 
 /** Folder of a template by id; throws when unknown. */
@@ -234,7 +226,6 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
         stackLayers: card.stackLayers,
         capabilities: card.capabilities,
         writes: card.writes,
-        ...(card.preload ? { preload: card.preload } : {}),
         runtime,
         enabled: asBool(over.enabled, asBool(entry.enabled, true)),
         perRelease: asBool(entry.per_release, false),
@@ -256,6 +247,7 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
     approvers: asStringList(cfg.approvers),
     languages: { docs: asString(langs.docs, 'en'), ui: asStringList(langs.ui), chat: asString(langs.chat, 'en') },
     budget: budget.policy,
+    ...parseSkillChoices(cfg),
     ...(budget.legacy ? { budgetLegacy: true } : {}),
     ...(opts.standalone ? { standalone: true } : {}),
     prices: ownPrices(cfg.prices),
@@ -312,6 +304,7 @@ function addCustomAgents(dir: string, tdir: string, departments: Department[]): 
       body: c.body,
       custom: true,
       ...(c.enabled ? {} : { scopeOff: true }),
+      ...(c.startSkills?.length ? { startSkills: c.startSkills } : {}),
       ...(c.disallowedTools.length ? { disallowedTools: c.disallowedTools } : {}),
       ...(c.permissionMode !== 'default' ? { permissionMode: c.permissionMode } : {}),
     });

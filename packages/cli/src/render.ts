@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planRuntimes, renderRuntimes, type FileChange, type RenderContext, type RenderReport } from '@deir/adapters';
-import { backupBeforeUpdate, deirGitignore, describeProjectGuard, enabledAgents, ensureLocalIgnored, writeDeirGitignore, projectPaths, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, loadContext, orgOf, readInstalled, readLock, refreshRepoSkills, resolveAll, scanRepo, staleGitHooks, type CliInvocation, type ProjectContext } from '@deir/core';
+import { backupBeforeUpdate, deirGitignore, describeProjectGuard, enabledAgents, ensureLocalIgnored, writeDeirGitignore, projectPaths, installedForAgents, installGitHooks, isGitRepo, updateGitExclude, installedSkillPaths, loadContext, orgOf, readLock, refreshRepoSkills, resolveAll, scanRepo, staleGitHooks, type CliInvocation, type ProjectContext } from '@deir/core';
 
 /** Absolute path of the CLI entry (dist/main.js). */
 export function cliEntry(): string {
@@ -58,10 +58,7 @@ export function renderContext(ctx: ProjectContext, repo = refreshRepoSkills(ctx.
     cli: cliInvocation(),
     deirCommand: portableDeirCommand(),
     repo,
-    installed: Object.values(readInstalled(ctx.project.root)).map((r) => ({
-      ...r,
-      skills: r.skills.filter((s) => fs.existsSync(path.join(ctx.project.root, ...s.path.split('/'), 'SKILL.md'))),
-    })),
+    installed: installedForAgents(ctx.project.root),
     ...(fs.existsSync(path.join(projectPaths(ctx.project.root).dir, 'flow.md')) ? { projectFlow: true } : {}),
   };
 }

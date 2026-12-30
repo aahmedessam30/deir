@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { lockCapabilities, memberId, memberLocked, readLock, resolveAll, reviewInstalled } from './capabilities.js';
 import { projectPaths } from './paths.js';
+import { skillSource } from './skill-choices.js';
+import { essentialSkills } from './skill-order.js';
 import { scanSkill } from './skill-scan.js';
 import { asArray, asRecord, asString, asStringList, isRecord } from './util/coerce.js';
 import { nowIso, readJson, readText, writeJson } from './util/fs.js';
@@ -136,31 +138,39 @@ export function parseGithubSource(source: string): { owner: string; repo: string
   return { owner: m[1], repo: m[2], ...(m[3] ? { ref: m[3] } : {}), ...(m[4] ? { subpath: m[4] } : {}) };
 }
 
-/** Capabilities the repo's own skills cover (so no catalog skill is installed for them), with those skills. */
+/** Capabilities the repo has skills of its own for, with those skills: only Deir's essential skills are offered there. */
 export function repoCoveredCapabilities(project: Project, company: Company, home: string): { capability: string; repo: string[] }[] {
   const scan = readRepoSkills(project.root);
   return resolveAll(project, company, home)
-    .map((r) => ({ capability: r.id, repo: repoSkillsFor(project, scan, r.id) }))
+    .map((r) => ({ capability: r.id, repo: repoSkillsFor(project, scan, r.id, company) }))
     .filter((x) => x.repo.length);
 }
 
 /**
  * Every skill the project's staffed agents use, one item per source+skill, with what install would fetch.
- * Capabilities the repo's own skills cover are left out (the agents use the repo's skills there).
+ * Where the repo has skills of its own, only the essential skills of Deir's roles and the ones a person chose are
+ * offered; none where a person chose the repo's skills only. A skill the repo has under the same name is left out.
  */
 export function installPlan(project: Project, company: Company, home: string): InstallItem[] {
   const items = new Map<string, InstallItem>();
   const covered = new Set(repoCoveredCapabilities(project, company, home).map((c) => c.capability));
+  const essential = essentialSkills(company.template);
+  const own = new Set(readRepoSkills(project.root).skills.filter((s) => s.kind === 'skill').map((s) => s.name));
   for (const r of resolveAll(project, company, home)) {
-    if (covered.has(r.id)) continue;
+    if (covered.has(r.id) && skillSource(project, company, r.id) === 'repo') continue;
     for (const m of r.binding.skills) {
       const id = memberId(m);
+      const all = skillNames(m.skill);
+      const only = covered.has(r.id) && !r.chosen?.includes(id);
+      const names = all.filter((n) => !own.has(n) && (!only || essential.has(n)));
+      if (all.length ? !names.length : only && !essential.has(m.skill)) continue;
       const have = items.get(id);
       if (have) {
         have.capabilities.push(r.id);
+        have.names = all.filter((n) => have.names.includes(n) || names.includes(n));
         continue;
       }
-      const item: InstallItem = { id, capabilities: [r.id], skill: m.skill, names: skillNames(m.skill), source: m.source ?? '', kind: 'manual' };
+      const item: InstallItem = { id, capabilities: [r.id], skill: m.skill, names, source: m.source ?? '', kind: 'manual' };
       if (m.ref && m.ref !== 'to-pin') item.ref = m.ref;
       if (m.omit) item.omit = m.omit;
       const gh = m.source ? parseGithubSource(m.source) : null;

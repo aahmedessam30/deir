@@ -362,7 +362,7 @@ export interface RepoSkillsView {
   tools: { speckit: boolean; constitution?: string; agents_md: boolean; claude_md: boolean };
   covers: Record<string, string[]>;
   flows: FlowComparison[];
-  skill_sources: Record<string, 'repo' | 'catalog'>;
+  skill_sources: Record<string, 'repo' | 'catalog' | 'both'>;
 }
 export interface DepartmentView extends DepartmentInfo {
   /** The project's own setting: true (on), false (off) or null (the default). */

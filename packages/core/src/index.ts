@@ -62,6 +62,7 @@ export * from './repo-skills.js';
 export * from './design-files.js';
 export * from './preload.js';
 export * from './skill-order.js';
+export * from './skill-choices.js';
 export * from './shot.js';
 export * from './staff.js';
 export * from './preferences.js';

@@ -33,6 +33,23 @@ roles:
   finance: { essential: proposal-builder, start: [proposal-builder, pricing] }
   recruiter: { essential: job-post-builder, start: [job-post-builder, interview-prep] }
 
+# When to read a catalog skill that is on call. One that is not here says it with the first sentence of its own
+# description. Kept short: these lines are in the agent files.
+when:
+  arabic-rtl: Open it for any page in Arabic or another right-to-left language.
+  i18n-best-practices: Texts to translate, plurals, dates and numbers.
+  security-audit: An audit of the whole project. Before a first release, or when the human asks.
+  claude-security: A scan of the whole project. Before a first release, or when the human asks.
+  supply-chain-risk-auditor: The change adds or updates a dependency.
+  mysql: A new table, index, slow query or migration.
+  postgres: A new table, index, slow query or migration.
+  supabase-postgres-best-practices: A new table, index, slow query or migration.
+  systematic-debugging: A bug whose cause you do not know yet.
+  ponytail: Before a large change, to keep it small.
+  unslop: Signs of an AI-made page to look for.
+  webapp-testing: You need pictures of a page that runs.
+  ux-copy: The words on the screen change.
+
 # Areas (capabilities) for a project's own skills. `words`: whole words, or phrases of whole words, of a skill's
 # name; the longest phrase wins its words. `first`: words that make one of the project's skills more important
 # than another here, most important first. Skills that stay equal are reported, for a person to order.

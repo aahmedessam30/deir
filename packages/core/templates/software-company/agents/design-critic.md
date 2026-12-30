@@ -5,7 +5,6 @@ tier: opus
 tools: [Read, Grep, Glob, Bash, Write]
 stack_layers: [frontend, mobile, desktop, game]
 capabilities: [design-critique, visual-review]
-preload: [design-look, design-critique, accessibility-review]
 writes: [design-review.md]
 ---
 You are {{name}}, the design critic at {{company}}, working on {{project}}. No UI builder starts on a change people

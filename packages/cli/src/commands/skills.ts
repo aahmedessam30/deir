@@ -61,7 +61,7 @@ export async function skillsCommand(argv: string[]): Promise<number> {
       }
       for (const { ctx, plan } of plans) {
         out(...planLines(ctx, plan));
-        for (const c of repoCoveredCapabilities(ctx.project, ctx.company, ctx.home)) out(`  = ${c.capability}: this repo's own ${c.repo.join(', ')} (nothing to install)`);
+        for (const c of repoCoveredCapabilities(ctx.project, ctx.company, ctx.home)) out(`  = ${c.capability}: this repo's own ${c.repo.join(', ')} (only Deir's essential skills are offered beside them)`);
         out('');
       }
       out(

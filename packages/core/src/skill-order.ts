@@ -27,6 +27,8 @@ export interface SkillOrder {
   roles: Record<string, RoleOrder>;
   areas: Record<string, { words: string[][]; first: string[] }>;
   conventions: { words: string[][]; not_departments: string[] };
+  /** When to read a catalog skill that is on call. */
+  when: Record<string, string>;
   /** Roles that have a project's skill on call when its name fits no area. */
   unplaced: string[];
 }
@@ -73,6 +75,7 @@ export function loadSkillOrder(template: string = DEFAULT_TEMPLATE): SkillOrder 
       Object.entries(asRecord(raw.areas)).map(([id, v]) => [id, { words: phrases(asRecord(v).words), first: asStringList(asRecord(v).first) }]),
     ),
     conventions: { words: phrases(conventions.words), not_departments: asStringList(conventions.not_departments) },
+    when: Object.fromEntries(Object.entries(asRecord(raw.when)).map(([name, v]) => [name, asString(v)])),
     unplaced: asStringList(asRecord(raw.unplaced).roles),
   };
   cache.set(template, order);
@@ -120,4 +123,9 @@ export function rankInArea(name: string, area: string, order: SkillOrder = loadS
   const words = nameWords(name);
   const at = first.findIndex((f) => findPhrase(words, nameWords(f), words.map(() => true)) >= 0);
   return at < 0 ? first.length : at;
+}
+
+/** The essential skills of every role. */
+export function essentialSkills(template: string = DEFAULT_TEMPLATE): Set<string> {
+  return new Set(Object.values(loadSkillOrder(template).roles).flatMap((r) => r.essential ?? []));
 }

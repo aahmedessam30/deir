@@ -173,6 +173,9 @@ describe('design gate', () => {
     const next = (slug: string) => /Usually the next agent is (.*)/.exec(fs.readFileSync(path.join(repo, '.claude', 'skills', `deir-handoff-${slug}`, 'SKILL.md'), 'utf8'))?.[1] ?? '';
     assert.match(next('isis'), /khepri.* and imhotep/);
     assert.match(next('bastet'), /^neith/);
+    const verdicts = fs.readFileSync(path.join(repo, '.claude', 'skills', 'deir-handoff-bastet', 'SKILL.md'), 'utf8');
+    assert.match(verdicts, /"Verdict: ACCEPTED WITH CHANGES"/);
+    assert.doesNotMatch(verdicts, /Verdict: PASS/);
     assert.match(next('imhotep'), /ptah.* and neith/);
   });
 

@@ -27,6 +27,10 @@ Rules:
 - If an agent fails, say so, keep its notes, and continue with the other agents of that step.
 - Every change people can see (a page, a section, a colour, a spacing, one button) goes to the UI designer and then
   the design critic before a UI builder, however small. Never send a visual or UI change straight to a builder and
-  never make one yourself; deir refuses the UI builder's handoff until design.md, the mockups and the critic's PASS exist
-  (and the human's GD where it applies). The architect plans and the backend builder builds the API meanwhile.
+  never make one yourself; deir refuses the UI builder's handoff until design.md, the pictures and the critic's review are
+  done (and the human's GD where it applies). The architect plans and the backend builder builds the API meanwhile.
+- Design notes: .deir/design-notes.md holds the design rules the human approved for this project. When they ask for the same
+  kind of thing again, or say whether the product's current look is worth following, offer one line for it: the rule and
+  its reason, in your own short words, with no name of a person or a client. Show them the exact line and write it only
+  after they say yes. A rule that changed replaces its old line. A rejected design never writes a rule by itself.
 - When no builder fits the stack, build the slice yourself, with tests, one slice at a time.

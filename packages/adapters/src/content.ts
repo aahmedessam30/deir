@@ -2,7 +2,7 @@
 // and one handoff skill per agent.
 import fs from 'node:fs';
 import path from 'node:path';
-import { agentTool, applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, readText, repoConventions, repoSkillsFor, shippedSkills, stackLine, stackPending, stepAgents } from '@deir/core';
+import { agentTool, applicableSteps, bindingLabel, builderRoles, conventionsFor, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, readText, repoSkillsFor, shippedSkills, stackLine, stackPending, stepAgents } from '@deir/core';
 import type { AgentDef } from '@deir/core';
 import { isForeignFile } from './apply.js';
 import { GENERATED_MARK, type FileWrite, type RenderContext } from './types.js';
@@ -90,7 +90,7 @@ export function agentInstructions(agent: AgentDef, ctx: RenderContext, end?: str
     `Feature files live in .deir/features/<slug>/ (the chief of staff gives you the slug). Project stack: ${stackLine(ctx.project.stack)}.`,
   );
   const skills = skillLines(agent, ctx);
-  const conventions = ctx.repo && agent.department !== 'marketing' ? repoConventions(ctx.repo) : [];
+  const conventions = ctx.repo ? conventionsFor(agent, ctx.repo) : [];
   if (conventions.length) skills.unshift(`- Read first, for any change: ${conventions.join(', ')} (this repo's conventions)`);
   if (ctx.repo?.tools.constitution) skills.unshift(`- The repo's constitution, ${ctx.repo.tools.constitution}, wins over Deir's defaults and over any skill.`);
   for (const s of shippedSkills([agent], ctx.company)) skills.push(`- ${s.name}: comes with Deir (.claude/skills or .agents/skills)`);

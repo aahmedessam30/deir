@@ -24,7 +24,7 @@ layers: [frontend, backend, mobile, desktop, database, services, qa, devops, ai,
 
 always:   # every engineering agent, whatever the stack
   - { pack: anthropic-official, skills: "code-review, security-guidance, code-simplifier, <language>-lsp", license: Apache-2.0, tier: official, note: "Claude Code plugins (hooks, commands, LSP), not SKILL.md skills: a human installs them with /plugin" }
-  - { pack: mattpocock-skills, skills: "tdd, code-review, to-spec, diagnosing-bugs", license: MIT, tier: community }
+  - { pack: mattpocock-skills, skills: "tdd, code-review, diagnosing-bugs", license: MIT, tier: community }
 
 # Generic skills of a layer, for stacks that have no pack of their own.
 layer_defaults:

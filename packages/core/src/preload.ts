@@ -11,7 +11,7 @@ import type { ProjectContext } from './project.js';
 import { conventionsFor, firstSentence, frontMatter, readRepoSkills, repoSkillsFor, unplacedSkills, type RepoScan, type RepoSkill } from './repo-skills.js';
 import { chosenSkills, skillSource } from './skill-choices.js';
 import { loadSkillOrder, rankInArea, type SkillOrder } from './skill-order.js';
-import { readInstalled, skillNames, type InstallRecord } from './skills-install.js';
+import { askedFor, readInstalled, wantedNames, type InstallRecord } from './skills-install.js';
 import { readText } from './util/fs.js';
 import type { AgentDef, CapabilityLock, Company, Project } from './types.js';
 
@@ -109,7 +109,6 @@ function catalogEntries(cap: string, src: PreloadSource, pending: boolean): { al
     if (l && (l.review === 'rejected' || l.scan.status === 'flagged')) continue;
     const rec = src.installed?.find((i) => i.id === memberId(m));
     const base = { capability: cap, ...(m.source ? { source: m.source } : {}) };
-    const wanted = skillNames(m.skill);
     if (m.path) {
       const file = path.join(src.project.root, ...m.path.split(/[\\/]/), 'SKILL.md');
       if (l?.review === 'approved' && fs.existsSync(file) && !closedToAgents(file)) {
@@ -117,12 +116,10 @@ function catalogEntries(cap: string, src: PreloadSource, pending: boolean): { al
       }
     } else if (l?.review === 'approved') {
       // A skill the scan flagged is installed only when a person allowed it, so it loads like the others.
-      const have = rec?.skills ?? [];
-      const inOrder = wanted.length ? [...wanted.flatMap((n) => have.filter((s) => s.name === n)), ...have.filter((s) => !wanted.includes(s.name))] : have;
-      for (const s of inOrder) all.push({ ...base, name: s.name, ref: rec?.commit || m.ref, ready: true });
+      for (const s of askedFor(m.skill, rec?.skills ?? [])) all.push({ ...base, name: s.name, ref: rec?.commit || m.ref, ready: true });
     }
     if (pending && !m.path) {
-      for (const name of wanted.length ? wanted : rec?.skills.map((s) => s.name) ?? [m.skill]) {
+      for (const name of wantedNames(m.skill)) {
         if (!all.some((e) => e.name === name)) all.push({ ...base, name, ...(m.ref && m.ref !== 'to-pin' ? { ref: m.ref } : {}), ready: false });
       }
     }

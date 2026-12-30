@@ -6,7 +6,8 @@
 # Curated catalog, reviewed 2026-12-20 against each repository (license, archived flag, last push, and the
 # folders that hold a SKILL.md). Every ref is the commit checked that day: "deir skills install" fetches
 # exactly that commit, scans it and copies the named folders into .claude/skills/. A skill name is the
-# folder name (or the name in its front matter); "pack:a,b" installs a and b from that source.
+# folder name (or the name in its front matter); "pack:a,b" installs a and b from that source, and a bare
+# name installs the one skill of that name, never the other skills its repository has.
 # Sources: all active in December 2026, none archived. Community packs (few maintainers) are marked.
 capabilities:
   orchestration:
@@ -23,7 +24,7 @@ capabilities:
     description: Grill the requester, then write a spec with acceptance criteria and tickets.
     default:
       skills:
-        - { skill: "mattpocock-skills:grill-me,to-spec,to-tickets", source: https://github.com/mattpocock/skills, ref: 6634aff3416b6cd9cc6ac825ab68349096ff35eb, license: MIT }
+        - { skill: "mattpocock-skills:grilling", source: https://github.com/mattpocock/skills, ref: 6634aff3416b6cd9cc6ac825ab68349096ff35eb, license: MIT }
         - { skill: "knowledge-work:write-spec,sprint-planning", source: https://github.com/anthropics/knowledge-work-plugins, ref: cda82fc853026cda5cfac488ea6d931cf5c89859, license: Apache-2.0 }
   architecture:
     description: Codebase design, domain modeling, ADRs and interface design.

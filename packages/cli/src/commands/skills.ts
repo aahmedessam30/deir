@@ -23,7 +23,7 @@ function planLines(ctx: ProjectContext, plan: InstallItem[]): string[] {
   const lines = [`${ctx.project.company ? `${ctx.project.company}/` : ''}${ctx.project.id}  (${ctx.project.root})`];
   for (const i of plan) {
     const have = installed[i.id];
-    const what = i.names.length ? i.names.join(', ') : 'every skill in the source';
+    const what = i.names.join(', ');
     const ref = i.kind === 'github' ? (i.ref ? `pinned ${i.ref.slice(0, 12)}` : `${i.fetchRef === 'HEAD' ? 'default branch' : i.fetchRef}, pinned to its commit at install`) : 'manual';
     lines.push(`  ${have ? '✓' : i.kind === 'github' ? '+' : '!'} ${what}`);
     lines.push(`      from ${i.source || '(no source)'}${i.subpath && !i.source.includes(i.subpath) ? ` (${i.subpath})` : ''}  [${ref}]  for ${i.capabilities.join(', ')}`);

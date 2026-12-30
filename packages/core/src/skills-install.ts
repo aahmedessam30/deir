@@ -25,7 +25,7 @@ export interface InstallItem {
   capabilities: string[];
   /** The skill as the catalog names it: "pack:a,b" or "pack". */
   skill: string;
-  /** Skill folder names to install; empty = every skill the source has. */
+  /** Skill folder names to install. */
   names: string[];
   source: string;
   /** Ref from the catalog ("to-pin" or absent means the default branch, pinned at install). */
@@ -120,7 +120,7 @@ function writeInstalled(root: string, installed: Record<string, InstallRecord>):
   writeJson(lockFile(root), { version: 1, note: 'Written by "deir skills install". Each source is pinned to one commit; sha256 is the content hash of the installed folder.', installed });
 }
 
-/** Split "pack:a,b" into its skill names; a bare pack name means every skill of the source. */
+/** Split "pack:a,b" into its skill names; none for a bare name, which is the skill's own (wantedNames). */
 export function skillNames(skill: string): string[] {
   const at = skill.indexOf(':');
   if (at < 0) return [];
@@ -129,6 +129,18 @@ export function skillNames(skill: string): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/** The skills an entry of the catalog asks for: the ones it names, or the one named like the entry itself. */
+export function wantedNames(skill: string): string[] {
+  const names = skillNames(skill);
+  return names.length ? names : [skill];
+}
+
+/** The skills of an install record an entry still asks for: older versions installed every skill of a source with no names. */
+export function askedFor<T extends { name: string }>(skill: string, have: T[]): T[] {
+  const named = wantedNames(skill).flatMap((n) => have.filter((s) => s.name === n));
+  return named.length || skillNames(skill).length ? named : have;
 }
 
 /** Parse a GitHub source: https://github.com/<owner>/<repo>[/tree/<ref>/<path>]. */
@@ -160,10 +172,10 @@ export function installPlan(project: Project, company: Company, home: string): I
     if (covered.has(r.id) && skillSource(project, company, r.id) === 'repo') continue;
     for (const m of r.binding.skills) {
       const id = memberId(m);
-      const all = skillNames(m.skill);
+      const all = wantedNames(m.skill);
       const only = covered.has(r.id) && !r.chosen?.includes(id);
       const names = all.filter((n) => !own.has(n) && (!only || essential.has(n)));
-      if (all.length ? !names.length : only && !essential.has(m.skill)) continue;
+      if (!names.length) continue;
       const have = items.get(id);
       if (have) {
         have.capabilities.push(r.id);
@@ -241,14 +253,17 @@ export const gitFetch: Fetcher = (repoUrl, ref, dest) => {
 export function findSkillFolders(base: string): { dir: string; folder: string; name: string }[] {
   const out: { dir: string; folder: string; name: string }[] = [];
   if (!fs.existsSync(base)) return out;
-  for (const rel of listFilesRecursive(base)) {
-    const parts = rel.split(/[\\/]/);
-    if (parts[parts.length - 1] !== 'SKILL.md' || parts.includes('.git') || parts.includes('node_modules')) continue;
+  const files = listFilesRecursive(base).map((rel) => rel.split(/[\\/]/)).filter((p) => p[p.length - 1] === 'SKILL.md');
+  // A source may hold copies of a skill for several tools: the one nearest the top comes first.
+  for (const parts of files.sort((a, b) => a.length - b.length)) {
+    if (parts.some((p) => p === '.git' || p === 'node_modules' || /^(?:__)?fixtures?(?:__)?$/i.test(p))) continue;
     const dir = path.join(base, ...parts.slice(0, -1));
-    const folder = path.basename(dir);
     const fm = /^---\s*\n([\s\S]*?)\n---/.exec(readText(path.join(dir, 'SKILL.md')).replace(/\r\n/g, '\n'));
+    const folder = path.basename(dir);
+    // A skill at the top of its repo sits in a folder named after the commit.
+    const atTop = /^[0-9a-f]{40}$/.test(folder);
     const name = (fm && /^name:\s*["']?([^"'\n]+?)["']?\s*$/m.exec(fm[1] ?? '')?.[1]) || folder;
-    out.push({ dir, folder, name: name.trim() });
+    out.push({ dir, folder: atTop ? name.trim() : folder, name: name.trim() });
   }
   return out;
 }
@@ -350,7 +365,10 @@ export function installSkills(project: Project, company: Company, home: string, 
       continue;
     }
     const found = findSkillFolders(item.subpath ? path.join(checkout, item.subpath) : checkout);
-    const wanted = item.names.length ? item.names : found.map((f) => f.folder);
+    const bare = !skillNames(item.skill).length;
+    const known = item.names.some((n) => found.some((f) => f.folder === n || f.name === n));
+    // A source with one skill under another name than the entry's: that one is meant.
+    const wanted = bare && !known && found.length === 1 ? found.map((f) => f.folder) : item.names;
     const record: InstallRecord = { id: item.id, skill: item.skill, source: item.source, capabilities: item.capabilities, commit: res.commit ?? '', ...(item.omit ? { omit: item.omit } : {}), skills: [], installed_at: nowIso() };
     const stage = `${tmp}-stage`;
     for (const name of wanted) {
@@ -387,6 +405,10 @@ export function installSkills(project: Project, company: Company, home: string, 
       installed[item.id] = record;
       res.status = 'installed';
     } else res.status = res.flagged.length ? 'flagged' : 'not-found';
+    if (bare && !known && found.length > 1) {
+      const all = [...new Set(found.map((f) => f.folder))];
+      res.message = `the source has ${all.length} skills: ${all.join(', ')}. Name the ones you want: "${item.skill}:<skill>,<skill>"`;
+    }
     if (!found.length) res.message = 'the source has no SKILL.md folders (it may install its skills its own way)';
     const templated = res.missing.filter((n) => hasTemplate(checkout, n));
     if (templated.length) res.message = `${templated.join(', ')} ${templated.length === 1 ? 'is a template' : 'are templates'} (SKILL.blade.php) that the package renders into the project itself, e.g. "php artisan boost:install"`;
@@ -405,7 +427,7 @@ export function installSkills(project: Project, company: Company, home: string, 
 export interface InstallStatusItem {
   /** source#skill, as in the plan. */
   id: string;
-  /** The skill folders it installs (the pack's name when it installs every skill of the source). */
+  /** The skill folders it installs. */
   names: string[];
   skill: string;
   source: string;
@@ -441,8 +463,7 @@ export function installStatus(project: Project, company: Company, home: string):
         const gone = rec.skills.some((s) => !fs.existsSync(path.join(project.root, ...s.path.split('/'), 'SKILL.md')));
         status = moved || gone || !sameOmit(rec, item) || unreviewed(item.id, item.capabilities) ? 'update' : 'installed';
       }
-      const names = item.names.length ? item.names : rec?.skills.length ? rec.skills.map((s) => s.name) : [item.skill];
-      return { id: item.id, names, skill: item.skill, source: item.source, ref: item.ref ?? (rec?.commit || null), capabilities: item.capabilities, status };
+      return { id: item.id, names: item.names, skill: item.skill, source: item.source, ref: item.ref ?? (rec?.commit || null), capabilities: item.capabilities, status };
     });
 }
 

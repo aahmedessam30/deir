@@ -77,8 +77,8 @@ the last detail.
 
 ## Make it, look at it, fix it
 Build each mockup as an HTML file in .deir/features/<slug>/design/. An existing product's mockup links its real
-stylesheet, and a change starts from a copy of the real page. With Figma, export the frames as PNG instead. Then take
-its picture on both screens:
+stylesheet, and a change is drawn on a copy of the whole real page, never on one part of it.
+With Figma, export the frames as PNG instead. Then take its picture on both screens:
   deir shot <file.html or url>
 It writes <name>-desktop.png and <name>-phone.png beside the file and warns when a page is wider than the screen. Long
 pages also come as parts (<name>-desktop-1.png ...): open the whole picture and every part, on both screens. Then put

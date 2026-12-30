@@ -43,8 +43,9 @@ wrote your answer.
    design follows one and nobody wrote down that the owner approved it, gave an example, or was asked and said to go
    on without, reject the design and pass that question to the human, whatever you think of the look yourself.
 6. A change to a page that exists ("Kind: change", the one line of design.md to read first) takes this step in place
-   of steps 3 to 5. Put the page as it is now (design/current-*) beside the mockup. The answer is about the change
-   only: was the thing asked for done well, does it belong to this page, and is everything else exactly as it was?
+   of steps 3 to 5. Put the page as it is now (design/current-*) beside the mockup, whole page beside whole page: a
+   mockup of one part of the page cannot show that the rest stayed. The answer is about the change only: was the thing
+   asked for done well, does it belong to this page, and is everything else exactly as it was?
    Never reject a change for the look the page already had. A problem outside the change is a note for the owner,
    never an issue for the designer. When the page's own look is weak, say so in that note.
 

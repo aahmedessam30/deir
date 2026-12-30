@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { checkCommand, checkDod, createFeature, eventStore, loadContext, loadFeature, sensitiveChange, updateFeature } from '@deir/core';
+import { checkCommand, checkDod, createFeature, eventStore, handoff, loadContext, loadFeature, runGate, sensitiveChange, updateFeature } from '@deir/core';
 import { deir, git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const REVIEW = '# Security\nFull review: read app/Billing/Refund.php, its routes and callers.\nNo findings.\nVerdict: PASS\n';
@@ -45,6 +45,35 @@ describe('a change to money, sign-in or permissions', () => {
     assert.deepEqual(gate().map((l) => l.ok), [true]);
     security('Full review:\nVerdict: PASS\n');
     assert.equal(gate()[0]?.ok, false, 'the line says what was read');
+  });
+
+  it('is refused though every reviewer said PASS on a real change, until the review is a full one', () => {
+    const cases = [['money', 'app/Billing/Refund.php'], ['sign-in', 'app/Auth/Login.php'], ['permissions', 'app/Policies/PagePolicy.php']] as const;
+    for (const [area, file] of cases) {
+      git(sb, root, ['checkout', '-q', '-f', 'main']);
+      git(sb, root, ['clean', '-fdq', 'app']);
+      slug = createFeature(root, { title: `Small ${area} fix`, lane: 'fix', kind: 'fix', affects: ['backend'] }).slug;
+      git(sb, root, ['checkout', '-q', '-b', loadFeature(root, slug).branch]);
+      writeFiles(root, { [file]: '<?php\nreturn 1;\n' });
+      writeFiles(path.join(root, '.deir', 'features', slug), {
+        'plan.md': 'Reproduced: yes\nNo test: one word changed\n',
+        'review.md': 'Looks right.\nVerdict: PASS\n',
+        'security.md': 'No findings.\nVerdict: PASS\n',
+        'qa.md': '## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| backend | php artisan test | PASS (1 passed) |\n\nVerdict: PASS\n',
+      });
+      updateFeature(root, slug, (f) => { f.stage = 'review'; });
+      for (const role of ['code-reviewer', 'security-reviewer', 'qa-tester']) handoff(loadContext(root), { feature: slug, from: role, to: 'chief-of-staff' });
+      assert.ok(loadFeature(root, slug).reviewed?.['security-reviewer'], `${area}: the PASS itself was accepted, on a change Deir saw`);
+
+      const refused = runGate(project(), slug);
+      assert.equal(refused.ok, false, area);
+      assert.equal(refused.missing.length, 1, `${area}: ${refused.missing.join('; ')}`);
+      assert.match(refused.missing[0] ?? '', new RegExp(`Full review:.*${area}`), area);
+      assert.equal(loadFeature(root, slug).gates.DoD, 'fail', area);
+
+      security(REVIEW);
+      assert.deepEqual(runGate(project(), slug).missing, [], area);
+    }
   });
 
   it('is found by the lines that changed, one that went away too, and by a new dependency', () => {

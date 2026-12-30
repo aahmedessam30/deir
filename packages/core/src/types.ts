@@ -320,6 +320,10 @@ export interface FeatureStatus {
   restarted_at?: string;
   /** Which of Deir's checks the item started with (ITEM_RULES in features.ts); absent on older items, which keep theirs. */
   rules?: number;
+  /** When each reviewer's PASS was accepted, on a change Deir saw (review-change.ts). */
+  reviewed?: Record<string, string>;
+  /** A reviewer's PASS that was refused: why, and how often for that reason. */
+  refused?: Record<string, { why: 'empty' | 'unknown'; times: number; attempt: string; at: string }>;
   /** Where the item's change starts (item-base.ts); absent until its work has a branch, and on older items. */
   base?: ItemBase;
   /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */

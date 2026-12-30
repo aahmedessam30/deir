@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { classifyRequest, decide, laneApprovalGates, listApprovals, loadContext, loadFeature, loadLane, loadProject, parseKindOverride, parseLanes, requestApproval } from '@deir/core';
-import { deir, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, hook, initProject, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
 
 describe('classifier', () => {
   const cases: [string, string][] = [
@@ -97,6 +97,7 @@ describe('work items on a project', () => {
 
   it('fix lane: a small fix builds without any gate and its DoD needs review, qa (affected layer only), security, no docs; a large fix needs G2 first', () => {
     const slug = 'login-page-crashes-on-submit';
+    startWork(sb, repo, slug);
     const plan = 'Submit the empty form: it crashes.\nReproduced: yes\nNo test: only a label\n';
     writeFiles(repo, { [`.deir/features/${slug}/plan.md`]: plan, '.deir/features/double-charge/plan.md': plan });
     const h = deir(sb, ['handoff', '--feature', slug, '--from', 'imhotep', '--to', 'ptah'], { cwd: repo });
@@ -128,6 +129,7 @@ describe('work items on a project', () => {
     assert.equal(r.status, 1);
     const missing = (JSON.parse(r.stdout) as { missing: string[] }).missing;
     assert.deepEqual(missing.sort(), ['docs.md', 'review.md']);
+    startWork(sb, repo, 'readme-typo');
     writeFiles(repo, { [`${dir}/review.md`]: 'Matches the code.\nVerdict: PASS\n', [`${dir}/docs.md`]: 'Docs updated: README.md\n' });
     r = deir(sb, ['gate', '--feature', 'readme-typo'], { cwd: repo });
     assert.equal(r.status, 0, r.stdout);

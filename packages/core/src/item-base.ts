@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { hasFeature, listFeatures, loadFeature, updateFeature } from './features.js';
-import { git, gitOutput } from './git.js';
+import { git as anyGit, gitOutput as anyGitOutput, isGitRepo, plainGitEnv } from './git.js';
 import { mainCloneOf } from './git-worktree.js';
 import { realPath } from './ospath.js';
 import { projectGuard } from './project.js';
@@ -13,7 +13,7 @@ import { prBases } from './repo-skills.js';
 import { listWorktrees, worktreeFor } from './sessions.js';
 import { isDeirMade } from './session-board.js';
 import type { FeatureStatus, ItemBase, Project } from './types.js';
-import { nowIso } from './util/fs.js';
+import { nowIso, readText } from './util/fs.js';
 
 /** Thrown when the start of an item's change is not known, or nothing changed since: never review a guess. */
 export class ItemBaseError extends Error {}
@@ -33,6 +33,8 @@ export interface ItemChange {
   notes: string[];
 }
 
+const git = (cwd: string, args: string[]) => anyGit(cwd, args, plainGitEnv());
+const gitOutput = (cwd: string, args: string[]) => anyGitOutput(cwd, args, plainGitEnv());
 const run = (cwd: string, args: string[]): string => {
   const r = git(cwd, args);
   return r.status === 0 ? r.stdout : '';
@@ -41,8 +43,12 @@ const headOf = (cwd: string) => run(cwd, ['symbolic-ref', '--quiet', '--short', 
 const commitOf = (cwd: string, ref: string) => run(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
 const plainBranch = (name: string) => name.replace(/^refs\/(?:heads\/|remotes\/)/, '').replace(/^origin\//, '');
 /** The refs a branch name stands for here: the local branch, and origin's. */
-const refsOf = (cwd: string, branch: string) => [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`].filter((r) => commitOf(cwd, r));
-const isAncestor = (cwd: string, a: string, b: string) => git(cwd, ['merge-base', '--is-ancestor', a, b]).status === 0;
+const refsOf = (cwd: string, ...branches: string[]) => {
+  const names = branches.flatMap((b) => [`refs/heads/${b}`, `refs/remotes/origin/${b}`]);
+  const there = names.length ? run(cwd, ['for-each-ref', '--format=%(refname)', ...names]).split('\n') : [];
+  return names.filter((n) => there.includes(n));
+};
+const isAncestor = (cwd: string, a: string, b: string) => a === b || git(cwd, ['merge-base', '--is-ancestor', a, b]).status === 0;
 
 /** The folder an item is worked on in: its worktree, else the folder asked from when it is of this repo, else the clone. */
 function placeOf(root: string, slug: string, from: string): string {
@@ -62,8 +68,12 @@ function mainBranches(project: Project, cwd: string): string[] {
 
 /** The project's own base branch: the one its flow names for PRs, or the only main-type branch there is. */
 function projectBases(project: Project, cwd: string, head: string): string[] {
-  const named = prBases(project.root).filter((b) => refsOf(cwd, b).length);
-  const all = named.length ? named : mainBranches(project, cwd).filter((b) => refsOf(cwd, b).length);
+  const there = (names: string[]) => {
+    const refs = refsOf(cwd, ...names).map(plainBranch);
+    return names.filter((b) => refs.includes(b));
+  };
+  const named = there(prBases(project.root));
+  const all = named.length ? named : there(mainBranches(project, cwd));
   return all.filter((b) => b !== head);
 }
 
@@ -133,11 +143,14 @@ export function setItemBase(project: Project, slug: string, ref: string, from: s
   const cwd = placeOf(project.root, slug, from);
   const head = headOf(cwd);
   const branch = plainBranch(ref);
-  if (branch === head) throw new ItemBaseError(`"${ref}" is the branch the work is on: name the one it was made from`);
+  if (branch === head) throw new ItemBaseError(`"${ref}" is the branch the work is on: name the one it was made from, or the commit before the work`);
   const refs = refsOf(cwd, branch);
   const points = (refs.length ? refs : [ref]).map((r) => run(cwd, ['merge-base', 'HEAD', r])).filter(Boolean);
   if (ref.startsWith('-') || !points.length) throw new ItemBaseError(`no branch or commit "${ref}" that this work was made from, in ${cwd}`);
-  return store(project.root, slug, { ...(refs.length ? { branch } : {}), commit: latest(cwd, points), head, how: 'set', at: nowIso() });
+  const base = store(project.root, slug, { ...(refs.length ? { branch } : {}), commit: latest(cwd, points), head, how: 'set', at: nowIso() });
+  // The human's answer: the reviews that stopped for it go on (review-change.ts).
+  updateFeature(project.root, slug, (s) => void delete s.refused);
+  return base;
 }
 
 /** The last of some commits of one line of history. */
@@ -159,6 +172,9 @@ function baseOf(project: Project, status: FeatureStatus, cwd: string): ItemBase 
   }
   const owner = head ? ownerOf(project.root, slug, head) : undefined;
   if (owner) ask(slug, `The branch ${head} holds the work of ${owner} too.`);
+  if (mainBranches(project, cwd).includes(head)) {
+    throw new ItemBaseError(`Deir does not know where the work of ${slug} started: it is on ${head} itself. Do not guess: ask the human which commit was the last one before this work, then run "deir feature base ${slug} --set <commit>" (or, when the work is on a branch, go there and use --set <branch>).`);
+  }
   const bases = projectBases(project, cwd, head);
   if (bases.length !== 1) ask(slug, `Deir does not know where the work of ${slug} started${bases.length ? `: it could be ${bases.join(' or ')}` : ''}.`);
   const points = refsOf(cwd, bases[0]!).map((r) => run(cwd, ['merge-base', 'HEAD', r])).filter(Boolean);
@@ -183,9 +199,33 @@ export function itemChange(project: Project, slug: string, from: string = proces
   if (!start.length && !met.length) ask(slug, `The commit the work of ${slug} started from is not in this clone.`);
   const commit = latest(cwd, [...start, ...met.map((m) => m.at)]);
   const beside = [...new Set(met.filter((m) => !isAncestor(cwd, m.at, commit)).map((m) => m.branch))];
-  const changed = lines(gitOutput(cwd, ['diff', '--name-only', '-z', commit])).filter((f) => !f.startsWith('.deir/'));
+  // An agent's settings changed meanwhile: the files Deir made for it, where a project commits them, are nobody's work.
+  const deirs = (f: string) => isDeirMade(f) && (fs.existsSync(path.join(cwd, f)) ? readText(path.join(cwd, f)) : run(cwd, ['show', `${commit}:${f}`])).includes('<!-- generated by deir');
+  const changed = lines(gitOutput(cwd, ['diff', '--name-only', '-z', commit])).filter((f) => !f.startsWith('.deir/') && !deirs(f));
   const untracked = lines(gitOutput(cwd, ['ls-files', '--others', '--exclude-standard', '-z'])).filter((f) => !f.startsWith('.deir/') && !isDeirMade(f));
   return { feature: slug, base, commit, cwd, changed, untracked, notes: beside.map((b) => `the branch took ${b} in as well: what came from there is in this diff and is not this item's change`) };
+}
+
+/** Whether the work, now without a change of its own, went into its base: its branch has commits, and the base has them all. */
+export function mergedAlready(c: ItemChange): boolean {
+  const head = commitOf(c.cwd, 'HEAD');
+  return c.commit === head && head !== c.base.commit;
+}
+
+/**
+ * An item whose branch is not checked out where Deir looks (asked from the main branch, or in a merge there): whether
+ * the branch has a change of its own, by its commits. "gone": the branch is deleted. Null when Deir cannot tell.
+ */
+export function seenByBranch(project: Project, slug: string, from: string = process.cwd()): 'changed' | 'gone' | null {
+  const status = loadFeature(project.root, slug);
+  const cwd = placeOf(project.root, slug, from);
+  const log = status.base ? null : fromLog(cwd, status.branch);
+  const base = status.base ?? (log && { head: status.branch, commit: log.commit });
+  if (!base?.head) return null;
+  const ref = `refs/heads/${base.head}`;
+  if (!commitOf(cwd, ref)) return 'gone';
+  if (headOf(cwd) === base.head || !commitOf(cwd, base.commit)) return null;
+  return lines(gitOutput(cwd, ['diff', '--name-only', '-z', base.commit, ref])).some((f) => !f.startsWith('.deir/')) ? 'changed' : null;
 }
 
 /** What a reviewer is told about the change to read. */
@@ -198,6 +238,9 @@ export function itemChangeLines(c: ItemChange): string[] {
     ...c.notes.map((n) => `Note: ${n}.`),
   ];
 }
+
+/** Whether git can say what changed at all: a folder with no repository, or no commit yet, has no start to name. */
+export const hasHistory = (project: Project): boolean => isGitRepo(project.root) && Boolean(commitOf(project.root, 'HEAD'));
 
 /** Why there is nothing to review, or null. */
 export const nothingChanged = (c: ItemChange): string | null =>

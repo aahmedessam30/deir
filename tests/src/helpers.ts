@@ -177,6 +177,12 @@ export function doneFiles(slug: string): Record<string, string> {
   };
 }
 
+/** The item's own branch with a small change on it: what a reviewer passes. */
+export function startWork(sb: Sandbox, root: string, slug: string): void {
+  git(sb, root, ['switch', '-q', '-c', `deir/${slug}`]);
+  writeFiles(root, { [`app/${slug}.php`]: `<?php // ${slug}\n` });
+}
+
 /** What the runner asks before a build: a spec with one criterion, its test file and the failing (RED) run. */
 export function testsFirst(root: string, slug: string): void {
   const test = 'tests/Feature/ContactTest.php';

@@ -94,7 +94,7 @@ Work (called by agents and hooks)
   deir agent edit <role> [--tool <id>] [--model <id>|latest] [--effort <level>|default] | --default
                                     the AI tool, model and effort of any agent (built-in or custom)
                                     humans at a terminal only
-  deir agent run <agent> [--feature <slug>] [--timeout <min>] ("<task>" | --file <task.md> | stdin)
+  deir agent run <agent> [--feature <slug>] [--timeout <min>] [--question] ("<task>" | --file <task.md> | stdin)
                                     one task for an agent that runs on Codex; prints its answer
   deir guard [show] [--json]        the guard rules here: protected branches, blocked and allowed commands
   deir guard set [--local] [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]

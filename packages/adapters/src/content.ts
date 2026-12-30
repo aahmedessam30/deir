@@ -104,13 +104,13 @@ export function agentInstructions(agent: AgentDef, ctx: RenderContext, end?: str
 }
 
 /** What an agent is told when Deir starts it on another tool, for one task: its instructions, how it runs there, the task. */
-export function runPrompt(agent: AgentDef, ctx: RenderContext, run: { task: string; tool: string; cwd: string; feature?: string; featureDir?: string; base?: string[] }): string {
+export function runPrompt(agent: AgentDef, ctx: RenderContext, run: { task: string; tool: string; cwd: string; feature?: string; featureDir?: string; base?: string[]; question?: boolean }): string {
   const own = ctx.project.heavy;
   const next = nextAgents(agent, ctx)[0]?.slug ?? 'horus';
   const how = [
     '## How you run here',
     `Deir started you on ${run.tool} for one task, in ${run.cwd}. Nobody can answer a question while you work: when something you need is missing, stop and ask it in your answer.`,
-    run.feature ? `You work on the feature "${run.feature}". Its files are in ${run.featureDir}; that folder and the one you run in are the only ones you may write.` : 'No feature is open. The folder you run in is the only one you may write.',
+    run.feature ? `You work on the feature "${run.feature}". Its files are in ${run.featureDir}; ${run.question ? 'This is a question: answer it, write no file and give no verdict.' : 'that folder and the one you run in are the only ones you may write.'}` : 'No feature is open. The folder you run in is the only one you may write.',
     ...(run.base ? ['What `deir feature base` prints for you:', ...run.base] : []),
     '- You run in a sandbox with no network. Do not look for a way around it: a step it refuses is a step for somebody else.',
     '- You cannot commit. Leave your changes in the files; the chief of staff reads and commits them.',
@@ -122,7 +122,7 @@ export function runPrompt(agent: AgentDef, ctx: RenderContext, run: { task: stri
   ].join('\n');
   const end = [
     '## Your answer',
-    `Say what you did, the files you changed, and what is left.${run.feature ? ` End with one line, which Deir records:\n\`HANDOFF: to=${next} files=${agent.writes.join(',') || '<files>'} status=done note=<one line>\`\nUse status=blocked or status=failed when that is the case.` : ''}`,
+    `Say what you did, the files you changed, and what is left.${run.feature && !run.question ? ` End with one line, which Deir records:\n\`HANDOFF: to=${next} files=${agent.writes.join(',') || '<files>'} status=done note=<one line>\`\nUse status=blocked or status=failed when that is the case.` : ''}`,
   ].join('\n');
   return `${agentInstructions(agent, ctx, [how, end])}\n\n## Your task\n${run.task}\n`;
 }
@@ -278,6 +278,8 @@ TASK
   \`Deir-Feature: <slug>\` trailer, and run what it lists under "For the chief of staff" when you agree with it.
 - When the command says the tool is not installed or not signed in, a budget is used up, or the run failed, tell the human that in one
   line. Never do that agent's work yourself or give it to another agent unless the human says so.
+- A question that is no step of the work: add \`--question\`. It writes nothing and counts as no review. A review with nothing to
+  review does not start: do what the message says.
 
 `
     : '';

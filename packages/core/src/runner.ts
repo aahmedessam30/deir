@@ -18,6 +18,7 @@ import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
 import { builderRoles, isUiBuilder, loadLane, stepIndexForRole } from './pipelines.js';
+import { noChange, refusePass, reviewsStopped } from './review-change.js';
 import { noTestReason, reproduceMissing, reproducesFirst } from './reproduce.js';
 import { hasNoTests } from './test-framework.js';
 import { nowIso, readText } from './util/fs.js';
@@ -64,6 +65,8 @@ export interface RunView {
   /** The failures of the last failed round. */
   lastFails: RunState['rounds'][number]['fails'];
   next: { who: string[]; why: string };
+  /** The reviews stopped for the human: a PASS was refused twice for the same reason (review-change.ts). */
+  held?: boolean;
 }
 
 export function emptyRun(): RunState {
@@ -225,11 +228,18 @@ export function runStatus(project: Project, slug: string): RunView {
       why: `review round ${round} of at most ${run.limit}: check each criterion by number in ${due.map((r) => r.file).join(' and ')} ("- AC-1: PASS" or "- AC-1: FAIL: <reason>")`,
     };
   }
+  // The build goes on; only a review waits for the human here.
+  const held = inactive || view.stage === 'review' || view.stage === 'passed' ? reviewsStopped(project, feature) : null;
+  if (held) {
+    view.held = true;
+    view.next = { who: ['human'], why: held };
+  }
   return view;
 }
 
 /** One line for the chief of staff (and the Stop hook): the next agent and why. */
 export function runNextLine(view: RunView): string {
+  if (view.held) return `${view.feature} (review): next human: ${view.next.why}`;
   if (!view.active) return `${view.feature}: the runner does not apply (${view.inactive}).`;
   if (view.stage === 'passed') return `${view.feature}: ${view.next.why}.`;
   return `${view.feature} (${view.stage}, round ${view.round}): next ${view.next.who.join(' + ') || 'nobody'}: ${view.next.why}.`;
@@ -326,6 +336,8 @@ export function recordReview(project: Project, slug: string, role: string): RunV
   }
   const verdicts = Object.fromEntries(before.criteria.map((c) => [c.id, parsed.verdicts[c.id] as AcVerdict]));
   const fails = Object.entries(verdicts).filter(([, v]) => v.verdict === 'FAIL').map(([ac, v]) => ({ ac, by: role, reason: v.reason }));
+  const no = fails.length ? null : noChange(project, slug);
+  if (no) throw new RunRefusedError(refusePass(project, slug, role, no, hash));
   const at = nowIso();
   let closed: 'PASS' | 'FAIL' | null = null;
   let stopped = false;

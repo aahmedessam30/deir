@@ -16,6 +16,13 @@ Every notable change to Deir is recorded here. The format follows
   as it has a branch. `deir feature base` prints the `git diff` to read, with files not committed yet and new files, and
   the code reviewer, the security reviewer and QA use it instead of a fixed `git diff main...HEAD`. When Deir cannot
   tell where an older item started, it asks; `--set <branch>` keeps the answer. An empty change is an error, not a pass.
+- **No PASS without a change to review.** Deir refuses a PASS of the code reviewer, the security reviewer or QA when nothing
+  changed or it does not know where the work started, at the handoff and in the Definition of Done, on Claude Code and on
+  Codex. It says why and how to go on (`deir feature base <slug> --set <branch or commit>`, then the review again). A FAIL still
+  counts; a refused PASS is no review round; refused twice for the same reason, it stops and asks you. An accepted PASS stands
+  after the merge, and older items that passed their gate keep it.
+- **`deir agent run --question`.** An ordinary question to an agent on Codex: it writes nothing and counts as no review. A review
+  with nothing to review no longer starts there, so it costs nothing.
 - **The Work page.** One list of every work item across your organizations and projects, of every kind: features,
   fixes, docs changes and designs. It shows what waits for you, what is being built (its step, who works on it, its
   criteria passed so far, what it waits for, its cost) and what is done, with a kind choice that counts each kind, an

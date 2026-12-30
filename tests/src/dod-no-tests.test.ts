@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { decide, findTestFramework, loadContext, requestApproval } from '@deir/core';
-import { deir, designFiles, gitRepo, LARAVEL_REACT, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, designFiles, gitRepo, LARAVEL_REACT, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
 
 // The sample Laravel + React repo with no test framework: no Pest, no Vitest, no Playwright.
 const NO_TESTS: Record<string, string> = {
@@ -32,6 +32,7 @@ describe('Definition of Done in a repo with no test framework', () => {
     const r = deir(sb, ['init', '--company', 'northwind', '--project', 'willow-studio', '--name', 'Willow Studio', '--all-agents', '--no-githooks'], { cwd: repo });
     assert.equal(r.status, 0, r.stderr);
     deir(sb, ['feature', 'new', 'Contact form'], { cwd: repo });
+    startWork(sb, repo, slug);
     const ctx = loadContext(repo);
     for (const kind of ['G1', 'G2', 'GD'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
   });

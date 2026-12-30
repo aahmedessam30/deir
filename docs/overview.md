@@ -168,6 +168,11 @@ commit, the `git diff` to run (it shows files that are not committed yet too) an
 - An older item with nothing written down uses the project's own base branch: the one its flow names for PRs, or the
   only main-type branch there is. With `main` and `develop` both there, or on another item's branch, the command fails
   and Horus asks you; `deir feature base <slug> --set <branch>` keeps your answer.
+- **No PASS without a change.** A PASS of the code reviewer, the security reviewer or QA is refused while nothing changed or the
+  start is unknown, at the handoff and in `deir gate`; a FAIL counts. The message says how to go on: name the start with `--set`
+  (a branch, or for work done on main itself the last commit before it), then review again. A refused PASS is none of the three
+  rounds. Refused twice for the same reason, the reviews stop and Horus asks you; they go on once there is a change to review.
+  An accepted PASS is written down and stands after the merge. Items from before that passed their gate keep it.
 - When nothing changed since the start, the command fails: an empty review is not a pass.
 
 ## Design before code

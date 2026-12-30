@@ -188,7 +188,7 @@ function userPromptSubmit(input: HookInput): number {
       !mention.agent.enabled
         ? `The human addressed ${mention.agent.name} (${mention.agent.role}), who is not staffed on this project. Tell the human in one line and how to add the role ("deir staff add ${mention.agent.role}").`
         : agentTool(mention.agent.runtime)
-          ? `The human addressed ${mention.agent.name} (${mention.agent.role}) directly, who runs on another AI tool. Pass the message after the mention, as it is, on stdin to "deir agent run ${mention.agent.slug}" (see the deir-feature-flow skill), and relay the answer without rewriting it.${sign}`
+          ? `The human addressed ${mention.agent.name} (${mention.agent.role}) directly, who runs on another AI tool. Pass the message after the mention, as it is, on stdin to "deir agent run ${mention.agent.slug}" (with --question when it asks something and gives no work; see the deir-feature-flow skill), and relay the answer without rewriting it.${sign}`
           : `The human addressed ${mention.agent.name} (${mention.agent.role}) directly. Pass the message after the mention to the ${mention.agent.slug} subagent as it is, with the active feature's context, and relay its answer without rewriting it.${sign}`,
     );
   }
@@ -339,7 +339,7 @@ function stopEvent(input: HookInput, subagent: boolean): number {
   const run = runStatus(ctx.project, slug);
   const steps = loadLane(feature.lane).steps;
   const atBuild = steps.findIndex((s) => s.id === feature.stage) >= steps.findIndex((s) => s.role === 'builders');
-  if (run.active && run.stage !== 'passed' && atBuild) {
+  if (run.held || (run.active && run.stage !== 'passed' && atBuild)) {
     notes.push(runNextLine(run));
     emit({ systemMessage: `Deir: ${notes.join(' ')}` });
     return 0;

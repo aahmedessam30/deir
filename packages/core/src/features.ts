@@ -68,6 +68,13 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
     const how = asString(b.how) as ItemBase['how'];
     s.base = { ...(branch ? { branch } : {}), commit: asString(b.commit), head: asString(b.head), how: ['session', 'log', 'project', 'set'].includes(how) ? how : 'log', at: asString(b.at) };
   }
+  const reviewed = Object.entries(asRecord(r.reviewed)).filter((e): e is [string, string] => typeof e[1] === 'string');
+  if (reviewed.length) s.reviewed = Object.fromEntries(reviewed);
+  const refused = Object.entries(asRecord(r.refused)).map(([role, v]) => {
+    const x = asRecord(v);
+    return [role, { why: x.why === 'empty' ? ('empty' as const) : ('unknown' as const), times: asNumber(x.times), attempt: asString(x.attempt), at: asString(x.at) }] as const;
+  });
+  if (refused.length) s.refused = Object.fromEntries(refused);
   const setBy = optString(r.kind_set_by);
   if (setBy) s.kind_set_by = setBy;
   return s;

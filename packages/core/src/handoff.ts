@@ -12,6 +12,7 @@ import { stackPending } from './stack-approval.js';
 import { assertNotPastPause, FeaturePausedError } from './feature-pause.js';
 import { checkRunHandoff, recordReview, RunRefusedError } from './runner.js';
 import { recordItemBase } from './item-base.js';
+import { acceptPass, reviewsStopped, startsReview } from './review-change.js';
 import { assertReproduced, reproduced, reproduceNote, reproducesFirst } from './reproduce.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
 import { nowIso } from './util/fs.js';
@@ -96,6 +97,8 @@ export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role
   // The human asked the work to stop after a step: nobody past it starts until they resume it.
   if (role !== 'chief-of-staff') assertNotPastPause(feature, role === 'human' ? lane.steps.length : stepIndexForRole(lane, ctx.project, role));
   assertReproduced(ctx.project, feature, role);
+  const stopped = feature.refused && startsReview(ctx.project, feature, role) ? reviewsStopped(ctx.project, feature) : null;
+  if (stopped) throw new RunRefusedError(`${feature.slug}: ${stopped}`);
 }
 
 /** Record a handoff: event, sender status, receiver ready, stage moved. Throws on a skipped gate. */
@@ -107,6 +110,8 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
   assertMayStart(ctx, feature, to);
   const lane = loadLane(feature.lane);
   const idx = stepIndexForRole(lane, ctx.project, to);
+  // A PASS counts only on a change Deir can see; a FAIL always does.
+  acceptPass(ctx.project, feature.slug, from);
   // The tests-first loop: RED before the build, green before the review, per-criterion verdicts, at most 3 failed rounds.
   const runStep = checkRunHandoff(ctx.project, feature, from, to);
   const at = nowIso();
@@ -171,6 +176,7 @@ export function recordAgentEnd(ctx: ProjectContext, slug: string, role: string, 
   });
   // A reviewer that stopped without a handoff line: its per-criterion verdicts still count for the round.
   try {
+    acceptPass(ctx.project, slug, role);
     recordReview(ctx.project, slug, role);
   } catch (e) {
     if (e instanceof RunRefusedError) return [e.message];

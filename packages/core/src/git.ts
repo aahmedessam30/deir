@@ -16,15 +16,23 @@ export interface CliInvocation {
   args: string[];
 }
 
+/**
+ * The environment without what git gives a hook (GIT_DIR, GIT_INDEX_FILE, ...): in a hook those point every git
+ * command at the repository that is merging or pushing, whatever its folder.
+ */
+export function plainGitEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|PREFIX|COMMON_DIR|OBJECT_DIRECTORY)$/i.test(k)));
+}
+
 /** Run git without a shell. */
-export function git(cwd: string, args: string[]): { status: number; stdout: string; stderr: string } {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+export function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env): { status: number; stdout: string; stderr: string } {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', env });
   return { status: r.status ?? 1, stdout: (r.stdout ?? '').trim(), stderr: (r.stderr ?? '').trim() };
 }
 
 /** Run git and keep its output as it is: git() trims it, and stops at 1 MB. Null when git fails. */
-export function gitOutput(cwd: string, args: string[]): string | null {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1024 ** 3 });
+export function gitOutput(cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env): string | null {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1024 ** 3, env });
   return r.status === 0 ? r.stdout : null;
 }
 

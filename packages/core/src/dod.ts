@@ -13,6 +13,7 @@ import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
 import { acceptanceMode, acceptanceStatus, missingCriteria, testEvidenceRows } from './acceptance.js';
 import { runStatus } from './runner.js';
+import { acceptPass, noChange, passProblem, REVIEW_ROLES, verdictFile, type NoChange } from './review-change.js';
 import type { ApprovalKind, FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
 
 interface DodConfig {
@@ -113,6 +114,7 @@ export function checkDod(project: Project, slug: string): GateResult {
     if (built && !built.ok) missing.push('built pages the design critic accepts');
   }
 
+  let change: NoChange | null | undefined;
   for (const f of lane.dod?.reviews ?? dod.reviews) {
     const p = path.join(dir, f);
     if (!fs.existsSync(p)) {
@@ -120,8 +122,13 @@ export function checkDod(project: Project, slug: string): GateResult {
       continue;
     }
     const last = lastLine(p);
-    if (/^Verdict:\s*PASS$/i.test(last)) pass(`${f} Verdict: PASS`);
-    else fail(`${f} (${last || 'empty'})`, `${f} with "Verdict: PASS"`);
+    if (/^Verdict:\s*PASS$/i.test(last)) {
+      const role = REVIEW_ROLES.find((r) => verdictFile(feature, r) === f);
+      if (role && change === undefined) change = noChange(project, slug);
+      const problem = role ? passProblem(feature, role, change ?? null) : null;
+      if (problem) fail(`${f} Verdict: PASS is not accepted: ${problem}`, `a change to review for ${f} (deir feature base ${slug})`);
+      else pass(`${f} Verdict: PASS`);
+    } else fail(`${f} (${last || 'empty'})`, `${f} with "Verdict: PASS"`);
   }
 
   const qa = path.join(dir, 'qa.md');
@@ -187,6 +194,8 @@ export function checkDod(project: Project, slug: string): GateResult {
 /** Run the Definition of Done, record the result (event + feature status), and return it. */
 export function runGate(project: Project, slug: string, actor = 'deir'): GateResult {
   const result = checkDod(project, slug);
+  // Reviews with no handoff of their own are written down here, so that they stand after the merge.
+  if (result.ok && !noChange(project, slug)) for (const role of REVIEW_ROLES) acceptPass(project, slug, role);
   updateFeature(project.root, slug, (s) => {
     s.gates.DoD = result.ok ? 'pass' : 'fail';
     if (result.ok && s.stage !== 'merge') s.stage = 'merge';

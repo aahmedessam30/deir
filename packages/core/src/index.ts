@@ -47,6 +47,7 @@ export { writesRuleFile } from './guard-files.js';
 export * from './context.js';
 export * from './git.js';
 export * from './item-base.js';
+export * from './review-change.js';
 export * from './reproduce.js';
 export * from './update-backup.js';
 export * from './permissions.js';

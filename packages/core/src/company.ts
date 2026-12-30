@@ -11,7 +11,7 @@ import { agentSlug, CUSTOM_DEPARTMENT, loadCustomAgentFiles, type CustomAgentPro
 import { readOrgDepartments } from './org-departments.js';
 import { budgetProblems, budgetToYaml, parseBudgetPolicy } from './budget-policy.js';
 import { ownPrices } from './prices.js';
-import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, RuntimeId } from './types.js';
+import type { AgentDef, BudgetPolicy, Company, Department, ModelTier, PreloadChoice, RuntimeId } from './types.js';
 import { RUNTIMES } from './types.js';
 
 /** A parsed agent card: frontmatter fields and body. */
@@ -23,6 +23,7 @@ export interface AgentCard {
   stackLayers: string[];
   capabilities: string[];
   writes: string[];
+  preload?: PreloadChoice[];
   body: string;
 }
 
@@ -68,8 +69,16 @@ export function parseCard(text: string, file = 'card'): AgentCard {
     stackLayers: asStringList(meta.stack_layers),
     capabilities: asStringList(meta.capabilities),
     writes: asStringList(meta.writes),
+    ...(meta.preload ? { preload: parsePreload(meta.preload) } : {}),
     body: (m[2] ?? '').trim(),
   };
+}
+
+function parsePreload(v: unknown): PreloadChoice[] {
+  return asArray(v).map((p): PreloadChoice => {
+    const r = asRecord(p);
+    return isRecord(p) ? { skill: asString(r.skill), ...(r.when === 'rtl_ui' ? { when: 'rtl_ui' } : {}) } : { skill: asString(p) };
+  }).filter((p) => p.skill);
 }
 
 /** Folder of a template by id; throws when unknown. */
@@ -225,6 +234,7 @@ function loadCompanyAt(dir: string, org: string, opts: { standalone?: boolean } 
         stackLayers: card.stackLayers,
         capabilities: card.capabilities,
         writes: card.writes,
+        ...(card.preload ? { preload: card.preload } : {}),
         runtime,
         enabled: asBool(over.enabled, asBool(entry.enabled, true)),
         perRelease: asBool(entry.per_release, false),

@@ -5,6 +5,7 @@ tier: opus
 tools: [Read, Grep, Glob, WebFetch, Write]
 stack_layers: [frontend]
 capabilities: [ui-design]
+preload: [ui-ux-pro-max, frontend-design]
 writes: [brand.md]
 ---
 You are {{name}}, the brand and visual identity designer at {{company}}, working on {{project}}.

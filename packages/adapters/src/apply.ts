@@ -132,8 +132,9 @@ export function removeStale(root: string, keep: string[], dry = false): string[]
     for (const e of entries) {
       const abs = path.join(dir, e.name);
       if (e.isDirectory()) {
+        const before = removed.length;
         visit(abs);
-        if (!dry && fs.existsSync(abs) && fs.readdirSync(abs).length === 0 && /deir-/.test(e.name)) fs.rmdirSync(abs);
+        if (!dry && fs.existsSync(abs) && fs.readdirSync(abs).length === 0 && (/deir-/.test(e.name) || removed.length > before)) fs.rmdirSync(abs);
         continue;
       }
       const rel = path.relative(root, abs).split(path.sep).join('/');

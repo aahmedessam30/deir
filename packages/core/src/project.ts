@@ -260,6 +260,8 @@ export function loadProject(root: string): Project {
   if (deps.length) project.departments = Object.fromEntries(deps) as Record<string, boolean>;
   const left = Object.entries(asRecord(cfg.agents_off)).map(([d, v]) => [d, asStringList(v)] as const).filter(([, v]) => v.length);
   if (left.length) project.agents_off = Object.fromEntries(left);
+  const ui = asStringList(asRecord(cfg.languages).ui).map((l) => l.trim().toLowerCase()).filter(Boolean);
+  if (ui.length) project.languages = { ui };
   if (cfg.git_exclude === true) project.git_exclude = true;
   const preview = optString(cfg.preview);
   if (preview && /^https?:\/\//.test(preview)) project.preview = preview;
@@ -376,6 +378,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
   if (cfg.skill_sources && Object.keys(cfg.skill_sources).length) data.skill_sources = cfg.skill_sources;
   if (cfg.optional_capabilities?.length) data.optional_capabilities = cfg.optional_capabilities;
   if (cfg.optional_capabilities_off?.length) data.optional_capabilities_off = cfg.optional_capabilities_off;
+  if (cfg.languages) data.languages = cfg.languages;
   if (cfg.git_exclude) data.git_exclude = true;
   if (cfg.preview) data.preview = cfg.preview;
   if (cfg.heavy) data.heavy = cfg.heavy;
@@ -400,6 +403,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'skill_sources (optional): per capability, catalog to use the catalog skill where the repo has its own (repo is the default).',
       'optional_capabilities (optional): optional capabilities switched on here, e.g. [terse-output] ("deir cap on").',
       'optional_capabilities_off (optional): optional capabilities switched off here, e.g. [lean-build] ("deir cap off"). lean-build and lean-review are on unless listed here.',
+      'languages (optional): the languages of its screens when they are not the organization\'s, e.g. { ui: [ar, en] }.',
       'git_exclude (optional): true in a team repo: Deir lists its own files in .git/info/exclude (local, never committed).',
       'preview (optional): a preview link template per feature, {slug} {branch} {branch_slug}, e.g. https://{branch_slug}.preview.example.com.',
       'heavy (optional): the commands that run one session at a time under the heavy lock (deir heavy run). Absent: the defaults; [] switches it off.',

@@ -1,6 +1,6 @@
 // Adapters for runtimes that read AGENTS.md and Agent Skills folders (.agents/skills): Codex, and a
 // generic one for Cursor, OpenCode, Gemini CLI and any other tool that follows those conventions.
-import { agentInstructions, agentsMdSection, featureFlowSkill, handoffSkill } from './content.js';
+import { agentInstructions, agentsMdSection, featureFlowSkill, handoffSkill, shippedSkillFiles } from './content.js';
 import { GENERATED_MARK, type Adapter, type FileWrite, type RenderContext } from './types.js';
 
 function agentSkill(ctx: RenderContext, index: number): FileWrite {
@@ -18,6 +18,7 @@ function sharedFiles(ctx: RenderContext): FileWrite[] {
     files.push(agentSkill(ctx, i));
     files.push({ path: `.agents/skills/deir-handoff-${agent.slug}/SKILL.md`, content: handoffSkill(agent, ctx, GENERATED_MARK), mode: 'replace' });
   });
+  files.push(...shippedSkillFiles(ctx, '.agents/skills'));
   return files;
 }
 

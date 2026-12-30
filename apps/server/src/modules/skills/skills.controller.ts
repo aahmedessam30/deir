@@ -4,12 +4,10 @@
 // the project page's Skills card (what each agent loads from the start, what waits to be installed) and its
 // optional skill switches, and installing skills from the dashboard (in place, or on a branch with a pull
 // request). A swap or an added skill waits for a "skill" approval.
-import fs from 'node:fs';
-import path from 'node:path';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
   abandonBranchInstall, acceptProposal, addCapabilitySkill, addSource, allAgents, asArray, asRecord, asString, canDecideOn, capabilityOn, discoverSkills, finishBranchInstall, installedSkillPaths, installOnBranch,
-  installPlan, installSkills, installStatus, listApprovals, missingStackTools, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan,
+  installPlan, installSkills, installStatus, listApprovals, missingStackTools, listSources, loadCapabilities, MAX_PRELOADED_SKILLS, orgOf, parseBinding, parseGithubSource, parseSkillRef, preloadPlan, preloadSource,
   readGitExclude, readInstalled, readLock, readProposals, readRepoSkills, readSkillsPr, rejectProposal, removeSource, resolveAll, resolveCapability, setOptionalCapability,
   startBranchInstall, installProblem, readInstallProblems, updateInstallProblems, type InstallProblem, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type Principal,
 } from '@deir/core';
@@ -274,10 +272,8 @@ export class SkillsController {
   private skillsCard(user: Principal, req: DeirRequest, org: string | null, project: string): unknown {
     needProject(user, 'read', org, project);
     const ctx = projectContext(this.home, org, project, this.options.mode === 'server');
-    const root = ctx.project.root;
-    const installed = Object.values(readInstalled(root)).map((r) => ({ ...r, skills: r.skills.filter((s) => fs.existsSync(path.join(root, ...s.path.split('/'), 'SKILL.md'))) }));
-    const capabilities = resolveAll(ctx.project, ctx.company, this.home);
-    const src = { project: ctx.project, capabilities, lock: readLock(root), repo: readRepoSkills(root), installed };
+    const src = preloadSource(ctx);
+    const installed = src.installed ?? [];
     const sourceLabel = (source?: string) => {
       if (!source) return null;
       const gh = parseGithubSource(source);

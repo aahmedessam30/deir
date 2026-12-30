@@ -1,8 +1,11 @@
 // Text shared by every runtime: agent instructions, the orchestration skill for the chief of staff,
 // and one handoff skill per agent.
-import { agentTool, applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, repoConventions, repoSkillsFor, stackLine, stackPending, stepAgents } from '@deir/core';
+import fs from 'node:fs';
+import path from 'node:path';
+import { agentTool, applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, readText, repoConventions, repoSkillsFor, shippedSkills, stackLine, stackPending, stepAgents } from '@deir/core';
 import type { AgentDef } from '@deir/core';
-import type { RenderContext } from './types.js';
+import { isForeignFile } from './apply.js';
+import { GENERATED_MARK, type FileWrite, type RenderContext } from './types.js';
 
 /** Replace {{name}}, {{company}} and {{project}} in a card body. */
 export function fillCard(agent: AgentDef, ctx: RenderContext): string {
@@ -48,6 +51,18 @@ export function preloadSkills(agent: AgentDef, ctx: RenderContext): string[] {
   return preloadPlan(agent, ctx).map((e) => e.name);
 }
 
+/** The files of the skills that ship with Deir, under `base`. A folder of that name the repo owns stays as it is. */
+export function shippedSkillFiles(ctx: RenderContext, base: string): FileWrite[] {
+  return shippedSkills(ctx.agents, ctx.company).flatMap(({ name, dir }) => {
+    if (isForeignFile(path.join(ctx.project.root, ...base.split('/'), name, 'SKILL.md'))) return [];
+    return fs.readdirSync(dir).map((f): FileWrite => {
+      const text = readText(path.join(dir, f)).replace(/\r\n/g, '\n');
+      const front = /^---\n[\s\S]*?\n---\n/.exec(text)?.[0] ?? '';
+      return { path: `${base}/${name}/${f}`, content: `${front}${front && '\n'}${GENERATED_MARK}\n${front ? '' : '\n'}${text.slice(front.length)}`, mode: 'replace' };
+    });
+  });
+}
+
 /** The agent that usually comes after this one in the project's default lane. */
 export function nextAgents(agent: AgentDef, ctx: RenderContext): AgentDef[] {
   const steps = applicableSteps(loadLane(laneFor(ctx.project, 'feature')), ctx.project);
@@ -78,6 +93,7 @@ export function agentInstructions(agent: AgentDef, ctx: RenderContext, end?: str
   const conventions = ctx.repo && agent.department !== 'marketing' ? repoConventions(ctx.repo) : [];
   if (conventions.length) skills.unshift(`- Read first, for any change: ${conventions.join(', ')} (this repo's conventions)`);
   if (ctx.repo?.tools.constitution) skills.unshift(`- The repo's constitution, ${ctx.repo.tools.constitution}, wins over Deir's defaults and over any skill.`);
+  for (const s of shippedSkills([agent], ctx.company)) skills.push(`- ${s.name}: comes with Deir (.claude/skills or .agents/skills)`);
   if (skills.length) {
     parts.push(['## Skills for this project', ...skills, 'If a skill is not installed, follow the official docs of the stack. Never install a skill yourself.'].join('\n'));
   }

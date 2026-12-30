@@ -35,6 +35,13 @@ export type ModelTier = 'opus' | 'sonnet' | 'haiku';
 export type RuntimeId = 'claude-code' | 'codex' | 'generic';
 export const RUNTIMES: readonly RuntimeId[] = ['claude-code', 'codex', 'generic'];
 
+/** One skill an agent card loads from the start. */
+export interface PreloadChoice {
+  skill: string;
+  /** Only for a project with a right-to-left screen language. */
+  when?: 'rtl_ui';
+}
+
 /** One agent (an employee) of a company, after template, company and roster overrides. */
 export interface AgentDef {
   /** Stable role id, e.g. "backend-builder". */
@@ -55,6 +62,8 @@ export interface AgentDef {
   stackLayers: string[];
   /** Capability ids this agent uses (see capabilities.yaml). */
   capabilities: string[];
+  /** The skills its card loads from the start, in order; absent: a turn per capability (see preload.ts). */
+  preload?: PreloadChoice[];
   /** Files this agent writes in a feature folder. */
   writes: string[];
   /** The AI tool it runs on. */
@@ -211,6 +220,8 @@ export interface ProjectConfig {
   departments?: Record<string, boolean>;
   /** Roles left out of a department that is switched on here, by department (e.g. { marketing: [marketer] }). */
   agents_off?: Record<string, string[]>;
+  /** Languages of this project's screens, when they are not the organization's (e.g. { ui: [ar, en] }). */
+  languages?: { ui: string[] };
   /**
    * A team repo where Deir's files stay out of git: "deir sync" lists the files it made (and .deir/) in
    * .git/info/exclude, which is local to this clone and shared by its worktrees (never .gitignore).

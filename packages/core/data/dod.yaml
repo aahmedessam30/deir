@@ -40,6 +40,43 @@ reviews:                      # files in the feature folder that must end with "
   - qa.md                     # QA: acceptance criteria and the test evidence below
   - security.md               # security review
 
+# A change to money, sign-in or permissions needs a full security review of that change before the merge: security.md
+# then has a line "Full review: <what was read>". What changed decides: the path of a changed file (whole words, as
+# in payment-controller) or a line added or removed. A word in the request alone only adds a note. A person may let
+# one through ("deir feature skip-review --reason"); agents may not. Asked of items opened since this rule.
+sensitive:
+  except:                     # never a sensitive change by themselves: documents, pictures, translations, styles, tests
+    - '\.(md|mdx|txt|rst|adoc|png|jpe?g|gif|svg|webp|ico|pdf|css|scss|sass|less|po|pot|xliff|arb|strings)$'
+    - '(^|/)(lang|langs|locale|locales|i18n|translations|messages)/([^/]+/)*[^/]+\.(json|ya?ml|php|js|ts)$'
+    - '(^|/)(tests?|__tests__|spec|specs|e2e|cypress|playwright)/|\.(test|spec)\.[a-z]+$|_test\.(go|py|rb|dart)$'
+  path_only: ['(^|/)(package-lock\.json|npm-shrinkwrap\.json|composer\.lock|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|uv\.lock|Gemfile\.lock|Cargo\.lock|go\.sum|pubspec\.lock)$']
+  areas:
+    money:
+      paths: [payments?, billing, invoices?, invoicing, checkout, refunds?, payouts?, wallets?, subscriptions?, pricing, prices?, tax, taxes, vat, coupons?, discounts?, currency, currencies, ledger, stripe, paypal]
+      request: [pay, paying, paid, money, fees?]
+      lines:
+        - '\b(stripe|paypal|braintree|adyen|paymob|moyasar|hyperpay|razorpay|mollie|tamara|lemonsqueezy)\b'
+        - '(refund|payout|charge)\w*\s*\('
+        - '(unit_?amount|total_?amount|amount_?(due|paid|cents)|payment_?(intent|method|status)|(vat|tax)_?(rate|amount))'
+        - '(price|amount|discount|balance)\w*["\x27\]]*\s*(=>|[-+*/]?=(?!=)|[*+/])'
+    sign-in:
+      paths: [auth, authentication, login, logout, signin, signup, sign-in, sign-up, register, registration, passwords?, user-sessions?, auth-sessions?, session-controller, session-guard, oauth2?, sso, saml, otp, totp, mfa, two-factor, passkeys?, webauthn, jwt, credentials?, access-tokens?, refresh-tokens?, api-tokens?, api-keys?, sanctum, passport, fortify, socialite]
+      request: [log-in, signing-in, log-out]
+      lines:
+        - '(password|passwd|bcrypt|argon2|jsonwebtoken|passkey|webauthn|two_?factor|remember_?token|access_?token|refresh_?token|csrf)'
+        - '\b(jwt|oauth2?|openid|saml|totp)\b'
+        - '\b(auth::|sign_?(in|out|up)\s*\(|log_?(in|out)\s*\()'
+        - '(session_regenerate|session\(\)->(regenerate|invalidate)|set_?cookie)'
+    permissions:
+      paths: [permissions?, policy, policies, roles?, acl, rbac, authorization, authorize, gates]
+      request: [access-rights, access-control, admin-only]
+      lines:
+        - '(authorize\w*\s*\(|has_?(any_?)?role|has_?permission|check_?permission|give_?permission|assign_?role|sync_?(roles|permissions)|canActivate|UseGuards|PreAuthorize|login_required|permission_required|permission_classes)'
+        - '\bis_?(super_?)?admin\b|\bis_staff\b'
+        - '\b(user|member|account|principal|me|current_?user|auth)\w*(\(\))?[?!]?(\.|->)roles?\b|\broles?\b[^=!<>\n]{0,12}[!=]==?\s*["\x27](admin|super|owner|manager|staff|moderator|editor)'
+        - '->can\s*\(|@can(not|any)?\b|["\x27](can|role|permission|auth):|Gate::|middleware\s*\('
+        - '\b(create|alter|drop)\s+policy\b|\bgrant\s+\w+.*\bto\b|row\s+level\s+security'
+
 tests:                        # rows the "## Test evidence" table in qa.md must have, each PASS
   backend:  { when: "stack has backend|ai|cms" }   # server code, AI/ML code, CMS or shop platform code
   frontend: { when: "stack has frontend" }

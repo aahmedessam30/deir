@@ -13,6 +13,7 @@ import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
 import { acceptanceMode, acceptanceStatus, missingCriteria, testEvidenceRows } from './acceptance.js';
 import { runStatus } from './runner.js';
+import { fullReviewCheck } from './sensitive.js';
 import type { ApprovalKind, FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
 
 interface DodConfig {
@@ -83,8 +84,8 @@ export function suitesFor(project: Project, lane: Lane, feature: Pick<FeatureSta
   return all.filter((s) => layers.has(SUITE_LAYER[s] ?? s));
 }
 
-/** Check a feature against the Definition of Done. Reads files only; changes nothing. */
-export function checkDod(project: Project, slug: string): GateResult {
+/** Check a feature against the Definition of Done. Reads only; changes nothing. `quick`: stop reading once something is missing. */
+export function checkDod(project: Project, slug: string, opts: { quick?: boolean } = {}): GateResult {
   const dod = loadDod();
   const feature = loadFeature(project.root, slug);
   const lane = loadLane(feature.lane);
@@ -180,6 +181,13 @@ export function checkDod(project: Project, slug: string): GateResult {
   } else if (!fs.existsSync(docs)) fail(`${dod.docsFile} missing`, dod.docsFile);
   else if (!readText(docs).includes(dod.docsMustContain)) fail(`${dod.docsFile} has no "${dod.docsMustContain}" line`, `"${dod.docsMustContain}" in ${dod.docsFile}`);
   else pass(`docs: ${dod.docsFile}`);
+
+  // Last, as it asks git what changed: money, sign-in and permissions need a full security review, in every lane.
+  if (!opts.quick || !missing.length) {
+    const full = fullReviewCheck(project, feature);
+    if (full) lines.push({ ok: full.ok, text: full.text });
+    if (full?.missing) missing.push(full.missing);
+  }
 
   return { ok: missing.length === 0, feature: slug, lines, missing };
 }

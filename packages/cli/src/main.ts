@@ -98,6 +98,8 @@ Work (called by agents and hooks)
   deir guard set [--local] [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
                                     humans at a terminal only; --local adds stricter rules for this computer (.deir/local.yaml)
   deir flow | flow use <feature|fix> <deir|repo|merge>   the repo's own flows next to Deir's, and your choice
+  deir feature skip-review [<slug>] --reason "<why>"   let a change to money, sign-in or permissions through without its full
+                                    security review; humans at a terminal only, the reason is kept
   deir skills install [--all] [--repo <path>]       the plan: every skill the staffed agents use, its source and ref
   deir skills install [--all] --yes [--allow-flagged a,b]   fetch, pin, scan, copy to .claude/skills (humans only)
   deir skills status [--all]                         installed skills, the missing ones with the reason, and any changed

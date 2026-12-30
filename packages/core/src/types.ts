@@ -324,6 +324,10 @@ export interface FeatureStatus {
   restarted_at?: string;
   /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */
   kind_set_by?: string;
+  /** Opened since a change to money, sign-in or permissions needs a full security review; absent on older items. */
+  full_review?: true;
+  /** A person let such a change through without it, for the files it had then. */
+  review_skipped?: { by: string; at: string; reason: string; files: string[]; unread?: true };
   created_at: string;
   updated_at: string;
   gates: Record<string, GateState>;

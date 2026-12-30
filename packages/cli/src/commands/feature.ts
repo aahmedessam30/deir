@@ -1,6 +1,6 @@
 // deir feature new|status|kind|list, deir handoff, deir gate, deir graph.
 import {
-  activeFeature, assertLaneAllowed, enabledAgents, preloadPlan, preloadSource, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
+  activeFeature, assertLaneAllowed, skipFullReview, enabledAgents, preloadPlan, preloadSource, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
   changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
@@ -140,6 +140,24 @@ export function featureCommand(argv: string[]): number {
     const slug = featureOrActive(ctx, a.positionals[0] ?? a.str('feature'));
     setFeaturePause(ctx.project.root, slug, null, 'human:cli');
     out(`${slug}: resumed; the work goes on from ${loadFeature(ctx.project.root, slug).stage}.`);
+    return 0;
+  }
+  if (sub === 'skip-review') {
+    // The human lets a change to money, sign-in or permissions through without the full security review.
+    const a = parse(rest, { reason: { type: 'string' }, feature: { type: 'string' } });
+    if (isAgentSession()) {
+      err('deir feature skip-review is for the human, not for an agent session. Do the full review, or ask them in the conversation; they run it in their own terminal.');
+      return 3;
+    }
+    const reason = a.str('reason')?.trim();
+    if (!reason) throw new UsageError('usage: deir feature skip-review [<slug>] --reason "<why this change needs no full security review>"');
+    const slug = featureOrActive(ctx, a.positionals[0] ?? a.str('feature'));
+    const { found, unread } = skipFullReview(ctx.project, loadFeature(ctx.project.root, slug), reason, 'human:cli');
+    out(
+      `${slug}: let through without a full security review. The reason is kept with the item: ${reason}`,
+      ...(unread ? ['Deir could not read what changed.'] : found.length ? found.map((f) => `  ${f.area}: ${f.file}`) : ['Deir finds no sensitive file in this change now.']),
+      'Another sensitive file in this change asks for the review again.',
+    );
     return 0;
   }
   if (sub === 'kind') {

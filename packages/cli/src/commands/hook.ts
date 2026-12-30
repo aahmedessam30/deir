@@ -8,7 +8,7 @@ import {
   requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
   loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
   type SessionKind, findProjectRoot, projectGuard, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
-  runNextLine, runStatus, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
+  recordItemBase, runNext, runNextLine, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -188,7 +188,7 @@ function userPromptSubmit(input: HookInput): number {
       !mention.agent.enabled
         ? `The human addressed ${mention.agent.name} (${mention.agent.role}), who is not staffed on this project. Tell the human in one line and how to add the role ("deir staff add ${mention.agent.role}").`
         : agentTool(mention.agent.runtime)
-          ? `The human addressed ${mention.agent.name} (${mention.agent.role}) directly, who runs on another AI tool. Pass the message after the mention, as it is, on stdin to "deir agent run ${mention.agent.slug}" (see the deir-feature-flow skill), and relay the answer without rewriting it.${sign}`
+          ? `The human addressed ${mention.agent.name} (${mention.agent.role}) directly, who runs on another AI tool. Pass the message after the mention, as it is, on stdin to "deir agent run ${mention.agent.slug}" (with --question when it asks something and gives no work; see the deir-feature-flow skill), and relay the answer without rewriting it.${sign}`
           : `The human addressed ${mention.agent.name} (${mention.agent.role}) directly. Pass the message after the mention to the ${mention.agent.slug} subagent as it is, with the active feature's context, and relay its answer without rewriting it.${sign}`,
     );
   }
@@ -230,7 +230,7 @@ function sessionStart(input: HookInput): number {
 
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-/** PostToolUse: record reads and writes of feature files, for the handoff graph. */
+/** PostToolUse: record reads and writes of feature files, for the handoff graph, and where the item's branch starts. */
 function postToolUse(input: HookInput): number {
   const ctx = tryLoadContext(cwdOf(input));
   const tool = asString(input.tool_name);
@@ -239,7 +239,14 @@ function postToolUse(input: HookInput): number {
   const file = asString(ti.file_path) || asString(ti.notebook_path);
   if (!file) return 0;
   // Real paths on both sides: in a worktree the root comes from git (real), the file path as the tool wrote it.
-  const rel = path.relative(realPath(projectPaths(ctx.project.root).features), realPath(path.resolve(cwdOf(input), file))).split(path.sep);
+  const written = realPath(path.resolve(cwdOf(input), file));
+  if (tool !== 'Read' && path.relative(realPath(projectPaths(ctx.project.root).dir), written).startsWith('..')) {
+    // The first files of the work: from here on its branch is there, so write down where it starts.
+    const item = workingFeature(ctx.project.root, cwdOf(input), asString(input.session_id));
+    if (item) recordItemBase(ctx.project, item, cwdOf(input));
+    return 0;
+  }
+  const rel = path.relative(realPath(projectPaths(ctx.project.root).features), written).split(path.sep);
   const [slug, ...rest] = rel;
   if (!slug || slug === '..' || !rest.length || !listFeatures(ctx.project.root).includes(slug)) return 0;
   eventStore(ctx.project.root).append({
@@ -329,15 +336,15 @@ function stopEvent(input: HookInput, subagent: boolean): number {
     return 0;
   }
   // The runner's loop is not through yet: say who goes next and why, in one line, instead of the whole DoD.
-  const run = runStatus(ctx.project, slug);
+  const run = runNext(ctx.project, slug);
   const steps = loadLane(feature.lane).steps;
   const atBuild = steps.findIndex((s) => s.id === feature.stage) >= steps.findIndex((s) => s.role === 'builders');
-  if (run.active && run.stage !== 'passed' && atBuild) {
+  if (run.held || run.pages_wait || (run.active && run.stage !== 'passed' && atBuild)) {
     notes.push(runNextLine(run));
     emit({ systemMessage: `Deir: ${notes.join(' ')}` });
     return 0;
   }
-  const dod = checkDod(ctx.project, slug);
+  const dod = checkDod(ctx.project, slug, run.pages ? { ok: true, text: run.pages, who: [] } : undefined);
   notes.push(dod.ok ? `Definition of Done passes for ${slug}: ready for the human to merge.` : `Definition of Done for ${slug} still misses: ${dod.missing.join('; ')}.`);
   emit({ systemMessage: `Deir: ${notes.join(' ')}` });
   return 0;

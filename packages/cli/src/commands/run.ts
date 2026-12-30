@@ -1,6 +1,6 @@
 // deir run status|next|tests|edit|resume: the runner of a work item, the tests-first loop between the plan and
 // the merge (see core runner.ts). The handoffs enforce it; these commands show it and record its inputs.
-import { loadContext, recordTestEdit, recordTests, resumeRun, runNextLine, runStatus, type RunView } from '@deir/core';
+import { loadContext, recordTestEdit, recordTests, resumeRun, runNextLine, runNext, type RunView } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 import { featureOrActive } from './feature.js';
 
@@ -30,7 +30,7 @@ export function runCommand(argv: string[]): number {
   const ctx = loadContext();
   if (sub === 'status' || sub === 'next') {
     const a = parse(rest, { feature: { type: 'string' }, json: { type: 'boolean' } });
-    const v = runStatus(ctx.project, featureOrActive(ctx, a.str('feature') ?? a.positionals[0]));
+    const v = runNext(ctx.project, featureOrActive(ctx, a.str('feature') ?? a.positionals[0]));
     if (a.bool('json')) outJson(v);
     else out(...(sub === 'next' ? [runNextLine(v)] : statusLines(v)));
     return 0;

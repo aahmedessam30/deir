@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  acceptanceStatus, addTestEvidence, evidenceStatus, featureAcceptance, loadContext, loadFeature, loadLane, missingCriteria, parseAcceptanceCriteria, parseAcTags, projectPaths, readText, recordRed,
+  acceptanceStatus, addTestEvidence, evidenceStatus, featureAcceptance, loadContext, loadFeature, loadLane, missingCriteria, namesPassword, parseAcceptanceCriteria, parseAcTags, projectPaths, readText, recordRed,
   testEvidenceRows, type AcceptanceParse,
 } from '@deir/core';
 import { out, outJson, parse, UsageError } from '../args.js';
@@ -82,6 +82,8 @@ export function evidenceCommand(argv: string[]): number {
     if (!/^[a-z0-9][a-z0-9_-]*$/i.test(suite)) throw new UsageError('--suite is one word, such as backend, frontend, e2e, a11y, build or manual');
     const result = a.need('result');
     if (evidenceStatus(result) === 'fail' && !/^FAIL\b/i.test(result)) throw new UsageError('--result starts with PASS, FAIL or N/A, for example "PASS (12 passed)"');
+    const secret = [a.need('command'), result].find(namesPassword);
+    if (secret) throw new UsageError('there is a password in this command or its result, and they are kept: run it with the password from the environment (for example "$TEST_PASSWORD"), and record that');
     const tags = parseAcTags(a.str('ac') ?? '');
     if (tags.bad.length) throw new UsageError(`--ac: not an acceptance criterion id: ${tags.bad.join(', ')} (use AC-1,AC-2)`);
     if (tags.ids.length) {

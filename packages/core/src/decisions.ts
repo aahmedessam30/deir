@@ -1,10 +1,12 @@
 // The one place approvals are requested and decided, so every path (chat hook, dashboard, terminal)
 // records the same events and applies the same effects.
-import { appendDecision, requestApproval, withdrawApprovalRow, type ApprovalRequest } from './approvals.js';
+import { appendDecision, listApprovals, requestApproval, withdrawApprovalRow, type ApprovalRequest } from './approvals.js';
 import { applySkillDecision } from './capabilities.js';
 import { eventStore } from './events.js';
-import { listFeatures, updateFeature } from './features.js';
+import { BUILT_REF, builtShown } from './built-pages.js';
+import { listFeatures, loadFeature, updateFeature } from './features.js';
 import { isItemGate, loadLane } from './pipelines.js';
+import { askedBeforeNo, notReproduced, planTitle } from './reproduce.js';
 import { markMarketingDone, shipRelease } from './releases.js';
 import { applyStackDecision } from './stack-approval.js';
 import { LOCAL_USER_ID } from './permissions.js';
@@ -13,7 +15,24 @@ import type { Approval, Decision, DecisionSource } from './types.js';
 
 /** Request an approval, record the event, and mark the feature's gate as pending. */
 export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
-  const a = requestApproval(ctx.project.root, req);
+  const { root } = ctx.project;
+  const known = req.kind === 'G2' && req.feature && listFeatures(root).includes(req.feature) ? loadFeature(root, req.feature) : null;
+  // One that waits from before plan.md said "Reproduced: no" asks the human something else: it is asked again.
+  if (known && askedBeforeNo(root, known)) {
+    for (const old of listApprovals(root, { feature: known.slug, status: 'pending' })) {
+      if (old.kind === 'G2') withdraw(ctx, old.id, 'the plan now says that the bug was not reproduced', req.requested_by);
+    }
+  }
+  // The answer about the built pages covers the pictures it was asked about: one that waits for older ones is asked again.
+  const shown = req.kind === 'other' && req.ref === BUILT_REF && req.feature ? builtShown(ctx.project, req.feature) : null;
+  if (shown) {
+    for (const old of listApprovals(root, { feature: req.feature!, status: 'pending' })) {
+      if (old.kind === 'other' && old.ref === BUILT_REF && old.data?.shown !== shown) withdraw(ctx, old.id, 'there are newer pictures of the built pages', req.requested_by);
+    }
+    req = { ...req, data: { ...req.data, shown } };
+  }
+  const guess = known && notReproduced(root, known);
+  const a = requestApproval(root, known ? { ...req, title: planTitle(root, known, req.title), ...(guess ? { data: { ...req.data, reproduced: 'no' } } : {}) } : req);
   eventStore(ctx.project.root).append({
     type: 'approval.requested',
     actor: req.requested_by,

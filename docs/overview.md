@@ -74,11 +74,18 @@ lanes:
   set the kind: you, when you typed `--kind`, said it in chat or used Change; otherwise Horus, from your wording.
 - Each item records `kind` (feature, fix, docs, design), `lane`, `size` (small or large) and `affects` (the
   layers it touches).
-- **fix lane**: brief → reproduce and plan (Imhotep) → design and its critique when the fix touches UI → build
-  with a regression test → code review → QA for the affected layers only (`--affects backend`) → security review
-  of what the fix touches → Definition of Done → your merge. No G1; G2 only for a large fix (`--size large`); GD as in
-  [Design before code](#design-before-code).
-  No docs.md needed.
+- **fix lane**: brief → reproduce and plan (Imhotep) → design and its critique when the fix touches UI → a test that
+  fails because of the bug (QA) → the fix → code review → QA for the affected layers only (`--affects backend`) → security review
+  of what the fix touches → Definition of Done → your merge. No G1; G2 for a large fix (`--size large`) or a bug that was
+  not reproduced; GD as in [Design before code](#design-before-code). No docs.md needed.
+  - Imhotep runs the bug, changes no code, and writes the steps and `Reproduced: yes` or `Reproduced: no` in plan.md.
+    Without that line no test and no fix starts.
+  - `Reproduced: no` stops the work, also on a small fix. Horus tells you what was tried, and the request for G2 starts
+    with "Not reproduced". Approve it to go on without seeing the bug. A G2 you gave
+    before plan.md said `no` does not count: it is asked again.
+  - When no sensible test exists (a typo in a word), `No test: <reason>` in plan.md takes the place of the criteria.
+  - Where the repo's own fix flow or `.deir/flow.md` leads, a missing line is only a note. Fixes opened before this keep
+    the checks they started with.
 - **docs lane**: brief → the tech writer writes the docs → the code reviewer checks them against the code →
   Definition of Done (review.md and docs.md only) → your merge.
 - **full** (features) and **design** work as before, with GD after the design review (a local
@@ -147,8 +154,27 @@ of staff does not decide the order: `deir run next --feature <slug>` names the a
 
 Features already in progress follow the runner too, even past the build. Such an item goes back to QA first:
 `deir run next` names the criteria that still need a RED run. QA writes their tests and runs them against the code from
-before the change (a worktree of the base branch, say), records both, and the loop goes on from there. An item without
+before the change (a worktree of the commit `deir feature base` prints), records both, and the loop goes on from there. An item without
 criteria on a lane that does not require them, or a project without a test framework, is checked as before.
+
+## Reviewing only this item's change
+
+The code reviewer, the security reviewer and QA read one item's change, not everything between two branches. Deir writes
+down the branch an item was made from and its start commit as soon as the work has a branch: when `deir session start`
+makes it, or at the first handoff or file written on a branch a builder made. `deir feature base <slug>` prints that
+commit, the `git diff` to run (it shows files that are not committed yet too) and the files git does not know yet.
+
+- A branch made from another feature branch starts there, not at main.
+- When the branch takes its base in later (a merge or a rebase), what came from there is left out.
+- An older item with nothing written down uses the project's own base branch: the one its flow names for PRs, or the
+  only main-type branch there is. With `main` and `develop` both there, or on another item's branch, the command fails
+  and Horus asks you; `deir feature base <slug> --set <branch>` keeps your answer.
+- **No PASS without a change.** A PASS of the code reviewer, the security reviewer or QA is refused while nothing changed or the
+  start is unknown, at the handoff and in `deir gate`; a FAIL counts. The message says how to go on: name the start with `--set`
+  (a branch, or for work done on main itself the last commit before it), then review again. A refused PASS is none of the three
+  rounds. Refused twice for the same reason, the reviews stop and Horus asks you; they go on once there is a change to review.
+  An accepted PASS is written down and stands after the merge. Items from before that passed their gate keep it.
+- When nothing changed since the start, the command fails: an empty review is not a pass.
 
 ## Design before code
 
@@ -205,10 +231,37 @@ The design holds only the build of the UI:
   frontend builder's) until all three steps hold, so Horus cannot send a visual change straight to one.
 
 `deir feature status` says whether the design is ready, and the Stop hook says what waits for you and what goes on.
-`deir gate` checks the design again in the Definition of Done, and Bastet's verdict on the built pages when you asked for
-one. The rules are in `packages/core/data/dod.yaml`
+`deir gate` checks the design again in the Definition of Done, and the built pages (below). The rules are in `packages/core/data/dod.yaml`
 (`design`). Hathor is the brand and visual identity designer: on request she writes `brand.md` (palette,
 typefaces, logo direction, imagery) for Khepri to build on; she does not design pages.
+
+### The built page against the design
+
+After the build of an item with UI, and before the code review, `deir run next` sends QA to picture each changed page on
+a desktop and a phone screen, into `.deir/features/<slug>/evidence/built/`. QA uses `deir shot`, or its own browser run when
+the page needs a login, with a test account and made-up data. That turn is no review.
+
+- **A new page, or a change whose reach is page or shared:** Bastet compares the pictures with the accepted design. A
+  difference goes back to the builders. Two looks at most, a later change of the look included; then Deir asks you (an
+  approval of kind `other`, ref `built-pages`). In chat: "approve built pages", or "موافق على الصفحة المبنية". Approve to accept
+  the page as it is; reject to send it back to the builders, and the new pictures come to you. Your answer covers the pictures
+  you were asked about: when the look changes after it, you are asked again.
+- **A local change:** no critic. `deir run next` and `deir gate` name the pictures before and after, and Horus sends them to you.
+- **No pictures:** QA writes `Built pages: not pictured: <reason>` in qa.md, the work goes on, and Deir says that the page was
+  NOT REVIEWED.
+- When a later fix changes the UI files, QA takes new pictures, and Bastet looks again only when they differ. The comparison is
+  exact: a page that shows the time differs every time. Deir knows UI files by their name, so it does not see a look that
+  changed in a plain code file; and when it does not know where the item's change starts, it says that it cannot see any.
+- The pictures, and those of the design, never go in git: `.deir/.gitignore`, this clone's `.git/info/exclude` and the
+  pre-commit check keep them out. Only their names and dates do, in the item's `pictures.json`. On another computer Deir says
+  that the pictures are not there, or not known, the written verdicts stand, and nothing waits for them. Pictures that are in git
+  from before are named by `deir gate` and `deir sync`, and never removed for you.
+- `deir evidence add` refuses a command or a result with a password in it, and `deir gate` names each line of qa.md and of the text
+  files in `evidence/` that shows one. Both know only the clear forms, such as `--password <value>`.
+- `deir budget --feature <slug>` shows what the look at the built pages cost: what Bastet spent on the item after the first
+  handoff to a UI builder. QA's time for the pictures is part of QA's own cost.
+
+Items opened before this keep the checks they started with.
 
 ## New projects without code
 

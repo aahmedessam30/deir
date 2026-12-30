@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, projectPaths } from './paths.js';
 import { isApproved } from './approvals.js';
+import { hasFeature, loadFeature } from './features.js';
 import { DESIGN_KINDS, designKind, designReach, lastTextLine, reviewParts, type DesignKind } from './design-files.js';
+import { listedPictures } from './pictures.js';
 import { laneApprovalGates, loadLane, touchesUi } from './pipelines.js';
 import { readText, readYaml } from './util/fs.js';
 import { asRecord, asString, asStringList } from './util/coerce.js';
@@ -120,10 +122,17 @@ export function checkDesign(root: string, slug: string, rules: DesignRules = loa
         .filter((e) => fs.statSync(path.join(e.parentPath, e.name)).size > 0)
         .map((e) => e.name.toLowerCase())
     : [];
+  const waits = old ? null : reviewWaits(reviewed, design);
+  // The pictures never go in git. On another computer the critic's written verdict stands; where the designer worked
+  // and no picture was ever listed, they are missing.
+  const taken = mockups.length || waits || !fs.existsSync(review) ? [] : listedPictures(root, slug).design;
+  const item = !mockups.length && !waits && fs.existsSync(review) && hasFeature(root, slug) ? loadFeature(root, slug) : null;
+  const elsewhere = taken.length > 0 || (!!item?.found && !item.agents['ui-designer']);
+  if (elsewhere) pass(`${taken.length ? `the pictures (${taken.join(', ')}) are not on this computer` : 'whether there are pictures is not known here'}; the critic's written verdict stands`);
   const { current, side } = rules.not;
   const now = mockups.filter((n) => n.startsWith(current));
   const drawn = old ? mockups : mockups.filter((n) => !n.startsWith(current) && !n.startsWith(side));
-  for (const [view, words] of Object.entries(rules.views)) {
+  for (const [view, words] of elsewhere ? [] : Object.entries(rules.views)) {
     // What exists already is pictured first, so the design is made from it and can be compared with it.
     if (kind && kind !== 'new product' && !now.some((n) => words.some((w) => n.includes(w)))) {
       fail(`no ${view} picture of the page as it is now in ${rules.folder}/ (${current}<page>-${view}.png)`, `a ${view} picture of the current page (${rules.folder}/${current}<page>-${view}.png)`);
@@ -133,7 +142,6 @@ export function checkDesign(root: string, slug: string, rules: DesignRules = loa
     else fail(`no ${view} mockup in ${rules.folder}/ (a ${types.join('/')} file named with ${words.join(' or ')})`, `a ${view} mockup in ${rules.folder}/`);
   }
 
-  const waits = old ? null : reviewWaits(reviewed, design);
   if (!fs.existsSync(review)) fail(`${rules.review} missing`, `${rules.review} from the design critic`);
   else if (waits) fail(`${rules.review} (${lastTextLine(reviewed) || 'empty'})`, waits);
   else pass(`${rules.review} ${lastTextLine(reviewed)}`);

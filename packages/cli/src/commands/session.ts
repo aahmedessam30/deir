@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { renderRuntimes } from '@deir/adapters';
 import {
-  addWorktree, agentTool, buildSessionBoard, cleanupFeatureSession, createFeature, laneFor, listFeatures,
+  addWorktree, agentTool, buildSessionBoard, cleanupFeatureSession, createFeature, currentBranch, recordNewBranch, laneFor, listFeatures,
   listSessions, listWorktrees, loadContext, loadFeature, registerWorktree, resolveAgent, roleTitle,
   installedSkillPaths, readGitExclude, settleSessionBoard, unregisterWorktree, updateGitExclude, type ProjectContext,
 } from '@deir/core';
@@ -67,7 +67,10 @@ async function start(argv: string[]): Promise<number> {
   const lane = a.str('lane') ?? feature.lane;
   const known = listWorktrees(root).find((w) => w.feature === slug && fs.existsSync(w.path));
   const wt = path.resolve(a.str('path') ?? known?.path ?? path.join(path.dirname(root), `${path.basename(root)}-${slug}`));
-  if (!fs.existsSync(wt)) addWorktree(root, wt, feature.branch, a.str('base'));
+  if (!fs.existsSync(wt)) {
+    const from = a.str('base') ?? currentBranch(root);
+    if (addWorktree(root, wt, feature.branch, a.str('base'))) recordNewBranch(root, slug, wt, from);
+  }
   else if (!fs.existsSync(path.join(wt, '.git'))) throw new UsageError(`${wt} exists and is not a git worktree; pick another --path`);
   const rendered = renderInto(ctx, wt);
   const entry = registerWorktree(root, { path: wt, feature: slug, branch: feature.branch, ...(lane ? { lane } : {}) });

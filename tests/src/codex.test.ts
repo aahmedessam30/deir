@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { agentTool, eventStore, loadContext, loadFeature, readLedger, runAgent, setAgentAi, toolLimits } from '@deir/core';
 import { fakeCodex } from './fake-codex.js';
-import { deir, git, hook, initProject, sandbox, type Sandbox } from './helpers.js';
+import { deir, git, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 describe('an agent that runs on Codex', () => {
   let sb: Sandbox;
@@ -32,6 +32,7 @@ describe('an agent that runs on Codex', () => {
     const wt = path.join(sb.dir, 'repo-contact');
     const open = deir(sb, ['session', 'start', 'contact-form', '--path', wt, '--no-open'], { cwd: root });
     assert.equal(open.status, 0, open.stderr);
+    writeFiles(wt, { 'app/Contact.php': '<?php // the form\n' });
     hook(sb, 'session-start', { session_id: 'sess-1', source: 'startup' }, root);
     codex.mode('done', 'Two notes.\nHANDOFF: to=horus files=review.md status=done note=Two small notes');
     const r = run(['maat', '--feature', 'contact-form'], horus);
@@ -41,6 +42,7 @@ describe('an agent that runs on Codex', () => {
     const call = codex.calls().at(-1)!;
     assert.equal(fs.realpathSync.native(call.cwd), fs.realpathSync.native(wt));
     assert.match(call.prompt, /You are Maat[\s\S]*## Your task\nLook at the contact form/);
+    assert.match(call.prompt, /`deir feature base` prints for you:\nThe change of contact-form starts at [0-9a-f]{40} \(from main\)[\s\S]*app\/Contact\.php/);
     assert.ok(!call.args.some((a) => a.includes('contact form')), 'the task goes in on stdin');
     assert.equal(call.args[call.args.indexOf('--model') + 1], 'gpt-6.2-sol');
     assert.ok(call.args.includes("approval_policy='never'") && call.args.includes('permissions.deir.network.enabled=false'));

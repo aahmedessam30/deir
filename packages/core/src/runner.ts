@@ -18,6 +18,8 @@ import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
 import { builderRoles, isUiBuilder, loadLane, stepIndexForRole } from './pipelines.js';
+import { noChange, refusePass, reviewsStopped } from './review-change.js';
+import { noTestReason, reproduceMissing, reproducesFirst } from './reproduce.js';
 import { hasNoTests } from './test-framework.js';
 import { nowIso, readText } from './util/fs.js';
 import type { AcVerdict, FeatureStatus, Project, RunState } from './types.js';
@@ -63,6 +65,11 @@ export interface RunView {
   /** The failures of the last failed round. */
   lastFails: RunState['rounds'][number]['fails'];
   next: { who: string[]; why: string };
+  /** The reviews stopped for the human: a PASS was refused twice for the same reason (review-change.ts). */
+  held?: boolean;
+  /** The state of the built pages (runNext in built-pages.ts); `pages_wait`: they come first, and `next` is about them. */
+  pages?: string;
+  pages_wait?: boolean;
 }
 
 export function emptyRun(): RunState {
@@ -111,7 +118,9 @@ function inactiveReason(project: Project, feature: FeatureStatus): string | null
   if (acceptanceMode(lane) === 'none') return `the ${lane.name} lane does not check acceptance criteria`;
   if (hasNoTests(project)) return 'the project has no test framework yet, so there is no failing test to write first';
   const ac = featureAcceptance(project, feature.slug);
-  if (!ac.criteria.length) return missingCriteria(project, feature.slug, lane) ?? `${ac.file ?? 'spec.md'} has no numbered acceptance criteria`;
+  const noTest = ac.criteria.length ? undefined : noTestReason(project.root, feature.slug);
+  if (noTest && reproducesFirst(feature)) return `plan.md says no test fits: ${noTest}`;
+  if (!ac.criteria.length) return reproduceMissing(project, feature) ?? missingCriteria(project, feature.slug, lane) ?? `${ac.file ?? 'spec.md'} has no numbered acceptance criteria`;
   return null;
 }
 
@@ -190,9 +199,10 @@ export function runStatus(project: Project, slug: string): RunView {
   } else if (!view.testFiles.length || noRed.length) {
     view.stage = 'tests';
     const late = noRed.length && builtBeforeTests(project, feature)
-      ? `this item was in progress before its tests were written, and follows the runner too: ${ids(noRed)} ${noRed.length === 1 ? 'needs' : 'need'} a failing (RED) run first, against the code from before the change (a worktree of the base branch, say); `
+      ? `this item was in progress before its tests were written, and follows the runner too: ${ids(noRed)} ${noRed.length === 1 ? 'needs' : 'need'} a failing (RED) run first, against the code from before the change (a worktree of the commit "deir feature base" prints); `
       : '';
-    view.next = {
+    const plan = reproduceMissing(project, feature);
+    view.next = plan ? { who: ['architect'], why: plan } : {
       who: ['qa-tester'],
       why: late + (!view.testFiles.length
         ? `write a failing test for each criterion (${ids(criteria)}) before the build, then record the files ("deir run tests --files <paths>") and each failing run ("deir evidence add --stage red ... --ac <ids>")`
@@ -221,14 +231,23 @@ export function runStatus(project: Project, slug: string): RunView {
       why: `review round ${round} of at most ${run.limit}: check each criterion by number in ${due.map((r) => r.file).join(' and ')} ("- AC-1: PASS" or "- AC-1: FAIL: <reason>")`,
     };
   }
+  // The build goes on; only a review waits for the human here.
+  const held = inactive || view.stage === 'review' || view.stage === 'passed' ? reviewsStopped(project, feature) : null;
+  if (held) {
+    view.held = true;
+    view.next = { who: ['human'], why: held };
+  }
   return view;
 }
 
 /** One line for the chief of staff (and the Stop hook): the next agent and why. */
 export function runNextLine(view: RunView): string {
-  if (!view.active) return `${view.feature}: the runner does not apply (${view.inactive}).`;
-  if (view.stage === 'passed') return `${view.feature}: ${view.next.why}.`;
-  return `${view.feature} (${view.stage}, round ${view.round}): next ${view.next.who.join(' + ') || 'nobody'}: ${view.next.why}.`;
+  if (view.held) return `${view.feature} (review): next human: ${view.next.why}`;
+  if (view.pages_wait) return `${view.feature} (built pages): next ${view.next.who.join(' + ')}: ${view.next.why}.`;
+  const pages = view.pages ? ` ${view.pages[0]!.toUpperCase()}${view.pages.slice(1)}.` : '';
+  if (!view.active) return `${view.feature}: the runner does not apply (${view.inactive}).${pages}`;
+  if (view.stage === 'passed') return `${view.feature}: ${view.next.why}.${pages}`;
+  return `${view.feature} (${view.stage}, round ${view.round}): next ${view.next.who.join(' + ') || 'nobody'}: ${view.next.why}.${pages}`;
 }
 
 function save(project: Project, slug: string, change: (run: RunState) => void): RunState {
@@ -322,6 +341,8 @@ export function recordReview(project: Project, slug: string, role: string): RunV
   }
   const verdicts = Object.fromEntries(before.criteria.map((c) => [c.id, parsed.verdicts[c.id] as AcVerdict]));
   const fails = Object.entries(verdicts).filter(([, v]) => v.verdict === 'FAIL').map(([ac, v]) => ({ ac, by: role, reason: v.reason }));
+  const no = fails.length ? null : noChange(project, slug);
+  if (no) throw new RunRefusedError(refusePass(project, slug, role, no, hash));
   const at = nowIso();
   let closed: 'PASS' | 'FAIL' | null = null;
   let stopped = false;
@@ -347,6 +368,24 @@ export function recordReview(project: Project, slug: string, role: string): RunV
   return runStatus(project, slug);
 }
 
+/** Whether the tests are green and only the reviews are left, or done. */
+export const reviewLeft = (view: RunView): boolean => view.stage === 'review' || view.stage === 'passed';
+
+/**
+ * Whether the round's review is under way when `role` ends its turn: a reviewer gave its verdicts, or `role` wrote its
+ * first ones, for every criterion. Its file from an earlier round is no new review.
+ */
+export function reviewBegun(project: Project, slug: string, role: string): boolean {
+  const view = runStatus(project, slug);
+  if (!view.active || view.stage !== 'review') return false;
+  const reviews = loadFeature(project.root, slug).run?.reviews ?? {};
+  if (Object.values(reviews).some((r) => r.round === view.round)) return true;
+  const file = view.reviewers.find((r) => r.role === role)?.file;
+  if (!file || reviews[role]) return false;
+  const { verdicts } = parseAcVerdicts(readText(path.join(projectPaths(project.root).feature(slug), file)));
+  return view.criteria.length > 0 && view.criteria.every((c) => verdicts[c.id]);
+}
+
 /** The human resumes a stopped run: it gets RUN_ROUND_LIMIT more failed rounds. */
 export function resumeRun(project: Project, slug: string, actor = 'human:cli'): RunState {
   const run = loadFeature(project.root, slug).run;
@@ -366,16 +405,17 @@ export function resumeRun(project: Project, slug: string, actor = 'human:cli'): 
  * changed with no reason; after a failed round only a builder hands the work on; a stopped run goes nowhere but
  * to the chief of staff. Steps before the build (a plan to fix, say) are always allowed. Throws RunRefusedError.
  * Returns the step the item is at when that is not the receiver's own step: QA writing the tests first works
- * at the build step, not at its later qa step.
+ * at the build step, not at its later qa step. `pictureStep`: QA hands on from the pictures of the built pages,
+ * which is no review of the criteria.
  */
-export function checkRunHandoff(project: Project, feature: FeatureStatus, from: string, to: string): string | null {
+export function checkRunHandoff(project: Project, feature: FeatureStatus, from: string, to: string, pictureStep = false): string | null {
   if (to === 'chief-of-staff') return null;
   // A lane that requires criteria starts no code without them, with or without a test framework.
   const missing = builderRoles(project).includes(to) ? missingCriteria(project, feature.slug, loadLane(feature.lane)) : null;
   if (missing) throw new RunRefusedError(`the build of ${feature.slug} cannot start: ${missing}.`);
   if (inactiveReason(project, feature)) return null;
   let view = runStatus(project, feature.slug);
-  if (view.stage === 'review' && view.reviewers.some((r) => r.role === from)) view = recordReview(project, feature.slug, from);
+  if (!pictureStep && view.stage === 'review' && view.reviewers.some((r) => r.role === from)) view = recordReview(project, feature.slug, from);
   const lane = loadLane(feature.lane);
   const buildAt = lane.steps.findIndex((s) => s.role === 'builders');
   const toAt = to === 'human' ? lane.steps.length : stepIndexForRole(lane, project, to);

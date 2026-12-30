@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git, gitOutput } from './git.js';
 import { deirHome } from './paths.js';
-import { loadProject } from './project.js';
+import { loadProject, PICTURE_TYPES } from './project.js';
 
 /** One thing that would leave this machine with a commit. */
 export interface PrivacyFinding {
@@ -26,7 +26,10 @@ export interface MachinePath {
   file?: boolean;
 }
 
-/** Files that hold this machine's settings or state: never committed. */
+/** A picture, a video or a trace of a work item. */
+const ITEM_PICTURE = new RegExp(`(?:^|/)\\.deir/features/.+\\.(?:${PICTURE_TYPES.join('|')})$`, 'i');
+
+/** Files that hold this machine's settings or state, or a work item's pictures: never committed. */
 const LOCAL_FILES: [RegExp, string][] = [
   [/(?:^|\/)settings\.local\.json$/, 'local Claude Code settings (hooks with paths of this machine)'],
   [/(?:^|\/)CLAUDE\.local\.md$/, 'personal notes for Claude on this machine'],
@@ -34,6 +37,7 @@ const LOCAL_FILES: [RegExp, string][] = [
   [/(?:^|\/)\.deir\/local\//, "Deir's session state on this machine"],
   [/(?:^|\/)\.deir\/githooks\//, 'hook scripts with paths of this machine'],
   [/(?:^|\/)\.deir\/heavy\.lock$/, 'the heavy lock of this machine'],
+  [ITEM_PICTURE, 'a picture or a recording of a work item (it can show real pages and data)'],
   [/\.db(?:-wal|-shm|-journal)?$/, 'a database file'],
 ];
 
@@ -147,7 +151,7 @@ function mergeHeads(root: string): string[] {
 }
 
 /** The files a check reads, each with the lines that count (undefined: all of them). */
-function* checkedFiles(root: string, all: boolean): Generator<{ file: string; blob: string; lines?: () => Set<number> | undefined }> {
+function* checkedFiles(root: string, all: boolean): Generator<{ file: string; blob: string; lines?: () => Set<number> | undefined; merged?: boolean }> {
   if (all) {
     for (const file of (gitOutput(root, ['ls-files', '-z']) ?? '').split('\0').filter(Boolean)) yield { file, blob: `HEAD:${file}` };
     return;
@@ -167,7 +171,7 @@ function* checkedFiles(root: string, all: boolean): Generator<{ file: string; bl
       }
       return added;
     };
-    yield { file: change.file, blob: change.after, lines };
+    yield { file: change.file, blob: change.after, lines, merged: change.before === change.after || sides.some((side) => !side.has(change.file)) };
   }
 }
 
@@ -179,9 +183,10 @@ function* checkedFiles(root: string, all: boolean): Generator<{ file: string; bl
 export function privacyCheck(root: string, opts: { all?: boolean; extraPaths?: MachinePath[] } = {}): PrivacyFinding[] {
   const paths = machinePaths(root, [...localSettingPaths(root), ...(opts.extraPaths ?? [])]);
   const found: PrivacyFinding[] = [];
-  for (const { file, blob, lines } of checkedFiles(root, opts.all ?? false)) {
+  for (const { file, blob, lines, merged } of checkedFiles(root, opts.all ?? false)) {
     const why = localFileReason(file);
-    if (why) {
+    // An item's picture that a merge brings, or that only moved, is in git already: it is named (pictures.ts), no more.
+    if (why && !(merged && ITEM_PICTURE.test(file))) {
       found.push({ file, why: `is ${why}: keep it out of git` });
       continue;
     }

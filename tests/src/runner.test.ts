@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { decide, loadContext, requestApproval, updateFeature } from '@deir/core';
-import { deir, designFiles, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, designFiles, hook, initProject, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
 
 // The runner of one item, driven through the CLI as the agents drive it: tests first (RED), build until green,
 // per-criterion review, at most 3 failed rounds.
@@ -22,6 +22,7 @@ describe('the runner: tests first, green before review, per-criterion verdicts, 
     sb = sandbox();
     repo = initProject(sb, 'runner'); // Laravel + Pest: the project has a test framework
     assert.equal(run(['feature', 'new', 'Contact form']).status, 0);
+    startWork(sb, repo, slug);
     const ctx = loadContext(repo);
     for (const kind of ['G1', 'GD', 'G2'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
     writeFiles(repo, {
@@ -75,6 +76,9 @@ describe('the runner: tests first, green before review, per-criterion verdicts, 
     assert.equal(r.status, 1);
     assert.match(r.stderr, /ContactTest\.php changed since QA wrote the tests/);
     assert.equal(run(['run', 'edit', '--feature', slug, '--file', testFile, '--reason', 'the thank-you test was missing', '--by', 'backend-builder']).status, 0);
+    r = handoff('backend-builder', 'code-reviewer');
+    assert.match(r.stderr, /the built pages come before the code review/);
+    fs.appendFileSync(`${repo}/${dir}/qa.md`, '\nBuilt pages: not pictured: no browser on this machine\n');
     assert.equal(handoff('backend-builder', 'code-reviewer').status, 0);
     assert.match(run(['run', 'status', '--feature', slug]).stdout, /test changed: tests\/Feature\/ContactTest\.php by backend-builder: the thank-you test was missing/);
   });

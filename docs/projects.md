@@ -245,7 +245,8 @@ model, and prints its answer. The run shows in the office like any other: starte
 and cost on the feature. A limit of the organization, project, feature or agent that is used up stops it before it starts
 and asks for the same budget raise. `--timeout <minutes>` changes how long it may take (30 minutes by default, at most
 120); after that Deir stops it and everything it started. When Codex is missing or signed out, or the run fails, you are
-told so: the work is never given to Claude instead.
+told so: the work is never given to Claude instead. A review of an item with no change, or whose start is not known, does not
+start. For an ordinary question add `--question`: the agent writes nothing, and its answer is no handoff and no review.
 
 **What protects your project there.** Deir's guard checks each step of a Claude Code session. It does not see the steps
 of an agent on Codex. These hold instead:

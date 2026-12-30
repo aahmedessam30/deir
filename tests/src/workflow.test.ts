@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { decide, listApprovals, loadContext, loadRelease, readLock, requestApproval } from '@deir/core';
-import { deir, doneFiles, finishFeature, git, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, doneFiles, finishFeature, git, hook, initProject, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
 
 function approveGates(repo: string, slug: string): void {
   const ctx = loadContext(repo);
@@ -68,6 +68,7 @@ describe('Definition of Done gate', () => {
     const r = deir(sb, ['gate', '--feature', 'contact-form', '--json'], { cwd: repo });
     assert.equal(r.status, 1);
     const missing = (JSON.parse(r.stdout) as { missing: string[] }).missing.join('\n');
+    startWork(sb, repo, 'contact-form');
     assert.match(missing, /G1 approval/);
     assert.match(missing, /review\.md/);
     assert.match(missing, /test evidence for e2e/);
@@ -140,6 +141,7 @@ describe('releases', () => {
     assert.equal(deir(sb, ['release', 'new', '1.0.0'], { cwd: repo }).status, 0);
     assert.equal(deir(sb, ['release', 'add', '1.0.0', 'contact-form'], { cwd: repo }).status, 0);
     assert.equal(deir(sb, ['release', 'ship', '1.0.0'], { cwd: repo }).status, 1);
+    startWork(sb, repo, 'contact-form');
     approveGates(repo, 'contact-form');
     finishFeature(repo, 'contact-form');
     const waiting = deir(sb, ['release', 'ship', '1.0.0', '--marketing'], { cwd: repo });

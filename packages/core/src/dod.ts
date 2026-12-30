@@ -6,14 +6,16 @@ import path from 'node:path';
 import { dataDir, projectPaths } from './paths.js';
 import { readText, readYaml } from './util/fs.js';
 import { asBool, asRecord, asString, asStringList } from './util/coerce.js';
-import { isApproved } from './approvals.js';
+import { builtPages, type BuiltPages } from './built-pages.js';
 import { builtPagesCheck, checkDesign, designRequired } from './design-gate.js';
 import { loadFeature, updateFeature } from './features.js';
 import { laneApprovalGates, loadLane } from './pipelines.js';
 import { eventStore } from './events.js';
-import { acceptanceMode, acceptanceStatus, missingCriteria, testEvidenceRows } from './acceptance.js';
+import { acceptanceMode, acceptanceStatus, missingCriteria, passwordsIn, testEvidenceRows } from './acceptance.js';
+import { gateApproved } from './reproduce.js';
 import { runStatus } from './runner.js';
-import type { ApprovalKind, FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
+import { acceptPass, noChange, passProblem, REVIEW_ROLES, verdictFile, type NoChange } from './review-change.js';
+import type { FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
 
 interface DodConfig {
   approvalsFromLane: boolean;
@@ -83,8 +85,8 @@ export function suitesFor(project: Project, lane: Lane, feature: Pick<FeatureSta
   return all.filter((s) => layers.has(SUITE_LAYER[s] ?? s));
 }
 
-/** Check a feature against the Definition of Done. Reads files only; changes nothing. */
-export function checkDod(project: Project, slug: string): GateResult {
+/** Check a feature against the Definition of Done. Reads files only; changes nothing. `known`: the state of its built pages, when the caller just asked. */
+export function checkDod(project: Project, slug: string, known?: BuiltPages): GateResult {
   const dod = loadDod();
   const feature = loadFeature(project.root, slug);
   const lane = loadLane(feature.lane);
@@ -99,7 +101,7 @@ export function checkDod(project: Project, slug: string): GateResult {
 
   if (dod.approvalsFromLane) {
     for (const gate of laneApprovalGates(lane, feature, project)) {
-      if (isApproved(project.root, gate as ApprovalKind, slug)) pass(`approval ${gate}`);
+      if (gateApproved(project.root, gate, feature)) pass(`approval ${gate}`);
       else fail(`approval ${gate} not given`, `${gate} approval from the human (ask in chat)`);
     }
   }
@@ -108,11 +110,15 @@ export function checkDod(project: Project, slug: string): GateResult {
     const design = checkDesign(project.root, slug);
     lines.push(...design.lines);
     missing.push(...design.missing);
-    const built = builtPagesCheck(project.root, slug);
+    const pages = known ?? builtPages(project, feature);
+    const built = pages ? null : builtPagesCheck(project.root, slug);
+    if (pages) lines.push({ ok: pages.ok, text: pages.text });
+    if (pages && !pages.ok) missing.push(`built pages: ${pages.text}`);
     if (built) lines.push(built);
     if (built && !built.ok) missing.push('built pages the design critic accepts');
   }
 
+  let change: NoChange | null | undefined;
   for (const f of lane.dod?.reviews ?? dod.reviews) {
     const p = path.join(dir, f);
     if (!fs.existsSync(p)) {
@@ -120,9 +126,17 @@ export function checkDod(project: Project, slug: string): GateResult {
       continue;
     }
     const last = lastLine(p);
-    if (/^Verdict:\s*PASS$/i.test(last)) pass(`${f} Verdict: PASS`);
-    else fail(`${f} (${last || 'empty'})`, `${f} with "Verdict: PASS"`);
+    if (/^Verdict:\s*PASS$/i.test(last)) {
+      const role = REVIEW_ROLES.find((r) => verdictFile(feature, r) === f);
+      if (role && change === undefined) change = noChange(project, slug);
+      const problem = role ? passProblem(feature, role, change ?? null) : null;
+      if (problem) fail(`${f} Verdict: PASS is not accepted: ${problem}`, `a change to review for ${f} (deir feature base ${slug})`);
+      else pass(`${f} Verdict: PASS`);
+    } else fail(`${f} (${last || 'empty'})`, `${f} with "Verdict: PASS"`);
   }
+
+  // Files an agent wrote are kept and shared: a password in one is named by its place, never shown.
+  for (const at of feature.rules ? passwordsIn(dir) : []) fail(`${at} shows a password`, `no password in ${at}: take it out, change that password, and read it from the environment`);
 
   const qa = path.join(dir, 'qa.md');
   const evidence = fs.existsSync(qa) ? testEvidence(readText(qa)) : {};
@@ -187,6 +201,8 @@ export function checkDod(project: Project, slug: string): GateResult {
 /** Run the Definition of Done, record the result (event + feature status), and return it. */
 export function runGate(project: Project, slug: string, actor = 'deir'): GateResult {
   const result = checkDod(project, slug);
+  // Reviews with no handoff of their own are written down here, so that they stand after the merge.
+  if (result.ok && !noChange(project, slug)) for (const role of REVIEW_ROLES) acceptPass(project, slug, role);
   updateFeature(project.root, slug, (s) => {
     s.gates.DoD = result.ok ? 'pass' : 'fail';
     if (result.ok && s.stage !== 'merge') s.stage = 'merge';

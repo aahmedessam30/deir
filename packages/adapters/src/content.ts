@@ -172,7 +172,7 @@ Never run "approval decide", never write the state database (deir.db) or capabil
 
 function stepLine(ctx: RenderContext, s: ReturnType<typeof applicableSteps>[number]): string {
   const who = s.check ? 'deir checks the Definition of Done' : s.role === 'human' ? 'the human merges' : stepAgents(s, ctx.project, ctx.company).map((a) => `${a.name} (${a.slug})`).join(' + ');
-  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_by === 'reach' ? ' (a new page or product, or a change whose reach is page or shared)' : s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
+  const gate = isItemGate(s.gate) ? `, then gate ${s.gate}${s.gate_by === 'reach' ? ' (a new page or product, or a change whose reach is page or shared)' : s.gate_by === 'reproduced' ? ' (a large item, or a bug that was not reproduced)' : s.gate_optional ? ' (large items only)' : ''}: ask the human` : '';
   return `   - ${s.id}: ${who}${s.writes.length ? `, writes ${s.writes.join(', ')}` : ''}${gate}${s.note ? `. ${s.note}` : ''}`;
 }
 
@@ -372,6 +372,9 @@ ${
   3. Review by criterion: the code reviewer and QA each write \`- AC-1: PASS\` or \`- AC-1: FAIL: <reason>\` per criterion.
   4. A FAIL goes straight back to the builders with its reason. After 3 failed rounds the runner stops: tell the human in
      one line and wait; only they resume it (\`deir run resume\`). \`${d} run status --feature <slug>\` shows every criterion.
+- A fix starts with the architect, who runs the bug and writes \`Reproduced: yes\` or \`Reproduced: no\` in plan.md. After a
+  \`no\`, stop: tell the human first that the bug was not reproduced, then what was tried, and request G2. Only their approval
+  lets the work go on. With \`No test: <reason>\` in plan.md there is no failing test to wait for: go on to the builders.
 - \`${d} gate --feature <slug>\` checks the Definition of Done of the item's lane. Send every missing item back to its owner.
 - When it passes, tell the human the item is ready to merge. The human merges and pushes; the local git hooks
   (pre-push, pre-merge-commit) check the Definition of Done again, with any git host.

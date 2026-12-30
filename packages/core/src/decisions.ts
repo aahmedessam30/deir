@@ -3,8 +3,9 @@
 import { appendDecision, requestApproval, withdrawApprovalRow, type ApprovalRequest } from './approvals.js';
 import { applySkillDecision } from './capabilities.js';
 import { eventStore } from './events.js';
-import { listFeatures, updateFeature } from './features.js';
+import { listFeatures, loadFeature, updateFeature } from './features.js';
 import { isItemGate, loadLane } from './pipelines.js';
+import { planTitle } from './reproduce.js';
 import { markMarketingDone, shipRelease } from './releases.js';
 import { applyStackDecision } from './stack-approval.js';
 import { LOCAL_USER_ID } from './permissions.js';
@@ -13,7 +14,9 @@ import type { Approval, Decision, DecisionSource } from './types.js';
 
 /** Request an approval, record the event, and mark the feature's gate as pending. */
 export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
-  const a = requestApproval(ctx.project.root, req);
+  const { root } = ctx.project;
+  const known = req.kind === 'G2' && req.feature && listFeatures(root).includes(req.feature) ? loadFeature(root, req.feature) : null;
+  const a = requestApproval(root, known ? { ...req, title: planTitle(root, known, req.title) } : req);
   eventStore(ctx.project.root).append({
     type: 'approval.requested',
     actor: req.requested_by,

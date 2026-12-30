@@ -8,6 +8,10 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **A fix starts with the bug seen to happen.** The architect runs the bug, changes no code, and writes the steps and
+  `Reproduced: yes` or `Reproduced: no` in plan.md; then QA writes the test that fails because of it, then the builder fixes.
+  A bug that could not be reproduced stops there, and only your approval (G2, on a small fix too) lets it go on. A fix with
+  no sensible test says why in plan.md (`No test: <reason>`). Fixes already open keep the checks they started with.
 - **Reviews of this item's change only.** Deir writes down the branch and the commit an item's work started from as soon
   as it has a branch. `deir feature base` prints the `git diff` to read, with files not committed yet and new files, and
   the code reviewer, the security reviewer and QA use it instead of a fixed `git diff main...HEAD`. When Deir cannot

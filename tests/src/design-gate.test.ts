@@ -95,6 +95,7 @@ describe('design gate', () => {
   it('refuses a small UI fix to a UI builder without the design, and lets a backend fix through', () => {
     assert.equal(run(['feature', 'new', 'Checkout button colour is wrong', '--kind', 'fix', '--affects', 'frontend', '--slug', 'button-colour']).status, 0);
     assert.equal(run(['feature', 'new', 'Invoice total is wrong', '--kind', 'fix', '--affects', 'backend', '--slug', 'invoice-total']).status, 0);
+    for (const slug of ['button-colour', 'invoice-total']) writeFiles(repo, { [`.deir/features/${slug}/plan.md`]: 'Reproduced: yes\nNo test: one value\n' });
     const refused = run(['handoff', '--feature', 'button-colour', '--from', 'horus', '--to', 'neith']);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /changes what people see: no UI builder starts before the design is done/);

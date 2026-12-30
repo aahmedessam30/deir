@@ -64,7 +64,7 @@ describe('work items on a project', () => {
     assert.match(skill, /Classify every request, say the lane, let the human override/);
     assert.match(skill, /### fix lane \(fix\)/);
     assert.match(skill, /### docs lane \(docs\)/);
-    assert.match(skill, /G2 \(large items only\)/);
+    assert.match(skill, /G2 \(a large item, or a bug that was not reproduced\)/);
   });
 
   it('feature new classifies the title and picks the lane; --kind overrides; a lane the project does not allow or an unknown kind is refused', () => {
@@ -97,6 +97,8 @@ describe('work items on a project', () => {
 
   it('fix lane: a small fix builds without any gate and its DoD needs review, qa (affected layer only), security, no docs; a large fix needs G2 first', () => {
     const slug = 'login-page-crashes-on-submit';
+    const plan = 'Submit the empty form: it crashes.\nReproduced: yes\nNo test: only a label\n';
+    writeFiles(repo, { [`.deir/features/${slug}/plan.md`]: plan, '.deir/features/double-charge/plan.md': plan });
     const h = deir(sb, ['handoff', '--feature', slug, '--from', 'imhotep', '--to', 'ptah'], { cwd: repo });
     assert.equal(h.status, 0, h.stderr);
     const dir = `.deir/features/${slug}`;

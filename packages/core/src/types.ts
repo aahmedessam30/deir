@@ -318,6 +318,8 @@ export interface FeatureStatus {
   origin?: FeatureOrigin;
   /** When the item last started again from its lane's first step (its kind changed); approvals asked before it no longer count. */
   restarted_at?: string;
+  /** Which of Deir's checks the item started with (ITEM_RULES in features.ts); absent on older items, which keep theirs. */
+  rules?: number;
   /** Where the item's change starts (item-base.ts); absent until its work has a branch, and on older items. */
   base?: ItemBase;
   /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */
@@ -501,8 +503,11 @@ export interface PipelineStep {
   gate?: string;
   /** True when the gate applies to large items only (G2 in the fix lane). */
   gate_optional?: boolean;
-  /** "reach": once the design names its kind of work, that decides whether the gate applies (GD; design-files.ts). */
-  gate_by?: 'reach';
+  /**
+   * "reach": once the design names its kind of work, that decides whether the gate applies (GD; design-files.ts).
+   * "reproduced": the gate applies, whatever the size, when plan.md says the bug was not reproduced (G2; reproduce.ts).
+   */
+  gate_by?: 'reach' | 'reproduced';
   when?: string;
   /** The step this one starts after, when that is not the step above it: it runs beside the steps between them. */
   after?: string;

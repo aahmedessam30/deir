@@ -74,11 +74,17 @@ lanes:
   set the kind: you, when you typed `--kind`, said it in chat or used Change; otherwise Horus, from your wording.
 - Each item records `kind` (feature, fix, docs, design), `lane`, `size` (small or large) and `affects` (the
   layers it touches).
-- **fix lane**: brief → reproduce and plan (Imhotep) → design and its critique when the fix touches UI → build
-  with a regression test → code review → QA for the affected layers only (`--affects backend`) → security review
-  of what the fix touches → Definition of Done → your merge. No G1; G2 only for a large fix (`--size large`); GD as in
-  [Design before code](#design-before-code).
-  No docs.md needed.
+- **fix lane**: brief → reproduce and plan (Imhotep) → design and its critique when the fix touches UI → a test that
+  fails because of the bug (QA) → the fix → code review → QA for the affected layers only (`--affects backend`) → security review
+  of what the fix touches → Definition of Done → your merge. No G1; G2 for a large fix (`--size large`) or a bug that was
+  not reproduced; GD as in [Design before code](#design-before-code). No docs.md needed.
+  - Imhotep runs the bug, changes no code, and writes the steps and `Reproduced: yes` or `Reproduced: no` in plan.md.
+    Without that line no test and no fix starts.
+  - `Reproduced: no` stops the work, also on a small fix. Horus tells you what was tried, and the request for G2 starts
+    with "Not reproduced". Approve it to go on without seeing the bug.
+  - When no sensible test exists (a typo in a word), `No test: <reason>` in plan.md takes the place of the criteria.
+  - Where the repo's own fix flow or `.deir/flow.md` leads, a missing line is only a note. Fixes opened before this keep
+    the checks they started with.
 - **docs lane**: brief → the tech writer writes the docs → the code reviewer checks them against the code →
   Definition of Done (review.md and docs.md only) → your merge.
 - **full** (features) and **design** work as before, with GD after the design review (a local

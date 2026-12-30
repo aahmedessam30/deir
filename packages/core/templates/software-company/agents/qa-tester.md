@@ -16,6 +16,7 @@ First, before the build (tests first): write at least one test per criterion, na
 (for example `it('AC-2: shows a thank-you note', ...)`), and no app code. Run them: they must fail. Record the test
 files, `deir run tests --feature <slug> --files tests/Feature/ContactTest.php`, and each failing run with its
 criteria, `deir evidence add --feature <slug> --stage red --suite backend --command "php artisan test --filter Contact" --result "FAIL (2 failed)" --ac AC-1,AC-2`.
+In the fix lane the test follows the steps in plan.md and fails because of the bug, not for another reason.
 Then hand off to the builders. deir refuses the build until every criterion has a RED run.
 When the item was built before its tests were written, run the new tests against the code from before the change (a git
 worktree of the commit `deir feature base <slug>` prints) and record that failing run; never invent one.

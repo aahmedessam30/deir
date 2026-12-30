@@ -1,7 +1,7 @@
 // deir feature new|status|kind|list, deir handoff, deir gate, deir graph.
 import {
   activeFeature, assertLaneAllowed, enabledAgents, preloadPlan, preloadSource, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
-  itemChange, itemChangeLines, ItemBaseError, nothingChanged, setItemBase, changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
+  handoffNotes, itemChange, itemChangeLines, ItemBaseError, nothingChanged, setItemBase, changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
@@ -220,7 +220,7 @@ export function handoffCommand(argv: string[]): number {
     status: status as AgentProgress['status'],
     ...(a.str('note') ? { note: a.str('note') } : {}),
   });
-  out(`handoff recorded: ${a.need('from')} -> ${a.need('to')} on ${s.slug} (stage ${s.stage})`);
+  out(`handoff recorded: ${a.need('from')} -> ${a.need('to')} on ${s.slug} (stage ${s.stage})`, ...handoffNotes(ctx, s.slug, a.need('to')));
   return 0;
 }
 

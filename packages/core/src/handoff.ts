@@ -12,6 +12,7 @@ import { stackPending } from './stack-approval.js';
 import { assertNotPastPause, FeaturePausedError } from './feature-pause.js';
 import { checkRunHandoff, recordReview, RunRefusedError } from './runner.js';
 import { recordItemBase } from './item-base.js';
+import { assertReproduced, reproduced, reproduceNote, reproducesFirst } from './reproduce.js';
 import { setActiveFeature, type ProjectContext } from './project.js';
 import { nowIso } from './util/fs.js';
 import type { AgentProgress, ApprovalKind, FeatureStatus } from './types.js';
@@ -29,8 +30,8 @@ export interface HandoffInput {
 
 /** Thrown when a handoff would skip an unapproved gate. */
 export class GateNotApprovedError extends Error {
-  constructor(readonly gate: string, readonly feature: string) {
-    super(`gate ${gate} for ${feature} is not approved yet. The chief of staff asks the human in the conversation; the hook records their answer.`);
+  constructor(readonly gate: string, readonly feature: string, why = '') {
+    super(`gate ${gate} for ${feature} is not approved yet. ${why}The chief of staff asks the human in the conversation; the hook records their answer.`);
   }
 }
 
@@ -79,7 +80,10 @@ export function gatesBefore(ctx: ProjectContext, feature: FeatureStatus, role: s
 /** Throws when `role` may not start on the feature yet: an unapproved gate or stack, no design, or a pause before it. */
 export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role: string): void {
   for (const gate of gatesBefore(ctx, feature, role)) {
-    if (!isApproved(ctx.project.root, gate as ApprovalKind, feature.slug)) throw new GateNotApprovedError(gate, feature.slug);
+    if (!isApproved(ctx.project.root, gate as ApprovalKind, feature.slug)) {
+      const guess = gate === 'G2' && reproducesFirst(feature) && reproduced(ctx.project.root, feature.slug) === 'no';
+      throw new GateNotApprovedError(gate, feature.slug, guess ? 'plan.md says the bug was not reproduced, and nobody fixes a guess: tell the human what was tried, and that approving means going on without seeing the bug. ' : '');
+    }
   }
   // A new project builds nothing until the human approved the architect's stack.
   if (isBuilder(ctx.project, role) && stackPending(ctx.project)) {
@@ -91,6 +95,7 @@ export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role
   const lane = loadLane(feature.lane);
   // The human asked the work to stop after a step: nobody past it starts until they resume it.
   if (role !== 'chief-of-staff') assertNotPastPause(feature, role === 'human' ? lane.steps.length : stepIndexForRole(lane, ctx.project, role));
+  assertReproduced(ctx.project, feature, role);
 }
 
 /** Record a handoff: event, sender status, receiver ready, stage moved. Throws on a skipped gate. */
@@ -126,6 +131,13 @@ export function handoff(ctx: ProjectContext, input: HandoffInput): FeatureStatus
   return updated;
 }
 
+/** What to say about a recorded handoff beside that it was recorded. */
+export function handoffNotes(ctx: ProjectContext, slug: string, to: string): string[] {
+  const role = findAgent(ctx.company, to)?.role;
+  const note = role ? reproduceNote(ctx.project, loadFeature(ctx.project.root, slug), role) : null;
+  return note ? [note] : [];
+}
+
 /** The fields of the last "HANDOFF: to=... files=... status=... note=..." line in an agent's text, or null. */
 export function handoffLine(text: string): Record<string, string> | null {
   const line = [...text.matchAll(/HANDOFF:\s*(.+)$/gm)].at(-1)?.[1];
@@ -149,7 +161,7 @@ export function recordAgentEnd(ctx: ProjectContext, slug: string, role: string, 
         ...(fields.files ? { files: fields.files.split(',').map((f) => f.trim()).filter(Boolean) } : {}),
         ...(fields.note ? { note: fields.note } : {}),
       });
-      return [`handoff recorded: ${role} -> ${fields.to}`];
+      return [`handoff recorded: ${role} -> ${fields.to}`, ...handoffNotes(ctx, slug, fields.to)];
     } catch (e) {
       return [e instanceof GateNotApprovedError || e instanceof StackNotApprovedError || e instanceof FeaturePausedError || e instanceof RunRefusedError ? e.message : `handoff not recorded: ${e instanceof Error ? e.message : String(e)}`];
     }

@@ -18,6 +18,7 @@ import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
 import { builderRoles, isUiBuilder, loadLane, stepIndexForRole } from './pipelines.js';
+import { noTestReason, reproduceMissing, reproducesFirst } from './reproduce.js';
 import { hasNoTests } from './test-framework.js';
 import { nowIso, readText } from './util/fs.js';
 import type { AcVerdict, FeatureStatus, Project, RunState } from './types.js';
@@ -111,7 +112,9 @@ function inactiveReason(project: Project, feature: FeatureStatus): string | null
   if (acceptanceMode(lane) === 'none') return `the ${lane.name} lane does not check acceptance criteria`;
   if (hasNoTests(project)) return 'the project has no test framework yet, so there is no failing test to write first';
   const ac = featureAcceptance(project, feature.slug);
-  if (!ac.criteria.length) return missingCriteria(project, feature.slug, lane) ?? `${ac.file ?? 'spec.md'} has no numbered acceptance criteria`;
+  const noTest = ac.criteria.length ? undefined : noTestReason(project.root, feature.slug);
+  if (noTest && reproducesFirst(feature)) return `plan.md says no test fits: ${noTest}`;
+  if (!ac.criteria.length) return reproduceMissing(project, feature) ?? missingCriteria(project, feature.slug, lane) ?? `${ac.file ?? 'spec.md'} has no numbered acceptance criteria`;
   return null;
 }
 
@@ -192,7 +195,8 @@ export function runStatus(project: Project, slug: string): RunView {
     const late = noRed.length && builtBeforeTests(project, feature)
       ? `this item was in progress before its tests were written, and follows the runner too: ${ids(noRed)} ${noRed.length === 1 ? 'needs' : 'need'} a failing (RED) run first, against the code from before the change (a worktree of the commit "deir feature base" prints); `
       : '';
-    view.next = {
+    const plan = reproduceMissing(project, feature);
+    view.next = plan ? { who: ['architect'], why: plan } : {
       who: ['qa-tester'],
       why: late + (!view.testFiles.length
         ? `write a failing test for each criterion (${ids(criteria)}) before the build, then record the files ("deir run tests --files <paths>") and each failing run ("deir evidence add --stage red ... --ac <ids>")`

@@ -60,6 +60,8 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if ((FEATURE_ORIGINS as readonly string[]).includes(origin)) s.origin = origin as FeatureOrigin;
   const restarted = optString(r.restarted_at);
   if (restarted) s.restarted_at = restarted;
+  const rules = asNumber(r.rules);
+  if (rules > 0) s.rules = rules;
   const b = asRecord(r.base);
   if (/^[0-9a-f]{40,64}$/.test(asString(b.commit))) {
     const branch = optString(b.branch);
@@ -196,6 +198,9 @@ export function setFeatureBudget(root: string, slug: string, maxUsd: number | un
   });
 }
 
+/** The checks a new item starts with. 1: a fix is reproduced first. An item from before has none of them. */
+export const ITEM_RULES = 1;
+
 /** Options for a new feature. */
 export interface NewFeature {
   title: string;
@@ -238,6 +243,7 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
     updated_at: at,
     gates: {},
     agents: {},
+    rules: ITEM_RULES,
     ...(opts.origin ? { origin: opts.origin } : {}),
     ...(opts.kind_set_by ? { kind_set_by: opts.kind_set_by } : {}),
   };

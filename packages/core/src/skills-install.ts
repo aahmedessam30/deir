@@ -132,6 +132,16 @@ function writeInstalled(root: string, installed: Record<string, InstallRecord>):
   writeJson(lockFile(root), { version: 1, note: 'Written by "deir skills install". Each source is pinned to one commit; sha256 is the content hash of the installed folder.', installed });
 }
 
+/** Take skills whose folders were removed off the record. */
+export function forgetInstalled(root: string, names: string[]): void {
+  const installed = readInstalled(root);
+  for (const [id, rec] of Object.entries(installed)) {
+    rec.skills = rec.skills.filter((s) => !names.includes(s.name));
+    if (!rec.skills.length) delete installed[id];
+  }
+  writeInstalled(root, installed);
+}
+
 /** Split "pack:a,b" into its skill names; none for a bare name, which is the skill's own (wantedNames). */
 export function skillNames(skill: string): string[] {
   const at = skill.indexOf(':');

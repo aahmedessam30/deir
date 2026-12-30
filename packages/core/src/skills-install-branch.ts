@@ -107,11 +107,14 @@ export function installOnBranch(work: BranchWork, project: Project, company: Com
 }
 
 /** Commit what was installed, push the branch, open the pull request, and remove the worktree. */
-export function finishBranchInstall(work: BranchWork, opts: { open?: PullRequestOpener; skills?: string[] } = {}): BranchInstall {
+export function finishBranchInstall(work: BranchWork, opts: { open?: PullRequestOpener; skills?: string[]; files?: string[] } = {}): BranchInstall {
   const out: BranchInstall = { branch: work.branch, base: work.base, committed: false, pushed: false, pr_url: null, compare_url: null };
   try {
     const paths = ['.claude/skills', '.deir'].filter((p) => fs.existsSync(path.join(work.worktree, p)));
     if (paths.length) git(work.worktree, ['add', '-A', '--', ...paths]);
+    // The agent files written with the new skills, where the team keeps such files in git.
+    const kept = (opts.files ?? []).filter((f) => !!git(work.worktree, ['ls-files', '--', f]) || (f.startsWith('.') && fs.existsSync(path.join(work.worktree, f)) && !!git(work.worktree, ['ls-files', '--', f.split('/').slice(0, 2).join('/')])));
+    if (kept.length) git(work.worktree, ['add', '-A', '--', ...kept]);
     const staged = git(work.worktree, ['diff', '--cached', '--name-only']);
     if (!staged) {
       out.message = 'nothing changed: the skills were already there';

@@ -20,6 +20,22 @@ export function skillSource(project: Pick<Project, 'skill_sources'>, company: Pi
   return project.skill_sources?.[area] ?? company?.skill_sources?.[area] ?? 'both';
 }
 
+/** The areas this project set to Deir's skills only. */
+export function catalogOnly(project: Pick<Project, 'skill_sources'>): string[] {
+  return Object.entries(project.skill_sources ?? {}).filter(([, v]) => v === 'catalog').map(([area]) => area).sort();
+}
+
+/** Read the project's skills and Deir's again in those areas; "both" is written where the organization says otherwise. */
+export function backToBoth(project: Pick<Project, 'skill_sources'>, company: Pick<Company, 'skill_sources'>): void {
+  const sources = { ...project.skill_sources };
+  for (const area of catalogOnly(project)) {
+    if ((company.skill_sources?.[area] ?? 'both') === 'both') delete sources[area];
+    else sources[area] = 'both';
+  }
+  if (Object.keys(sources).length) project.skill_sources = sources;
+  else delete project.skill_sources;
+}
+
 /** The skills a person chose for an agent to start with: for this project, for the organization, or in the agent's own file. */
 export function chosenSkills(agent: Pick<AgentDef, 'role' | 'startSkills'>, project: Pick<Project, 'agent_skills'>, company: Pick<Company, 'agent_skills'>): string[] {
   return project.agent_skills?.[agent.role] ?? company.agent_skills?.[agent.role] ?? agent.startSkills ?? [];

@@ -4,12 +4,29 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
-import { nowIso, writeJson } from './util/fs.js';
+import { asArray, asRecord } from './util/coerce.js';
+import { nowIso, readJson, writeJson } from './util/fs.js';
 
 const KEEP = 200;
 
 export function updateBackupsDir(home: string): string {
   return path.join(home, 'backups', 'updates');
+}
+
+function copyAside(root: string, dir: string, changes: { path: string }[]): void {
+  for (const { path: rel } of changes) {
+    const from = path.join(root, ...rel.split('/'));
+    const to = path.join(dir, 'files', ...rel.split('/'));
+    if (fs.existsSync(from) && !fs.existsSync(to)) fs.cpSync(from, to, { recursive: true });
+  }
+}
+
+/** More files that are about to change in the same update; one that is kept already stays as it was first. */
+export function addToBackup(dir: string, root: string, changes: { path: string; kind: string }[]): void {
+  copyAside(root, dir, changes);
+  const file = path.join(dir, 'changes.json');
+  const about = asRecord(readJson(file, {}));
+  writeJson(file, { ...about, changes: [...asArray(about.changes), ...changes] });
 }
 
 /** Copy the files about to change (and this clone's git exclude list) aside; returns the backup's folder. */
@@ -18,10 +35,7 @@ export function backupBeforeUpdate(home: string, project: { root: string; org: s
   const base = updateBackupsDir(home);
   fs.mkdirSync(base, { recursive: true });
   const dir = fs.mkdtempSync(path.join(base, `${at.replace(/[:.]/g, '-')}-${project.org ?? 'standalone'}-${project.id}-`));
-  for (const { path: rel } of changes) {
-    const from = path.join(project.root, ...rel.split('/'));
-    if (fs.existsSync(from)) fs.cpSync(from, path.join(dir, 'files', ...rel.split('/')), { recursive: true });
-  }
+  copyAside(project.root, dir, changes);
   const common = git(project.root, ['rev-parse', '--git-common-dir']);
   const exclude = common.status === 0 && common.stdout ? path.join(path.resolve(project.root, common.stdout), 'info', 'exclude') : '';
   if (exclude && fs.existsSync(exclude)) fs.copyFileSync(exclude, path.join(dir, 'git-info-exclude'));

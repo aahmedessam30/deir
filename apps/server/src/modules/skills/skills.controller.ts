@@ -12,6 +12,7 @@ import {
   startBranchInstall, installProblem, readInstallProblems, setSkillDeclined, type InstallProblem, branchInstallBlock, branchBlockMessage, swapCapability, updateGitExclude, usedByProject, verifyCapabilities, verifyInstalled, writeSkillsPr, type BranchWork, type Principal,
 } from '@deir/core';
 import { allContexts, canCtx, needProject, projectContext, projectLabel } from '../../common/access.js';
+import { busyProjects } from '../../common/busy-projects.js';
 import { HttpError, messageOf } from '../../common/errors/http-error.js';
 import { User, type DeirRequest } from '../../common/http/request.js';
 import { SERVER_OPTIONS, type ServerOptions } from '../../server-options.js';
@@ -408,7 +409,7 @@ export class SkillsController {
     const unknown = ids.filter((i) => !known.has(i));
     if (unknown.length) throw new HttpError(400, `not in this project's install plan: ${unknown.join(', ')}`);
     const key = projectLabel(org, project);
-    if ([...this.jobs.values()].some((j) => j.key === key && j.status === 'running')) throw new HttpError(409, 'an install is already running for this project');
+    if (busyProjects.has(key) || [...this.jobs.values()].some((j) => j.key === key && j.status === 'running')) throw new HttpError(409, 'an install is already running for this project');
     for (const [id, j] of this.jobs) if (j.key === key) this.jobs.delete(id);
     const job: InstallJob = {
       id: `inst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -428,6 +429,7 @@ export class SkillsController {
       started_at: new Date().toISOString(),
     };
     this.jobs.set(job.id, job);
+    busyProjects.add(key);
     void this.runInstall(job, ctx, org, project, (id) => known.get(id)?.names.join(', ') ?? id, allow);
     return { job: this.jobView(job) };
   }
@@ -454,7 +456,9 @@ export class SkillsController {
       }
       job.current = null;
       if (work) {
-        const done = finishBranchInstall(work, { skills: job.installed, ...(this.options.openPullRequest ? { open: this.options.openPullRequest } : {}) });
+        // The branch carries the agent files too, so nothing is left to write once it is merged.
+        const files = this.options.projectUpdates?.renderInto?.(ctx, work.worktree) ?? [];
+        const done = finishBranchInstall(work, { skills: job.installed, files, ...(this.options.openPullRequest ? { open: this.options.openPullRequest } : {}) });
         work = null;
         job.pr_url = done.pr_url;
         job.compare_url = done.compare_url;
@@ -472,6 +476,8 @@ export class SkillsController {
       job.current = null;
       job.message = messageOf(e);
       if (work) abandonBranchInstall(work);
+    } finally {
+      busyProjects.delete(job.key);
     }
     this.options.onProjectChanged?.(ctx.project.root);
   }

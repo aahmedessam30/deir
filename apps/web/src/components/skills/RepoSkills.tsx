@@ -1,5 +1,5 @@
-// On the Skills page: the repo's own skills, commands and agents. Where one covers a capability, the
-// agents use it and Deir does not install the catalog skill for that capability.
+// On the Skills page: the repo's own skills, commands and agents. Where one covers a capability, the agents read it
+// first, and Deir offers only its essential skills beside it.
 import { formatNumber, t, tp } from '../../lib/i18n';
 import type { SkillsProject } from '../work/api';
 import { Badge } from '../ui/badge';
@@ -15,7 +15,7 @@ export function RepoSkills({ project }: { project: SkillsProject }) {
     <Card>
       <CardHeader
         title={t('From this repo')}
-        note={`${tools.length ? t('{kept}, plus {tools}.', { kept, tools: tools.join(t(', ')) }) : t('{kept}.', { kept })} ${t('They win over the catalog where they cover a capability.')}`}
+        note={`${tools.length ? t('{kept}, plus {tools}.', { kept, tools: tools.join(t(', ')) }) : t('{kept}.', { kept })} ${t('Agents read them first, and Deir’s skills beside them.')}`}
       />
       {covered.length ? (
         <div className="flex flex-wrap gap-2">
@@ -46,7 +46,7 @@ export function RepoSkills({ project }: { project: SkillsProject }) {
                   {s.description ? <div className="line-clamp-2 text-xs text-muted">{s.description}</div> : null}
                 </td>
                 <td className="px-3 py-2">{s.flow ? t('{kind}, {flow} flow', { kind: t(s.kind), flow: s.flow === 'fix' ? t('issue') : t('feature') }) : t(s.kind)}</td>
-                <td className="px-3 py-2">{s.capability ? <bdi dir="ltr">{s.capability}</bdi> : <span className="text-muted">{t('project conventions')}</span>}</td>
+                <td className="px-3 py-2">{s.capability ? <bdi dir="ltr">{s.capability}</bdi> : <span className="text-muted">{s.conventions ? t('project conventions') : s.flow ? t('a flow') : t('no area: on call')}</span>}</td>
                 <td className="px-3 py-2">{s.tracked ? t('in git') : <span className="text-muted">{t('this clone only')}</span>}</td>
               </tr>
             ))}
@@ -54,7 +54,7 @@ export function RepoSkills({ project }: { project: SkillsProject }) {
         </table>
       </div>
       <p className="m-0 text-xs text-muted">
-        {t('To use the catalog skill for a capability anyway, set it to catalog under {key} in {file}, then run {command}.')
+        {t('To use only Deir’s skills for a capability, set it to catalog under {key} in {file}, or to repo for only the project’s, then run {command}.')
           .split(/(\{key\}|\{file\}|\{command\})/)
           .map((part, i) =>
             part === '{key}' ? (

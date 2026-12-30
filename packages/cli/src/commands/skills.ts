@@ -5,10 +5,11 @@
 // through the usual "skill" approval and scan.
 import path from 'node:path';
 import {
-  agentSkills, allProjectRoots, deirHome, enabledAgents, missingSkills, preloadSource, readRepoSkills, setSkillDeclined, unplacedSkills, installedSkillPaths, installPlan, readGitExclude, updateGitExclude, repoCoveredCapabilities, installSkills, listCompanies, loadContext, readInstalled, verifyInstalled,
+  agentSkills, allProjectRoots, deirHome, enabledAgents, missingSkills, preloadSource, readRepoSkills, setSkillDeclined, unplacedSkills, installPlan, repoCoveredCapabilities, installSkills, listCompanies, loadContext, readInstalled, verifyInstalled,
   type InstallItem, type InstallResult, type MissingReason, type ProjectContext,
 } from '@deir/core';
 import { isAgentSession, out, outJson, parse, UsageError } from '../args.js';
+import { syncProject } from '../render.js';
 import { compareLines, compareProject } from '../skills-compare.js';
 import { skillsDiscoveryCommand } from './skills-discovery.js';
 
@@ -112,8 +113,8 @@ export async function skillsCommand(argv: string[]): Promise<number> {
     for (const ctx of ctxs) {
       const results = installSkills(ctx.project, ctx.company, ctx.home, { allowFlagged: a.list('allow-flagged') });
       all.push({ project: ctx.project.id, results });
-      // A team repo keeps Deir's files out of git: the copied skills join the block in .git/info/exclude.
-      if (ctx.project.git_exclude) updateGitExclude(ctx.project.root, [...readGitExclude(ctx.project.root), ...installedSkillPaths(ctx.project.root)]);
+      // The agents learn of them at once: no "deir sync" to run after.
+      syncProject(loadContext(ctx.project.root, ctx.home), { githooks: false });
       if (!a.bool('json')) out(`${ctx.project.company ? `${ctx.project.company}/` : ''}${ctx.project.id}`, ...resultLines(results), '');
     }
     if (a.bool('json')) outJson(all);
@@ -149,7 +150,8 @@ export async function skillsCommand(argv: string[]): Promise<number> {
     if (!names.length) throw new UsageError('usage: deir skills decline <skill>... [--undo]');
     const ctx = loadContext(a.str('repo') ? path.resolve(a.str('repo') ?? '.') : process.cwd());
     setSkillDeclined(ctx, names, !a.bool('undo'));
-    out(a.bool('undo') ? `${names.join(', ')}: offered again in ${ctx.project.id}.` : `${names.join(', ')}: not offered or used in ${ctx.project.id} again.`, 'Run "deir sync" to write the agent files again.');
+    syncProject(loadContext(ctx.project.root, ctx.home), { githooks: false });
+    out(a.bool('undo') ? `${names.join(', ')}: offered again in ${ctx.project.id}.` : `${names.join(', ')}: not offered or used in ${ctx.project.id} again.`, 'The agent files are written again. A copy that was installed stays until you remove it on the Updates page.');
     return 0;
   }
   return skillsDiscoveryCommand(sub, rest);

@@ -66,6 +66,7 @@ export const API_ROUTES: readonly string[] = [
   // Projects whose agent files or skills are behind (the Updates page)
   'GET /api/updates',
   'POST /api/updates/apply',
+  'POST /api/updates/both',
   // Organizations, projects and adding a project
   'GET /api/stacks',
   'GET /api/projects',

@@ -9,6 +9,19 @@ export interface MissingSkill {
   update: boolean;
 }
 
+/** Why a skill the agents would use is not there. */
+export type MissingReason = 'scan' | 'template' | 'not-in-source' | 'own-folder' | 'closed' | 'declined' | 'by-hand' | 'failed' | 'not-installed';
+
+export interface MissingInfo {
+  id: string;
+  name: string;
+  source: string;
+  agents: string[];
+  reason: MissingReason;
+  findings?: string[];
+  message?: string;
+}
+
 /** One project of GET /api/updates. */
 export interface ProjectUpdate {
   org: string | null;
@@ -16,10 +29,18 @@ export interface ProjectUpdate {
   id: string;
   name: string;
   files: { path: string; kind: 'add' | 'update' | 'remove' }[];
+  /** The files that change when the missing skills are installed in the same update. */
+  files_after: { path: string; kind: 'add' | 'update' | 'remove' }[];
   agents: { added: string[]; updated: string[]; removed: string[] };
   skills: MissingSkill[];
   /** Missing, but an install here would not add them (stopped by the scan, made by a package, or in an open pull request). */
   skills_held: number;
+  /** Every skill the agents would use and do not have, with the reason. */
+  missing: MissingInfo[];
+  /** Skills Deir installed that nothing asks for any more, or that the person said no to. */
+  extra: { name: string; why: 'not-asked' | 'declined' }[];
+  /** Areas set to Deir's skills only. */
+  catalog_only: string[];
   error: string | null;
   open_sessions: number;
   can_update: boolean;
@@ -28,8 +49,10 @@ export interface ProjectUpdate {
 
 export const updateKey = (p: Pick<ProjectUpdate, 'org' | 'id'>): string => `${p.org ?? ''}/${p.id}`;
 export const isBehind = (p: ProjectUpdate): boolean => p.files.length > 0 || p.skills.length > 0 || !!p.error;
-/** Something on this page can act on it, so it has a checkbox. */
-export const canPick = (p: ProjectUpdate): boolean => (p.can_update && p.files.length > 0) || (p.can_install && p.skills.length > 0);
+/** Shown among the projects that need a look: behind, or with leftovers or a choice to go back on. */
+export const needsLook = (p: ProjectUpdate): boolean => isBehind(p) || p.extra.length > 0 || p.catalog_only.length > 0;
+/** An update here has something to do, so it has a checkbox. */
+export const canPick = (p: ProjectUpdate): boolean => p.can_update && (p.files.length > 0 || (p.can_install && p.skills.length + p.extra.length > 0));
 
 export interface UpdateGroup {
   org: string | null;

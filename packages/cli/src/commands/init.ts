@@ -140,7 +140,7 @@ export function initCommand(argv: string[]): number {
 }
 
 /** deir sync: re-render the runtimes (after a roster, template or capability change) and the git hooks. */
-export function syncCommand(argv: string[]): number {
+export async function syncCommand(argv: string[]): Promise<number> {
   const a = parse(argv, { repo: { type: 'string' }, 'no-githooks': { type: 'boolean' }, 'force-githooks': { type: 'boolean' }, 'git-exclude': { type: 'boolean' }, 'no-git-exclude': { type: 'boolean' }, all: { type: 'boolean' }, org: { type: 'string' }, 'dry-run': { type: 'boolean' } });
   if (a.bool('all') || a.str('org') || a.bool('dry-run')) return syncMany(a.str('org'), a.bool('all') || !!a.str('org') ? null : path.resolve(a.str('repo') ?? process.cwd()), a.bool('dry-run'));
   let ctx = loadContext(path.resolve(a.str('repo') ?? process.cwd()));
@@ -163,7 +163,7 @@ export function syncCommand(argv: string[]): number {
  * deir sync --all | --org <id> [--dry-run]: bring every project on this machine (or one organization's) up to
  * date, copying the files that change aside first. --dry-run, also for one project, only says what would change.
  */
-function syncMany(org: string | undefined, one: string | null, dry: boolean): number {
+async function syncMany(org: string | undefined, one: string | null, dry: boolean): Promise<number> {
   if (!dry && isAgentSession()) {
     err('deir sync --all changes other projects: that is the human\'s to run, from their own terminal. Agents may use --dry-run.');
     return 3;
@@ -180,7 +180,7 @@ function syncMany(org: string | undefined, one: string | null, dry: boolean): nu
     try {
       const ctx = loadContext(root, home);
       const label = `${orgOf(ctx.company) ?? 'standalone'}/${ctx.project.id}`;
-      const changes = dry ? planSync(ctx) : (updateProject(root, home)?.changes ?? []);
+      const changes = dry ? planSync(ctx) : ((await updateProject(root, home))?.changes ?? []);
       if (changes.length) changed++;
       out(changes.length ? `${label}: ${changes.length} ${changes.length === 1 ? 'file' : 'files'} ${dry ? 'would change' : 'brought up to date'}` : `${label}: up to date`);
       if (dry) out(...changes.map((c) => `  ${c.kind.padEnd(6)} ${c.path}`));

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { classifyRequest, decide, laneApprovalGates, listApprovals, loadContext, loadFeature, loadLane, loadProject, parseKindOverride, parseLanes, requestApproval } from '@deir/core';
-import { deir, hook, initProject, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
+import { deir, git, hook, initProject, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
 
 describe('classifier', () => {
   const cases: [string, string][] = [
@@ -105,11 +105,16 @@ describe('work items on a project', () => {
     const dir = `.deir/features/${slug}`;
     writeFiles(repo, {
       [`${dir}/review.md`]: 'ok\nVerdict: PASS\n',
-      [`${dir}/security.md`]: 'Touches no auth or input handling.\nVerdict: PASS\n',
+      [`${dir}/security.md`]: 'Full review: the login page and its route.\nNo findings.\nVerdict: PASS\n',
       [`${dir}/qa.md`]: '## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| backend | php artisan test | PASS (1 passed) |\n\nVerdict: PASS\n',
     });
     const r = deir(sb, ['gate', '--feature', slug, '--json'], { cwd: repo });
     assert.equal(r.status, 0, r.stdout);
+
+    // Its work stays on its own branch: the next items do not carry it.
+    git(sb, repo, ['add', 'app']);
+    git(sb, repo, ['commit', '-q', '--no-verify', '-m', 'fix the login page']);
+    git(sb, repo, ['switch', '-q', 'main']);
 
     // a large fix needs G2 before the build
     deir(sb, ['feature', 'new', 'Payments double charge bug', '--size', 'large', '--affects', 'backend', '--slug', 'double-charge'], { cwd: repo });

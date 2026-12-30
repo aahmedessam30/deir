@@ -25,6 +25,7 @@ import { dataCommand } from './commands/data.js';
 import { guardCommand } from './commands/guard.js';
 import { linkCommand, unlinkCommand } from './commands/link.js';
 import { shareCommand } from './commands/share.js';
+import { shotCommand } from './commands/shot.js';
 import { deirVersion } from '@deir/core';
 
 const HELP = `deir: an AI company of agents (v0)
@@ -57,6 +58,9 @@ Work (called by agents and hooks)
   deir handoff --feature <slug> --from <agent> --to <agent> [--files a,b] [--note text] [--status done|blocked|failed]
   deir gate [--feature <slug>]      Definition of Done of the item's lane (exit 1 when it fails)
   deir gate --design [--feature <slug>]   only the design work (design.md, mockups, the critic's verdict); records nothing
+  deir shot <url|file> [--out <folder>] [--name <name>] [--view desktop|phone] [--json]   pictures of a page or a mockup,
+                                    at 1440 and 390 pixels wide, with the browser on this computer (no logins)
+  deir shot --side <example.png> <design.png> [--out <folder>] [--name <name>]   both pictures next to each other
   deir ac list|check|status [--feature <slug>] [--json] | ac check --file <path>
                                     the item's acceptance criteria ("- AC-1: <text>" in spec.md, plan.md in the fix lane);
                                     check: exit 1 on a bad format or none; status: exit 1 until each has a passing test
@@ -177,6 +181,7 @@ const COMMANDS: Record<string, Handler> = {
   link: linkCommand,
   unlink: unlinkCommand,
   share: shareCommand,
+  shot: shotCommand,
 };
 
 async function main(argv: string[]): Promise<number> {

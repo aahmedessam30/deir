@@ -60,6 +60,7 @@ export * from './skills-install-branch.js';
 export * from './skills-discovery.js';
 export * from './repo-skills.js';
 export * from './preload.js';
+export * from './shot.js';
 export * from './staff.js';
 export * from './preferences.js';
 export * from './sessions.js';

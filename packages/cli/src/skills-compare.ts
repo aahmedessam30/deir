@@ -105,11 +105,23 @@ function line(label: string, s: StartState): string {
 
 const same = (a: StartState, b: StartState): boolean => a.file_tokens === b.file_tokens && a.skills.map((s) => s.name).join() === b.skills.map((s) => s.name).join();
 
+/** A project whose files could not be read: named, so that the others are still compared. */
+export interface CompareProblem {
+  org: string | null;
+  project: string;
+  root: string;
+  error: string;
+}
+
 /** The comparison as text, one block per project. */
-export function compareLines(all: ProjectCompare[]): string[] {
+export function compareLines(all: (ProjectCompare | CompareProblem)[]): string[] {
   const lines: string[] = [];
   for (const p of all) {
     lines.push(`${p.org ? `${p.org}/` : ''}${p.project}`);
+    if ('error' in p) {
+      lines.push(`  could not be compared: ${p.error}`, `  in ${p.root}`, '');
+      continue;
+    }
     for (const a of p.agents) {
       lines.push(`  ${a.name} (${a.role})`);
       lines.push(line('now          ', a.now));

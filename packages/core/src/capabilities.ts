@@ -127,7 +127,7 @@ export function loadCapabilities(project: Project, company: Company, _home: stri
 }
 
 /** The skills the template's catalog names. A bound skill that is not among them is a person's own choice. */
-function catalogMembers(template: string): Set<string> {
+export function catalogMembers(template: string): Set<string> {
   const defs = new Map<string, CapabilityDef>();
   mergeLayer(defs, path.join(templateDir(template), 'capabilities.yaml'));
   return new Set([...defs.values()].flatMap((d) => [d.default, d.pin, ...Object.values(d.by_stack)]).flatMap((b) => b?.skills ?? []).map(memberId));

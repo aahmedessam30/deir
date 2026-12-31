@@ -41,14 +41,24 @@ reviews:                      # files in the feature folder that must end with "
   - security.md               # security review
 
 # A change to money, sign-in or permissions needs a full security review of that change before the merge: security.md
-# then has a line "Full review: <what was read>". What changed decides: the path of a changed file (whole words, as
+# then has a line "Full review: <what was read, naming each file found> (code <version>)", with the version of the code
+# that "deir feature base" and "deir gate" print: after a change of the code the review is done again. What changed decides: the path of a changed file (whole words, as
 # in payment-controller) or a line added or removed. A word in the request alone only adds a note. A person may let
 # one through ("deir feature skip-review --reason"); agents may not. Asked of items opened since this rule.
 sensitive:
-  except:                     # never a sensitive change by themselves: documents, pictures, translations, styles, tests
-    - '\.(md|mdx|txt|rst|adoc|png|jpe?g|gif|svg|webp|ico|pdf|css|scss|sass|less|po|pot|xliff|arb|strings)$'
-    - '(^|/)(lang|langs|locale|locales|i18n|translations|messages)/([^/]+/)*[^/]+\.(json|ya?ml|php|js|ts)$'
+  except:                     # never a sensitive change by themselves: documents, pictures, sound, fonts, styles, tests
+    - '\.(md|mdx|txt|rst|adoc|png|jpe?g|gif|svg|webp|ico|avif|bmp|pdf|woff2?|ttf|otf|eot|mp3|mp4|webm|wav|ogg|mov|css|scss|sass|less|po|pot|xliff|arb|strings)$'
     - '(^|/)(tests?|__tests__|spec|specs|e2e|cypress|playwright)/|\.(test|spec)\.[a-z]+$|_test\.(go|py|rb|dart)$'
+  code:                       # not documents, though their type says so: lists of packages and build files
+    - '(^|/)(requirements|constraints)[^/]*\.txt$|(^|/)requirements/[^/]+\.txt$|(^|/)CMakeLists\.txt$'
+  translations:               # a file here is a translation only when it holds nothing but texts; with code in it, it is code
+    - '(^|/)(lang|langs|locale|locales|i18n|translations|messages)/([^/]+/)*[^/]+\.(json|ya?ml|php|js|ts)$'
+  # The languages and settings files the lines below are written for. A changed file of any other kind counts as
+  # sensitive, as Deir cannot tell whether a protection went away in it.
+  known:
+    - '\.(php|phtml|twig|[cm]?[jt]sx?|vue|svelte|astro|html?|xhtml|ejs|hbs|handlebars|mustache|pug|njk|jinja2?|j2|tpl|tmpl|gotmpl|liquid|py|pyi|ipynb|rb|erb|haml|slim|rake|ru|gemspec|podspec|go|java|kts?|groovy|gradle|jsp|cs|csx|cshtml|razor|xaml|csproj|fsproj|vbproj|sln|slnx|props|targets|exs?|eex|heex|leex|rs|dart|swift|mm?|hh?|hpp|c|cc|cpp|cxx|inl)$'
+    - '\.(sql|prisma|graphqls?|gql|proto|cql|cypher|rules|gd|gdshader|tscn|tres|godot|unity|prefab|asset|meta|shader|hlsl|glsl|uproject|uplugin|tf|tfvars|hcl|bicep|json|jsonc|json5|jsonl|ya?ml|toml|xml|xsd|resx|ini|conf|cfg|cnf|config|properties|plist|entitlements|storyboard|xib|pbxproj|xcconfig|xcscheme|pro|neon|lock|sum|mod|map|csv|tsv|webmanifest|http|sh|bash|zsh|ps1|psm1|bat|cmd|mk|cmake|dockerfile|service|dist|stub|example|sample)$'
+    - '(^|/)(Dockerfile|Containerfile|Makefile|Jenkinsfile|Procfile|Gemfile|Rakefile|Podfile|Fastfile|Appfile|Brewfile|Vagrantfile|Caddyfile|CODEOWNERS|LICEN[CS]E|NOTICE|artisan|gradlew|mvnw|_headers|_redirects)(\.[\w-]+)?$|(^|/)\.[\w.-]+$'
   path_only: ['(^|/)(package-lock\.json|npm-shrinkwrap\.json|composer\.lock|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|uv\.lock|Gemfile\.lock|Cargo\.lock|go\.sum|pubspec\.lock)$']
   areas:
     money:
@@ -67,7 +77,18 @@ sensitive:
         - '\b(jwt|oauth2?|openid|saml|totp)\b'
         - '\b(auth::|sign_?(in|out|up)\s*\(|log_?(in|out)\s*\()'
         - '(session_regenerate|session\(\)->(regenerate|invalidate)|set_?cookie)'
+        # Who is signed in, in any language: @Authenticated, authenticate_user!, requireAuth, isLoggedIn, 'auth'
+        - 'authenticat|\bauth_?(middleware|guard|required|only|check|gate|user|plug|interceptor|filter|enabled|url|endpoint|basic|request)'
+        - '(?<![\w./-])auth(?![\w/-])|\bauth\.(protect|uid|jwt|role|users?|permission)\b|request\.auth\b|\.(use|with)\(.*\bauth'
+        - '\b(un)?(require|ensure|enforce|verify|check|must|assert|protect|restrict|needs?|with|skip|allow|validate)s?_?(be_?)?(\w{0,12}_)?(auth(?!or(?!i))|logg?(ed)?_?in|sign(ed)?_?in|user|session|token|jwt|account)'
+        - '(is_?)?(logged|signed)_?in\b|(user_?)?logged_?in|login_?(not_?)?required|(jwt|token|session)_?required|allow_?(any|anonymous|unauthenticated)|(basic|key|bearer|token|jwt|session|digest|http)_?auth'
+        - 'get_?server_?session|get_?current_?(active_?)?(user|account|principal)|depends\s*\(\s*\w*(user|auth|token|session|principal|key)|locals\.(user|session|auth)|_SESSION\[|\bsession\[:?["\x27]?(user|admin|account|role|login|uid)'
+        - '\b(if|unless|guard|when|assert)\b.{0,60}\b(current_?user|session|signed_?in|logged_?in)\b|\{%-?\s*(if|unless)\s+customer'
+        - '(redirect|navigate|push|replace)\w*\b.{0,60}["\x27/](log-?in|sign-?in)\b'
+        - '(biometric|LAContext|evaluate_?policy|keychain|keystore|secure_?(store|storage)|handshake|require_?pass\b|protected-mode|master_?key|loopback_users|security[._]enabled|with_?credentials)'
+        - '(verify|check|valid\w*|compute)_?\w*signature|construct_?event|nonce|_referer\b|forgery|["\x27][\w-]*signature["\x27]'
     permissions:
+      not: ['privacy[-_ ]?policy']   # the page every site has
       paths: [permissions?, policy, policies, roles?, acl, rbac, authorization, authorize, gates]
       request: [access-rights, access-control, admin-only]
       lines:
@@ -76,6 +97,21 @@ sensitive:
         - '\b(user|member|account|principal|me|current_?user|auth)\w*(\(\))?[?!]?(\.|->)roles?\b|\broles?\b[^=!<>\n]{0,12}[!=]==?\s*["\x27](admin|super|owner|manager|staff|moderator|editor)'
         - '->can\s*\(|@can(not|any)?\b|["\x27](can|role|permission|auth):|Gate::|middleware\s*\('
         - '\b(create|alter|drop)\s+policy\b|\bgrant\s+\w+.*\bto\b|row\s+level\s+security'
+        - '\brevoke\s+\w+.*\bfrom\b|\b(create|alter|drop)\s+(user|role|login)\b|security\s+definer'
+        # Guards, attributes and annotations: [Authorize], @Roles(), @Public(), [Secured], @PermitAll, #[IsGranted], APP_GUARD
+        - '@(roles?|public|permissions?|policies|acl|scopes?|requires?\w*|has_?\w*|guest|(skip|no|allow)_?\w+)\s*\(|@guest\b|@?secured\b|\broles_?allowed\b|(permit|deny)_?all\b|\bAPP_GUARD\b|\w_guard\b'
+        - 'authori[sz](e|ation|ed|ing)|is_?granted|deny_?access|access_?control|\bROLE_\w+|\broles?\s*[:=]\s*\[?\s*["\x27]?(admin|ROLE_)|\bRole\.\w+|\bsecurity\s*(\(|:\s*(true|false))|principal_?permission|is_?in_?role|add_?policy'
+        - 'middleware["\x27]?\s*=>|\bmiddleware["\x27]?\s*[:=]\s*\W{0,3}(auth|guard|admin|verified|role|can|signed|throttle)|without_?middleware|\bmiddleware(\.|::)\w+|route_layer|from_fn\b'
+        - '(skip_)?(before|prepend_before)_(action|filter)\b.*(login|logged|user|admin|role|access|owner|permission|session|token|verify|allow|ensure|require|restrict|auth)|skip_before_(action|filter)|policy_scope|\bcan(not)?\?\s|\bprotected!'
+        - '\b(halt|abort|throw|status\w*|send_?status|http_response_code|error\w*|exception|reject|fail)\W{1,4}(\w+\W+){0,3}40[13]\b|\bstatus\W{1,4}40[13]\b|forbidden|unauthori[sz]ed'
+        - '\b(require|ensure|enforce|verify|check|must|assert|protect|restrict|needs?|with|is|has)_?(be_?)?(\w{0,12}_)?(admin|editor|owner|staff|permission|role|scope|authority|abilit)|has_?any_?\w+|roles?_(required|accepted)|permission_?\w*(callback|handler|mode)|user_?passes_?test'
+        - '(protected|private|guarded|public|admin)_?(route|procedure|page|layout|screen)\b|can_?(match|load)\b|before_?(each|enter)\b|bouncer|\bshield\s*\(|pipe_through|\bon_mount\b|\bplug\s+:?\w*(ensure|require|verify|protect|check|load)|\bclaims?\b'
+        - 'request_?matchers|ant_?matchers|any_?request|_can\s*\(|\bcan_\w+\s*\(|__return_true|nopriv|(add|remove)_?cap\b|is_?allowed\b|admin_?resource|form_?key|<resource\b|\bpolicies\s*:|\baccess\s*:\s*\{'
+        # Who may read data, devices, servers and clouds
+        - '\ballow\s+(read|write|get|list|create|update|delete)\b|@@(allow|deny)\b|["\x27]\.(read|write)["\x27]\s*:|Broadcast::|(private|presence)_?channel|\bio\.use\s*\(|["\x27]?\b(Effect|Principal)["\x27]?\s*[:=]|public-read|block_?public|public_?access|allow_?all_?auth'
+        - '["\x27]?\bpermissions["\x27]?\s*[:=]|android:(exported|permission)|uses-permission|context_?isolation|node_?integration|web_?security'
+        - 'security_?context|run_?as_?(non_?root|root|user)|\bprivileged\b|privilege_?escalation|cap_?(add|drop)|host_?network|kind:\s*(cluster)?role|service_?account|network_?policy|\biam\b|_iam_|security_group|\b0\.0\.0\.0/0|^\s*become(_user)?:|pull_request_target|\bid-token:|^\s*(allow|deny)\s+(all|\d)|^\s*require\s+(all|valid-user|user|group|ip)\b'
+        - 'trust_remote_code|weights_only|allow_?dangerous|dangerously(?!_?set_?inner)|can_?use_?tool|allowed_?tools|require_?ownership|\bis_?owner\b|multiplayer_?authority|any_peer|with_?validation'
 
 tests:                        # rows the "## Test evidence" table in qa.md must have, each PASS
   backend:  { when: "stack has backend|ai|cms" }   # server code, AI/ML code, CMS or shop platform code

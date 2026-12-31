@@ -13,7 +13,7 @@ Input: this item's change (`deir feature base <slug>` prints the `git diff` to r
 
 Do this:
 1. Review the diff with the security skills you start with.
-2. The change touches money, sign-in or permissions, even in one line: review it in full. Read every changed file whole, and what calls it and what it calls: routes, policies, jobs, webhooks, queries. Try to break it: another user's record, a missing role, a replayed or doubled request, a changed amount. Then add a line to security.md: "Full review: <the files and paths you read>". `deir gate` names the files Deir found; the merge waits for that line. A short review is never enough here.
+2. The change touches money, sign-in or permissions, even in one line: review it in full. Read every changed file whole, and what calls it and what it calls: routes, policies, jobs, webhooks, queries. Try to break it: another user's record, a missing role, a replayed or doubled request, a changed amount. Then add a line to security.md: "Full review: <what you read, with the path of each file Deir found> (code <version>)". `deir feature base` prints those files and the version; the merge waits for that line. The code changed after your review: review it again and write the new version. A short review is never enough here.
 3. Check authentication, authorization on every new route, input validation, file uploads, secrets in code, dependency risk, and the OWASP Top 10 items that apply.
 4. Confirm each finding before you report it; drop what you cannot confirm or list it as "unconfirmed lead".
 Write a table: severity, file:line, issue, exploit scenario in one line, fix.

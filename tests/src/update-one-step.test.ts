@@ -78,6 +78,37 @@ describe('one update', () => {
     assert.deepEqual(extras(), ['leftover']);
   });
 
+  it('never lists the skills of a pack a person chose, all of which the agents use', () => {
+    const file = path.join(root, '.deir', 'skills.lock.json');
+    const text = fs.readFileSync(file, 'utf8');
+    const lock = JSON.parse(text) as { installed: Record<string, InstallRecord> };
+    // What an older version left: the pack by its name alone, with every skill of it.
+    const old = Object.values(lock.installed)[0]!;
+    fs.writeFileSync(file, JSON.stringify({ ...lock, installed: { [`${SOURCE}#kit`]: { ...old, id: `${SOURCE}#kit`, skill: 'kit' } } }));
+    const override = path.join(root, '.deir', 'capabilities.yaml');
+    const had = fs.existsSync(override) ? fs.readFileSync(override, 'utf8') : null;
+    try {
+      assert.deepEqual(extras(), ['leftover'], 'the pack is not chosen here');
+      fs.writeFileSync(override, `capabilities:\n  qa-e2e:\n    pin: { skill: kit, source: ${SOURCE}, ref: ${OLD} }\n`);
+      assert.deepEqual(extras(), []);
+    } finally {
+      fs.writeFileSync(file, text);
+      if (had === null) fs.rmSync(override, { force: true });
+      else fs.writeFileSync(override, had);
+    }
+  });
+
+  it('lists nothing when git does not say whether a skill is tracked', () => {
+    const index = path.join(root, '.git', 'index');
+    const kept = fs.readFileSync(index);
+    fs.writeFileSync(index, 'broken');
+    try {
+      assert.deepEqual(extras(), []);
+    } finally {
+      fs.writeFileSync(index, kept);
+    }
+  });
+
   it('the preview names the skills to install, the ones to remove and the files, and writes nothing', async () => {
     const before = git(sb, root, ['status', '--porcelain', '-uall']).stdout;
     const n = fetches;

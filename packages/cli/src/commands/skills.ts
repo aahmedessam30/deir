@@ -10,14 +10,34 @@ import {
 } from '@deir/core';
 import { isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 import { syncProject } from '../render.js';
-import { compareLines, compareProject } from '../skills-compare.js';
+import { compareLines, compareProject, type CompareProblem, type ProjectCompare } from '../skills-compare.js';
 import { skillsDiscoveryCommand } from './skills-discovery.js';
 
-/** The projects a command works on: the one around the cwd (or --repo), or with --all every cloned one. */
-function targets(a: { str(n: string): string | undefined; bool(n: string): boolean }): ProjectContext[] {
-  if (!a.bool('all')) return [loadContext(a.str('repo') ? path.resolve(a.str('repo') ?? '.') : process.cwd())];
+type TargetArgs = { str(n: string): string | undefined; bool(n: string): boolean };
+
+const oneTarget = (a: TargetArgs): ProjectContext => loadContext(a.str('repo') ? path.resolve(a.str('repo') ?? '.') : process.cwd());
+
+/** Every cloned project, each read only when asked. */
+function allTargets(): { org: string | null; project: string; root: string; load: () => ProjectContext }[] {
   const home = deirHome();
-  return allProjectRoots(home, [...listCompanies(home), null]).map(({ entry }) => loadContext(entry.local_path ?? entry.path, home));
+  return allProjectRoots(home, [...listCompanies(home), null]).map(({ org, entry }) => {
+    const root = entry.local_path ?? entry.path;
+    return { org, project: entry.id, root, load: () => loadContext(root, home) };
+  });
+}
+
+/** The projects a command works on: the one around the cwd (or --repo), or with --all every cloned one. */
+const targets = (a: TargetArgs): ProjectContext[] => (a.bool('all') ? allTargets().map((t) => t.load()) : [oneTarget(a)]);
+
+/** Compare every cloned project; one that cannot be read is named and the rest go on. */
+function compareAll(): (ProjectCompare | CompareProblem)[] {
+  return allTargets().map(({ load, ...which }) => {
+    try {
+      return compareProject(load());
+    } catch (e) {
+      return { ...which, error: (e instanceof Error ? e.message : String(e)).split('\n')[0] ?? '' };
+    }
+  });
 }
 
 function planLines(ctx: ProjectContext, plan: InstallItem[]): string[] {
@@ -138,10 +158,10 @@ export async function skillsCommand(argv: string[]): Promise<number> {
   }
   if (sub === 'compare') {
     const a = parse(rest, { all: { type: 'boolean' }, repo: { type: 'string' }, json: { type: 'boolean' } });
-    const all = targets(a).map(compareProject);
+    const all = a.bool('all') ? compareAll() : [compareProject(oneTarget(a))];
     if (a.bool('json')) outJson(all);
     else out(...compareLines(all));
-    return 0;
+    return all.some((p) => 'error' in p) ? 1 : 0;
   }
   if (sub === 'decline') {
     const a = parse(rest, { undo: { type: 'boolean' }, repo: { type: 'string' } });

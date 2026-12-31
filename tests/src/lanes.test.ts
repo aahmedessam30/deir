@@ -103,9 +103,10 @@ describe('work items on a project', () => {
     const h = deir(sb, ['handoff', '--feature', slug, '--from', 'imhotep', '--to', 'ptah'], { cwd: repo });
     assert.equal(h.status, 0, h.stderr);
     const dir = `.deir/features/${slug}`;
+    const code = /\(code [0-9a-f]{12}\)/.exec(deir(sb, ['feature', 'base', slug], { cwd: repo }).stdout)?.[0];
     writeFiles(repo, {
       [`${dir}/review.md`]: 'ok\nVerdict: PASS\n',
-      [`${dir}/security.md`]: 'Full review: the login page and its route.\nNo findings.\nVerdict: PASS\n',
+      [`${dir}/security.md`]: `Full review: app/${slug}.php and its route ${code}.\nNo findings.\nVerdict: PASS\n`,
       [`${dir}/qa.md`]: '## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| backend | php artisan test | PASS (1 passed) |\n\nVerdict: PASS\n',
     });
     const r = deir(sb, ['gate', '--feature', slug, '--json'], { cwd: repo });
@@ -130,11 +131,11 @@ describe('work items on a project', () => {
 
   it('docs lane: DoD needs only review.md and docs.md', () => {
     const dir = '.deir/features/readme-typo';
+    startWork(sb, repo, 'readme-typo');
     let r = deir(sb, ['gate', '--feature', 'readme-typo', '--json'], { cwd: repo });
     assert.equal(r.status, 1);
     const missing = (JSON.parse(r.stdout) as { missing: string[] }).missing;
     assert.deepEqual(missing.sort(), ['docs.md', 'review.md']);
-    startWork(sb, repo, 'readme-typo');
     writeFiles(repo, { [`${dir}/review.md`]: 'Matches the code.\nVerdict: PASS\n', [`${dir}/docs.md`]: 'Docs updated: README.md\n' });
     r = deir(sb, ['gate', '--feature', 'readme-typo'], { cwd: repo });
     assert.equal(r.status, 0, r.stdout);

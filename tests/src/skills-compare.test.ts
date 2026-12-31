@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { deir, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, gitRepo, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const skill = (name: string, size = 400, more = '') => `---\nname: ${name}\ndescription: ${name} skill.\n${more}---\n${'x'.repeat(size)}\n`;
 const REF = 'c0ffee0000000000000000000000000000000007';
@@ -92,6 +92,21 @@ describe('deir skills compare', () => {
     fs.rmSync(path.join(repo, '.claude', 'skills', 'design-look'), { recursive: true });
     const designer = rows(true)[0]!.agents.find((a) => a.update.skills.some((s) => s.name === 'design-look'))!;
     assert.ok(designer.update.skills.find((s) => s.name === 'design-look')!.tokens! > 100);
+  });
+
+  it('names a project it cannot read, goes on with the others, and still changes nothing', () => {
+    const other = gitRepo(sb, 'broken');
+    assert.equal(deir(sb, ['init', '--company', 'northwind', '--project', 'aspen-shop', '--name', 'Aspen Shop'], { cwd: other }).status, 0);
+    fs.writeFileSync(path.join(other, '.deir', 'project.yaml'), 'id: [\n');
+    const was = snapshot(sb.dir);
+    const r = deir(sb, ['skills', 'compare', '--all'], { cwd: sb.dir });
+    assert.equal(r.status, 1, 'not every project was compared');
+    assert.match(r.stdout, /northwind\/aspen-shop\n\s+could not be compared: /);
+    assert.match(r.stdout, /northwind\/willow-studio\n.*\(/);
+    const all = JSON.parse(deir(sb, ['skills', 'compare', '--all', '--json'], { cwd: sb.dir }).stdout) as { project: string; error?: string; agents?: unknown[] }[];
+    assert.deepEqual(all.map((p) => [p.project, Boolean(p.error)]).sort(), [['aspen-shop', true], ['willow-studio', false]]);
+    assert.deepEqual(snapshot(sb.dir), was);
+    fs.rmSync(other, { recursive: true });
   });
 
   it('says how large the list of skills gets', () => {

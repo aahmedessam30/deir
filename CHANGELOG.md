@@ -26,9 +26,11 @@ Every notable change to Deir is recorded here. The format follows
   and says so in the handoff. The design critic checks direction and Arabic type in the pictures, and sends the design
   back when the skill was not opened.
 - **`deir skills compare`.** What each agent starts with now and after an update, with about how many tokens it takes, for
-  one project or all of them. It changes nothing.
+  one project or all of them. It changes nothing. A project it cannot read is named, and the others are still compared.
 - **A full security review for money, sign-in and permissions.** When a change touches one of them, `deir gate` asks for a
-  full review of that change, however small it is. Only a person can let one through, with a reason that is kept
+  full review of that change, however small it is: one that names the files Deir found and is of the code as it is now. A
+  protection that is removed or switched off is found in every stack Deir supports; what Deir cannot read or does not know
+  counts as sensitive. Only a person can let one through, with a reason that is kept
   (`deir feature skip-review`). Items opened before the update are not affected.
 - **The built page against the design.** After the build of an item with UI, QA pictures the built pages on desktop and
   phone. For a new page, or a change that reaches a whole page or shared parts, the design critic compares them with the

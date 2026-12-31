@@ -1,7 +1,7 @@
 // deir feature new|status|kind|list, deir handoff, deir gate, deir graph.
 import {
   activeFeature, assertLaneAllowed, skipFullReview, enabledAgents, preloadPlan, preloadSource, checkDesign, designPending, designRequired, featureWait, featureWaitLine, setFeaturePause, updateFeature, previewFor, classifyRequest, createFeature, describeClassification, formatGate, handoff, isWorkKind, LAYERS,
-  handoffNotes, trackedPicturesNote, itemChange, itemChangeLines, ItemBaseError, nothingChanged, setItemBase, changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
+  handoffNotes, trackedPicturesNote, itemChange, itemChangeLines, ItemBaseError, nothingChanged, fullReviewLines, setItemBase, changeKind, KindChangeError, LOCAL_USER_ID, takeKindOverride, laneFor, listApprovals, listFeatures, loadContext, loadFeature, loadLane, buildGraph, runGate, toMermaid, describeApproval,
   type AgentProgress, type FeatureOrigin, type Layer, type ProjectContext,
 } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
@@ -199,7 +199,7 @@ export function featureCommand(argv: string[]): number {
       const c = itemChange(ctx.project, slug);
       const empty = nothingChanged(c);
       if (a.bool('json')) outJson({ ...c, empty: Boolean(empty) });
-      else out(...itemChangeLines(c));
+      else out(...itemChangeLines(c), ...fullReviewLines(ctx.project, loadFeature(ctx.project.root, slug)));
       if (empty && !ref) err(empty);
       return empty && !ref ? 1 : 0;
     } catch (e) {

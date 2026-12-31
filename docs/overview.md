@@ -324,9 +324,12 @@ These rules hold in Claude Code. For an agent on Codex, see [Agents on Codex](pr
   PASS exist, or one past a step you paused the work after.
 - **A change to money, sign-in or permissions needs a full security review**, in every lane. `deir gate` reads what the item
   changed: the paths of its files, and the lines added or removed (`sensitive` in `packages/core/data/dod.yaml`). When it
-  touches one of the three, `security.md` needs a line `Full review: <what was read>` above its verdict. The review is of the
-  change and what it touches, not of the whole project. Documents, translations, styles and tests alone do not ask for
-  it, and a word in the request alone only adds a note. Only you can let one through, in your own terminal:
+  touches one of the three, `security.md` needs a line `Full review: <what was read> (code <version>)` above its verdict that
+  names each file Deir found. `deir feature base <slug>` prints the files and the version; once the code changes, the review is
+  done again. The review is of the change and what it touches, not of the whole project. Documents, translations (files that
+  hold only texts), styles and tests alone do not ask for it, and a word in the request alone only adds a note. What Deir
+  cannot judge counts as sensitive too, and the gate says so: a start it does not know, code it cannot read, or a language it
+  does not know. Only you can let one through, in your own terminal:
   `deir feature skip-review <slug> --reason "<why>"`. The reason stays with the item, and another sensitive file asks
   again. Items opened before this rule are left as they were.
 - `deir gate` checks the Definition of Done (`packages/core/data/dod.yaml`, which a lane can narrow): the

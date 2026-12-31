@@ -5,7 +5,7 @@
 // chosen on the Team page: there is no option for them here.
 import fs from 'node:fs';
 import path from 'node:path';
-import { AGENT_RUN_MINUTES, agentPlace, agentTool, isAuthPath, isSecretPath, isSharePath, itemChange, itemChangeLines, ItemBaseError, loadContext, nothingChanged, resolveAgent, runAgent, type ProjectContext } from '@deir/core';
+import { AGENT_RUN_MINUTES, agentPlace, agentTool, isAuthPath, isSecretPath, isSharePath, itemChange, itemChangeLines, ItemBaseError, fullReviewLines, loadContext, loadFeature, nothingChanged, resolveAgent, runAgent, type ProjectContext } from '@deir/core';
 import { runPrompt } from '@deir/adapters';
 import { err, isAgentSession, out, outJson, parse, readStdin, UsageError } from '../args.js';
 import { renderContext } from '../render.js';
@@ -24,7 +24,7 @@ function reviewBase(ctx: ProjectContext, role: string, slug: string, cwd: string
   try {
     const c = itemChange(ctx.project, slug, cwd);
     const empty = nothingChanged(c);
-    return [...itemChangeLines(c), ...(empty ? [`It fails: ${empty}`] : [])];
+    return [...itemChangeLines(c), ...(role === 'security-reviewer' ? fullReviewLines(ctx.project, loadFeature(ctx.project.root, slug)) : []), ...(empty ? [`It fails: ${empty}`] : [])];
   } catch (e) {
     if (!(e instanceof ItemBaseError)) throw e;
     return [`It fails: ${e.message}`];

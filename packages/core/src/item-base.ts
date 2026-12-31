@@ -161,9 +161,8 @@ function ask(slug: string, why: string): never {
 }
 
 /** The base of an item: what is written down, else what git's log says, else the project's own base branch. */
-function baseOf(project: Project, status: FeatureStatus, cwd: string): ItemBase {
+function baseOf(project: Project, status: FeatureStatus, cwd: string, head: string, tip = 'HEAD'): ItemBase {
   const { slug } = status;
-  const head = headOf(cwd);
   const base = status.base;
   if (base) {
     // The branch may have a new name; one that is still there under the old name is not what is checked out here.
@@ -177,26 +176,34 @@ function baseOf(project: Project, status: FeatureStatus, cwd: string): ItemBase 
   }
   const bases = projectBases(project, cwd, head);
   if (bases.length !== 1) ask(slug, `Deir does not know where the work of ${slug} started${bases.length ? `: it could be ${bases.join(' or ')}` : ''}.`);
-  const points = refsOf(cwd, bases[0]!).map((r) => run(cwd, ['merge-base', 'HEAD', r])).filter(Boolean);
+  const points = refsOf(cwd, bases[0]!).map((r) => run(cwd, ['merge-base', tip, r])).filter(Boolean);
   if (!points.length) ask(slug, `The work of ${slug} shares no commit with ${bases[0]}.`);
   return store(project.root, slug, { branch: bases[0]!, commit: latest(cwd, points), head, how: 'project', at: nowIso() });
 }
 
 const lines = (s: string | null) => (s ?? '').split('\0').filter(Boolean);
 
+/** The start of the work at `tip`, when it is still in its history, and the points where it meets its base branches now. */
+function pointsOf(project: Project, base: ItemBase, cwd: string, head: string, tip: string) {
+  const own = projectBases(project, cwd, head);
+  const met = [...new Set([...(base.branch ? [base.branch] : []), ...(own.length === 1 ? own : [])])]
+    .flatMap((b) => refsOf(cwd, b).map((ref) => ({ branch: b, ref, at: run(cwd, ['merge-base', tip, ref]) })))
+    .filter((m) => m.at);
+  const start = commitOf(cwd, base.commit) && isAncestor(cwd, base.commit, tip) ? [base.commit] : [];
+  return { start, met };
+}
+
+const START_GONE = (slug: string) => `The commit the work of ${slug} started from is not in this clone.`;
+
 /** An item's own change: from its start, or from where it last took its base in, to the files as they are now. */
 export function itemChange(project: Project, slug: string, from: string = process.cwd()): ItemChange {
   const cwd = placeOf(project.root, slug, from);
   recordItemBase(project, slug, from);
-  const base = baseOf(project, loadFeature(project.root, slug), cwd);
   const head = headOf(cwd);
-  const own = projectBases(project, cwd, head);
+  const base = baseOf(project, loadFeature(project.root, slug), cwd, head);
   // The branch updated from its base since: what came in from there is not this item's change.
-  const met = [...new Set([...(base.branch ? [base.branch] : []), ...(own.length === 1 ? own : [])])]
-    .flatMap((b) => refsOf(cwd, b).map((r) => ({ branch: b, at: run(cwd, ['merge-base', 'HEAD', r]) })))
-    .filter((m) => m.at);
-  const start = commitOf(cwd, base.commit) && isAncestor(cwd, base.commit, 'HEAD') ? [base.commit] : [];
-  if (!start.length && !met.length) ask(slug, `The commit the work of ${slug} started from is not in this clone.`);
+  const { start, met } = pointsOf(project, base, cwd, head, 'HEAD');
+  if (!start.length && !met.length) ask(slug, START_GONE(slug));
   const commit = latest(cwd, [...start, ...met.map((m) => m.at)]);
   const beside = [...new Set(met.filter((m) => !isAncestor(cwd, m.at, commit)).map((m) => m.branch))];
   // An agent's settings changed meanwhile: the files Deir made for it, where a project commits them, are nobody's work.
@@ -204,6 +211,43 @@ export function itemChange(project: Project, slug: string, from: string = proces
   const changed = lines(gitOutput(cwd, ['diff', '--name-only', '-z', commit])).filter((f) => !f.startsWith('.deir/') && !deirs(f));
   const untracked = lines(gitOutput(cwd, ['ls-files', '--others', '--exclude-standard', '-z'])).filter((f) => !f.startsWith('.deir/') && !isDeirMade(f));
   return { feature: slug, base, commit, cwd, changed, untracked, notes: beside.map((b) => `the branch took ${b} in as well: what came from there is in this diff and is not this item's change`) };
+}
+
+/** All the work of an item, for a check that must miss none of it (sensitive.ts). */
+export interface ItemWork {
+  /** The folder to run git in. */
+  cwd: string;
+  /** The branch to read when it is not checked out there; null: the files as they are in `cwd`. */
+  tip: string | null;
+  /** The commit the work starts at. */
+  commit: string;
+}
+
+/**
+ * All the work of an item, from the start itemChange uses, wherever it is asked from. Work that already went into its
+ * base branch is still the item's work: only what came in from the base moves the start. Throws ItemBaseError when
+ * the start is not known, or is gone.
+ */
+export function itemWork(project: Project, slug: string, from: string = process.cwd()): ItemWork {
+  const cwd = placeOf(project.root, slug, from);
+  recordItemBase(project, slug, from);
+  const status = loadFeature(project.root, slug);
+  const here = headOf(cwd);
+  const branch = status.base?.head || status.branch;
+  const tip = branch === here ? null : (refsOf(cwd, branch)[0] ?? null);
+  const head = tip ? branch : here;
+  const log = tip && !status.base && !ownerOf(project.root, slug, branch) ? fromLog(cwd, branch) : null;
+  const base: ItemBase = log ? { ...(log.branch ? { branch: log.branch } : {}), commit: log.commit, head: branch, how: 'log', at: nowIso() } : baseOf(project, status, cwd, head, tip ?? 'HEAD');
+  if (!commitOf(cwd, base.commit)) ask(slug, START_GONE(slug));
+  const { start, met } = pointsOf(project, base, cwd, head, tip ?? 'HEAD');
+  const end = commitOf(cwd, tip ?? 'HEAD');
+  const made = run(cwd, ['reflog', 'show', '--format=%H %gs', `refs/heads/${head}`, '--']).split('\n').filter((l) => /^\S+ commit\b/.test(l)).map((l) => l.split(' ')[0]);
+  // A commit made on this branch, or one its base only has through a merge, went out from here: it did not come in.
+  const cameIn = (m: { ref: string; at: string }) =>
+    m.at === base.commit || (m.at !== end && !made.includes(m.at) && run(cwd, ['rev-list', '--first-parent', m.ref, '--not', `${m.at}^@`]).split('\n').includes(m.at));
+  const points = [...start, ...met.filter(cameIn).map((m) => m.at)];
+  if (!points.length) ask(slug, START_GONE(slug));
+  return { cwd, tip, commit: latest(cwd, points) };
 }
 
 /** Whether the work, now without a change of its own, went into its base: its branch has commits, and the base has them all. */

@@ -26,6 +26,9 @@ const git = (rest: string) => new RegExp(GIT + rest, 'i');
 const DEIR = String.raw`(?:\bdeir|main\.js)["']?(?:\s+-{1,2}[\w-]*(?:=\S+)?)*\s+`;
 
 const GUARD_SET = new RegExp(DEIR + String.raw`guard\s+set\b`, 'i');
+const SKIP_REVIEW = new RegExp(DEIR + String.raw`feature\s+skip-review\b`, 'i');
+/** Quotes do not hide a command: `deir guard "set"`. */
+const quotedToo = (pattern: RegExp) => (c: string) => pattern.test(c) || pattern.test(c.replace(/["'`\\]/g, ''));
 
 /** The configurable rules (GUARD_RULES): each project switches them on or off in its guard: block, and .deir/local.yaml switches more on. */
 export const CONFIGURABLE_RULES: Record<GuardRuleId, readonly RegExp[]> = {
@@ -58,11 +61,10 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('managing Deir accounts or members (a human runs "deir user" and "deir member" in their own terminal)', new RegExp(DEIR + String.raw`(?:user|member)s?\s+(?:add|list|ls|passwd|password|remove|rm|del|delete|reset-link|reset|profile|sessions?|revoke)\b`, 'i')),
   re('changing a budget or setting a stack (the human decides: "deir budget set" and "deir stack set" are theirs; agents use "deir stack propose")', new RegExp(DEIR + String.raw`(?:budget|stack)\s+set\b`, 'i')),
   re('resuming paused work (the human runs "deir feature resume" in their own terminal, or approves the gate)', new RegExp(DEIR + String.raw`feature\s+resume\b`, 'i')),
-  re('letting a sensitive change through without its full security review (only the human, in their own terminal)', new RegExp(DEIR + String.raw`feature\s+skip-review\b`, 'i')),
+  { why: 'letting a sensitive change through without its full security review (only the human, in their own terminal)', test: quotedToo(SKIP_REVIEW) },
   re('changing the kind of a work item (the human says it in chat, uses the item\'s page, or runs "deir feature kind" in their own terminal)', new RegExp(DEIR + String.raw`feature\s+kind\b`, 'i')),
   re('resuming a runner that stopped at its limit of failed rounds (the human runs "deir run resume" in their own terminal)', new RegExp(DEIR + String.raw`run\s+resume\b`, 'i')),
-  // Quotes do not hide it: `deir guard "set"`.
-  { why: 'changing the guard rules (the human runs "deir guard set" in their own terminal)', test: (c) => GUARD_SET.test(c) || GUARD_SET.test(c.replace(/["'`\\]/g, '')) },
+  { why: 'changing the guard rules (the human runs "deir guard set" in their own terminal)', test: quotedToo(GUARD_SET) },
   re('changing who works on a project or which flow it follows (the human runs "deir staff" and "deir flow use", uses the dashboard, or says it in chat)', new RegExp(DEIR + String.raw`(?:staff\s+(?:enable|disable|reset|add|remove)|flow\s+use)\b`, 'i')),
   re('creating or changing custom agents (a human runs "deir agent add|copy|edit|remove" in their own terminal, or uses the organization page)', new RegExp(DEIR + String.raw`agents?\s+(?!(?:list|ls|show|format|run)(?=\s|$|[|;&]))\S`, 'i')),
   re('moving a project between organizations (the human runs "deir project move" in their own terminal)', new RegExp(DEIR + String.raw`projects?\s+(?:move|mv)\b`, 'i')),

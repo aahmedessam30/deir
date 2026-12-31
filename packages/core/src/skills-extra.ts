@@ -3,7 +3,7 @@
 // not in .claude/skills is never one of them.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadCapabilities, resolveCapability } from './capabilities.js';
+import { catalogMembers, loadCapabilities, memberId, resolveCapability } from './capabilities.js';
 import { allAgents } from './company.js';
 import { git } from './git.js';
 import type { ProjectContext } from './project.js';
@@ -22,10 +22,16 @@ export function extraSkills(ctx: ProjectContext): ExtraSkill[] {
   const declined = new Set(project.skills_declined ?? []);
   const wanted = new Set(allAgents(company).flatMap((a) => chosenSkills(a, project, company)));
   // Every area counts, used now or not: one that is switched off may be switched on again.
+  const installed = readInstalled(project.root);
+  const catalog = catalogMembers(company.template);
   for (const def of loadCapabilities(project, company, home).values())
-    for (const m of resolveCapability(def, project.stack)?.binding.skills ?? []) for (const n of wantedNames(m.skill)) wanted.add(n);
+    for (const m of resolveCapability(def, project.stack)?.binding.skills ?? []) {
+      for (const n of wantedNames(m.skill)) wanted.add(n);
+      // Of a pack a person chose by hand every skill that is there stays: the agents use them (askedFor).
+      if (!catalog.has(memberId(m))) for (const s of installed[memberId(m)]?.skills ?? []) wanted.add(s.name);
+    }
   const out: ExtraSkill[] = [];
-  for (const s of Object.values(readInstalled(project.root)).flatMap((r) => r.skills)) {
+  for (const s of Object.values(installed).flatMap((r) => r.skills)) {
     const names = [s.name, ...(s.asked ? [s.asked] : [])];
     const no = names.some((n) => declined.has(n));
     if (!no && names.some((n) => wanted.has(n))) continue;
@@ -34,7 +40,8 @@ export function extraSkills(ctx: ProjectContext): ExtraSkill[] {
     const dir = skillFolder(project.root, s);
     if (!dir || hashPath(dir).sha256 !== s.sha256) continue;
     const tracked = git(project.root, ['ls-files', '--', s.path]);
-    if (tracked.status === 0 && tracked.stdout) continue;
+    // No answer from git is not a no.
+    if (tracked.status !== 0 || tracked.stdout) continue;
     out.push({ name: s.name, why: no ? 'declined' : 'not-asked' });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));

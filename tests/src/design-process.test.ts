@@ -187,6 +187,26 @@ describe('the design process', () => {
       assert.match(missing(), /Design ready/);
     });
 
+    it('the critic writes the verdict and hands over in one command: the verdict counts when the turn ends', () => {
+      draw();
+      review('ACCEPTED WITH CHANGES');
+      draw('two');
+      const command = `cat >> design-review.md <<'EOF'\nVerdict: ACCEPTED\nEOF\ndeir handoff --feature ${slug} --from bastet --to horus`;
+      real('pre-tool-use', 'bastet', { tool_name: 'Bash', tool_input: { command } });
+      fs.appendFileSync(at('design-review.md'), '\nVerdict: ACCEPTED\n');
+      real('subagent-stop', 'bastet');
+      assert.equal(missing(), 'Design ready');
+      assert.equal(loadFeature(repo, slug).design?.look, undefined);
+    });
+    it('a design that changes during such a turn still needs another look', () => {
+      draw();
+      call('bastet', 'Read', { file_path: at('design/home-desktop.png') });
+      draw('two');
+      bash('bastet', `echo "Verdict: ACCEPTED" > design-review.md && deir handoff --feature ${slug} --from bastet --to horus`);
+      files({ 'design-review.md': 'Look 1.\nVerdict: ACCEPTED\n' });
+      endLook(repo, slug);
+      assert.match(missing(), /the design changed while the critic looked/);
+    });
     it('the critic hands over before its turn ends: its own handoff counts', () => {
       draw();
       call('bastet', 'Read', { file_path: at('design/home-desktop.png') });

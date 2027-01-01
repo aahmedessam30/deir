@@ -53,8 +53,11 @@ export function beginLook(root: string, slug: string, agent = '', fresh = false)
   updateFeature(root, slug, (s) => void (s.design = { ...s.design, look: { state, agent } }));
 }
 
-/** The critic's turn ends, or they hand over: a review they wrote in it is for the design they saw. */
-export function endLook(root: string, slug: string): void {
+/**
+ * The critic's turn ends: a review they wrote in it is for the design they saw. `over` is false at their handoff, which
+ * is seen before its command runs: the same command may still write the review, so the look stays open until the turn ends.
+ */
+export function endLook(root: string, slug: string, over = true): void {
   const { look } = loadFeature(root, slug).design ?? {};
   if (!look) return;
   const state = designState(root, slug);
@@ -62,13 +65,13 @@ export function endLook(root: string, slug: string): void {
   const text = sha256(written);
   updateFeature(root, slug, (s) => {
     const { look: _ended, ...design } = s.design ?? {};
-    s.design = design;
+    s.design = over ? design : { ...design, look };
     const before = design.seen;
     if (!/^Verdict:\s*(ACCEPTED|REJECTED)/i.test(lastTextLine(written)) || before?.text === text) return;
     const moved = look.state !== state;
     // A look is a verdict on a design not judged before; a yes ends the count.
     const again = moved || before?.state !== state || !before.looks;
-    design.seen = { state, text, looks: accepted(written) && !moved ? 0 : (before?.looks ?? 0) + (again ? 1 : 0), ...(moved ? { moved } : {}) };
+    s.design.seen = { state, text, looks: accepted(written) && !moved ? 0 : (before?.looks ?? 0) + (again ? 1 : 0), ...(moved ? { moved } : {}) };
   });
 }
 

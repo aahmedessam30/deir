@@ -153,7 +153,7 @@ function follow(ctx: ProjectContext, slug: string, call: DesignCall): void {
   for (const m of text.replace(/\\/g, '/').matchAll(/skills\/([\w.-]+)\/SKILL\.md/gi)) noteOpened(root, slug, call.role, m[1]!.toLowerCase());
   if (call.role !== 'design-critic') return;
   beginLook(root, slug, call.agent);
-  if (/\bhandoff\b/.test(command)) endLook(root, slug);
+  if (/\bhandoff\b/.test(command)) endLook(root, slug, false);
 }
 
 /** Why the designer may not draw yet, or null. */

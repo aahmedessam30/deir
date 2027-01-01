@@ -35,6 +35,7 @@ export function sessionContext(ctx: ProjectContext): string {
       : `Budget: organization ${describeBudget(company.budget)}; project ${describeBudget(projectBudget(ctx.home, company, project))}.`,
     `${chief ? `You are ${chief.name}, chief of staff. ` : ''}Staff: ${agents.map((a) => `${a.name} (${a.role}${a.runtime !== 'claude-code' ? `, ${a.runtime}` : ''})`).join(', ')}.`,
     'Approvals happen in this conversation: ask the human, and their own reply is recorded by a hook. Never record a decision yourself.',
+    ...(project.heavy?.length === 0 ? [] : [`Run heavy steps (${project.heavy?.join(', ') ?? 'full tests, builds, Docker'}) through "deir heavy run -- <command>": other sessions share this computer. Stop the containers you started when you finish, and never touch another session's.`]),
     ...preferenceLines(readPreferences(ctx.home), chief ? { name: chief.name, company: company.standalone ? project.name : company.name } : undefined, ownerName(ctx.home).name),
   ];
   const features = listFeatures(project.root);

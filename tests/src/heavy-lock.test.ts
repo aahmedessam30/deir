@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
   buildSessionBoard, DEFAULT_HEAVY, eventStore, heavyCommandIn, heavyLine, heavyLockFile, heavyStatus, joinHeavyLine, leaveHeavyLine,
-  loadContext, loadProject, readHeavyLock, saveProject, releaseHeavyLock, staleReason, tryTakeHeavyLock,
+  loadContext, loadProject, readHeavyLock, saveProject, releaseHeavyLock, sessionContext, staleReason, tryTakeHeavyLock,
 } from '@deir/core';
 import { CLI, deir, hook, initProject, sandbox, type Sandbox } from './helpers.js';
 
@@ -162,6 +162,16 @@ describe('heavy lock: take, hold, release, take over a dead one, wait in line', 
     fs.appendFileSync(path.join(repo, '.deir', 'project.yaml'), 'heavy: []\n');
     r = hook(sb, 'pre-tool-use', { session_id: 's1', tool_name: 'Bash', tool_input: { command: 'npm run build' } }, repo);
     assert.equal(r.status, 0, r.stderr);
+  });
+
+  it('every session reads the rule at its start, in one line, unless the project has no heavy steps', () => {
+    const ctx = loadContext(repo, sb.deirHome);
+    const rules = (heavy?: string[]) => sessionContext({ ...ctx, project: { ...ctx.project, ...(heavy ? { heavy } : {}) } }).split('\n').filter((l) => l.includes('deir heavy run'));
+    const [rule, ...more] = rules();
+    assert.equal(more.length, 0);
+    assert.match(rule ?? '', /full tests, builds, Docker.*Stop the containers you started.*never touch another session's/);
+    assert.match(rules(['make everything'])[0] ?? '', /make everything/, "the project's own heavy steps are named");
+    assert.deepEqual(rules([]), []);
   });
 
   it('the sessions board shows the holder and who waits, on their session cards', () => {

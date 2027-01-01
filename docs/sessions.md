@@ -45,7 +45,8 @@ deir heavy release                   # humans only: take a lock away by hand
 The lock is `.deir/heavy.lock` in the project, shared by its worktrees. It is released when the command ends,
 green or red; a holder whose process died, or whose heartbeat stopped for two minutes, is released by the next
 session. When an agent starts a heavy command directly, the guard stops it and tells it to use
-`deir heavy run`. An agent never takes away a lock it did not take. This lock is Deir's own: it does not touch
+`deir heavy run`. Every session reads this rule when it starts, with the
+one about containers: stop the ones you started, never another session's. An agent never takes away a lock it did not take. This lock is Deir's own: it does not touch
 any lock another tool keeps elsewhere, unless you point Deir at the repo's own lock file with `heavy_lock` in
 `.deir/local.yaml` (an absolute path on this machine; the file is never committed), and then both share one lock.
 

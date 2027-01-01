@@ -106,7 +106,7 @@ describe('work items on a project', () => {
     const code = /\(code [0-9a-f]{12}\)/.exec(deir(sb, ['feature', 'base', slug], { cwd: repo }).stdout)?.[0];
     writeFiles(repo, {
       [`${dir}/review.md`]: 'ok\nVerdict: PASS\n',
-      [`${dir}/security.md`]: `Full review: app/${slug}.php and its route ${code}.\nNo findings.\nVerdict: PASS\n`,
+      [`${dir}/security.md`]: `Full review: read app/${slug}.php ${code}.\nNo findings.\nVerdict: PASS\n`,
       [`${dir}/qa.md`]: '## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| backend | php artisan test | PASS (1 passed) |\n\nVerdict: PASS\n',
     });
     const r = deir(sb, ['gate', '--feature', slug, '--json'], { cwd: repo });

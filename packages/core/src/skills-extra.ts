@@ -3,7 +3,7 @@
 // not in .claude/skills is never one of them.
 import fs from 'node:fs';
 import path from 'node:path';
-import { catalogMembers, loadCapabilities, memberId, resolveCapability } from './capabilities.js';
+import { boundMembers, loadCapabilities, resolveCapability } from './capabilities.js';
 import { allAgents } from './company.js';
 import { git } from './git.js';
 import type { ProjectContext } from './project.js';
@@ -21,15 +21,12 @@ export function extraSkills(ctx: ProjectContext): ExtraSkill[] {
   const { project, company, home } = ctx;
   const declined = new Set(project.skills_declined ?? []);
   const wanted = new Set(allAgents(company).flatMap((a) => chosenSkills(a, project, company)));
-  // Every area counts, used now or not: one that is switched off may be switched on again.
   const installed = readInstalled(project.root);
-  const catalog = catalogMembers(company.template);
+  // Of a pack a person bound by hand every skill that is there stays.
+  for (const id of boundMembers(project, company)) for (const s of installed[id]?.skills ?? []) wanted.add(s.name);
+  // Every area counts, used now or not: one that is switched off may be switched on again.
   for (const def of loadCapabilities(project, company, home).values())
-    for (const m of resolveCapability(def, project.stack)?.binding.skills ?? []) {
-      for (const n of wantedNames(m.skill)) wanted.add(n);
-      // Of a pack a person chose by hand every skill that is there stays: the agents use them (askedFor).
-      if (!catalog.has(memberId(m))) for (const s of installed[memberId(m)]?.skills ?? []) wanted.add(s.name);
-    }
+    for (const m of resolveCapability(def, project.stack)?.binding.skills ?? []) for (const n of wantedNames(m.skill)) wanted.add(n);
   const out: ExtraSkill[] = [];
   for (const s of Object.values(installed).flatMap((r) => r.skills)) {
     const names = [s.name, ...(s.asked ? [s.asked] : [])];

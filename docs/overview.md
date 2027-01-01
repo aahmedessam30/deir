@@ -323,11 +323,11 @@ These rules hold in Claude Code. For an agent on Codex, see [Agents on Codex](pr
   approval, a handoff to a UI builder on an item that touches UI before its design, mockups and the critic's
   PASS exist, or one past a step you paused the work after.
 - **A change to money, sign-in or permissions needs a full security review**, in every lane. `deir gate` reads what the item
-  changed: the paths of its files, and the lines added or removed (`sensitive` in `packages/core/data/dod.yaml`). When it
-  touches one of the three, `security.md` needs a line `Full review: <what was read> (code <version>)` above its verdict that
-  names each file Deir found. `deir feature base <slug>` prints the files and the version; once the code changes, the review is
-  done again. The review is of the change and what it touches, not of the whole project. Documents, translations (files that
-  hold only texts), styles and tests alone do not ask for it, and a word in the request alone only adds a note. What Deir
+  changed: the paths of its files, the lines added or removed, and the body of functions that protect, such as `authorize()` (`sensitive` in `packages/core/data/dod.yaml`). When it
+  touches one of the three, `security.md` needs the line `Full review: read <every file Deir found> (code <version>)` above its
+  verdict, in this form only: `deir feature base <slug>` prints it, and the findings go below it. Once the code changes, the
+  review is done again. The review is of the change and what it touches, not of the whole project. Documents, translations (files that
+  hold only texts), styles and tests (by file name, or a tests folder at the top of the repo, an app or a package) alone do not ask for it, and a word in the request alone only adds a note. What Deir
   cannot judge counts as sensitive too, and the gate says so: a start it does not know, code it cannot read, or a language it
   does not know. Only you can let one through, in your own terminal:
   `deir feature skip-review <slug> --reason "<why>"`. The reason stays with the item, and another sensitive file asks

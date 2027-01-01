@@ -14,7 +14,9 @@ import { sha256 } from './util/hash.js';
 import type { FeatureStatus, GateLine, Project } from './types.js';
 
 interface SensitiveRules {
-  areas: { area: string; paths: RegExp; not: RegExp[]; lines: RegExp[]; request: RegExp }[];
+  areas: { area: string; paths: RegExp; not: RegExp[]; lines: RegExp[]; bodies: RegExp[]; request: RegExp }[];
+  /** A line that is only a comment: it protects nothing. */
+  comment: RegExp[];
   /** Files that are never a sensitive change by themselves. */
   except: RegExp[];
   /** Files `except` names by their type that are not documents. */
@@ -37,8 +39,9 @@ function loadRules(): SensitiveRules {
   rules = {
     areas: Object.entries(asRecord(d.areas)).map(([area, a]) => {
       const r = asRecord(a);
-      return { area, paths: new RegExp(words(r.paths)), not: res(r.not), lines: res(r.lines), request: new RegExp(words([...asStringList(r.paths), ...asStringList(r.request)])) };
+      return { area, paths: new RegExp(words(r.paths)), not: res(r.not), lines: res(r.lines), bodies: res(r.bodies), request: new RegExp(words([...asStringList(r.paths), ...asStringList(r.request)])) };
     }),
+    comment: res(d.comment),
     except: res(d.except),
     code: res(d.code),
     translations: res(d.translations),
@@ -84,8 +87,8 @@ const names = (list: string) => list.split('\0').filter(Boolean);
 interface ChangedFiles {
   /** Per changed file, from the top of the repository, its added and removed lines; null when they cannot be read. */
   lines: Map<string, string[] | null>;
-  /** A file's content before the change and as it is now, without a side it is not on. */
-  contents(file: string): string[];
+  /** A file's content before the change and as it is now; null for a side it is not on, or that cannot be read. */
+  contents(file: string): { was: string | null; is: string | null };
   /** One value for these files as they are now, the same before and after a commit; null when git cannot say. */
   version(files: string[]): string | null;
 }
@@ -98,37 +101,52 @@ function changedFiles(project: Project, feature: FeatureStatus): ChangedFiles | 
   const top = gitOutput(cwd, ['rev-parse', '--show-toplevel'])?.replace(/\r?\n$/, '');
   const changed = gitOutput(cwd, [...opts, 'diff', '--name-only', '--no-renames', '--no-ext-diff', '-z', ...range]);
   // --text and --no-textconv: a file marked "-diff" or "binary", or with a NUL byte in it, still shows its lines.
-  const text = gitOutput(cwd, [...opts, 'diff', '-U0', '--text', '--no-textconv', '--submodule=short', '--no-renames', '--no-ext-diff', '--no-color', ...range]);
+  // With every line around a change, so that one call gives both sides of each file.
+  const text = gitOutput(cwd, [...opts, 'diff', '-U10000000', '--text', '--no-textconv', '--submodule=short', '--no-renames', '--no-ext-diff', '--no-color', ...range]);
   const fresh = tip ? '' : gitOutput(cwd, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']);
   if (!top || changed === null || text === null || fresh === null) return null;
   const lines = new Map<string, string[] | null>(names(changed).map((f) => [f, []]));
+  const sides = new Map<string, { was: string[] | null; is: string[] | null }>();
   let at: string[] | undefined;
+  let both: { was: string[] | null; is: string[] | null } = { was: null, is: null };
   let hunk = false;
   for (const line of text.split('\n')) {
     if (line.startsWith('diff --git ')) {
       hunk = false;
       at = undefined;
+      both = { was: null, is: null };
     } else if (!hunk && /^(?:---|\+\+\+) /.test(line)) {
       const name = line.slice(4).replace(/[\t\r]+$/, '');
       if (name === '/dev/null') continue;
+      both[line.startsWith('-') ? 'was' : 'is'] = [];
       // A name git writes in quotes is read as it stands: its lines still count.
       const file = name.startsWith('"') ? name : name.slice(2);
       at = lines.get(file) ?? [];
       lines.set(file, at);
+      sides.set(file, both);
     } else if (line.startsWith('@@')) hunk = true;
-    else if (hunk && /^[-+]/.test(line)) at?.push(line.slice(1));
+    else if (hunk && /^[-+ ]/.test(line)) {
+      const part = line.slice(1);
+      if (!line.startsWith(' ')) at?.push(part);
+      if (!line.startsWith('+')) both.was?.push(part);
+      if (!line.startsWith('-')) both.is?.push(part);
+    }
   }
   const now = (file: string) => path.join(top, file);
   for (const f of names(fresh)) {
     const small = (fs.statSync(now(f), { throwIfNoEntry: false })?.size ?? 0) <= NEW_FILE_MAX;
-    lines.set(f, small ? readText(now(f)).split('\n') : null);
+    const all = small ? readText(now(f)).split('\n') : null;
+    lines.set(f, all);
+    sides.set(f, { was: null, is: all });
   }
   // The lines of a file that is not text, or the commit of another repository, do not say what the code does.
   for (const [f, l] of lines) if (l?.some((x) => x.includes('\0') || /^Subproject commit [0-9a-f]{40}/.test(x))) lines.set(f, null);
-  const blob = (ref: string, file: string) => gitOutput(top, ['cat-file', 'blob', `${ref}:${file}`]);
   return {
     lines,
-    contents: (file) => [blob(commit, file), tip ? blob(tip, file) : fs.existsSync(now(file)) ? readText(now(file)) : null].filter((c) => c !== null),
+    contents: (file) => {
+      const { was = null, is = null } = (lines.get(file) && sides.get(file)) || {};
+      return { was: was && was.join('\n'), is: is && is.join('\n') };
+    },
     version: (files) => {
       const ids = new Map<string, string>();
       if (tip) {
@@ -143,6 +161,13 @@ function changedFiles(project: Project, feature: FeatureStatus): ChangedFiles | 
           const out = gitOutput(top, ['hash-object', '--', ...part]);
           if (out === null) return null;
           out.trim().split(/\s+/).forEach((id, n) => ids.set(part[n] ?? '', id));
+        }
+        // Another repository inside this one: the commit it is at, which is also what a commit here keeps.
+        for (const f of files) {
+          if (ids.has(f) || !fs.existsSync(path.join(now(f), '.git'))) continue;
+          const at = gitOutput(now(f), ['rev-parse', 'HEAD']);
+          if (at === null) return null;
+          ids.set(f, at.trim());
         }
       }
       return sha256([...files].sort().map((f) => `${f}\0${ids.get(f) ?? 'gone'}`).join('\n')).slice(0, 12);
@@ -167,15 +192,41 @@ function holdsOnlyTexts(file: string, content: string): boolean {
     }
   }
   const php = /\.php$/i.test(file);
-  // PHP goes back to plain output after "?>", also from inside a comment, and runs what is in "{$...}".
-  if (php && (/\?>[\s\S]*\S/.test(content) || /"[^"\n]*\$[^"\n]*"/.test(content))) return false;
-  const shape = content.replace(COMMENT_OR_TEXT, (m) => (m.startsWith('/') ? ' ' : '"'));
+  // PHP goes back to plain output after "?>", also from inside a comment.
+  if (php && /\?>[\s\S]*\S/.test(content)) return false;
+  // It also runs what is between backticks, and a variable in double quotes: left as they are, they are not texts.
+  const runs = (text: string) => php && (text.startsWith('`') || (text.startsWith('"') && /(?<!\\)\$[A-Za-z_{]/.test(text)));
+  const shape = content.replace(COMMENT_OR_TEXT, (m) => (m.startsWith('/') ? ' ' : runs(m) ? m : '"'));
   return !/["\])]\s*\(/.test(shape) && (php ? PHP_TEXTS : JS_TEXTS).test(shape);
+}
+
+const indentOf = (line: string) => line.replace(/\t/g, '    ').search(/\S/);
+
+/** The functions whose first line matches, each with its whole body: to the closing mark at its own depth, or by depth alone. */
+function bodiesOf(content: string, names: RegExp[]): string {
+  const lines = content.split(/\r?\n/).filter((l) => l.trim());
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    if (!names.some((r) => r.test(line))) return;
+    const depth = indentOf(line);
+    let braces = line.includes('{');
+    let end = i + 1;
+    for (; end < lines.length; end++) {
+      const next = lines[end] ?? '';
+      if (indentOf(next) <= depth) {
+        // The rest of a head written over several lines, or the brace that opens the body.
+        if (!braces && /^\s*[)\]{]/.test(next)) braces = next.includes('{');
+        else if (!braces || /^\s*\}/.test(next)) break;
+      }
+    }
+    out.push(...lines.slice(i, end));
+  });
+  return out.join('\n');
 }
 
 /** What an item changed in the sensitive areas, and what Deir cannot judge. */
 export function sensitiveChange(project: Project, feature: FeatureStatus): SensitiveChange {
-  const { areas, except, code, translations, pathOnly, known } = loadRules();
+  const { areas, comment, except, code, translations, pathOnly, known } = loadRules();
   const any = (list: RegExp[], file: string) => list.some((r) => r.test(file));
   let changed: ChangedFiles | null;
   try {
@@ -186,16 +237,21 @@ export function sensitiveChange(project: Project, feature: FeatureStatus): Sensi
   }
   if (!changed) return { found: [], unread: true, version: '' };
   const { lines, contents } = changed;
+  /** A function that protects is still there, and does something else now. */
+  const otherBody = (file: string, names: RegExp[]) => {
+    const { was, is } = contents(file);
+    return names.length > 0 && was !== null && is !== null && bodiesOf(was, names) !== bodiesOf(is, names);
+  };
   const files = [...lines.keys()].filter((f) => {
     if (DEIR_MADE.test(f) || (any(except, f) && !any(code, f))) return false;
-    const texts = any(translations, f) ? contents(f) : [];
+    const texts = any(translations, f) ? Object.values(contents(f)).filter((c) => c !== null) : [];
     return !texts.length || !texts.every((c) => holdsOnlyTexts(f, c));
   });
   const version = changed.version(files);
   if (version === null) return { found: [], unread: true, version: '' };
   const found = files.flatMap((file): SensitiveFile[] => {
-    const read = any(pathOnly, file) ? [] : lines.get(file);
-    const touched = areas.filter((a) => a.paths.test(dashed(a.not.reduce((f, r) => f.replace(r, ''), file))) || read?.some((l) => a.lines.some((r) => r.test(l))));
+    const read = any(pathOnly, file) ? [] : lines.get(file)?.filter((l) => !any(comment, l));
+    const touched = areas.filter((a) => a.paths.test(dashed(a.not.reduce((f, r) => f.replace(r, ''), file))) || read?.some((l) => any(a.lines, l)) || (read?.length && otherBody(file, a.bodies)));
     if (touched.length) return touched.map((a) => ({ area: a.area, file }));
     if (!read) return [{ area: NOT_READABLE, file }];
     return any(known, file) || any(pathOnly, file) ? [] : [{ area: NOT_KNOWN, file }];
@@ -209,22 +265,34 @@ function requestAreas(root: string, feature: FeatureStatus): string[] {
   return loadRules().areas.filter((a) => a.request.test(text)).map((a) => a.area);
 }
 
-/** Words that stand where a review should be. Arabic is compared without its vowel marks. */
-const NO_REVIEW = /^(?:$|<|no$|nope$|(?:none|nothing|n\/?a|nil|null|later|todo|tbd|pending|skip(?:ped)?|empty|not (?:needed|required|necessary|applicable|done|yet|now)|no (?:need|(?:full |security )*review)|مفيش|لا$|لا (?:يوجد|حاجه|داعي|يلزم)|لاحقا|بعدين|غير (?:مطلوب|لازم|ضروري)|مش (?:محتاج|مطلوب|لازم))(?![\p{L}\p{N}]))/iu;
+/**
+ * What a "Full review:" line says was read, when it has the one form a review has: "read <files> (code <version>)".
+ * Any other word in it ("did not read", "later") makes it another form, in every language. Null: another form.
+ */
+function readLine(line: string, found: string[]): { files: Set<string>; version: string } | null {
+  const plain = (text: string) => text.replace(/[`*]/g, '');
+  const [, list, version] = /^\s*read\s+(\S.*?)\s*\(code\s+(\w+)\)[\s.]*$/i.exec(plain(line)) ?? [];
+  if (!list || !version) return null;
+  const files = new Set<string>();
+  // The longest first: a path may hold another one, or a space.
+  const rest = [...found].sort((a, b) => b.length - a.length).reduce((text, file) => {
+    const named = new RegExp(`(?<=^|[\\s,،])${plain(file).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s,،])`, 'gu');
+    return text.replace(named, () => { files.add(file); return ','; });
+  }, list);
+  const others = rest.split(/[\s,،]+/).filter((w) => w && w !== 'and');
+  return others.every((w) => /^[^\s]*[^\s/.][^\s/]*\.\w+$/.test(w)) && files.size + others.length ? { files, version } : null;
+}
 
 /** Why security.md does not hold a full review of this change, or null: what was read, every file Deir found, this version of the code. */
 export function fullReviewProblem(securityMd: string, change: Pick<SensitiveChange, 'found' | 'version'>): string | null {
+  const files = [...new Set(change.found.map((f) => f.file))];
   const said = [...securityMd.matchAll(/^[\s>*_-]*Full review:(.*)$/gim)].map((m) => m[1] ?? '');
-  const real = said.filter((line) => {
-    const text = line.replace(/\(?\bcode\s+\S+/gi, '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ة/g, 'ه');
-    return !NO_REVIEW.test(text.replace(/^[^\p{L}\p{N}<]+|[^\p{L}\p{N}>]+$/gu, ''));
-  });
-  if (!real.length) return said.length ? 'the "Full review:" line does not say what was read' : 'there is none in security.md';
-  const named = (file: string) => new RegExp(`(?<![\\p{L}\\p{N}_./-])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, 'u').test(securityMd);
-  const left = [...new Set(change.found.map((f) => f.file))].filter((f) => !named(f));
-  if (left.length) return `the review does not name ${left.join(', ')}`;
-  if (change.version && !real.some((l) => l.includes(`code ${change.version}`))) return 'the code changed after the review, or the review does not say which code it read: review it as it is now';
-  return null;
+  const reviews = said.map((line) => readLine(line, files)).filter((r) => r !== null);
+  if (!reviews.length) return said.length ? 'the "Full review:" line is not in the form asked for' : 'there is none in security.md';
+  const now = reviews.filter((r) => !change.version || r.version === change.version);
+  if (!now.length) return 'the code changed after the review: review it as it is now';
+  const left = now.map((r) => files.filter((f) => !r.files.has(f))).sort((a, b) => a.length - b.length)[0] ?? [];
+  return left.length ? `the review does not name ${left.join(', ')}` : null;
 }
 
 const what = ({ found, unread, why }: SensitiveChange): string => {
@@ -232,12 +300,12 @@ const what = ({ found, unread, why }: SensitiveChange): string => {
   const shown = (area: string) => `${area}: ${found.filter((f) => f.area === area).map((f) => f.file).join(', ')}`;
   return `the change touches ${[...new Set(found.map((f) => f.area))].map(shown).join('; ')}`;
 };
-const reviewLine = (version: string) => `"Full review: <what you read, with the path of each of these files> (code ${version})"`;
+const reviewLine = ({ found, version }: SensitiveChange) => `"Full review: read ${[...new Set(found.map((f) => f.file))].join(', ') || '<the files you read>'} (code ${version || 'unknown'})"`;
 
 /** What a reviewer is told about the full review before the review; nothing when none is asked for. */
 export function fullReviewLines(project: Project, feature: FeatureStatus): string[] {
   const change = feature.full_review ? sensitiveChange(project, feature) : null;
-  return change?.found.length ? [`A full security review is needed: ${what(change)}.`, `When it is done, security.md has the line ${reviewLine(change.version)}. After a change of the code, review again.`] : [];
+  return change?.found.length ? [`A full security review is needed: ${what(change)}.`, `When it is done, security.md has the line ${reviewLine(change)}, with the findings below it. After a change of the code, review again.`] : [];
 }
 
 /**
@@ -261,8 +329,8 @@ export function fullReviewCheck(project: Project, feature: FeatureStatus): (Gate
   const areas = [...new Set(found.map((f) => f.area))].join(' and ');
   return {
     ok: false,
-    text: `full security review missing: ${what(change)}. ${unknown ? 'Name the start first; then review the change.' : `Why: ${problem}. Review it, then write in security.md ${reviewLine(version || 'unknown')}`}`,
-    missing: `security.md with a full review of the change and a line "Full review: <what was read>" (${unread ? 'the change could not be read' : `it touches ${areas}`})`,
+    text: `full security review missing: ${what(change)}. ${unknown ? 'Name the start first; then review the change.' : `Why: ${problem}. Review it, then write in security.md ${reviewLine(change)}, with the findings below it`}`,
+    missing: `security.md with a full review of the change and a line "Full review: read <every file found> (code <version>)" (${unread ? 'the change could not be read' : `it touches ${areas}`})`,
   };
 }
 

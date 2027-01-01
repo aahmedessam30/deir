@@ -5,17 +5,39 @@
 // through the usual "skill" approval and scan.
 import path from 'node:path';
 import {
-  allProjectRoots, deirHome, installedSkillPaths, installPlan, readGitExclude, updateGitExclude, repoCoveredCapabilities, installSkills, listCompanies, loadContext, readInstalled, verifyInstalled,
-  type InstallItem, type InstallResult, type ProjectContext,
+  agentSkills, allProjectRoots, deirHome, enabledAgents, missingSkills, preloadSource, readRepoSkills, setSkillDeclined, unplacedSkills, installPlan, repoCoveredCapabilities, installSkills, listCompanies, loadContext, readInstalled, verifyInstalled,
+  type InstallItem, type InstallResult, type MissingReason, type ProjectContext,
 } from '@deir/core';
 import { isAgentSession, out, outJson, parse, UsageError } from '../args.js';
+import { syncProject } from '../render.js';
+import { compareLines, compareProject, type CompareProblem, type ProjectCompare } from '../skills-compare.js';
 import { skillsDiscoveryCommand } from './skills-discovery.js';
 
-/** The projects a command works on: the one around the cwd (or --repo), or with --all every cloned one. */
-function targets(a: { str(n: string): string | undefined; bool(n: string): boolean }): ProjectContext[] {
-  if (!a.bool('all')) return [loadContext(a.str('repo') ? path.resolve(a.str('repo') ?? '.') : process.cwd())];
+type TargetArgs = { str(n: string): string | undefined; bool(n: string): boolean };
+
+const oneTarget = (a: TargetArgs): ProjectContext => loadContext(a.str('repo') ? path.resolve(a.str('repo') ?? '.') : process.cwd());
+
+/** Every cloned project, each read only when asked. */
+function allTargets(): { org: string | null; project: string; root: string; load: () => ProjectContext }[] {
   const home = deirHome();
-  return allProjectRoots(home, [...listCompanies(home), null]).map(({ entry }) => loadContext(entry.local_path ?? entry.path, home));
+  return allProjectRoots(home, [...listCompanies(home), null]).map(({ org, entry }) => {
+    const root = entry.local_path ?? entry.path;
+    return { org, project: entry.id, root, load: () => loadContext(root, home) };
+  });
+}
+
+/** The projects a command works on: the one around the cwd (or --repo), or with --all every cloned one. */
+const targets = (a: TargetArgs): ProjectContext[] => (a.bool('all') ? allTargets().map((t) => t.load()) : [oneTarget(a)]);
+
+/** Compare every cloned project; one that cannot be read is named and the rest go on. */
+function compareAll(): (ProjectCompare | CompareProblem)[] {
+  return allTargets().map(({ load, ...which }) => {
+    try {
+      return compareProject(load());
+    } catch (e) {
+      return { ...which, error: (e instanceof Error ? e.message : String(e)).split('\n')[0] ?? '' };
+    }
+  });
 }
 
 function planLines(ctx: ProjectContext, plan: InstallItem[]): string[] {
@@ -23,7 +45,7 @@ function planLines(ctx: ProjectContext, plan: InstallItem[]): string[] {
   const lines = [`${ctx.project.company ? `${ctx.project.company}/` : ''}${ctx.project.id}  (${ctx.project.root})`];
   for (const i of plan) {
     const have = installed[i.id];
-    const what = i.names.length ? i.names.join(', ') : 'every skill in the source';
+    const what = i.names.join(', ');
     const ref = i.kind === 'github' ? (i.ref ? `pinned ${i.ref.slice(0, 12)}` : `${i.fetchRef === 'HEAD' ? 'default branch' : i.fetchRef}, pinned to its commit at install`) : 'manual';
     lines.push(`  ${have ? '✓' : i.kind === 'github' ? '+' : '!'} ${what}`);
     lines.push(`      from ${i.source || '(no source)'}${i.subpath && !i.source.includes(i.subpath) ? ` (${i.subpath})` : ''}  [${ref}]  for ${i.capabilities.join(', ')}`);
@@ -47,6 +69,41 @@ function resultLines(results: InstallResult[]): string[] {
   return lines;
 }
 
+const REASONS: Record<MissingReason, string> = {
+  scan: 'stopped by the scan',
+  template: "a template: its package makes it in the project",
+  closed: 'closed to agents (only a person can run it)',
+  declined: 'you said no ("deir skills decline --undo" takes it back)',
+  'not-in-source': 'not in the source',
+  'own-folder': 'the project has another folder of that name',
+  'by-hand': 'install it by hand',
+  failed: 'the download failed',
+  'not-installed': 'not installed yet',
+};
+
+/** What the agents miss and why, and what a person has to order or place. */
+function gapLines(ctx: ProjectContext): string[] {
+  const lines: string[] = [];
+  const all = missingSkills(ctx);
+  const missing = all.filter((m) => m.reason !== 'not-installed');
+  const waiting = all.filter((m) => m.reason === 'not-installed').map((m) => m.name);
+  if (waiting.length) lines.push(`  not installed yet (${waiting.length}): ${waiting.join(', ')}`);
+  if (missing.length) lines.push(`  not available to the agents (${missing.length}):`);
+  for (const m of missing) {
+    lines.push(`    ${m.name}  (${m.capabilities.join(', ')}; ${m.agents.join(', ') || 'no agent'}): ${REASONS[m.reason]}`);
+    for (const f of m.findings ?? []) lines.push(`        ${f}`);
+    if (m.message) lines.push(`        ${m.message}`);
+  }
+  const src = preloadSource(ctx);
+  for (const a of enabledAgents(ctx.company)) {
+    const { undecided } = agentSkills(a, src);
+    if (undecided.length) lines.push(`  equally important for ${a.name}, so none of them starts: ${undecided.join(', ')}. Name the ones to start in project.yaml, agent_skills: { ${a.role}: [...] }`);
+  }
+  const unplaced = unplacedSkills(readRepoSkills(ctx.project.root));
+  if (unplaced.length) lines.push(`  no area for: ${unplaced.join(', ')} (on call for the architect and the builders)`);
+  return lines;
+}
+
 /** deir skills ... */
 export async function skillsCommand(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
@@ -61,7 +118,7 @@ export async function skillsCommand(argv: string[]): Promise<number> {
       }
       for (const { ctx, plan } of plans) {
         out(...planLines(ctx, plan));
-        for (const c of repoCoveredCapabilities(ctx.project, ctx.company, ctx.home)) out(`  = ${c.capability}: this repo's own ${c.repo.join(', ')} (nothing to install)`);
+        for (const c of repoCoveredCapabilities(ctx.project, ctx.company, ctx.home)) out(`  = ${c.capability}: this repo's own ${c.repo.join(', ')} (only Deir's essential skills are offered beside them)`);
         out('');
       }
       out(
@@ -76,8 +133,8 @@ export async function skillsCommand(argv: string[]): Promise<number> {
     for (const ctx of ctxs) {
       const results = installSkills(ctx.project, ctx.company, ctx.home, { allowFlagged: a.list('allow-flagged') });
       all.push({ project: ctx.project.id, results });
-      // A team repo keeps Deir's files out of git: the copied skills join the block in .git/info/exclude.
-      if (ctx.project.git_exclude) updateGitExclude(ctx.project.root, [...readGitExclude(ctx.project.root), ...installedSkillPaths(ctx.project.root)]);
+      // The agents learn of them at once: no "deir sync" to run after.
+      syncProject(loadContext(ctx.project.root, ctx.home), { githooks: false });
       if (!a.bool('json')) out(`${ctx.project.company ? `${ctx.project.company}/` : ''}${ctx.project.id}`, ...resultLines(results), '');
     }
     if (a.bool('json')) outJson(all);
@@ -87,16 +144,35 @@ export async function skillsCommand(argv: string[]): Promise<number> {
     const a = parse(rest, { all: { type: 'boolean' }, repo: { type: 'string' }, json: { type: 'boolean' } });
     const rows = targets(a).map((ctx) => ({ ctx, installed: readInstalled(ctx.project.root), check: verifyInstalled(ctx.project.root), plan: installPlan(ctx.project, ctx.company, ctx.home) }));
     if (a.bool('json')) {
-      outJson(rows.map((r) => ({ org: r.ctx.project.company, project: r.ctx.project.id, installed: r.installed, ...r.check, planned: r.plan.length })));
+      outJson(rows.map((r) => ({ org: r.ctx.project.company, project: r.ctx.project.id, installed: r.installed, ...r.check, planned: r.plan.length, missing_skills: missingSkills(r.ctx) })));
       return 0;
     }
     for (const r of rows) {
       const notYet = r.plan.filter((i) => i.kind === 'github' && !r.installed[i.id]).length;
       out(
         `${r.ctx.project.company ? `${r.ctx.project.company}/` : ''}${r.ctx.project.id}: ${r.check.total} skills installed${notYet ? `, ${notYet} sources not installed yet` : ''}${r.check.changed.length ? `; CHANGED since install: ${r.check.changed.join(', ')}` : ''}${r.check.missing.length ? `; missing: ${r.check.missing.join(', ')}` : ''}`,
+        ...gapLines(r.ctx),
       );
     }
     return rows.some((r) => r.check.changed.length || r.check.missing.length) ? 1 : 0;
+  }
+  if (sub === 'compare') {
+    const a = parse(rest, { all: { type: 'boolean' }, repo: { type: 'string' }, json: { type: 'boolean' } });
+    const all = a.bool('all') ? compareAll() : [compareProject(oneTarget(a))];
+    if (a.bool('json')) outJson(all);
+    else out(...compareLines(all));
+    return all.some((p) => 'error' in p) ? 1 : 0;
+  }
+  if (sub === 'decline') {
+    const a = parse(rest, { undo: { type: 'boolean' }, repo: { type: 'string' } });
+    if (isAgentSession()) throw new UsageError('agents do not refuse skills: the human runs "deir skills decline" in their own terminal');
+    const names = a.positionals.flatMap((n) => n.split(',')).filter(Boolean);
+    if (!names.length) throw new UsageError('usage: deir skills decline <skill>... [--undo]');
+    const ctx = loadContext(a.str('repo') ? path.resolve(a.str('repo') ?? '.') : process.cwd());
+    setSkillDeclined(ctx, names, !a.bool('undo'));
+    syncProject(loadContext(ctx.project.root, ctx.home), { githooks: false });
+    out(a.bool('undo') ? `${names.join(', ')}: offered again in ${ctx.project.id}.` : `${names.join(', ')}: not offered or used in ${ctx.project.id} again.`, 'The agent files are written again. A copy that was installed stays until you remove it on the Updates page.');
+    return 0;
   }
   return skillsDiscoveryCommand(sub, rest);
 }

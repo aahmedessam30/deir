@@ -296,7 +296,7 @@ export const setup: Dictionary = {
   'From this repo': 'من هذا المستودع',
   '{kept}, plus {tools}.': '{kept}، بالإضافة إلى {tools}.',
   '{kept}.': '{kept}.',
-  'They win over the catalog where they cover a capability.': 'وهي تتقدّم على الكتالوج حيث تغطي قدرة ما.',
+  'Agents read them first, and Deir’s skills beside them.': 'يقرؤها الوكلاء أولًا، ومعها مهارات Deir.',
   "{capability}: {n} of the repo's": '{capability}: {n} من المستودع',
   "The repo's own skills": 'مهارات المستودع نفسه',
   Name: 'الاسم',
@@ -310,10 +310,12 @@ export const setup: Dictionary = {
   issue: 'issue',
   feature: 'ميزة',
   'project conventions': 'أعراف المشروع',
+  'a flow': 'مسار عمل',
+  'no area: on call': 'بلا مجال محدد: تُقرأ عند الحاجة',
   'in git': 'في git',
   'this clone only': 'هذه النسخة فقط',
-  'To use the catalog skill for a capability anyway, set it to catalog under {key} in {file}, then run {command}.':
-    'لاستخدام مهارة الكتالوج لقدرة ما رغم ذلك، اضبطها على catalog تحت {key} في {file}، ثم شغّل {command}.',
+  'To use only Deir’s skills for a capability, set it to catalog under {key} in {file}, or to repo for only the project’s, then run {command}.':
+    'لاستخدام مهارات Deir وحدها في قدرة ما، اضبطها على catalog تحت {key} في {file}، أو على repo لمهارات المشروع وحدها، ثم شغّل {command}.',
   "Choosing between the repo's flows and Deir's is on the project page.": 'الاختيار بين مسارات المستودع ومسارات Deir يتم من صفحة المشروع.',
 
   // Skill discovery

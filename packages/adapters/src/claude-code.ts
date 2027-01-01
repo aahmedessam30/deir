@@ -27,7 +27,8 @@ function modelLines(agent: AgentDef): string[] {
   return [`model: ${agent.tier}`, ...(agent.effort && model.efforts.includes(agent.effort) ? [`effort: ${agent.effort}`] : [])];
 }
 
-function agentFile(ctx: RenderContext, agent: AgentDef): FileWrite {
+/** The subagent file of one agent. */
+export function agentFile(ctx: RenderContext, agent: AgentDef): FileWrite {
   const lines = ['---', `name: ${agent.slug}`, `description: ${JSON.stringify(`${agent.name}, ${agent.role} at ${ctx.company.name}. ${agent.description}`)}`];
   // No tools line means every tool, Skill included. A tools line gets Skill, so the agent can run its skills.
   if (agent.tools.length) lines.push(`tools: ${[...agent.tools, ...(agent.tools.includes('Skill') ? [] : ['Skill'])].join(', ')}`);

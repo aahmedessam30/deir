@@ -2,7 +2,7 @@
 // and one handoff skill per agent.
 import fs from 'node:fs';
 import path from 'node:path';
-import { agentTool, applicableSteps, bindingLabel, builderRoles, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, readText, repoConventions, repoSkillsFor, shippedSkills, stackLine, stackPending, stepAgents } from '@deir/core';
+import { agentSkills, agentTool, applicableSteps, builderRoles, conventionsFor, describeBudget, flowMode, isItemGate, isUiBuilder, laneFor, loadLane, nextSteps, preloadPlan, readText, shippedSkills, stackLine, stackPending, stepAgents } from '@deir/core';
 import type { AgentDef } from '@deir/core';
 import { isForeignFile } from './apply.js';
 import { GENERATED_MARK, type FileWrite, type RenderContext } from './types.js';
@@ -15,33 +15,25 @@ export function fillCard(agent: AgentDef, ctx: RenderContext): string {
     .replace(/\{\{project\}\}/g, ctx.project.name);
 }
 
-/** Lines listing the skills bound to an agent's capabilities for this project. */
+/** The skills of one agent in this project: what it starts with, and what it has on call with when to read it. */
 export function skillLines(agent: AgentDef, ctx: RenderContext): string[] {
+  const { start, on_call } = agentSkills(agent, ctx);
+  const conventions = ctx.repo ? conventionsFor(agent, ctx.repo) : [];
   const lines: string[] = [];
-  const NOT_REVIEWED = ' [not reviewed yet: do not rely on it until the human approves]';
-  for (const cap of agent.capabilities) {
-    const r = ctx.capabilities.find((c) => c.id === cap);
-    if (!r) continue;
-    const own = ctx.repo ? repoSkillsFor(ctx.project, ctx.repo, cap) : [];
-    if (own.length) {
-      lines.push(`- ${cap}: this repo's own skill${own.length === 1 ? '' : 's'} ${own.join(', ')} (in .claude/skills or .agents/skills; they win over Deir's catalog here)`);
-      continue;
-    }
-    const locked = ctx.lock.capabilities[cap]?.skills ?? [];
-    const memberLine = (m: (typeof r.binding.skills)[number]): string => {
-      const l = locked.find((x) => x.skill === m.skill && (x.source ?? '') === (m.source ?? '') && (x.ref ?? '') === (m.ref ?? '') && (x.path ?? '') === (m.path ?? ''));
-      const pending = !l || l.review !== 'approved';
-      const where = m.path ? ` (local: ${m.path})` : m.source ? ` (${m.source}${m.ref && m.ref !== 'to-pin' ? `@${m.ref.slice(0, 12)}` : ''})` : '';
-      return `${m.skill}${where}${pending ? NOT_REVIEWED : ''}`;
-    };
-    const first = r.binding.skills[0];
-    if (r.binding.skills.length === 1 && first) lines.push(`- ${cap}: ${memberLine(first)}`);
-    else {
-      lines.push(`- ${cap}: ${r.binding.skills.length} skills used together (${bindingLabel(r.binding)}):`);
-      for (const m of r.binding.skills) lines.push(`  - ${memberLine(m)}`);
-    }
-  }
+  if (conventions.length) lines.push(`- Read first, for any change: ${conventions.join(', ')} (this repo's conventions)`);
+  const loaded = start.filter((s) => !conventions.includes(s.name)).map((s) => s.name);
+  if (loaded.length) lines.push(`- Loaded from the start: ${loaded.join(', ')}`);
+  const rest = on_call.filter((s) => !conventions.includes(s.name));
+  if (rest.length) lines.push('- On call, read one when its line fits the work:', ...rest.map((s) => `  - ${s.name}${s.when ? `: ${short(s.when)}` : ''}`));
+  // A skill a person was asked about is named, so nobody takes it for a usable one.
+  const waiting = agent.capabilities.flatMap((cap) => (ctx.lock.capabilities[cap]?.skills ?? []).filter((l) => l.review === 'pending-review').map((l) => l.skill));
+  if (waiting.length) lines.push(`- Not reviewed yet, do not use: ${[...new Set(waiting)].join(', ')}`);
   return lines;
+}
+
+/** A line that stays short in the agent file. */
+function short(text: string): string {
+  return text.length <= 110 ? text : `${text.slice(0, 110).replace(/\s+\S*$/, '')}...`;
 }
 
 export { MAX_PRELOADED_SKILLS } from '@deir/core';
@@ -90,12 +82,9 @@ export function agentInstructions(agent: AgentDef, ctx: RenderContext, end?: str
     `Feature files live in .deir/features/<slug>/ (the chief of staff gives you the slug). Project stack: ${stackLine(ctx.project.stack)}.`,
   );
   const skills = skillLines(agent, ctx);
-  const conventions = ctx.repo && agent.department !== 'marketing' ? repoConventions(ctx.repo) : [];
-  if (conventions.length) skills.unshift(`- Read first, for any change: ${conventions.join(', ')} (this repo's conventions)`);
   if (ctx.repo?.tools.constitution) skills.unshift(`- The repo's constitution, ${ctx.repo.tools.constitution}, wins over Deir's defaults and over any skill.`);
-  for (const s of shippedSkills([agent], ctx.company)) skills.push(`- ${s.name}: comes with Deir (.claude/skills or .agents/skills)`);
   if (skills.length) {
-    parts.push(['## Skills for this project', ...skills, 'If a skill is not installed, follow the official docs of the stack. Never install a skill yourself.'].join('\n'));
+    parts.push(['## Skills for this project', ...skills, "They are in .claude/skills or .agents/skills; this repo's own win over the others. For what no skill covers, follow the official docs of the stack. Never install a skill yourself."].join('\n'));
   }
   if (end) return [...parts, ...end].join('\n\n');
   if (agent.department !== 'marketing' && ctx.project.heavy?.length !== 0) parts.push(heavyRule(ctx));

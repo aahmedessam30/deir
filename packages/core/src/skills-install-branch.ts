@@ -107,11 +107,14 @@ export function installOnBranch(work: BranchWork, project: Project, company: Com
 }
 
 /** Commit what was installed, push the branch, open the pull request, and remove the worktree. */
-export function finishBranchInstall(work: BranchWork, opts: { open?: PullRequestOpener; skills?: string[] } = {}): BranchInstall {
+export function finishBranchInstall(work: BranchWork, opts: { open?: PullRequestOpener; skills?: string[]; files?: string[] } = {}): BranchInstall {
   const out: BranchInstall = { branch: work.branch, base: work.base, committed: false, pushed: false, pr_url: null, compare_url: null };
   try {
     const paths = ['.claude/skills', '.deir'].filter((p) => fs.existsSync(path.join(work.worktree, p)));
     if (paths.length) git(work.worktree, ['add', '-A', '--', ...paths]);
+    // The agent files written with the new skills, where the team keeps such files in git.
+    const kept = (opts.files ?? []).filter((f) => !!git(work.worktree, ['ls-files', '--', f]) || (f.startsWith('.') && fs.existsSync(path.join(work.worktree, f)) && !!git(work.worktree, ['ls-files', '--', f.split('/').slice(0, 2).join('/')])));
+    if (kept.length) git(work.worktree, ['add', '-A', '--', ...kept]);
     const staged = git(work.worktree, ['diff', '--cached', '--name-only']);
     if (!staged) {
       out.message = 'nothing changed: the skills were already there';
@@ -194,43 +197,4 @@ export function abandonBranchInstall(work: BranchWork): void {
   } catch {
     // never made, or already gone
   }
-}
-
-/** Why a skill of the plan did not install the last time, kept until it installs. */
-export interface InstallProblem {
-  /** flagged: the scan found risky text (installs only once a human allows it); template: its package renders
-   * it in the project (Laravel Boost's SKILL.blade.php); other: not found, failed to fetch, ... */
-  kind: 'flagged' | 'template' | 'other';
-  message: string;
-  /** For flagged: each skill the scan stopped, with what it found. */
-  flagged?: { name: string; findings: string[] }[];
-}
-
-/** What a result says about why it did not install, or null when it installed or was already there. */
-export function installProblem(r: InstallResult): InstallProblem | null {
-  if (r.status === 'installed' || r.status === 'up-to-date') return null;
-  if (r.status === 'flagged') return { kind: 'flagged', message: `the scan stopped ${r.flagged.map((f) => f.name).join(', ')}: read it, then allow it`, flagged: r.flagged };
-  if (r.message && /SKILL\.blade\.php/.test(r.message)) return { kind: 'template', message: r.message };
-  return { kind: 'other', message: r.message ?? (r.missing.length ? `not in the source: ${r.missing.join(', ')}` : r.status) };
-}
-
-function problemsFile(home: string, org: string | null, project: string): string {
-  return path.join(home, 'cache', 'skills-problems', `${org ?? '_'}__${project}.json`);
-}
-
-export function readInstallProblems(home: string, org: string | null, project: string): Record<string, InstallProblem> {
-  const v = readJson(problemsFile(home, org, project), {}) as Record<string, InstallProblem>;
-  return v && typeof v === 'object' ? v : {};
-}
-
-/** Keep the problems of these items (null: it installed, so forget it). */
-export function updateInstallProblems(home: string, org: string | null, project: string, changes: Record<string, InstallProblem | null>): void {
-  const all = readInstallProblems(home, org, project);
-  for (const [id, p] of Object.entries(changes)) {
-    if (p) all[id] = p;
-    else delete all[id];
-  }
-  const f = problemsFile(home, org, project);
-  if (!Object.keys(all).length) fs.rmSync(f, { force: true });
-  else writeJson(f, all);
 }

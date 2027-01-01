@@ -8,6 +8,30 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Added
 
+- **A project's own skills work beside Deir's.** Where a project has skills for an area, its agents read those first and
+  Deir's beside them, instead of only the project's. A project's conventions reach every role they concern, the designer and
+  the design critic included. Choose per area, for a project or a whole organization, to use only one of the two
+  (`skill_sources`). A project's own setting stays as it is.
+- **Agents start with the skills that matter most.** At most three, by an order kept in a file (`skill-order.yaml`): your
+  choice first (`agent_skills`), then the project's conventions, its skills for the agent's work, and the role's own list. Each role
+  keeps one essential skill. The others are on call, each with when to read it. Skills that are equally important are
+  reported for you to order, never picked by the alphabet.
+- **Update a project in one step.** The Updates page shows the files that change, the skills to install with their sources
+  and the skills no longer used, then does it all at once, with a backup first. A skill that is in git, that you
+  edited or that you chose is never removed. A project set to Deir's skills only has a button to use its own again.
+- **Every missing skill says why.** Stopped by the scan (with the file and line), made by its package, no longer in its
+  source, closed to agents, not installed, or refused by you, on the Updates page and in `deir skills status`. Refuse one for
+  a project with "I don't want it" or `deir skills decline`. Agents are never told they have a skill that is not there.
+- **Arabic and Urdu pages start from the Arabic skill.** The designer must open it before drawing, the project's own first,
+  and says so in the handoff. The design critic checks direction and Arabic type in the pictures, and sends the design
+  back when the skill was not opened.
+- **`deir skills compare`.** What each agent starts with now and after an update, with about how many tokens it takes, for
+  one project or all of them. It changes nothing. A project it cannot read is named, and the others are still compared.
+- **A full security review for money, sign-in and permissions.** When a change touches one of them, `deir gate` asks for a
+  full review of that change, however small it is: one that names the files Deir found and is of the code as it is now. A
+  protection that is removed or switched off, also from inside its own function, is found in every stack Deir supports; what Deir cannot read or does not know
+  counts as sensitive. Only a person can let one through, with a reason that is kept
+  (`deir feature skip-review`). Items opened before the update are not affected.
 - **The built page against the design.** After the build of an item with UI, QA pictures the built pages on desktop and
   phone. For a new page, or a change that reaches a whole page or shared parts, the design critic compares them with the
   accepted design before the code review; two looks at most, then you decide about the pictures you are shown. A local change has

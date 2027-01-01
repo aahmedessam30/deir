@@ -213,7 +213,7 @@ export function buildSessionBoard(project: Project, opts: BoardOptions): Session
   const dodOk = (slug: string) => {
     if (!dod.has(slug)) {
       try {
-        dod.set(slug, checkDod(project, slug).ok);
+        dod.set(slug, checkDod(project, slug, { quick: true }).ok);
       } catch {
         dod.set(slug, false);
       }

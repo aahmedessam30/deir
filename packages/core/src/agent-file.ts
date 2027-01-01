@@ -16,7 +16,7 @@ export function agentSlug(name: string): string {
 
 /** Frontmatter keys an agent file may have. Any other key is an error, so a typo never passes silently. */
 export const AGENT_FILE_KEYS = [
-  'role', 'name', 'description', 'department', 'runtime', 'tier', 'effort', 'tools', 'disallowed_tools', 'permission_mode', 'capabilities', 'stack_layers', 'writes', 'enabled',
+  'role', 'name', 'description', 'department', 'runtime', 'tier', 'effort', 'tools', 'disallowed_tools', 'permission_mode', 'capabilities', 'start_skills', 'stack_layers', 'writes', 'enabled',
 ] as const;
 
 /**
@@ -58,6 +58,8 @@ export interface AgentFile {
   disallowedTools: string[];
   permissionMode: PermissionMode;
   capabilities: string[];
+  /** The skills it starts with, in order; none: one per capability in turn. */
+  startSkills?: string[];
   stackLayers: string[];
   writes: string[];
   enabled: boolean;
@@ -107,6 +109,7 @@ tools: [Read, Grep, Glob, Write]   # optional. The only tools it may use. Empty:
 disallowed_tools: [WebFetch]  # optional. Tools it may never use.
 permission_mode: default      # optional. default (asks you as usual) | plan (reads and plans only).
 capabilities: [research]      # optional. Skills come from these, as for built-in agents.
+start_skills: [write-spec]    # optional. The skills it starts with, at most three. Left out: one per capability.
 stack_layers: [all]           # optional. Layers it works on (all, backend, frontend, mobile...).
 writes: [analysis.md]         # optional. The files it writes in a feature folder.
 enabled: true                 # optional. false keeps the file but renders nothing.
@@ -221,6 +224,7 @@ export function parseAgentFile(raw: string, rules: AgentFileRules = {}): { agent
   if (rules.capabilities) {
     for (const c of capabilities) if (!rules.capabilities.includes(c)) problems.push({ field: 'capabilities', message: `no capability "${c}" (see "deir cap list")` });
   }
+  const startSkills = list(meta, 'start_skills', problems, /^[A-Za-z0-9][\w.-]{0,79}$/, 'write-spec');
   const stackLayers = list(meta, 'stack_layers', problems, /^[a-z][a-z0-9-]{0,39}$/, 'all');
   const writes = list(meta, 'writes', problems, FILE_NAME, 'analysis.md');
   for (const w of writes) if (w.startsWith('.') || w.includes('..')) problems.push({ field: 'writes', message: `"${w}" must be a plain file name` });
@@ -238,6 +242,7 @@ export function parseAgentFile(raw: string, rules: AgentFileRules = {}): { agent
   return {
     agent: {
       role, name, description, department, runtime: runtime as RuntimeId, tier, ...(effort ? { effort } : {}), tools, disallowedTools, permissionMode: modeText as PermissionMode, capabilities,
+      ...(startSkills.length ? { startSkills } : {}),
       stackLayers: stackLayers.length ? stackLayers : ['all'], writes, enabled, body,
     },
     problems: [],
@@ -262,11 +267,12 @@ export function agentFileText(a: AgentFile): string {
   if (a.disallowedTools.length) meta.disallowed_tools = a.disallowedTools;
   if (a.permissionMode !== 'default') meta.permission_mode = a.permissionMode;
   if (a.capabilities.length) meta.capabilities = a.capabilities;
+  if (a.startSkills?.length) meta.start_skills = a.startSkills;
   if (a.stackLayers.length && !(a.stackLayers.length === 1 && a.stackLayers[0] === 'all')) meta.stack_layers = a.stackLayers;
   if (a.writes.length) meta.writes = a.writes;
   if (!a.enabled) meta.enabled = false;
   const doc = new YAML.Document(meta);
-  for (const key of ['tools', 'disallowed_tools', 'capabilities', 'stack_layers', 'writes']) {
+  for (const key of ['tools', 'disallowed_tools', 'capabilities', 'start_skills', 'stack_layers', 'writes']) {
     const node = doc.get(key, true);
     if (YAML.isSeq(node)) node.flow = true;
   }

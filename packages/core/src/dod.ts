@@ -15,6 +15,7 @@ import { acceptanceMode, acceptanceStatus, missingCriteria, passwordsIn, testEvi
 import { gateApproved } from './reproduce.js';
 import { runStatus } from './runner.js';
 import { acceptPass, noChange, passProblem, REVIEW_ROLES, verdictFile, type NoChange } from './review-change.js';
+import { fullReviewCheck } from './sensitive.js';
 import type { FeatureStatus, GateLine, GateResult, Lane, Project } from './types.js';
 
 interface DodConfig {
@@ -85,8 +86,11 @@ export function suitesFor(project: Project, lane: Lane, feature: Pick<FeatureSta
   return all.filter((s) => layers.has(SUITE_LAYER[s] ?? s));
 }
 
-/** Check a feature against the Definition of Done. Reads files only; changes nothing. `known`: the state of its built pages, when the caller just asked. */
-export function checkDod(project: Project, slug: string, known?: BuiltPages): GateResult {
+/**
+ * Check a feature against the Definition of Done. Reads only; changes nothing. `quick`: stop reading once something
+ * is missing. `pages`: the state of its built pages, when the caller just asked.
+ */
+export function checkDod(project: Project, slug: string, opts: { quick?: boolean; pages?: BuiltPages } = {}): GateResult {
   const dod = loadDod();
   const feature = loadFeature(project.root, slug);
   const lane = loadLane(feature.lane);
@@ -110,7 +114,7 @@ export function checkDod(project: Project, slug: string, known?: BuiltPages): Ga
     const design = checkDesign(project.root, slug);
     lines.push(...design.lines);
     missing.push(...design.missing);
-    const pages = known ?? builtPages(project, feature);
+    const pages = opts.pages ?? builtPages(project, feature);
     const built = pages ? null : builtPagesCheck(project.root, slug);
     if (pages) lines.push({ ok: pages.ok, text: pages.text });
     if (pages && !pages.ok) missing.push(`built pages: ${pages.text}`);
@@ -194,6 +198,13 @@ export function checkDod(project: Project, slug: string, known?: BuiltPages): Ga
   } else if (!fs.existsSync(docs)) fail(`${dod.docsFile} missing`, dod.docsFile);
   else if (!readText(docs).includes(dod.docsMustContain)) fail(`${dod.docsFile} has no "${dod.docsMustContain}" line`, `"${dod.docsMustContain}" in ${dod.docsFile}`);
   else pass(`docs: ${dod.docsFile}`);
+
+  // Last, as it asks git what changed: money, sign-in and permissions need a full security review, in every lane.
+  if (!opts.quick || !missing.length) {
+    const full = fullReviewCheck(project, feature);
+    if (full) lines.push({ ok: full.ok, text: full.text });
+    if (full?.missing) missing.push(full.missing);
+  }
 
   return { ok: missing.length === 0, feature: slug, lines, missing };
 }

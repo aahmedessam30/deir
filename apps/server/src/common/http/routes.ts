@@ -66,6 +66,7 @@ export const API_ROUTES: readonly string[] = [
   // Projects whose agent files or skills are behind (the Updates page)
   'GET /api/updates',
   'POST /api/updates/apply',
+  'POST /api/updates/both',
   // Organizations, projects and adding a project
   'GET /api/stacks',
   'GET /api/projects',
@@ -141,6 +142,8 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/projects/:project/skills/install',
   'GET /api/companies/:org/projects/:project/skills/install/:job',
   'GET /api/projects/:project/skills/install/:job',
+  'POST /api/companies/:org/projects/:project/skills/decline',
+  'POST /api/projects/:project/skills/decline',
   'POST /api/companies/:org/projects/:project/optional-skills/:cap',
   'POST /api/projects/:project/optional-skills/:cap',
   // The Office screen, the sessions board and the heavy lock

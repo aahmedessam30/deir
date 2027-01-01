@@ -354,6 +354,7 @@ export interface RepoSkill {
   kind: 'skill' | 'command' | 'agent';
   description: string;
   capability?: string;
+  conventions?: true;
   flow?: 'feature' | 'fix';
   tracked?: boolean;
 }
@@ -362,7 +363,7 @@ export interface RepoSkillsView {
   tools: { speckit: boolean; constitution?: string; agents_md: boolean; claude_md: boolean };
   covers: Record<string, string[]>;
   flows: FlowComparison[];
-  skill_sources: Record<string, 'repo' | 'catalog'>;
+  skill_sources: Record<string, 'repo' | 'catalog' | 'both'>;
 }
 export interface DepartmentView extends DepartmentInfo {
   /** The project's own setting: true (on), false (off) or null (the default). */
@@ -656,6 +657,8 @@ export const workApi = {
   skillsCard: (org: string | null, project: string) => api<ProjectSkillsCard>(`${projectBase(org, project)}/skills`),
   installSkills: (org: string | null, project: string, ids: string[], mode: 'branch' | 'local', allowFlagged: string[] = []) =>
     api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install`, { method: 'POST', body: allowFlagged.length ? { ids, mode, allow_flagged: allowFlagged } : { ids, mode } }),
+  declineSkills: (org: string | null, project: string, names: string[], declined: boolean) =>
+    api<{ ok: true; declined: string[] }>(`${projectBase(org, project)}/skills/decline`, { method: 'POST', body: { names, declined } }),
   installJob: (org: string | null, project: string, id: string) => api<{ job: SkillInstallJob }>(`${projectBase(org, project)}/skills/install/${e(id)}`),
   setOptionalSkill: (org: string | null, project: string, cap: string, on: boolean) =>
     api<{ ok: true; capability: string; on: boolean }>(`${projectBase(org, project)}/optional-skills/${e(cap)}`, { method: 'POST', body: { on } }),

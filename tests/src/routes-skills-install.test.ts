@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { type Fetcher } from '@deir/core';
-import { isApiRoute, PHONE_ROUTES } from '@deir/server';
+import { isApiRoute, PHONE_ROUTES, type ProjectUpdates } from '@deir/server';
 import { officeApp, type OfficeTestApp } from './office-app.js';
-import { git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { CLI, git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const token = 'skills-install-token-0123456789ab';
 const local = 'http://127.0.0.1';
@@ -158,8 +159,20 @@ describe('installing skills in place', () => {
     assert.equal(allowed.status, 'done');
     assert.ok(fs.existsSync(path.join(root, '.claude', 'skills', name, 'SKILL.md')));
     c = await card(app);
-    assert.equal(c.install.items.find((i) => i.id === item.id)?.problem, null);
+    assert.notEqual(c.install.items.find((i) => i.id === item.id)?.problem?.kind, 'flagged');
     extra.clear();
+  });
+
+  it('a skill the person does not want leaves the list, and comes back when they take it back', async () => {
+    const item = (await card(app)).install.items.find((i) => i.status === 'new' && i.names.length === 1)!;
+    const decline = (body: unknown) => app.request(`${local}/api/projects/willow-studio/skills/decline?org=northwind`, { method: 'POST', headers: json, body: JSON.stringify(body) });
+    assert.equal((await decline({ names: item.names })).status, 400);
+    assert.equal((await decline({ names: ['no-such-skill'], declined: true })).status, 400);
+    assert.equal((await decline({ names: item.names, declined: true })).status, 200);
+    assert.ok(!(await card(app)).install.items.some((i) => i.id === item.id));
+    const back = await app.request(`${local}/api/companies/northwind/projects/willow-studio/skills/decline`, { method: 'POST', headers: json, body: JSON.stringify({ names: item.names, declined: false }) });
+    assert.equal(back.status, 200);
+    assert.ok((await card(app)).install.items.some((i) => i.id === item.id));
   });
 });
 
@@ -196,7 +209,7 @@ describe('installing skills on a branch with a pull request', () => {
   // The office commits with the person's git identity; a CI machine has none, so this run names one.
   const identity = { GIT_AUTHOR_NAME: 'Sam Carter', GIT_AUTHOR_EMAIL: 'sam@example.com', GIT_COMMITTER_NAME: 'Sam Carter', GIT_COMMITTER_EMAIL: 'sam@example.com' };
   const saved: Record<string, string | undefined> = {};
-  before(() => {
+  before(async () => {
     for (const [k, v] of Object.entries(identity)) {
       saved[k] = process.env[k];
       process.env[k] = v;
@@ -209,12 +222,14 @@ describe('installing skills on a branch with a pull request', () => {
     git(sb, sb.dir, ['init', '-q', '--bare', remote]);
     git(sb, root, ['remote', 'add', 'origin', remote]);
     git(sb, root, ['push', '-q', 'origin', 'main']);
+    const { renderInto } = (await import(pathToFileURL(path.join(path.dirname(CLI), 'render.js')).href)) as Required<Pick<ProjectUpdates, 'renderInto'>>;
     app = officeApp({
       home: sb.deirHome,
       token,
       webDir: null,
       database: ':memory:',
       skillsFetch: fake,
+      projectUpdates: { plan: () => [], apply: async () => null, renderInto },
       openPullRequest: (_cwd, branch, base, title) => {
         opened.push({ branch, base, title });
         return 'https://github.example/northwind/willow-studio/pull/7';
@@ -241,6 +256,9 @@ describe('installing skills on a branch with a pull request', () => {
     const files = git(sb, remote, ['ls-tree', '-r', '--name-only', job.branch!]).stdout.split('\n');
     assert.ok(files.includes('.claude/skills/ponytail/SKILL.md'));
     assert.ok(files.includes('.deir/skills.lock.json'));
+    const agents = files.filter((f) => f.startsWith('.claude/agents/')).map((f) => git(sb, remote, ['show', `${job.branch!}:${f}`]).stdout);
+    assert.ok(agents.some((t) => /^skills:[^#]*\bponytail\b/m.test(t)), 'the branch carries the agents that start with it');
+    assert.ok(!files.includes('.claude/settings.local.json') && !files.includes('CLAUDE.local.md'), 'and none of this computer’s files');
     assert.equal(git(sb, root, ['status', '--porcelain']).stdout, before, 'the working copy is untouched');
     assert.ok(!fs.existsSync(path.join(root, '.claude', 'skills', 'ponytail')));
     assert.equal(git(sb, root, ['worktree', 'list']).stdout.split('\n').length, 1, 'the worktree is removed');

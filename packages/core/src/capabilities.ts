@@ -128,9 +128,22 @@ export function loadCapabilities(project: Project, company: Company, _home: stri
 
 /** The skills the template's catalog names. A bound skill that is not among them is a person's own choice. */
 function catalogMembers(template: string): Set<string> {
-  const defs = new Map<string, CapabilityDef>();
-  mergeLayer(defs, path.join(templateDir(template), 'capabilities.yaml'));
-  return new Set([...defs.values()].flatMap((d) => [d.default, d.pin, ...Object.values(d.by_stack)]).flatMap((b) => b?.skills ?? []).map(memberId));
+  return membersOf([path.join(templateDir(template), 'capabilities.yaml')]);
+}
+
+/** The skills the organization or the project binds itself, also one the catalog names as well: a person chose them. */
+export function boundMembers(project: Project, company: Company): Set<string> {
+  return membersOf([path.join(company.dir, 'capabilities.yaml'), projectOverrideFile(project.root)]);
+}
+
+/** Every skill these files bind, by memberId. */
+function membersOf(files: string[]): Set<string> {
+  const defs = files.flatMap((file) => {
+    const one = new Map<string, CapabilityDef>();
+    mergeLayer(one, file);
+    return [...one.values()];
+  });
+  return new Set(defs.flatMap((d) => [d.default, d.pin, ...Object.values(d.by_stack)]).flatMap((b) => b?.skills ?? []).map(memberId));
 }
 
 /** Resolve one capability for a stack: pin, then the first matching by_stack entry, then default. */

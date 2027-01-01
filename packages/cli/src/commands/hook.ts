@@ -344,7 +344,7 @@ function stopEvent(input: HookInput, subagent: boolean): number {
     emit({ systemMessage: `Deir: ${notes.join(' ')}` });
     return 0;
   }
-  const dod = checkDod(ctx.project, slug, run.pages ? { ok: true, text: run.pages, who: [] } : undefined);
+  const dod = checkDod(ctx.project, slug, run.pages ? { pages: { ok: true, text: run.pages, who: [] } } : {});
   notes.push(dod.ok ? `Definition of Done passes for ${slug}: ready for the human to merge.` : `Definition of Done for ${slug} still misses: ${dod.missing.join('; ')}.`);
   emit({ systemMessage: `Deir: ${notes.join(' ')}` });
   return 0;

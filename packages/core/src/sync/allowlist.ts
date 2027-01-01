@@ -50,6 +50,8 @@ export const EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   'run.resumed': ['limit'],
   'run.tests': [],
   'run.test_edit': [],
+  // A sensitive change a person let through: the reason and the file names stay on the laptop.
+  'security.skipped': [],
   // A criterion changed on the Features page: its id and add, edit or remove; never its text.
   'criteria.edited': ['id', 'action'],
   'agent.stopped': ['status'],

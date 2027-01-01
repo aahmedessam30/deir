@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
-import { createSession, createUser, installSkills, loadContext, loadProject, setMember, type Fetcher } from '@deir/core';
+import { createSession, createUser, installPlan, installSkills, loadContext, loadProject, setMember, type Fetcher } from '@deir/core';
 import { isApiRoute, PHONE_ROUTES } from '@deir/server';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
@@ -57,7 +57,8 @@ describe('GET .../skills and POST .../optional-skills/:cap in local mode', () =>
     sb = sandbox();
     root = initProject(sb, 'repo', [], { staffed: true });
     const ctx = loadContext(root, sb.deirHome);
-    installSkills(ctx.project, ctx.company, ctx.home, { fetch: ponytailOnly });
+    const only = installPlan(ctx.project, ctx.company, ctx.home).filter((i) => i.names.some((n) => n.startsWith('ponytail'))).map((i) => i.id);
+    installSkills(ctx.project, ctx.company, ctx.home, { fetch: ponytailOnly, only });
     app = officeApp({ home: sb.deirHome, token, webDir: null, database: ':memory:', onProjectChanged: (r) => changed.push(r) });
   });
   after(() => sb.cleanup());

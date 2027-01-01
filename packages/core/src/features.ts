@@ -87,6 +87,11 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
   if (refused.length) s.refused = Object.fromEntries(refused);
   const setBy = optString(r.kind_set_by);
   if (setBy) s.kind_set_by = setBy;
+  if (r.full_review === true) s.full_review = true;
+  const skipped = asRecord(r.review_skipped);
+  if (asString(skipped.reason)) {
+    s.review_skipped = { by: asString(skipped.by), at: asString(skipped.at), reason: asString(skipped.reason), files: asStringList(skipped.files), ...(skipped.unread === true ? { unread: true } : {}) };
+  }
   return s;
 }
 
@@ -261,6 +266,7 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
     updated_at: at,
     gates: {},
     agents: {},
+    full_review: true,
     rules: ITEM_RULES,
     ...(found ? { found } : {}),
     ...(opts.origin ? { origin: opts.origin } : {}),

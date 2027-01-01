@@ -108,7 +108,7 @@ describe('agents preload their installed skills', () => {
     fs.rmSync(path.join(repo, '.claude', 'skills', 'alpha'), { recursive: true, force: true });
     sync();
     const fm = frontMatter(repo, builder);
-    assert.deepEqual(fm.skills, ['ponytail', 'beta', 'gamma'], 'the optional skill that is on comes first');
+    assert.deepEqual(fm.skills, ['beta', 'gamma', 'delta'], 'the skills the organization bound come before the ones on by default');
     for (const s of fm.skills) assert.ok(fs.existsSync(path.join(repo, '.claude', 'skills', s, 'SKILL.md')), s);
     assert.deepEqual(frontMatter(repo, reviewer).skills, ['ponytail-review'], 'the reviewer has no tdd capability');
   });
@@ -133,7 +133,7 @@ describe('agents preload their installed skills', () => {
     for (const rec of Object.values(lock.installed)) for (const sk of rec.skills) if (sk.name === 'beta') sk.scan = { status: 'flagged', findings: ['SKILL.md: reads .env secrets'] };
     fs.writeFileSync(lockFile, JSON.stringify(lock));
     sync();
-    assert.deepEqual(frontMatter(repo, builder).skills, ['ponytail', 'beta', 'gamma']);
+    assert.deepEqual(frontMatter(repo, builder).skills, ['beta', 'gamma', 'delta']);
     fs.writeFileSync(lockFile, before);
     sync();
   });

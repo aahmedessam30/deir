@@ -100,9 +100,14 @@ Work (called by agents and hooks)
   deir guard set [--local] [--protect develop,main | none] [--block stash,pr-merge] [--allow deploy] [--extra <regex> --why <t>] [--reset]
                                     humans at a terminal only; --local adds stricter rules for this computer (.deir/local.yaml)
   deir flow | flow use <feature|fix> <deir|repo|merge>   the repo's own flows next to Deir's, and your choice
+  deir feature skip-review [<slug>] --reason "<why>"   let a change to money, sign-in or permissions through without its full
+                                    security review; humans at a terminal only, the reason is kept
   deir skills install [--all] [--repo <path>]       the plan: every skill the staffed agents use, its source and ref
   deir skills install [--all] --yes [--allow-flagged a,b]   fetch, pin, scan, copy to .claude/skills (humans only)
-  deir skills status [--all]                         installed skills, and any changed since install
+  deir skills status [--all]                         installed skills, the missing ones with the reason, and any changed
+  deir skills compare [--all] [--json]               per agent: the skills it starts with now, after an update and after an
+                                                     install, with their size; changes nothing
+  deir skills decline <skill>... [--undo]            you do not want a skill in this project; humans only
   deir skills find [--query a,b] | proposals [--all] search registries for this project's stack and roles
   deir skills accept <id> --cap <c> --skill <s> | reject <id> | sources [list|add <url>|remove <url>]   humans only
   deir budget [--json]              spend today and this month; budgets ("unlimited" unless capped)

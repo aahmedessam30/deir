@@ -18,6 +18,6 @@ steps:
   - { id: build,          role: builders,          reads: [brief.md, plan.md, design.md],     writes: [build-log.md], note: "QA wrote the test that fails because of the bug: make it pass. When the fix touches UI, only the UI builders wait for the design." }
   - { id: review,         role: code-reviewer,     reads: [brief.md, plan.md, build-log.md],  writes: [review.md] }
   - { id: qa,             role: qa-tester,         reads: [brief.md, build-log.md],           writes: [qa.md], note: "Test evidence for the affected layer(s) only, including the regression test." }
-  - { id: security,       role: security-reviewer, reads: [plan.md, build-log.md],            writes: [security.md], note: "Review what the fix touches. If it touches no auth, input handling, secrets, crypto or dependencies, say so in one line and end with Verdict: PASS." }
+  - { id: security,       role: security-reviewer, reads: [plan.md, build-log.md],            writes: [security.md], note: "Review what the fix touches. A fix to money, sign-in or permissions, however small, gets a full review of the change. If it touches none of these, nor input handling, secrets, crypto or dependencies, say so in one line and end with Verdict: PASS." }
   - { id: dod,            check: dod,              reads: [review.md, qa.md, security.md],    writes: [], gate: DoD }
   - { id: merge,          role: human,             reads: [],                                 writes: [] }

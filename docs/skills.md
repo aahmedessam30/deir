@@ -10,7 +10,9 @@ project's `.claude/skills/`.
 deir skills install                  # the plan: each skill, its source, the commit it pins
 deir skills install --yes            # install it (from your own terminal; agents never install skills)
 deir skills install --all --yes      # every project on this machine
-deir skills status                   # installed, missing or changed
+deir skills status                   # installed or changed, and why each missing one is missing
+deir skills compare --all            # what each agent starts with now and after an update; changes nothing
+deir skills decline <skill>          # not wanted in this project (--undo takes it back)
 deir skills find                     # search public registries for the project's stack and roles
 deir skills proposals                # what the search found
 deir skills accept <id> --cap <capability> --skill <folder>   # adopt one (asks for a "skill" approval)
@@ -27,25 +29,68 @@ from an **allowed source** (the catalog's own, plus the ones you add in `DEIR_HO
 
 ## What each agent loads
 
-Each agent loads up to three installed skills from the start (Claude Code's `skills:` list in its agent file),
-once they are reviewed: installing a skill, from the dashboard or `deir skills install --yes`, is that review.
-When the catalog moves a capability to another skill or version, its skill shows **Update** until you install
-it again; until then agents still call it on demand.
-For most agents Deir picks one skill per capability in turn. The design agents' cards name theirs:
+Each agent starts with at most three skills (Claude Code's `skills:` list in its agent file). The rest are on call: its
+card names each one with when to read it, and it costs tokens only when used. A catalog skill counts once it is reviewed:
+installing it, from the dashboard or with `deir skills install --yes`, is that review.
 
-| Agent | Loads from the start | On call |
+The three places are filled in this order:
+
+1. The skills you chose for the agent: `agent_skills: { <role>: [<skill>, ...] }` in `.deir/project.yaml`, else in the
+   organization's `company.yaml`, else `skills:` in a custom agent's own file.
+2. The project's conventions skill (a name with a word such as `conventions` or `guidelines`). It reaches every role it
+   concerns, the designer and the design critic included.
+3. The project's own skills for the agent's areas.
+4. The role's list in Deir.
+
+Each role has one **essential** skill that keeps a place whatever the project has. It gives way only when you chose the
+agent's skills, refused it, or the project has a skill of the same name.
+
+The order is data, in `packages/core/templates/software-company/skill-order.yaml`: each role's list, the words that place
+a project's skill in an area, which one matters more there, and when to read a skill that is on call. Words are matched
+whole: `preact-tips` is not about `react`. Nothing is ever picked by the alphabet. When two of a project's skills are
+equally important for the last place, neither starts: both stay on call, and `deir skills status` asks you to choose. A
+skill whose name fits no area is on call for the architect and the builders, and is listed there too.
+
+| Agent | Starts with | On call |
 | --- | --- | --- |
-| Khepri (UI designer) | `impeccable`, `design-look`, and `arabic-rtl` when a screen language is right to left | `ui-ux-pro-max`, `frontend-design` |
+| Khepri (UI designer) | `impeccable`, `design-look`, and `arabic-rtl` when a screen language is right to left and a place is left | `ui-ux-pro-max`, `frontend-design` |
 | Bastet (design critic) | `design-look`, `design-critique`, `accessibility-review` | `unslop` (its lists of signs), `webapp-testing` |
-| Hathor (visual identity) | `ui-ux-pro-max`, `frontend-design` | `impeccable` |
+| Sekhmet (security) | `differential-review`, `code-review-security`: they review a change | the audits of a whole project: before a first release, or when you ask |
 
-`design-look` comes with Deir; `deir sync` writes it, and never over a skill folder of that name you made. A skill you chose
-for one of their capabilities (`deir cap swap`, your organization's or project's `capabilities.yaml`, or the repo's own)
-loads before these.
+For a page in Arabic, Urdu or another right-to-left language, Khepri must open the Arabic skill before drawing, the
+project's own first, and writes it in the handoff. Bastet checks the direction and the Arabic type in the pictures, and
+sends the design back when the skill was not opened.
 
-Every other installed skill stays on call: any agent can use it when it needs one, and it costs tokens only
-when used. The project page's **Skills** card shows both, per agent, and which skills load only once
-installed.
+`design-look` comes with Deir; `deir sync` writes it, and never over a skill folder of that name you made.
+
+### A project's own skills and Deir's
+
+Where a project has skills of its own for an area, agents use **both**: the project's first, and they win where the two
+differ. Of a skill with the same name in both, only the project's is used. Deir then offers to install only its essential
+skills there. Choose otherwise per area in `.deir/project.yaml`, or for a whole organization in its `company.yaml`
+(a project's choice wins):
+
+```yaml
+skill_sources:
+  backend-build: both      # the default
+  ui-design: repo          # only the project's
+  devops: catalog          # only Deir's
+```
+
+### Skills that are missing
+
+`deir skills status` and the Updates page name every skill an agent would use and does not have, with the reason: not
+installed yet, stopped by the scan (with the file and line of what it found), made by its package, no longer in its
+source, closed to agents, or refused by you. An agent is never told it has one of them.
+
+Refuse a skill with **I don't want it** on the Updates page or `deir skills decline <skill>` (`--undo` takes it back). It
+is remembered for that project (`skills_declined`) and not offered again.
+
+### Compare before you update
+
+`deir skills compare` lists, per project and agent, what it starts with now and what it will start with after an update
+that installs what is missing, with about how many tokens each takes (worked out from the size of the files). `--all`
+does it for every project, `--json` prints the data. It changes nothing and sends nothing.
 
 ### Optional skills
 
@@ -72,7 +117,8 @@ the ones to install. It saves them one of two ways:
 - **Branch and pull request** (the default): Deir installs the skills in a worktree of the current branch
   under `DEIR_HOME`, commits them on a new `deir/skills-...` branch, pushes it and opens a pull request with
   the GitHub CLI (`gh`), or links to GitHub's page to open one. Your checkout is not touched: the skills arrive
-  when you merge and pull. It works from a paired phone too.
+  when you merge and pull, with the agent files that list them where the team keeps those in git. It works from a
+  paired phone too.
 - **Leave the changes in the repo**: Deir installs them in your checkout, not committed, at the computer only.
 
 A branch needs a commit to start from and an `origin` remote to push to: a new repo with neither installs in
@@ -113,7 +159,7 @@ security-audit:
   The office has `POST .../capabilities/<cap>/swap` (with `skills: [...]` or `member`) and
   `POST .../capabilities/<cap>/skills`.
 - `ref: to-pin` means no commit was reviewed yet: pin it to the commit you review.
-- The template's `security-audit` (used by Sekhmet) binds four skills checked on their repo pages on
+- The template's `security-audit` (used by Sekhmet) binds skills checked on their repo pages on
   2026-12-19: Cloudflare's security-audit (MIT), Anthropic's claude-security plugin from
   claude-plugins-official (pinned to the commit Anthropic's docs give for version 0.13.1), Trail of Bits'
   differential-review (CC-BY-SA-4.0) and OWASP's code-review-security from the secure-agent-playbook

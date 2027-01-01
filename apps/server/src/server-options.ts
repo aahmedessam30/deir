@@ -1,4 +1,4 @@
-import type { AiRunner, Fetcher, Mailer, ProjectContext, PullRequestOpener } from '@deir/core';
+import type { AiRunner, Fetcher, InstallProblem, Mailer, ProjectContext, PullRequestOpener } from '@deir/core';
 import type { PushFetch } from './modules/push/web-push.js';
 import type { OfficeMode } from './start-options.js';
 
@@ -43,11 +43,21 @@ export interface ProjectFileChange {
   kind: 'add' | 'update' | 'remove';
 }
 
+export interface ProjectUpdateDone {
+  changes: ProjectFileChange[];
+  backup: string;
+  installed: string[];
+  removed: string[];
+  problems: ({ id: string } & InstallProblem)[];
+}
+
 export interface ProjectUpdates {
-  /** What would change now; writes nothing. */
-  plan(ctx: ProjectContext): ProjectFileChange[];
-  /** Copies the files that change aside, then updates them; null when there is nothing to do. */
-  apply(root: string): { changes: ProjectFileChange[]; backup: string } | null;
+  /** What would change now, or once the missing skills are installed; writes nothing. */
+  plan(ctx: ProjectContext, opts?: { installed?: boolean }): ProjectFileChange[];
+  /** Copies what changes aside, installs and removes the skills asked for, then writes the agents; null when there is nothing to do. */
+  apply(root: string, opts?: { install?: string[]; remove?: string[]; fetch?: Fetcher }): Promise<ProjectUpdateDone | null>;
+  /** Writes the agents into a worktree of the project (an install on a branch); returns the files that changed. */
+  renderInto?(ctx: ProjectContext, worktree: string): string[];
 }
 
 /** The share listener's own options. */

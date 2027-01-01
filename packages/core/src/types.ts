@@ -35,12 +35,9 @@ export type ModelTier = 'opus' | 'sonnet' | 'haiku';
 export type RuntimeId = 'claude-code' | 'codex' | 'generic';
 export const RUNTIMES: readonly RuntimeId[] = ['claude-code', 'codex', 'generic'];
 
-/** One skill an agent card loads from the start. */
-export interface PreloadChoice {
-  skill: string;
-  /** Only for a project with a right-to-left screen language. */
-  when?: 'rtl_ui';
-}
+/** Which skills an area uses where the project has its own: only those, only Deir's, or both. */
+export const AREA_SKILLS = ['repo', 'catalog', 'both'] as const;
+export type AreaSkills = (typeof AREA_SKILLS)[number];
 
 /** One agent (an employee) of a company, after template, company and roster overrides. */
 export interface AgentDef {
@@ -62,8 +59,8 @@ export interface AgentDef {
   stackLayers: string[];
   /** Capability ids this agent uses (see capabilities.yaml). */
   capabilities: string[];
-  /** The skills its card loads from the start, in order; absent: a turn per capability (see preload.ts). */
-  preload?: PreloadChoice[];
+  /** The skills its own file names to start with (an agent a person added); built-in roles have theirs in skill-order.yaml. */
+  startSkills?: string[];
   /** Files this agent writes in a feature folder. */
   writes: string[];
   /** The AI tool it runs on. */
@@ -150,6 +147,9 @@ export interface Company {
    */
   standalone?: boolean;
   name: string;
+  /** The organization's defaults for its projects; a project's own choice wins (see Project). */
+  skill_sources?: Record<string, AreaSkills>;
+  agent_skills?: Record<string, string[]>;
   template: string;
   approvers: string[];
   languages: { docs: string; ui: string[]; chat: string };
@@ -210,8 +210,12 @@ export interface ProjectConfig {
    * the repo's tools and rules). Absent: not decided yet (agents use "merge", the recommended default).
    */
   flows?: Partial<Record<'feature' | 'fix', 'deir' | 'repo' | 'merge'>>;
-  /** Per capability: "catalog" to use the catalog skill even where the repo has its own ("repo" is the default). */
-  skill_sources?: Record<string, 'repo' | 'catalog'>;
+  /** Per capability, where the project has skills of its own: only those (repo), only Deir's (catalog), or both (the default). */
+  skill_sources?: Record<string, AreaSkills>;
+  /** Per role, the skills a person chose for it to start with, in order. */
+  agent_skills?: Record<string, string[]>;
+  /** Skills of the catalog a person does not want here: never offered, never used. */
+  skills_declined?: string[];
   /** Optional capabilities switched on here (capabilities.yaml marks them `optional: true`). */
   optional_capabilities?: string[];
   /** Optional capabilities switched off here, kept even for those that are on by default ("deir cap off"). */
@@ -337,6 +341,10 @@ export interface FeatureStatus {
   base?: ItemBase;
   /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */
   kind_set_by?: string;
+  /** Opened since a change to money, sign-in or permissions needs a full security review; absent on older items. */
+  full_review?: true;
+  /** A person let such a change through without it, for the files it had then. */
+  review_skipped?: { by: string; at: string; reason: string; files: string[]; unread?: true };
   created_at: string;
   updated_at: string;
   gates: Record<string, GateState>;

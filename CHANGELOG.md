@@ -184,6 +184,9 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- **A skill install that was not saved no longer says "Installed".** With a branch and pull request, a commit git refused, or
+  a branch it could not push, looked like a success, and the skills came back as new. Now it is a failure with git's reason and the way
+  out, and the branch is not offered where git ignores the folders of the skills.
 - **The design lane asks for the design.** It asked for a code review, QA and docs, which a design has none of, and never for the
   design itself.
 - **The pre-commit privacy check blocks only what a commit adds.** It read whole files, so a path of your machine

@@ -127,7 +127,9 @@ the ones to install. It saves them one of two ways:
 - **Leave the changes in the repo**: Deir installs them in your checkout, not committed, at the computer only.
 
 A branch needs a commit to start from and an `origin` remote to push to: a new repo with neither installs in
-place only, and the panel says why. A repo that keeps Deir's files out of git (`git_exclude: true`) installs in
+place only, and the panel says why. The same goes for a repo whose git ignores `.claude/skills` or `.deir`. When git refuses
+the commit, the install failed: nothing is installed, and you read git's reason. When only the push fails, the branch stays
+on this computer and the message says so. A repo that keeps Deir's files out of git (`git_exclude: true`) installs in
 place only too, and the skills join the block in `.git/info/exclude`. The **Skills** page lists the same skills per project, installed or not,
 with the same panel; open a row for its capability, pinned version, content hash, scan and **Swap**. Only
 the owner or an admin installs; `deir skills install --yes` does the same from a terminal.

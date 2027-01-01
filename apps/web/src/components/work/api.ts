@@ -549,13 +549,14 @@ export interface SkillInstallJob {
   installed: string[];
   problems: ({ id: string } & SkillInstallProblem)[];
   branch: string | null;
+  pushed: boolean;
   pr_url: string | null;
   compare_url: string | null;
   message: string | null;
   started_at: string;
 }
 
-export type SkillBranchBlock = 'git_exclude' | 'no_commit' | 'detached' | 'no_remote';
+export type SkillBranchBlock = 'git_exclude' | 'ignored' | 'no_commit' | 'detached' | 'no_remote';
 
 /** A tool the stack expects that the project lacks; a person runs its commands in the project. */
 export interface MissingStackTool {

@@ -18,7 +18,7 @@ const ORG_URL = `${local}/api/companies/northwind/projects/willow-studio`;
 
 interface Problem { kind: string; message: string; flagged?: { name: string; findings: string[] }[] }
 interface Item { id: string; names: string[]; source: string; ref: string | null; status: string; agents: { role: string }[]; problem: Problem | null }
-interface Job { id: string; status: string; done: number; total: number; installed: string[]; problems: ({ id: string } & Problem)[]; pr_url: string | null; branch: string | null; message: string | null }
+interface Job { id: string; status: string; done: number; total: number; installed: string[]; problems: ({ id: string } & Problem)[]; pr_url: string | null; branch: string | null; pushed: boolean; message: string | null }
 interface Card {
   installed_count: number;
   agents: { role: string; skills: { name: string; installed: boolean }[] }[];
@@ -266,6 +266,30 @@ describe('installing skills on a branch with a pull request', () => {
     assert.equal(c.install.items.find((i) => i.id === id)?.status, 'in-pr');
     assert.equal(c.install.pr?.url, 'https://github.example/northwind/willow-studio/pull/7');
   });
+
+  it('a commit git refuses is a failed install with the reason: nothing counts as installed, and no branch stays', async () => {
+    const hooks = path.join(sb.dir, 'team-hooks');
+    writeFiles(hooks, { 'pre-commit': '#!/bin/sh\necho "the team check says no" >&2\nexit 1\n' });
+    fs.chmodSync(path.join(hooks, 'pre-commit'), 0o755);
+    const was = git(sb, root, ['config', '--get', 'core.hooksPath'], true).stdout.trim();
+    git(sb, root, ['config', 'core.hooksPath', hooks]);
+    const branches = () => git(sb, root, ['branch', '--list', 'deir/*']).stdout;
+    const before = branches();
+    const job = await finished(app, (await install(app, { ids: [ponytailId(await card(app))], mode: 'branch' })).job!.id);
+    git(sb, root, was ? ['config', 'core.hooksPath', was] : ['config', '--unset', 'core.hooksPath']);
+    assert.deepEqual([job.status, job.installed, job.done, job.branch], ['failed', [], 0, null]);
+    assert.match(job.message ?? '', /the team check says no/);
+    assert.match(job.message ?? '', /install in place/, 'the way out');
+    assert.equal(branches(), before);
+  });
+
+  it('a branch git cannot push is kept, and the job says so with the reason', async () => {
+    git(sb, root, ['remote', 'set-url', 'origin', path.join(sb.dir, 'gone.git')]);
+    const job = await finished(app, (await install(app, { ids: [ponytailId(await card(app))], mode: 'branch' })).job!.id);
+    assert.equal(job.pushed, false);
+    assert.match(job.message ?? '', /could not push.*gone\.git/);
+    assert.ok(git(sb, root, ['branch', '--list', job.branch!]).stdout.includes(job.branch!));
+  });
 });
 
 describe('a repo that keeps Deir out of git', () => {
@@ -322,5 +346,16 @@ describe('a repo that cannot take a branch yet', () => {
     c = await card(app);
     assert.equal(c.install.branch_block, null);
     assert.deepEqual(c.install.modes, ['branch', 'local']);
+  });
+
+  it('offers no branch when git ignores the folders the skills go in, one of them or both', async () => {
+    for (const ignored of ['.claude\n.deir\n', '.claude/skills/\n', '.deir/\n']) {
+      writeFiles(root, { '.gitignore': ignored });
+      const c = await card(app);
+      assert.equal(c.install.branch_block, 'ignored', ignored);
+      assert.deepEqual(c.install.modes, ['local']);
+    }
+    const refused = await install(app, { ids: [ponytailId(await card(app))], mode: 'branch' });
+    assert.equal(refused.status, 400);
   });
 });

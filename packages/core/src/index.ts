@@ -81,6 +81,7 @@ export * from './session-board.js';
 export * from './session-names.js';
 export * from './search.js';
 export * from './heavy-lock.js';
+export * from './heavy-containers.js';
 export * from './identity.js';
 export * from './local-cert.js';
 export * from './share.js';

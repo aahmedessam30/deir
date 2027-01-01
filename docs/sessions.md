@@ -50,6 +50,11 @@ one about containers: stop the ones you started, never another session's. An age
 any lock another tool keeps elsewhere, unless you point Deir at the repo's own lock file with `heavy_lock` in
 `.deir/local.yaml` (an absolute path on this machine; the file is never committed), and then both share one lock.
 
+`docker compose up -d` ends at once, so the lock is free while its containers still run. Deir remembers which containers a
+`deir heavy run` with Docker in its command started, and for which session. Another session of the project that takes the lock is told
+whose containers still run, and goes on: nobody waits for them. `deir heavy status` names them too. Containers started
+by a script that does not name Docker are not followed.
+
 The **sessions board** (Office → Sessions, and `deir session board`) shows every session with its status, PR,
 preview link, cost and time; the heavy lock with its holder and the line; finished sessions with their
 cleanup (a button, or automatic, as you choose there); and the free disk space. A notice tells you when a

@@ -48,6 +48,8 @@ Every notable change to Deir is recorded here. The format follows
   already open keep the checks they started with.
 - **Every session knows the heavy lock from its start.** One line says to run heavy steps through `deir heavy run`, to stop
   the containers it started and to leave other sessions' alone. Before, a session learned it when the guard stopped it.
+- **Containers a heavy run leaves running are named.** `docker compose up -d` frees the heavy lock while its containers still
+  use memory. The next session to take the lock, and `deir heavy status`, now say whose containers run. Nobody waits for them.
 - **Item pictures stay out of git.** Mockups, pictures, videos and traces of work items are ignored in every project, and
   the pre-commit check refuses new ones; `pictures.json` keeps their names and dates. A computer without them relies on the
   written verdicts. Pictures already in git are named, never removed.

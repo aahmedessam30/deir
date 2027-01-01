@@ -11,7 +11,7 @@ import {
   buildSessionBoard, DEFAULT_HEAVY, eventStore, heavyCommandIn, heavyLine, heavyLockFile, heavyStatus, joinHeavyLine, leaveHeavyLine,
   loadContext, loadProject, readHeavyLock, saveProject, releaseHeavyLock, sessionContext, staleReason, tryTakeHeavyLock,
 } from '@deir/core';
-import { CLI, deir, hook, initProject, sandbox, type Sandbox } from './helpers.js';
+import { CLI, deir, git, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const DEAD_PID = 2_147_483_000;
 
@@ -166,7 +166,8 @@ describe('heavy lock: take, hold, release, take over a dead one, wait in line', 
 
   it('every session reads the rule at its start, in one line, unless the project has no heavy steps', () => {
     const ctx = loadContext(repo, sb.deirHome);
-    const rules = (heavy?: string[]) => sessionContext({ ...ctx, project: { ...ctx.project, ...(heavy ? { heavy } : {}) } }).split('\n').filter((l) => l.includes('deir heavy run'));
+    const { heavy: _set, ...project } = ctx.project;
+    const rules = (heavy?: string[]) => sessionContext({ ...ctx, project: { ...project, ...(heavy ? { heavy } : {}) } }).split('\n').filter((l) => l.includes('deir heavy run'));
     const [rule, ...more] = rules();
     assert.equal(more.length, 0);
     assert.match(rule ?? '', /full tests, builds, Docker.*Stop the containers you started.*never touch another session's/);
@@ -185,6 +186,57 @@ describe('heavy lock: take, hold, release, take over a dead one, wait in line', 
     assert.ok(!('queue' in b), 'no RAM queue any more');
     leaveHeavyLine(repo);
     releaseHeavyLock(repo);
+  });
+});
+
+describe('heavy lock: containers a run leaves running', () => {
+  let sb: Sandbox;
+  let repo: string;
+  let env: NodeJS.ProcessEnv;
+  let list: string;
+  const container = (id: string, folder?: string) => JSON.stringify({ ID: id, Names: `app-${id}`, Labels: folder ? `a=b,com.docker.compose.project.working_dir=${folder},c=d` : '' });
+  const running = (...lines: string[]) => fs.writeFileSync(list, lines.join('\n'));
+  const heavy = (branch: string, ...args: string[]) => {
+    git(sb, repo, ['switch', '-q', '-C', branch]);
+    return deir(sb, ['heavy', ...args], { cwd: repo, env });
+  };
+  before(() => {
+    sb = sandbox();
+    repo = initProject(sb, 'containers', ['--no-githooks']);
+    // A docker of our own: "ps" prints the list, "compose up" adds to it what the test says it starts.
+    const bin = path.join(sb.dir, 'bin');
+    list = path.join(bin, 'running');
+    writeFiles(bin, {
+      'docker.cjs': "const fs = require('fs'); const f = __dirname + '/running'; if (process.argv[2] === 'ps') console.log(fs.readFileSync(f, 'utf8')); else fs.appendFileSync(f, '\\n' + fs.readFileSync(__dirname + '/starts', 'utf8'));",
+      'docker.cmd': '@node "%~dp0docker.cjs" %*\r\n',
+      docker: '#!/bin/sh\nexec node "$(dirname "$0")/docker.cjs" "$@"\n',
+      starts: [container('web', repo), container('db', repo), container('stranger', path.join(sb.dir, 'another-project'))].join('\n'),
+    });
+    fs.chmodSync(path.join(bin, 'docker'), 0o755);
+    const key = Object.keys(sb.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+    env = { [key]: `${bin}${path.delimiter}${sb.env[key] ?? ''}` };
+  });
+  after(() => sb.cleanup());
+
+  it('another session is told whose they are and goes on; their own session is not; stopped ones are forgotten', () => {
+    running(container('old', repo));
+    const up = heavy('first', 'run', '--', 'docker compose up -d');
+    assert.equal(up.status, 0, up.stderr);
+    assert.equal(readHeavyLock(repo), null, 'the lock is free as before');
+
+    const other = heavy('second', 'run', '--no-wait', '--', 'node -e "console.log(1 + 1)"');
+    assert.equal(other.status, 0, 'nobody waits');
+    assert.match(other.stdout, /Containers of first still run .*: app-web, app-db\./);
+    assert.doesNotMatch(other.stdout, /app-old|app-stranger/, 'one from before, and one of another project, are not theirs');
+    assert.match(heavy('second', 'status').stdout, /Free\nContainers of first still run/);
+    assert.deepEqual(JSON.parse(heavy('second', 'status', '--json').stdout).containers.map((c: { name: string; label: string }) => `${c.label} ${c.name}`), ['first app-web', 'first app-db']);
+
+    assert.doesNotMatch(heavy('first', 'run', '--', 'node -e "1"').stdout, /Containers of/);
+
+    running(container('old', repo), container('db', repo));
+    assert.match(heavy('second', 'status').stdout, /still run .*: app-db\./);
+    running(container('old', repo));
+    assert.doesNotMatch(heavy('second', 'status').stdout, /Containers of/);
   });
 });
 

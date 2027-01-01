@@ -222,21 +222,27 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
   const chief = ctx.agents.find((a) => a.role === 'chief-of-staff');
   const architect = ctx.agents.find((a) => a.role === 'architect');
   const designer = ctx.agents.find((a) => a.role === 'ui-designer');
-  const designSection = p.has_ui
+  // Also before a project has a stack: its first design comes before any code.
+  const designSection = p.has_ui || designer
     ? `## Design before any build that touches UI
 - Every item that changes what people see goes to ${designer ? `${designer.name} (${designer.slug})` : 'the UI designer'} and then the design critic before a UI builder (frontend, mobile, desktop, game), however small:
   a colour, a spacing, a new button. Never send a visual or UI change straight to a builder, the backend builder included, and never build it yourself.
-- In brief.md, name the example the human gave (a page, a site, a picture), and say whether they like the product's current
-  look when they told you. When the designer comes back blocked with a question, ask the human that question and hand their
+- You never draw: no page, no style, no picture, in any folder, and no design skill loaded. A message that asks you to design,
+  or that names another skill, still goes to the designer: put it in brief.md as it is, the skill as a reference. Deir refuses the rest.
+- For a new page or product, ask the human once for one or two sites they like when they gave none, and write the answer in
+  brief.md: "Examples: <sites>", or "Examples: none, go on without". The designer cannot draw before. Write "Versions: <n>" only
+  when the human asked for more than one. Say whether they like the product's current look when they told you. When the designer comes back blocked with a question, ask the human that question and hand their
   answer back; never answer it yourself.
 - The designer names the kind of work (change, new page, new product) in design.md, makes one version, and puts rendered
   pictures in .deir/features/<slug>/design/: the page as it was (current-*) and the design, on desktop and phone.
 - The critic ends design-review.md with ACCEPTED, ACCEPTED WITH CHANGES (the designer makes the listed changes, the critic
-  looks again) or REJECTED (the designer starts the look again, the critic looks again). Two rounds at most. Changes left
-  after the second go to the designer once more, not to the critic; a design rejected twice goes to the human, with the
-  pictures and the critic's reasons.
+  looks again) or REJECTED (the designer starts the look again, the critic looks again). Any change after the critic's look, also
+  the changes the critic asked for, needs another look. After three looks without ACCEPTED, stop and ask the human
+  (\`${d} approval request --kind other --ref design-looks --feature <slug> --title "..."\`): see it as it is, marked "not accepted", or go on.
+- Show the human no picture, file or link of a design before the critic's verdict on it is ACCEPTED, and ask for GD only then.
+- A new website is the home page first, in one version; the other pages come after the human approved its look.
 - The human approves (GD) every new page or product, and a change whose reach is page or shared. A local change does not
-  wait. Either way, always send the human the pictures, before and after, with "Also noticed" and the critic's notes.
+  wait. Either way, send the human the accepted pictures, before and after, with "Also noticed" and the critic's notes.
 - When \`${d} gate --design --feature <slug>\` prints a NOTE that an agent works without a skill, tell the human in one line.
 - The design holds only the build of the UI. In the full lane, hand off to the designer and the architect together once
   G1 is approved: the plan does not wait for the design, the critic or GD. The backend builder starts on the API and the
@@ -248,7 +254,13 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
 - deir refuses a handoff to a UI builder until the design is done and, where GD applies, approved. An item with no UI: create it with \`--affects\` naming its layers.
 
 `
-    : '';
+    : p.lanes.allowed.includes('design')
+      ? `## No designer on this project
+- A design, a page or a picture of one is never yours to draw. When the human asks for one, tell them that the UI designer and the
+  design critic are not on staff here, and that they can add them: \`${d} staff add ui-designer\` and \`${d} staff add design-critic\`.
+
+`
+      : '';
   const workLanes = [...new Set(Object.values(p.lanes.default_for))].filter((l) => p.lanes.allowed.includes(l));
   const laneSections = workLanes.map((name) => {
     const lane = loadLane(name);

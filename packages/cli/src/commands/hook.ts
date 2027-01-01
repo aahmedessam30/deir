@@ -8,7 +8,7 @@ import {
   requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
   loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
   type SessionKind, findProjectRoot, projectGuard, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
-  recordItemBase, runNext, runNextLine, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent,
+  recordItemBase, runNext, runNextLine, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent, beginLook, designCall, designPromptNote, designStopNote, endLook,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -38,6 +38,14 @@ function cwdOf(input: HookInput): string {
   return asString(input.cwd) || process.cwd();
 }
 
+/** The item a call belongs to: its worktree's, else its session's, else the project's active one. */
+function itemAt(ctx: ProjectContext, input: HookInput, own = worktreeFor(ctx.project.root, cwdOf(input))?.feature): { slug?: string } {
+  const { root } = ctx.project;
+  const sid = asString(input.session_id);
+  const slug = own ?? (sid ? loadSession(root, sid)?.feature : undefined) ?? activeFeature(root);
+  return slug && listFeatures(root).includes(slug) ? { slug } : {};
+}
+
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 /**
@@ -54,9 +62,8 @@ function uiWriteTooEarly(ctx: ProjectContext, input: HookInput): string | null {
   const wt = worktreeFor(root, abs) ?? worktreeFor(root, cwdOf(input));
   const base = [wt?.path, root].map((b) => (b ? path.relative(realPath(b), abs) : '..')).find((r) => !r.startsWith('..') && !path.isAbsolute(r));
   if (!base || !isUiFile(base)) return null;
-  const sid = asString(input.session_id);
-  const slug = wt?.feature ?? (sid ? loadSession(root, sid)?.feature : undefined) ?? activeFeature(root);
-  if (!slug || !listFeatures(root).includes(slug)) return null;
+  const { slug } = itemAt(ctx, input, wt?.feature);
+  if (!slug) return null;
   const pending = designPending(ctx.project, loadFeature(root, slug));
   if (!pending.length) return null;
   return `${base.split(path.sep).join('/')} is a UI file, and the design of ${slug} is not ready. Missing: ${pending.join('; ')}. Keep to the API and the data; the UI is built after the design`;
@@ -77,7 +84,16 @@ function preToolUse(input: HookInput): number {
     }
     const ctx = tryLoadContext(cwd);
     if (!ctx) return 0;
-    const early = uiWriteTooEarly(ctx, input);
+    const early =
+      uiWriteTooEarly(ctx, input) ??
+      designCall(ctx, {
+        tool: asString(input.tool_name),
+        input: asRecord(input.tool_input),
+        role: actorRole(ctx, input),
+        agent: asString(input.agent_id),
+        cwd,
+        ...itemAt(ctx, input),
+      });
     if (early) {
       err(`Blocked by Deir guard: ${early}.`);
       return 2;
@@ -192,6 +208,8 @@ function userPromptSubmit(input: HookInput): number {
           : `The human addressed ${mention.agent.name} (${mention.agent.role}) directly. Pass the message after the mention to the ${mention.agent.slug} subagent as it is, with the active feature's context, and relay its answer without rewriting it.${sign}`,
     );
   }
+  const design = mention || verdict.kind === 'decision' || actorRole(ctx, input) !== 'chief-of-staff' ? null : designPromptNote(ctx, prompt);
+  if (design) notes.push(design);
   const override = kindOverride(ctx, prompt);
   if (override) notes.push(override);
   else if (/^\s*\/feature\b/.test(prompt)) {
@@ -304,7 +322,10 @@ function subagentEvent(ctx: ProjectContext, input: HookInput, type: 'agent.start
 /** SubagentStart: the sub-agent's role turns busy on the office floor. */
 function subagentStart(input: HookInput): number {
   const ctx = tryLoadContext(cwdOf(input));
-  if (ctx) subagentEvent(ctx, input, 'agent.started');
+  if (!ctx) return 0;
+  subagentEvent(ctx, input, 'agent.started');
+  const { slug } = itemAt(ctx, input);
+  if (slug && actorRole(ctx, input) === 'design-critic') beginLook(ctx.project.root, slug, asString(input.agent_id), true);
   return 0;
 }
 
@@ -320,6 +341,10 @@ function stopEvent(input: HookInput, subagent: boolean): number {
   if (transcript) recordTranscriptSpend(ctx.home, ctx.company, ctx.project, role, transcript, { ...(sid ? { session: sid } : {}), ...(worked ? { feature: worked } : {}) });
   if (subagent) subagentEvent(ctx, input, 'agent.stopped');
   else if (asString(input.session_id)) noteSessionName(ctx.project.root, asString(input.session_id), asString(input.transcript_path));
+  if (subagent && role === 'design-critic') {
+    const { slug: looked } = itemAt(ctx, input);
+    if (looked) endLook(ctx.project.root, looked);
+  }
   const slug = activeFeature(ctx.project.root);
   if (!slug || !listFeatures(ctx.project.root).includes(slug)) return 0;
 
@@ -329,6 +354,8 @@ function stopEvent(input: HookInput, subagent: boolean): number {
 
   // Waiting on purpose (a gate, or a pause the human asked for): say that, not the whole Definition of Done.
   const feature = loadFeature(ctx.project.root, slug);
+  const unseen = subagent ? null : designStopNote(ctx, feature);
+  if (unseen) notes.push(unseen);
   const wait = featureWait(ctx.project.root, feature);
   if (wait) {
     notes.push(featureWaitLine(feature, wait));

@@ -278,6 +278,9 @@ export function suggestStaff(company: Company, stack: Partial<Stack>, opts: { is
     } else if (a.role === 'architect' && opts.isNew) {
       suggested = true;
       reason = layers.size ? 'Scaffolds the empty repo from the stack' : 'Proposes the stack for you to approve';
+    } else if (opts.isNew && !layers.size && (a.role === 'ui-designer' || a.role === 'design-critic')) {
+      suggested = true;
+      reason = 'A design can come before the stack';
     } else if (a.stackLayers.includes('all')) {
       suggested = layers.size > 0 || !!opts.isNew;
       reason = a.role === 'code-reviewer' ? 'Reviews every change' : a.role === 'security-reviewer' ? 'Reviews every change for security' : 'Works on every stack';

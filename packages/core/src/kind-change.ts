@@ -164,6 +164,7 @@ export function changeKind(ctx: ProjectContext, slug: string, kind: WorkKind, wh
     delete f.reviewed;
     delete f.refused;
     delete f.pictures;
+    delete f.design;
     if (f.pause_after && !lane.steps.some((s) => s.id === f.pause_after)) delete f.pause_after;
     f.restarted_at = at;
     f.rules = ITEM_RULES;

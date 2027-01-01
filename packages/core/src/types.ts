@@ -337,6 +337,14 @@ export interface FeatureStatus {
     /** The critic's last look, and how many there were. */
     seen?: { shown: string; looks: number; text: string };
   };
+  /** The design critic's looks at the design, and the skills opened for it (design-look.ts); only on this computer. */
+  design?: {
+    /** The critic's turn now: what the design showed when it began. */
+    look?: { state: string; agent: string };
+    /** The last look: what it was of, its review (hash), how many without a yes, and whether the design changed meanwhile. */
+    seen?: { state: string; text: string; looks: number; moved?: true };
+    opened?: Record<string, string[]>;
+  };
   /** Where the item's change starts (item-base.ts); absent until its work has a branch, and on older items. */
   base?: ItemBase;
   /** Who set the kind, when a person did (a user id; "local" for the person at this laptop). Absent: Horus chose it. */

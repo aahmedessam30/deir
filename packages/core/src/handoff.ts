@@ -6,6 +6,7 @@ import { findAgent } from './company.js';
 import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { assertDesignReady } from './design-gate.js';
+import { askAboutLooks, looksUsedUp } from './design-look.js';
 import { gateApplies, gateHolds, isBuilder, isItemGate, isUiBuilder, loadLane, stepApplies, stepIndexForRole } from './pipelines.js';
 import { stackPending } from './stack-approval.js';
 import { assertNotPastPause, FeaturePausedError } from './feature-pause.js';
@@ -116,6 +117,7 @@ export function assertMayStart(ctx: ProjectContext, feature: FeatureStatus, role
   // The human asked the work to stop after a step: nobody past it starts until they resume it.
   if (role !== 'chief-of-staff') assertNotPastPause(feature, role === 'human' ? lane.steps.length : stepIndexForRole(lane, ctx.project, role));
   assertReproduced(ctx.project, feature, role);
+  if ((role === 'ui-designer' || role === 'design-critic') && looksUsedUp(feature)) throw new RunRefusedError(askAboutLooks(feature));
   const stopped = feature.refused && startsReview(ctx.project, feature, role) ? reviewsStopped(ctx.project, feature) : null;
   if (stopped) throw new RunRefusedError(`${feature.slug}: ${stopped}`);
   if (pagesWait && pastBuild(ctx, lane, role)) assertPagesDone(ctx, feature, role, builtPages(ctx.project, feature));

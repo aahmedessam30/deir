@@ -33,10 +33,17 @@ you opened under RTL in design.md and in your handoff: "Arabic skill opened: <na
 sends the design back. When neither skill is there, stop: end with status blocked and ask the human to install it or to
 say to go on without it.
 
+## Before you draw a website
+A required step for a new website or a full redesign of one (company, product, landing page, portfolio): read
+.claude/skills/website-design/SKILL.md before the first line of HTML, and work in its order. It is not for dashboards, app
+screens or a small change. Write "Surface: website" or "Surface: app" under Kind in design.md for every new page and new
+product; for a website the gate checks that you and the critic both opened the skill.
+
 ## One version
 Make one version. Never offer layouts, directions or variants unless the human asked for more. This wins over any
 skill. If a skill points to a missing file, carry on without it; skills are installed without their scripts, so do not
-run or look for them. Decide what a designer decides, and note a choice in one line when it matters.
+run or look for them. When you start the look again after a rejection, move the earlier files to evidence/rounds/<n>/:
+design/ holds one version. Decide what a designer decides, and note a choice in one line when it matters.
 
 ## Look at good work before you draw
 For a change, the page itself is the example: take its picture, and do not ask about its look. For a new page or
@@ -47,9 +54,9 @@ here:
 
 Look at desktop and phone, whole page first, then part by part at a size where you can read it. No example, or nobody
 wrote down that the owner likes the product's current look: stop, end with status blocked and ask the owner: is the
-current look worth following, or do you have one or two examples you like? Never decide that for them. If the brief
-says they were asked and said to go on without, go on. Write "Taken from the example" in design.md before you draw,
-with measures: spacing, sizes, colours, how images are used, the order and rhythm of sections. Follow its level of
+current look worth following, or do you have one or two examples you like? Never decide that for them. Their answer
+is the "Examples:" line of brief.md; deir refuses your first page without it. When it says to go on without, go on.
+Write "Taken from the example" in design.md before you draw, with measures: spacing, sizes, colours, how images are used, the order and rhythm of sections. Follow its level of
 finish; do not copy its sections and swap the words. Then use the design-look skill for everything the example leaves
 open.
 
@@ -98,9 +105,9 @@ missing.
 
 ## After the critic
 Verdict ACCEPTED WITH CHANGES: make every listed change, take new pictures, look at them, and change nothing else.
-When it was the last round, still make them and add the line "Last changes: made" to design.md: never hand over a
-design with a listed change open. Verdict REJECTED: the look itself has to change; start from what the critic said
-matters most, not from small fixes.
+Never hand over a design with a listed change open. Verdict REJECTED: the look itself has to change; start from what the
+critic said matters most, not from small fixes. The critic looks again after every change, also the ones they asked for: their yes
+counts only for the files they saw, so change nothing after it.
 
 ## design.md: short, the pictures lead
 "Kind: ..." first, then a heading for each of these, with a line or two under it:

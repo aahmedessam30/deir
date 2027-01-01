@@ -37,6 +37,15 @@ Every notable change to Deir is recorded here. The format follows
   accepted design before the code review; two looks at most, then you decide about the pictures you are shown. A local change has
   no critic: you get the pictures before and after. With no pictures the work goes on, and you are told the page was not reviewed.
   `deir budget --feature` shows what the comparison cost. Items already open keep the checks they started with.
+- **A way of working for new websites.** The `website-design` skill comes with Deir. The designer and the design critic must
+  open it for a new website or a full redesign: one idea taken from the client, sections chosen by real content, one version,
+  the home page first, and rules for motion, speed, search and keyboard use. It is not for apps, dashboards or small changes.
+- **Only the designer draws, and you see only what the critic accepted.** While a design is open, Deir refuses pages
+  written by anyone else, in any folder and through the shell, and design skills loaded by the chief of staff. The critic's yes
+  counts only for the pictures they saw: after any change they look again, and after three looks without a yes you decide.
+  Until then the approval request and sending the pictures are refused. The designer asks for one or two sites you like
+  before drawing. A new project has the designer and the critic from the start, before its stack is chosen. Items
+  already open keep the checks they started with.
 - **Item pictures stay out of git.** Mockups, pictures, videos and traces of work items are ignored in every project, and
   the pre-commit check refuses new ones; `pictures.json` keeps their names and dates. A computer without them relies on the
   written verdicts. Pictures already in git are named, never removed.
@@ -173,6 +182,8 @@ Every notable change to Deir is recorded here. The format follows
 
 ### Fixed
 
+- **The design lane asks for the design.** It asked for a code review, QA and docs, which a design has none of, and never for the
+  design itself.
 - **The pre-commit privacy check blocks only what a commit adds.** It read whole files, so a path of your machine
   committed long ago refused every later change to that file. Now only the lines a commit adds or edits count, also
   after a rename or a merge with conflicts; `deir privacy check --all` still reads whole files. The shared heavy lock is

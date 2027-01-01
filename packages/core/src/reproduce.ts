@@ -6,6 +6,7 @@ import path from 'node:path';
 import { featureAcceptance } from './acceptance.js';
 import { isApproved, listApprovals } from './approvals.js';
 import { lineValue } from './design-files.js';
+import { approvalIsOld } from './design-look.js';
 import { projectPaths } from './paths.js';
 import { isBuilder, loadLane } from './pipelines.js';
 import { flowMode, scanRepo } from './repo-skills.js';
@@ -71,7 +72,7 @@ export function askedBeforeNo(root: string, feature: FeatureStatus): boolean {
 
 /** Whether a gate of an item is approved, for what its files say now. */
 export const gateApproved = (root: string, gate: string, feature: FeatureStatus): boolean =>
-  isApproved(root, gate as ApprovalKind, feature.slug) && !(gate === 'G2' && askedBeforeNo(root, feature));
+  isApproved(root, gate as ApprovalKind, feature.slug) && !(gate === 'G2' && askedBeforeNo(root, feature)) && !(gate === 'GD' && approvalIsOld(root, feature));
 
 /** The title of a plan approval: its first words say that the bug was not reproduced. */
 export function planTitle(root: string, feature: FeatureStatus, title: string): string {

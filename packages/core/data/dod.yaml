@@ -30,6 +30,11 @@ design:                       # an item that touches UI: what must exist before 
   before:                     # a design without a "Kind:" line that already ended with "Verdict: PASS" is checked as it was then
     sections: [Layouts, Type scale, Spacing, Colour|Color, Components|States, Motion, RTL|Arabic]
     types: [png, jpg, jpeg, webp, svg, html, pdf]
+  website:                    # a new page or product whose design.md says "Surface: website": both design agents open this skill first
+    skill: website-design
+  # Items opened since these rules also need: "Examples: ..." in brief.md (or "none, go on without") and "Surface: website
+  # | app" in design.md for a new page or product; one version in design/; and the critic's own yes to the files that are
+  # there now. A change after the critic's look needs another look. After three looks without a yes the human decides.
   review: design-review.md    # by the design critic, ending with "Verdict: ACCEPTED", "ACCEPTED WITH CHANGES" or "REJECTED"
   ui_files:                   # what the backend builder may not write until the design is ready and approved
     types: [tsx, jsx, vue, svelte, astro, css, scss, sass, less, styl, html, htm, blade.php, twig, erb, haml, slim, ejs, hbs, pug, njk, jinja, jinja2, liquid, heex, cshtml, razor, xaml, qml, storyboard, xib]

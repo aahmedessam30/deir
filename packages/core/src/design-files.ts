@@ -19,6 +19,30 @@ export function lineValue<T extends string>(text: string, name: string, values: 
 export const designKind = (text: string): DesignKind | undefined => lineValue(text, 'Kind', DESIGN_KINDS);
 export const designReach = (text: string): DesignReach | undefined => lineValue(text, 'Reach', ['local', 'page', 'shared']);
 
+/** What a design is for: a website has its own way of working (its skill), an app's screens do not. */
+export const designSurface = (text: string): 'website' | 'app' | undefined => lineValue(text, 'Surface', ['website', 'app']);
+
+/** Whether the brief names the sites the human likes, or says to go on without. */
+export const hasExamples = (brief: string): boolean => /^[\s>*_-]*Examples?[*_]*[ \t]*:[ \t*_]*[^\s*_]/im.test(brief);
+
+/**
+ * The versions among a design's files, by their names: option-a and option-b, home-v1 and home-v2, a-home and b-home.
+ * Empty when there is one version. Pages of other names are one design.
+ */
+export function versionsIn(files: string[]): string[] {
+  const groups = new Map<string, Set<string>>();
+  for (const f of files) {
+    const name = f.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[-_ ](desktop|phone|mobile)([-_ ]\d+)?$/, '');
+    const m = /(?:^|[-_ /])((?:v|version|option|concept|variant|variation|direction|alternative|alt)[-_ ]?(?:\d+|[a-e]))(?=$|[-_ /])/.exec(name) ?? /(?:^|\/)([a-e])(?=[-_ ])/.exec(name);
+    const rest = m ? name.replace(m[1]!, '').replace(/[-_ /]+/g, ' ').trim() : name.replace(/[-_ /]+/g, ' ').trim();
+    groups.set(rest, (groups.get(rest) ?? new Set()).add(m?.[1] ?? 'the one without a number'));
+  }
+  return [...new Set([...groups.values()].filter((g) => g.size > 1).flatMap((g) => [...g]))].sort();
+}
+
+/** How many versions the brief says the human asked for. */
+export const versionsAsked = (brief: string): number => Number(/^[\s>*_-]*Versions?[*_]*[ \t]*:[ \t*_]*(\d+)/im.exec(brief)?.[1] ?? 1);
+
 /** The critic's review of the design, and what they added about the built pages (its own verdict, checked at the end). */
 export function reviewParts(text: string): { design: string; built?: string } {
   const at = text.search(/^#+\s*Built pages\b/im);

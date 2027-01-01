@@ -4,6 +4,8 @@ import { appendDecision, listApprovals, requestApproval, withdrawApprovalRow, ty
 import { applySkillDecision } from './capabilities.js';
 import { eventStore } from './events.js';
 import { BUILT_REF, builtShown } from './built-pages.js';
+import { checkDesign, designRequired } from './design-gate.js';
+import { askAboutLooks, designState, isJudged, isLooksRequest, lookProblem, looksUsedUp, NOT_ACCEPTED, shownAnyway } from './design-look.js';
 import { listFeatures, loadFeature, updateFeature } from './features.js';
 import { isItemGate, loadLane } from './pipelines.js';
 import { askedBeforeNo, notReproduced, planTitle } from './reproduce.js';
@@ -12,6 +14,28 @@ import { applyStackDecision } from './stack-approval.js';
 import { LOCAL_USER_ID } from './permissions.js';
 import type { ProjectContext } from './project.js';
 import type { Approval, Decision, DecisionSource } from './types.js';
+
+/**
+ * The human is asked about a design only once the critic accepted the latest pictures, and about those: an older request
+ * is withdrawn. After three looks without a yes they are asked whether to see it, and its title then says so.
+ */
+function designRequest(ctx: ProjectContext, req: ApprovalRequest): ApprovalRequest {
+  const { root } = ctx.project;
+  const looks = isLooksRequest(req);
+  if ((req.kind !== 'GD' && !looks) || !req.feature || !listFeatures(root).includes(req.feature)) return req;
+  const feature = loadFeature(root, req.feature);
+  if (!isJudged(feature) || !designRequired(ctx.project, feature)) return req;
+  if (looks && !looksUsedUp(feature)) throw new Error(`the design of ${feature.slug} has looks left: ${lookProblem(root, feature) ?? 'the design critic accepted it, so ask for GD'}`);
+  if (!looks && looksUsedUp(feature)) throw new Error(askAboutLooks(feature));
+  const missing = looks ? [] : checkDesign(root, feature.slug).missing;
+  if (missing.length) throw new Error(`the design of ${feature.slug} is not ready to be shown to the human: it waits for ${missing.join('; ')}`);
+  const shown = designState(root, feature.slug);
+  for (const old of listApprovals(root, { feature: feature.slug, status: 'pending' })) {
+    if (old.kind === req.kind && old.ref === req.ref && old.data?.shown !== shown) withdraw(ctx, old.id, 'there are newer pictures of the design', req.requested_by);
+  }
+  const title = (looks || shownAnyway(root, feature)) && !req.title.startsWith(NOT_ACCEPTED) ? `${NOT_ACCEPTED}: ${req.title}` : req.title;
+  return { ...req, title, data: { ...req.data, shown } };
+}
 
 /** Request an approval, record the event, and mark the feature's gate as pending. */
 export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
@@ -31,6 +55,7 @@ export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
     }
     req = { ...req, data: { ...req.data, shown } };
   }
+  req = designRequest(ctx, req);
   const guess = known && notReproduced(root, known);
   const a = requestApproval(root, known ? { ...req, title: planTitle(root, known, req.title), ...(guess ? { data: { ...req.data, reproduced: 'no' } } : {}) } : req);
   eventStore(ctx.project.root).append({
@@ -85,6 +110,10 @@ export function decide(ctx: ProjectContext, id: string, decision: Decision, sour
       // Approving the gate of the step the work was paused after is the human's go-ahead: the pause ends.
       if (decision === 'approved' && s.pause_after && loadLane(s.lane).steps.find((st) => st.id === s.pause_after)?.gate === a.kind) delete s.pause_after;
     });
+  }
+  // The human saw the design, or said to go on: the critic's looks count from here.
+  if (a.feature && (a.kind === 'GD' || isLooksRequest(a)) && listFeatures(root).includes(a.feature)) {
+    updateFeature(root, a.feature, (s) => void (s.design?.seen && (s.design.seen.looks = 0)));
   }
   if (a.kind === 'skill') applySkillDecision(ctx.project, ctx.company, ctx.home, a);
   if (a.kind === 'stack') applyStackDecision(ctx, a);

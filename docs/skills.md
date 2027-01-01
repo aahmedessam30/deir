@@ -53,15 +53,20 @@ skill whose name fits no area is on call for the architect and the builders, and
 
 | Agent | Starts with | On call |
 | --- | --- | --- |
-| Khepri (UI designer) | `impeccable`, `design-look`, and `arabic-rtl` when a screen language is right to left and a place is left | `ui-ux-pro-max`, `frontend-design` |
-| Bastet (design critic) | `design-look`, `design-critique`, `accessibility-review` | `unslop` (its lists of signs), `webapp-testing` |
+| Khepri (UI designer) | `impeccable`, `design-look`, and `arabic-rtl` when a screen language is right to left and a place is left | `website-design`, `ui-ux-pro-max`, `frontend-design` |
+| Bastet (design critic) | `design-look`, `design-critique`, `accessibility-review` | `website-design`, `unslop` (its lists of signs), `webapp-testing` |
 | Sekhmet (security) | `differential-review`, `code-review-security`: they review a change | the audits of a whole project: before a first release, or when you ask |
 
 For a page in Arabic, Urdu or another right-to-left language, Khepri must open the Arabic skill before drawing, the
 project's own first, and writes it in the handoff. Bastet checks the direction and the Arabic type in the pictures, and
 sends the design back when the skill was not opened.
 
-`design-look` comes with Deir; `deir sync` writes it, and never over a skill folder of that name you made.
+For a new website or a full redesign of one, both must open `website-design` first, and `deir gate --design` checks that they
+did. It gives the order of the work: know the client, one idea that fits no competitor, sections chosen by the content there
+is, then motion, speed, search and keyboard use. `impeccable` helps with the details and `design-look` decides the look. It is not
+for dashboards, app screens or small changes.
+
+`design-look` and `website-design` come with Deir; `deir sync` writes them, and never over a skill folder of that name you made.
 
 ### A project's own skills and Deir's
 

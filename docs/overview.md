@@ -179,18 +179,20 @@ commit, the `git diff` to run (it shows files that are not committed yet too) an
 ## Design before code
 
 An item touches UI when its `--affects` names a UI layer (frontend, mobile, desktop, game), or, with no
-`--affects`, when the project has UI. For such an item, in every lane that builds code:
+`--affects`, when the project has UI. For such an item, in every lane that builds code, and for every item of the design
+lane (also before the project has a stack):
 
 1. **Khepri, the UI designer**, names the kind of work first: a **change** to a page that exists, a **new page**, or a
    **new product**. For a change, only what you asked for changes; another problem Khepri sees is written down, not fixed. For a
    new page or product the design starts from a real example: the product's own pages when you said their look is worth
-   following, or a page or picture you give. With neither, Khepri stops and Horus asks you. You get one version, unless
-   you ask for more. Khepri looks at each mockup on a desktop and a phone screen, fixes the weakest part, and hands over
+   following, or a page or picture you give. With neither, Khepri stops and Horus asks you once for one or two sites you
+   like; "go on without" is an answer. You get one version, unless you ask for more, and a new website starts with its home page. Khepri looks at each mockup on a desktop and a phone screen, fixes the weakest part, and hands over
    the pictures in `.deir/features/<slug>/design/` with a short `design.md`.
 2. **Bastet, the design critic**, takes the pictures again and judges the look before reading the designer's reasons:
    professional work, or AI-made? Then the issues. `design-review.md` ends with `Verdict: ACCEPTED`,
    `Verdict: ACCEPTED WITH CHANGES` (a list of exact changes, which Khepri makes) or `Verdict: REJECTED` (the look itself has
-   to change). A good page is not rejected over a small fault. Two rounds at most, then it comes to you.
+   to change). A good page is not rejected over a small fault. Any change after the look needs another look. After three
+   looks without a yes Deir stops and asks you: see it as it is, marked as not accepted, or go on.
 3. **You approve the design (GD)** for every new page or product, in every lane. For a change it depends on the
    `Reach:` line both of them write: `page` (the look of a whole page) and `shared` (a component on three pages or more,
    or global styles, the header or the menu) wait for you; `local` (one place) goes on. When they disagree, or one of
@@ -203,8 +205,24 @@ and Bastet work without because they are not installed. It asks for:
 | Kind | `design.md` | Pictures (PNG, JPG or WebP) |
 | --- | --- | --- |
 | change | `Kind:` and `Reach:` lines; New and reused, States, Phone, RTL | the page as it is now (`current-*`) and the design, desktop and phone |
-| new page | `Kind:` line; the same sections | the closest page as it is now (`current-*`) and the design, desktop and phone |
-| new product | `Kind:` line; Idea, Type, Colour, Spacing, Components and states, Motion, Phone, RTL | the design, desktop and phone |
+| new page | `Kind:` and `Surface: website` or `app` lines; the same sections | the closest page as it is now (`current-*`) and the design, desktop and phone |
+| new product | `Kind:` and `Surface:` lines; Idea, Type, Colour, Spacing, Components and states, Motion, Phone, RTL | the design, desktop and phone |
+
+**Who draws, who judges, and when you see it.** Deir checks these itself, for items opened since this rule:
+
+- While a design is open, only Khepri writes pages and styles, in any folder and through the shell too. Horus and helper
+  agents are refused, and so is Horus loading a design skill, also when a brief you paste names one or asks Horus to design. The
+  UI builders keep their own rule below. Only Bastet writes `design-review.md`.
+- Deir keeps what `design/` holds when Bastet starts and ends. A yes counts for those files only: a later change, one made
+  during the look, or a review somebody else wrote needs another look.
+- Until then Deir refuses the request for GD, and sending you the pictures through a tool. Your approval covers the
+  pictures you were asked about; newer ones are asked about again.
+- For a new page or product, `brief.md` has the line `Examples:` with your sites or "none, go on without", and `design/` holds one
+  version (`Versions: 2` in `brief.md` when you asked for two). Deir knows versions by their file names.
+- A new website needs the `website-design` skill, opened by both of them.
+
+A script can hide a page well enough to pass the first check, and nothing stops an agent from describing a design in words.
+The other checks still hold: without Khepri's files and Bastet's look, nothing is ready.
 
 A design that already passed under the earlier rules (no `Kind:` line, `Verdict: PASS`) stays passed.
 

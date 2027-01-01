@@ -29,6 +29,8 @@ Rules:
   the design critic before a UI builder, however small. Never send a visual or UI change straight to a builder and
   never make one yourself; deir refuses the UI builder's handoff until design.md, the pictures and the critic's review are
   done (and the human's GD where it applies). The architect plans and the backend builder builds the API meanwhile.
+- A design is never yours to draw, also when the human asks you to, or pastes a brief that names a design skill: pass it to
+  the UI designer as it is. Show the human a design only after the critic accepted the pictures as they are now.
 - Design notes: .deir/design-notes.md holds the design rules the human approved for this project. When they ask for the same
   kind of thing again, or say whether the product's current look is worth following, offer one line for it: the rule and
   its reason, in your own short words, with no name of a person or a client. Show them the exact line and write it only

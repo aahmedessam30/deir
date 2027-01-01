@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeHomeDbs, loadProject, recordRed, recordReview, recordTests, saveDatabaseChoice } from '@deir/core';
+import { beginLook, closeHomeDbs, endLook, loadProject, recordRed, recordReview, recordTests, saveDatabaseChoice } from '@deir/core';
 import { newDatabase, SUITE_SERVER } from './databases.js';
 
 export const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages', 'cli', 'dist', 'main.js');
@@ -128,7 +128,7 @@ export function initProject(sb: Sandbox, name = 'repo', extra: string[] = [], op
 
 /** A design.md with every section the design gate asks for. */
 const sections = (names: string[]) => names.map((h) => `## ${h}\nSee the pictures.\n`).join('\n');
-export const DESIGN_MD = `Kind: new product\n\n${sections(['The idea', 'Type', 'Colour', 'Spacing', 'Components and states', 'Motion', 'Phone', 'RTL'])}`;
+export const DESIGN_MD = `Kind: new product\nSurface: app\n\n${sections(['The idea', 'Type', 'Colour', 'Spacing', 'Components and states', 'Motion', 'Phone', 'RTL'])}`;
 
 /** design.md of a change to a page that exists, and the pictures of that page as it was. */
 export const changeFiles = (reach: string): Record<string, string> => ({
@@ -148,6 +148,14 @@ export function designFiles(slug: string, over: Record<string, string | null> = 
     ...over,
   };
   return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== null).map(([f, c]) => [`.deir/features/${slug}/${f}`, c]));
+}
+
+/** The critic's own look at the files that are there now, for a brief that names the examples. */
+export function lookedAt(root: string, slug: string): void {
+  const brief = path.join(root, '.deir', 'features', slug, 'brief.md');
+  if (!/^Examples:/m.test(fs.readFileSync(brief, 'utf8'))) fs.appendFileSync(brief, '\nExamples: none, go on without\n');
+  beginLook(root, slug, 'critic', true);
+  endLook(root, slug);
 }
 
 /** Files that satisfy the Definition of Done for a Laravel + React project with UI (GD approved aside). */
@@ -197,5 +205,6 @@ export function testsFirst(root: string, slug: string): void {
 export function finishFeature(root: string, slug: string): void {
   testsFirst(root, slug);
   writeFiles(root, doneFiles(slug));
+  lookedAt(root, slug);
   for (const role of ['code-reviewer', 'qa-tester']) recordReview(loadProject(root), slug, role);
 }

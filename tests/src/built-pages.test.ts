@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { builtPages, checkDesign, checkDod, createFeature, handoff, listApprovals, loadContext, loadFeature, namesPassword, notePictures, parseApprovalPrompt, decide, recordAgentEnd, recordSpend, request, runNext, runNextLine, trackedPictures, updateFeature, type ProjectContext } from '@deir/core';
-import { changeFiles, deir, designFiles, git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { changeFiles, deir, designFiles, git, initProject, lookedAt, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const PAGE = 'resources/js/Pages/Checkout.tsx';
 const SHOTS = { 'evidence/built/checkout-desktop.png': 'built', 'evidence/built/checkout-phone.png': 'built' };
@@ -30,6 +30,7 @@ describe('built pages', () => {
     createFeature(root(), { title: 'Checkout button', slug, kind: 'fix', lane: 'fix', affects: ['frontend'] });
     writeFiles(root(), { ...designFiles(slug, changeFiles(reach)), [PAGE]: `// ${slug}\n` });
     write(slug, { 'plan.md': plan });
+    lookedAt(root(), slug);
     if (reach === 'page') decide(ctx, request(ctx, { kind: 'GD', feature: slug, title: 'Design', requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
     return slug;
   }

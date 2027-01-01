@@ -7,6 +7,7 @@ import { eventStore } from './events.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
 import { designPending, designRequired } from './design-gate.js';
+import { approvalIsOld } from './design-look.js';
 import { gateApplies, isItemGate, loadLane, stepApplies } from './pipelines.js';
 import { loadProject } from './project.js';
 import { askedBeforeNo } from './reproduce.js';
@@ -48,7 +49,7 @@ export function featureWait(root: string, feature: FeatureStatus): FeatureWait |
   const gates: { gate: string; step: string; requested: boolean }[] = [];
   for (const s of steps) {
     if (!isItemGate(s.gate) || !gateApplies(s, feature, project)) continue;
-    const state = s.gate === 'G2' && askedBeforeNo(root, feature) ? undefined : feature.gates[s.gate];
+    const state = (s.gate === 'G2' && askedBeforeNo(root, feature)) || (s.gate === 'GD' && approvalIsOld(root, feature)) ? undefined : feature.gates[s.gate];
     if (state === 'pending') gates.push({ gate: s.gate, step: s.id, requested: true });
     else if (state !== 'approved' && (s.id === feature.stage || !state) && stepWritten(root, feature.slug, s.writes)) {
       // The design is ready for the human only once nothing but their approval is missing.

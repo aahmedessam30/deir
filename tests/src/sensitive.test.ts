@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { checkCommand, checkDod, createFeature, eventStore, handoff, itemChange, loadContext, loadFeature, runGate, sensitiveChange, setItemBase, updateFeature } from '@deir/core';
+import { checkCommand, checkDod, createFeature, eventStore, fullReviewProblem, handoff, itemChange, loadContext, loadFeature, runGate, sensitiveChange, setItemBase, updateFeature } from '@deir/core';
 import { deir, git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 describe('a change to money, sign-in or permissions', () => {
@@ -23,7 +23,7 @@ describe('a change to money, sign-in or permissions', () => {
   /** The gate's lines about the full review. */
   const gate = () => checkDod(project(), slug).lines.filter((l) => /security review|request mentions/i.test(l.text));
   /** The review a reviewer writes now: what was read, the files, and the version of the code the gate names. */
-  const review = (files: string[], said = `read ${files.join(', ')}, the routes and callers`) =>
+  const review = (files: string[], said = `read ${files.join(', ')}`) =>
     `# Security\nFull review: ${said} (code ${/\bcode ([0-9a-f]{12})\b/.exec(gate()[0]?.text ?? '')?.[1] ?? 'unknown'})\nNo findings.\nVerdict: PASS\n`;
   const commit = (message: string) => {
     git(sb, root, ['add', '-A']);
@@ -235,15 +235,30 @@ describe('a change to money, sign-in or permissions', () => {
   it('a review that says nothing, or leaves out a file Deir found, is not a full one', () => {
     const files = ['app/Billing/Refund.php', 'app/Auth/Login.php'];
     writeFiles(root, Object.fromEntries(files.map((f) => [f, '<?php\n'])));
-    for (const said of ['none', 'No', 'N/A', '-', 'not needed', 'Not needed.', 'later', '', 'مفيش', 'لاحقا', 'لاحقًا', '**none**']) {
-      security(`${review(files, said)}\nFiles: ${files.join(', ')}\n`);
-      assert.equal(gate()[0]?.ok, false, `"${said}"`);
+    const both = files.join(', ');
+    const change = sensitiveChange(project(), loadFeature(root, slug));
+    const problem = (said: string) => fullReviewProblem(`# Security\nFull review: ${said} (code ${change.version})\nFiles: ${both}\nVerdict: PASS\n`, change);
+    for (const said of ['none', 'No', 'N/A', '-', 'not needed', 'Not needed.', 'later', '', 'مفيش', 'لاحقا', 'لاحقًا', '**none**', 'ok', 'waived', 'see above', both, 'read',
+      `did not review ${both}`, `will review ${both} later`, `read ${both} later`, `read nothing of ${both}`, `not read ${both}`, `read N/A, ${both}`, `لم تتم مراجعة ${both}`, `هراجع ${both} بعدين`]) {
+      assert.ok(problem(said), `"${said}"`);
     }
+    security(review(files, `did not review ${both}`));
+    assert.equal(gate()[0]?.ok, false, 'the gate asks the same');
     security(review(['app/Billing/Refund.php']));
     assert.equal(gate()[0]?.ok, false, 'one file is not named');
     assert.match(gate()[0]?.text ?? '', /does not name app\/Auth\/Login\.php/);
-    security(review(files));
-    assert.equal(gate()[0]?.ok, true);
+    // One form, with the files in any order, in code marks or not, and others that were read too. Findings go below it.
+    for (const said of [`read ${both}`, 'read `app/Auth/Login.php` and `app/Billing/Refund.php`', `read ${both}, routes/web.php`]) {
+      assert.equal(problem(said), null, `"${said}"`);
+    }
+    security('');
+    const line = /"(Full review: [^"]+)"/.exec(gate()[0]?.text ?? '')?.[1] ?? '';
+    security(`${line}\n`);
+    assert.equal(gate()[0]?.ok, true, `the line as it is printed: ${line}`);
+    // A name that holds a mark or a space, and one that is the start of another.
+    const odd = ['app/Auth/*.php', 'app/Auth/My Login.php', 'app/Auth/a.ts', 'app/Auth/a.tsx'].map((file) => ({ area: 'sign-in', file }));
+    assert.equal(fullReviewProblem(`Full review: read ${odd.map((f) => f.file).join(', ')} (code abc)`, { found: odd, version: 'abc' }), null);
+    assert.match(fullReviewProblem('Full review: read app/Auth/a.tsx (code abc)', { found: odd.slice(2), version: 'abc' }) ?? '', /does not name app\/Auth\/a\.ts$/);
   });
 
   it('a full review is of the code as it is: a later change asks for it again, a commit or a document does not', () => {
@@ -264,17 +279,53 @@ describe('a change to money, sign-in or permissions', () => {
     assert.match(printed, /code [0-9a-f]{12}/);
   });
 
+  it('code in a folder called tests is code; test files are not', () => {
+    const quiet = ['tests/Feature/LoginTest.php', 'test/login.js', 'apps/shop/tests/login.ts', 'packages/auth/test/login.ts', 'src/auth/__tests__/login.ts', 'src/auth/login.test.ts', 'src/auth/login.spec.ts',
+      'auth/login_test.go', 'src/test/java/shop/LoginTest.java', 'spec/models/login_spec.rb', 'e2e/login.ts', 'shop/tests/test_login.py'];
+    const code = ['src/modules/tests/tests.controller.ts', 'app/Http/Controllers/Test/ResultController.php', 'src/spec/spec.controller.ts', 'app/specs/specs.service.ts', 'src/test/test.controller.ts'];
+    writeFiles(root, Object.fromEntries([...quiet, ...code].map((f) => [f, '@UseGuards(SessionGuard)\n'])));
+    assert.deepEqual([...new Set(areas().map((a) => a.replace(/^.*: /, '')))].sort(), code.sort());
+  });
+
+  it('another repository that moves after the review asks for the review again', () => {
+    const start = git(sb, root, ['rev-parse', 'main']).stdout;
+    const kit = path.join(root, 'vendor-kit');
+    const move = () => git(sb, kit, ['commit', '-q', '--no-verify', '--allow-empty', '-m', 'next']);
+    git(sb, root, ['checkout', '-q', 'main']);
+    fs.mkdirSync(kit);
+    git(sb, kit, ['init', '-q']);
+    move();
+    commit('another repository');
+    item('Kit');
+    try {
+      move();
+      security(review(['vendor-kit']));
+      assert.equal(gate()[0]?.ok, true);
+      commit('moved');
+      assert.equal(gate()[0]?.ok, true, 'committed as it was');
+      move();
+      assert.equal(gate()[0]?.ok, false, 'moved again');
+    } finally {
+      fs.rmSync(kit, { recursive: true, force: true });
+      git(sb, root, ['checkout', '-q', '-f', 'main']);
+      git(sb, root, ['reset', '-q', '--hard', start]);
+    }
+  });
+
   it('a translation is a file that holds only texts, whatever its folder is called', () => {
     writeFiles(root, {
       'src/modules/messages/messages.controller.ts': "@Controller('messages')\n@UseGuards(SessionGuard)\nexport class MessagesController {}\n",
       'lang/en/helpers.php': "<?php\nreturn ['a' => login('x')];\n",
+      'lang/en/shell.php': "<?php\nreturn ['a' => `php login($x)`];\n",
+      'lang/en/lines.php': '<?php\nreturn ["a" => "one\n{$user->logout()}\n"];\n',
+      'lang/en/fees.php': '<?php\nreturn ["fee" => "Costs $5,\nor \\$x"];\n',
       'lang/en/passwords.php': "<?php\n\n// Texts of the form\nreturn [\n    'reset' => 'Your password was reset.',\n    'more' => ['token' => \"It's not valid\"],\n];\n",
       'src/locales/en/login.ts': "/* texts */\nexport default {\n  title: 'Sign in',\n  'password-hint': \"Your password\",\n} as const;\n",
       'src/i18n/billing.json': '{"price":"Price","more":{"refund":"Refund"}}\n',
       'src/i18n/access.json': '{"is_admin":true}\n',
     });
     const seen = () => [...new Set(areas().map((a) => a.replace(/^.*: /, '')))].sort();
-    assert.deepEqual(seen(), ['lang/en/helpers.php', 'src/i18n/access.json', 'src/modules/messages/messages.controller.ts']);
+    assert.deepEqual(seen(), ['lang/en/helpers.php', 'lang/en/lines.php', 'lang/en/shell.php', 'src/i18n/access.json', 'src/modules/messages/messages.controller.ts']);
     // Another repository under such a name, asked from main: its content cannot be read.
     commit('texts');
     git(sb, root, ['update-index', '--add', '--cacheinfo', `160000,${git(sb, root, ['rev-parse', 'HEAD']).stdout},lang/en/more.php`]);

@@ -91,6 +91,14 @@ describe('one update', () => {
       assert.deepEqual(extras(), ['leftover'], 'the pack is not chosen here');
       fs.writeFileSync(override, `capabilities:\n  qa-e2e:\n    pin: { skill: kit, source: ${SOURCE}, ref: ${OLD} }\n`);
       assert.deepEqual(extras(), []);
+      // The same for a pack the catalog names as well.
+      const pack = { skill: 'ui-ux-pro-max', source: 'https://github.com/nextlevelbuilder/ui-ux-pro-max-skill' };
+      const id = `${pack.source}#${pack.skill}`;
+      fs.writeFileSync(file, JSON.stringify({ ...lock, installed: { [id]: { ...old, ...pack, id } } }));
+      fs.rmSync(override, { force: true });
+      assert.deepEqual(extras(), ['leftover'], 'from the catalog only');
+      fs.writeFileSync(override, `capabilities:\n  qa-e2e:\n    pin: { skill: ${pack.skill}, source: ${pack.source}, ref: ${OLD} }\n`);
+      assert.deepEqual(extras(), [], 'chosen by hand');
     } finally {
       fs.writeFileSync(file, text);
       if (had === null) fs.rmSync(override, { force: true });

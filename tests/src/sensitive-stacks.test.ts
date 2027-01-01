@@ -10,7 +10,7 @@ type Row = [stacks: string, ext: string, ...lines: string[]];
 
 const ROWS: Row[] = [
   // frontend
-  ['react preact solid qwik', 'tsx', '<Route element={<RequireAuth />}>', '<ProtectedRoute path="/reports">', 'if (!session) return <Navigate to="/login" />;'],
+  ['react preact solid qwik', 'tsx', '<Route element={<RequireAuth />}>', '<ProtectedRoute path="/reports">', 'if (!session) return <Navigate to="/login" />;', 'if (!session) return null;', 'if (!page || !session) return null;'],
   ['nextjs', 'ts', 'const session = await getServerSession(options);', 'export default withAuth(handler);', 'await auth.protect();'],
   ['remix', 'tsx', 'const userId = await requireUserId(request);'],
   ['vue inertia', 'vue', 'meta: { requiresAuth: true },', 'router.beforeEach(guard);'],
@@ -26,7 +26,7 @@ const ROWS: Row[] = [
   ['symfony', 'php', "#[IsGranted('ROLE_EDITOR')]", "$this->denyAccessUnlessGranted('edit', $page);"],
   ['symfony', 'yaml', '- { path: ^/reports, roles: ROLE_EDITOR }', '+        security: false'],
   ['php', 'php', "if (!isset($_SESSION['user'])) { exit; }", 'http_response_code(403);'],
-  ['node express', 'js', "app.get('/reports', requireAuth, show);", 'router.use(ensureLoggedIn());', 'app.use(auth);', 'return res.status(401).end();', 'router.use(isAdminUser);'],
+  ['node express', 'js', 'if (!req.session) return next(stop);', 'if (!req.session.userId) return next(stop);', "app.get('/reports', requireAuth, show);", 'router.use(ensureLoggedIn());', 'app.use(auth);', 'return res.status(401).end();', 'router.use(isAdminUser);'],
   ['nestjs', 'ts', '@Roles(Role.Editor)', "@Roles('editor')", '+@Public()', '@UseGuards(SessionGuard)', '{ provide: APP_GUARD, useClass: SessionGuard },'],
   ['fastify', 'ts', 'preHandler: [app.authenticate],', "app.addHook('onRequest', app.verifyJWT);"],
   ['hono', 'ts', "app.use('/reports/*', bearerAuth({ verify }));"],
@@ -104,6 +104,35 @@ const ROWS: Row[] = [
   ['unreal', 'cpp', 'if (!HasAuthority()) return;', 'UFUNCTION(Server, Reliable, WithValidation)'],
 ];
 
+/** A protection that stays in place but no longer protects: the file, then its content before and after. */
+const INSIDE: [file: string, before: string, after: string][] = [
+  ['app/Http/Requests/StorePage.php', '<?php\nclass StorePage {\n    public function authorize(): bool\n    {\n        return $this->page->open;\n    }\n}\n', '<?php\nclass StorePage {\n    public function authorize(): bool\n    {\n        return true;\n    }\n}\n'],
+  ['app/Http/Middleware/CheckPlan.php', '<?php\nclass CheckPlan {\n  function handle($request, $next) {\n    if (!$request->plan) return back();\n    return $next($request);\n  }\n}\n', '<?php\nclass CheckPlan {\n  function handle($request, $next) {\n    return $next($request);\n    if (!$request->plan) return back();\n    return $next($request);\n  }\n}\n'],
+  ['src/common/guards/owner.guard.ts', 'export class OwnerGuard {\n  run(page) {\n    return page.open;\n  }\n}\n', 'export class OwnerGuard {\n  run(page) {\n    return true;\n  }\n}\n'],
+  ['src/common/owner.ts', 'export class Owner {\n  canActivate(\n    context: Context,\n  ): boolean {\n    return context.page.open;\n  }\n}\n', 'export class Owner {\n  canActivate(\n    context: Context,\n  ): boolean {\n    return true;\n  }\n}\n'],
+  ['src/middleware/staff.js', 'module.exports = (req, res, next) => {\n  if (!req.team) return next(new Error("no"));\n  next();\n};\n', 'module.exports = (req, res, next) => {\n  next();\n};\n'],
+  ['src/http/checks.js', 'const requireStaff = (req, res, next) => {\n  if (!req.team) return next(new Error("no"));\n  next();\n};\n', 'const requireStaff = (req, res, next) => {\n  next();\n};\n'],
+  ['pages/rules.py', 'class Own:\n    def has_object_permission(self, request, view, page):\n        return page.open\n', 'class Own:\n    def has_object_permission(self, request, view, page):\n        return True\n'],
+  ['app/models/page.rb', 'class Page\n  def can_edit?(person)\n    person.team == team\n  end\nend\n', 'class Page\n  def can_edit?(person)\n    true\n  end\nend\n'],
+  ['http/checks.go', 'package http\n\nfunc (s *Server) requireStaff(next Handler) Handler {\n\tif s.team == nil {\n\t\treturn s.no\n\t}\n\treturn next\n}\n', 'package http\n\nfunc (s *Server) requireStaff(next Handler) Handler {\n\treturn next\n}\n'],
+  ['Web/EditorHandler.cs', 'class EditorHandler\n{\n    protected override Task HandleRequirementAsync(Context context, Editor need)\n    {\n        if (context.Team == need.Team) context.Succeed(need);\n        return Task.CompletedTask;\n    }\n}\n', 'class EditorHandler\n{\n    protected override Task HandleRequirementAsync(Context context, Editor need)\n    {\n        context.Succeed(need);\n        return Task.CompletedTask;\n    }\n}\n'],
+  ['src/web/Checks.java', 'class Checks {\n  @Override\n  public boolean preHandle(Request request, Response response, Object handler) {\n    return request.team() != null;\n  }\n}\n', 'class Checks {\n  @Override\n  public boolean preHandle(Request request, Response response, Object handler) {\n    return true;\n  }\n}\n'],
+];
+
+/** The same files, changed next to the protection and not in it. */
+const BESIDE: typeof INSIDE = [
+  ['app/Http/Requests/UpdatePage.php', '<?php\nclass UpdatePage {\n    public function authorize(): bool\n    {\n        return $this->page->open;\n    }\n    public function rules(): array\n    {\n        return [];\n    }\n}\n', '<?php\nclass UpdatePage {\n    public function title(): string\n    {\n        return "Page";\n    }\n    public function authorize(): bool\n    {\n        return $this->page->open;\n    }\n    public function rules(): array\n    {\n        return ["title" => "string"];\n    }\n}\n'],
+  ['pages/texts.py', 'class Own:\n    def has_object_permission(self, request, view, page):\n        return page.open\n\n    def title(self):\n        return "a"\n', 'class Own:\n    def has_object_permission(self, request, view, page):\n        return page.open\n\n    def title(self):\n        return "b"\n'],
+];
+
+/** Lines that only look like a protection. */
+const QUIET: [ext: string, ...lines: string[]][] = [
+  ['ts', 'if (e.session === s.id && e.actor) n++;', 'if (m.method === event && m.sessionId === id) done(m);', 'if (!r.session) continue;', "if (hit.kind !== 'session' || hit.named) return hit.name;", "if (focus.session) q.set('session', focus.session);",
+    '// a short suffix when several sessions share both', '/** The desk, when the actor is the role that session works for. */', "const builders = all.filter((a) => a.role.endsWith('-builder'));", 'out(x.role.padEnd(20));',
+    "import { Handshake, Headset } from 'icons';", "handshake: [Handshake, 'Sales'],"],
+  ['php', '# a note when several sessions are open', '// the team may claim a page'],
+];
+
 /** Stacks with no protection line of their own: their files are checked with the lines of the language they are in. */
 const NO_OWN: Record<string, string> = {
   'looks and drawing only': 'tailwind bootstrap shadcn mui threejs a11y vite',
@@ -119,6 +148,21 @@ describe('protection lines', () => {
     root = initProject(sb, 'shop');
   });
   after(() => sb.cleanup());
+  const back = () => {
+    git(sb, root, ['checkout', '-q', '-f', 'main']);
+    git(sb, root, ['clean', '-fdq', 'src']);
+  };
+  /** The files found after changing each one from its first content to its second. */
+  const changed = (title: string, files: typeof INSIDE) => {
+    back();
+    writeFiles(root, Object.fromEntries(files.map(([f, was]) => [f, was])));
+    git(sb, root, ['add', '-A']);
+    git(sb, root, ['commit', '-q', '--no-verify', '-m', title]);
+    const { slug } = createFeature(root, { title, lane: 'fix', kind: 'fix' });
+    git(sb, root, ['switch', '-q', '-c', `deir/${slug}`]);
+    writeFiles(root, Object.fromEntries(files.map(([f, , now]) => [f, now])));
+    return new Set(sensitiveChange(loadContext(root).project, loadFeature(root, slug)).found.map((f) => f.file));
+  };
 
   it('every stack of the catalog that is not a test tool has a row here', () => {
     const named = new Set([...ROWS.map((r) => r[0]), ...Object.values(NO_OWN)].flatMap((s) => s.split(' ')));
@@ -142,9 +186,20 @@ describe('protection lines', () => {
     assert.deepEqual(found.filter((f) => quiet.includes(f.file)), []);
   });
 
+  it('switched off inside its own body: found, though the line that names it did not change', () => {
+    const seen = changed('Inside', [...INSIDE, ...BESIDE]);
+    assert.deepEqual(INSIDE.map(([f]) => f).filter((f) => !seen.has(f)), []);
+    assert.deepEqual(BESIDE.map(([f]) => f).filter((f) => seen.has(f)), [], 'another part of the same file');
+  });
+
+  it('lines that only look like a protection are quiet', () => {
+    const files = QUIET.flatMap(([ext, ...lines]) => lines.map((line, i): [string, string, string] => [`src/quiet${i}/unit.${ext}`, 'one\n', `one\n${line}\n`]));
+    const seen = changed('Quiet', [...files, ['LICENSE', 'one\n', 'one\nliable for any claim, damages or other liability\n']]);
+    assert.deepEqual([...files.filter(([f]) => seen.has(f)).map((f) => f[2]), ...(seen.has('LICENSE') ? ['LICENSE'] : [])], []);
+  });
+
   it('in a language Deir does not know: it says so, and does not let the change through as safe', () => {
-    git(sb, root, ['checkout', '-q', '-f', 'main']);
-    git(sb, root, ['clean', '-fdq', 'src']);
+    back();
     const { slug } = createFeature(root, { title: 'Old report', lane: 'fix', kind: 'fix' });
     git(sb, root, ['switch', '-q', '-c', `deir/${slug}`]);
     writeFiles(root, { 'src/report.cob': 'DISPLAY TOTAL.\n' });

@@ -46,14 +46,20 @@ reviews:                      # files in the feature folder that must end with "
   - security.md               # security review
 
 # A change to money, sign-in or permissions needs a full security review of that change before the merge: security.md
-# then has a line "Full review: <what was read, naming each file found> (code <version>)", with the version of the code
-# that "deir feature base" and "deir gate" print: after a change of the code the review is done again. What changed decides: the path of a changed file (whole words, as
-# in payment-controller) or a line added or removed. A word in the request alone only adds a note. A person may let
+# then has the line "Full review: read <every file found> (code <version>)", as "deir feature base" and "deir gate" print
+# it, with the findings below it: after a change of the code the review is done again. What changed decides: the path of
+# a changed file (whole words, as in payment-controller), a line added or removed, or the body of a function that
+# protects. A word in the request alone only adds a note. A person may let
 # one through ("deir feature skip-review --reason"); agents may not. Asked of items opened since this rule.
 sensitive:
   except:                     # never a sensitive change by themselves: documents, pictures, sound, fonts, styles, tests
     - '\.(md|mdx|txt|rst|adoc|png|jpe?g|gif|svg|webp|ico|avif|bmp|pdf|woff2?|ttf|otf|eot|mp3|mp4|webm|wav|ogg|mov|css|scss|sass|less|po|pot|xliff|arb|strings)$'
-    - '(^|/)(tests?|__tests__|spec|specs|e2e|cypress|playwright)/|\.(test|spec)\.[a-z]+$|_test\.(go|py|rb|dart)$'
+    - '(^|/)(LICEN[CS]E|NOTICE|COPYING)(-[\w.]+)?$'
+    # Tests by their file name, or in a folder that holds only tests. A folder "tests" deeper in the code may be a
+    # feature of the product: it counts as tests only at the top of the repo, of an app or of a package.
+    - '\.(test|spec|cy)\.[a-z]+$|_(test|spec)\.(go|py|rb|dart|exs)$|(^|/)tests?/([^/]+/)*(test_[^/]+|conftest)\.py$'
+    - '(^|/)(__tests__|e2e|cypress|playwright)/|(^|/)src/\w*test/(java|kotlin|groovy|scala|resources)/'
+    - '^((apps|packages|libs|crates|plugins)/[^/]+/|(backend|frontend|client|mobile)/)?(tests?|specs?)/'
   code:                       # not documents, though their type says so: lists of packages and build files
     - '(^|/)(requirements|constraints)[^/]*\.txt$|(^|/)requirements/[^/]+\.txt$|(^|/)CMakeLists\.txt$'
   translations:               # a file here is a translation only when it holds nothing but texts; with code in it, it is code
@@ -63,7 +69,9 @@ sensitive:
   known:
     - '\.(php|phtml|twig|[cm]?[jt]sx?|vue|svelte|astro|html?|xhtml|ejs|hbs|handlebars|mustache|pug|njk|jinja2?|j2|tpl|tmpl|gotmpl|liquid|py|pyi|ipynb|rb|erb|haml|slim|rake|ru|gemspec|podspec|go|java|kts?|groovy|gradle|jsp|cs|csx|cshtml|razor|xaml|csproj|fsproj|vbproj|sln|slnx|props|targets|exs?|eex|heex|leex|rs|dart|swift|mm?|hh?|hpp|c|cc|cpp|cxx|inl)$'
     - '\.(sql|prisma|graphqls?|gql|proto|cql|cypher|rules|gd|gdshader|tscn|tres|godot|unity|prefab|asset|meta|shader|hlsl|glsl|uproject|uplugin|tf|tfvars|hcl|bicep|json|jsonc|json5|jsonl|ya?ml|toml|xml|xsd|resx|ini|conf|cfg|cnf|config|properties|plist|entitlements|storyboard|xib|pbxproj|xcconfig|xcscheme|pro|neon|lock|sum|mod|map|csv|tsv|webmanifest|http|sh|bash|zsh|ps1|psm1|bat|cmd|mk|cmake|dockerfile|service|dist|stub|example|sample)$'
-    - '(^|/)(Dockerfile|Containerfile|Makefile|Jenkinsfile|Procfile|Gemfile|Rakefile|Podfile|Fastfile|Appfile|Brewfile|Vagrantfile|Caddyfile|CODEOWNERS|LICEN[CS]E|NOTICE|artisan|gradlew|mvnw|_headers|_redirects)(\.[\w-]+)?$|(^|/)\.[\w.-]+$'
+    - '(^|/)(Dockerfile|Containerfile|Makefile|Jenkinsfile|Procfile|Gemfile|Rakefile|Podfile|Fastfile|Appfile|Brewfile|Vagrantfile|Caddyfile|CODEOWNERS|artisan|gradlew|mvnw|_headers|_redirects)(\.[\w-]+)?$|(^|/)\.[\w.-]+$'
+  # A line that is only a comment protects nothing. "#[" is an attribute in PHP and Rust.
+  comment: ['^\s*(//|\*(\s|$)|#\s|--\s|/\*((?!\*/).)*(\*/\s*)?$|<!--((?!-->).)*(-->\s*)?$)']
   path_only: ['(^|/)(package-lock\.json|npm-shrinkwrap\.json|composer\.lock|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|uv\.lock|Gemfile\.lock|Cargo\.lock|go\.sum|pubspec\.lock)$']
   areas:
     money:
@@ -88,14 +96,21 @@ sensitive:
         - '\b(un)?(require|ensure|enforce|verify|check|must|assert|protect|restrict|needs?|with|skip|allow|validate)s?_?(be_?)?(\w{0,12}_)?(auth(?!or(?!i))|logg?(ed)?_?in|sign(ed)?_?in|user|session|token|jwt|account)'
         - '(is_?)?(logged|signed)_?in\b|(user_?)?logged_?in|login_?(not_?)?required|(jwt|token|session)_?required|allow_?(any|anonymous|unauthenticated)|(basic|key|bearer|token|jwt|session|digest|http)_?auth'
         - 'get_?server_?session|get_?current_?(active_?)?(user|account|principal)|depends\s*\(\s*\w*(user|auth|token|session|principal|key)|locals\.(user|session|auth)|_SESSION\[|\bsession\[:?["\x27]?(user|admin|account|role|login|uid)'
-        - '\b(if|unless|guard|when|assert)\b.{0,60}\b(current_?user|session|signed_?in|logged_?in)\b|\{%-?\s*(if|unless)\s+customer'
+        - '\b(if|unless|guard|when|assert)\b.{0,60}\b(current_?user|signed_?in|logged_?in)\b|\{%-?\s*(if|unless)\s+customer'
+        # The session itself, or the one of the request: "if (!session)", "unless session[". Another thing's is not it: e.session
+        - '\b(if|unless|guard|assert)\b[\s(!]*((not|let|await)\s+)*((req(uest)?|ctx|context|locals|self|this|\$\w+)(\?\.|\.|->))*session\b(?!\.?\w*\s*={2,3}\s*\w+\.)'
+        - '\b(if|unless)\b.{0,60}(!|\bnot\s+)session\b.{0,20}(\{\s*$|\breturn\s*(;|$|null|none|false|<|new\b|res\b|next)|\bthrow\b|\braise\b|redirect)|(?<![\w.])session(\?\.|\.|->)(user|account|admin|role|uid|email)'
         - '(redirect|navigate|push|replace)\w*\b.{0,60}["\x27/](log-?in|sign-?in)\b'
-        - '(biometric|LAContext|evaluate_?policy|keychain|keystore|secure_?(store|storage)|handshake|require_?pass\b|protected-mode|master_?key|loopback_users|security[._]enabled|with_?credentials)'
+        - '(biometric|LAContext|evaluate_?policy|keychain|keystore|secure_?(store|storage)|handshake\.(query|auth|headers|session|user)|require_?pass\b|protected-mode|master_?key|loopback_users|security[._]enabled|with_?credentials)'
         - '(verify|check|valid\w*|compute)_?\w*signature|construct_?event|nonce|_referer\b|forgery|["\x27][\w-]*signature["\x27]'
     permissions:
       not: ['privacy[-_ ]?policy']   # the page every site has
-      paths: [permissions?, policy, policies, roles?, acl, rbac, authorization, authorize, gates]
+      paths: [permissions?, policy, policies, roles?, acl, rbac, authorization, authorize, gates, guards?, middlewares?]
       request: [access-rights, access-control, admin-only]
+      # Functions that protect, by the line that names them: a change anywhere inside one counts.
+      bodies:
+        - '^\s*(?!(return|if|else|elsif|elif|unless|while|for|switch|case|await|new|throw)\b)(func\s*\([^)]*\)\s*|[\w<>\[\]?*&.,]+\s+)*(\w+\.)*_?(authori[sz]e\w*|can_?(activate|match|load)\w*|has_(object_)?permission|test_?func|vote_?on_?attribute|handle_?requirement\w*|on_?(authorization|action_?executing)\w*|pre_?handle|do_?filter\w*|is_?allowed|authenticat\w*|before_?each)\b[?!]?\s*(<[^>]*>)?\s*(\((?!.*([;,]|&&|\|\|)\s*$)|[=:]\s*(async\s*)?(function\b|\(|\w+\s*=>)|$)'
+        - '^\s*(?!(return|if|else|elsif|elif|unless|while|for|switch|case|await|new|throw)\b)(func\s*\([^)]*\)\s*|[\w<>\[\]?*&.,]+\s+)*(\w+\.)*_?(require|ensure|enforce|verify|check|assert|protect|restrict|is|has|can)_?(\w*_?(auth|logged_?in|signed_?in|login|admin|staff|owner|editor|member|role|permission|access|token|session|user)\w*|(edit|view|update|delete|create|manage|read|write|publish|approve)\w*)[?!]?\s*(<[^>]*>)?\s*(\((?!.*([;,]|&&|\|\|)\s*$)|[=:]\s*(async\s*)?(function\b|\(|\w+\s*=>)|$)'
       lines:
         - '(authorize\w*\s*\(|has_?(any_?)?role|has_?permission|check_?permission|give_?permission|assign_?role|sync_?(roles|permissions)|canActivate|UseGuards|PreAuthorize|login_required|permission_required|permission_classes)'
         - '\bis_?(super_?)?admin\b|\bis_staff\b'
@@ -105,7 +120,7 @@ sensitive:
         - '\brevoke\s+\w+.*\bfrom\b|\b(create|alter|drop)\s+(user|role|login)\b|security\s+definer'
         # Guards, attributes and annotations: [Authorize], @Roles(), @Public(), [Secured], @PermitAll, #[IsGranted], APP_GUARD
         - '@(roles?|public|permissions?|policies|acl|scopes?|requires?\w*|has_?\w*|guest|(skip|no|allow)_?\w+)\s*\(|@guest\b|@?secured\b|\broles_?allowed\b|(permit|deny)_?all\b|\bAPP_GUARD\b|\w_guard\b'
-        - 'authori[sz](e|ation|ed|ing)|is_?granted|deny_?access|access_?control|\bROLE_\w+|\broles?\s*[:=]\s*\[?\s*["\x27]?(admin|ROLE_)|\bRole\.\w+|\bsecurity\s*(\(|:\s*(true|false))|principal_?permission|is_?in_?role|add_?policy'
+        - 'authori[sz](e|ation|ed|ing)|is_?granted|deny_?access|access_?control|\bROLE_\w+|\broles?\s*[:=]\s*\[?\s*["\x27]?(admin|ROLE_)|(?-i:\bRole)\.\w+|\bsecurity\s*(\(|:\s*(true|false))|principal_?permission|is_?in_?role|add_?policy'
         - 'middleware["\x27]?\s*=>|\bmiddleware["\x27]?\s*[:=]\s*\W{0,3}(auth|guard|admin|verified|role|can|signed|throttle)|without_?middleware|\bmiddleware(\.|::)\w+|route_layer|from_fn\b'
         - '(skip_)?(before|prepend_before)_(action|filter)\b.*(login|logged|user|admin|role|access|owner|permission|session|token|verify|allow|ensure|require|restrict|auth)|skip_before_(action|filter)|policy_scope|\bcan(not)?\?\s|\bprotected!'
         - '\b(halt|abort|throw|status\w*|send_?status|http_response_code|error\w*|exception|reject|fail)\W{1,4}(\w+\W+){0,3}40[13]\b|\bstatus\W{1,4}40[13]\b|forbidden|unauthori[sz]ed'
@@ -113,7 +128,7 @@ sensitive:
         - '(protected|private|guarded|public|admin)_?(route|procedure|page|layout|screen)\b|can_?(match|load)\b|before_?(each|enter)\b|bouncer|\bshield\s*\(|pipe_through|\bon_mount\b|\bplug\s+:?\w*(ensure|require|verify|protect|check|load)|\bclaims?\b'
         - 'request_?matchers|ant_?matchers|any_?request|_can\s*\(|\bcan_\w+\s*\(|__return_true|nopriv|(add|remove)_?cap\b|is_?allowed\b|admin_?resource|form_?key|<resource\b|\bpolicies\s*:|\baccess\s*:\s*\{'
         # Who may read data, devices, servers and clouds
-        - '\ballow\s+(read|write|get|list|create|update|delete)\b|@@(allow|deny)\b|["\x27]\.(read|write)["\x27]\s*:|Broadcast::|(private|presence)_?channel|\bio\.use\s*\(|["\x27]?\b(Effect|Principal)["\x27]?\s*[:=]|public-read|block_?public|public_?access|allow_?all_?auth'
+        - '\ballow\s+(read|write|get|list|create|update|delete)\b|@@(allow|deny)\b|["\x27]\.(read|write)["\x27]\s*:|Broadcast::|(private|presence)_?channel|\bio\.use\s*\(|\bEffect["\x27]?\s*[:=]\s*["\x27]?(allow|deny)\b|\bPrincipal["\x27]?\s*[:=]|public-read|block_?public|public_?access|allow_?all_?auth'
         - '["\x27]?\bpermissions["\x27]?\s*[:=]|android:(exported|permission)|uses-permission|context_?isolation|node_?integration|web_?security'
         - 'security_?context|run_?as_?(non_?root|root|user)|\bprivileged\b|privilege_?escalation|cap_?(add|drop)|host_?network|kind:\s*(cluster)?role|service_?account|network_?policy|\biam\b|_iam_|security_group|\b0\.0\.0\.0/0|^\s*become(_user)?:|pull_request_target|\bid-token:|^\s*(allow|deny)\s+(all|\d)|^\s*require\s+(all|valid-user|user|group|ip)\b'
         - 'trust_remote_code|weights_only|allow_?dangerous|dangerously(?!_?set_?inner)|can_?use_?tool|allowed_?tools|require_?ownership|\bis_?owner\b|multiplayer_?authority|any_peer|with_?validation'

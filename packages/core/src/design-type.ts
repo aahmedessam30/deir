@@ -350,7 +350,7 @@ export function designTypeCheck(project: Project, slug: string): { missing: stri
   }
 
   const existing = kind !== 'new product';
-  const { rules, waiting } = typeRulesFor(root, feature, design);
+  const { rules, waiting } = typeRulesFor(root, slug, design);
   for (const [name, m] of drawn) {
     const current = existing ? loosest(all.filter(([n, c]) => isCurrent(n) && c.view === m.view).map(([, c]) => c.facts)) : null;
     if (existing && !current) notes.push(`${name}: it is not held against the limits, as the current page was not measured on a ${m.view} screen`);
@@ -374,7 +374,7 @@ export function typeWaits(project: Project, slug: string): string | null {
   // The human chose to see it as it is.
   if (shownAnyway(project.root, loadFeature(project.root, slug))) return null;
   const { missing, waiting = [] } = designTypeCheck(project, slug);
-  const ask = waiting.length ? ` The type rules in ${waiting.join(', ')} were written during this item, so they count once the owner approves them: deir approval request --kind other --ref ${waiting[0]} --feature ${slug} --title "<why>".` : '';
+  const ask = waiting.length ? ` The type rules in ${waiting.join(', ')} count once the owner approved them: deir approval request --kind other --ref ${waiting[0]} --feature ${slug} --title "<why>".` : '';
   return missing.length ? `the design of ${slug} does not go to the critic before what Deir measures is right: ${missing.join('; ')}. The UI designer corrects the page and takes new pictures (deir shot). Only the owner may allow an exception for this project, in their own terminal: deir design allow <${TYPE_LIMITS.join('|')}> --reason "<why>".${ask}` : null;
 }
 

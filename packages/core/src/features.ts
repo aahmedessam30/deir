@@ -11,7 +11,6 @@ import { asArray, asNumber, asRecord, asString, asStringList, isRecord, optStrin
 import { eventStore } from './events.js';
 import { ignorePictures } from './pictures.js';
 import { setActiveFeature } from './project.js';
-import { typeRulesNow } from './type-rules.js';
 import type { AcVerdict, AgentProgress, FeatureOrigin, FeatureStatus, GateState, ItemBase, Layer, RunState, WorkKind } from './types.js';
 import { FEATURE_ORIGINS, LAYERS, WORK_KINDS } from './types.js';
 
@@ -80,7 +79,6 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
       ...(look.state ? { look: { state: asString(look.state), agent: asString(look.agent), ...(asStringList(look.first).length ? { first: asStringList(look.first) } : {}) } } : {}),
       ...(seen.state ? { seen: { state: asString(seen.state), text: asString(seen.text), looks: asNumber(seen.looks), ...(seen.moved === true ? { moved: true as const } : {}) } } : {}),
       ...(opened.length ? { opened: Object.fromEntries(opened) } : {}),
-      ...(isRecord(r.design.rules) ? { rules: { ...(optString(r.design.rules.commit) ? { commit: asString(r.design.rules.commit) } : {}), files: asRecord(r.design.rules.files) as Record<string, string> } } : {}),
       ...(isRecord(r.design.type) ? { type: r.design.type as NonNullable<FeatureStatus['design']>['type'] } : {}),
     };
   }
@@ -280,7 +278,6 @@ export function createFeature(root: string, opts: NewFeature): FeatureStatus {
     agents: {},
     full_review: true,
     rules: ITEM_RULES,
-    design: { rules: typeRulesNow(root) },
     ...(found ? { found } : {}),
     ...(opts.origin ? { origin: opts.origin } : {}),
     ...(opts.kind_set_by ? { kind_set_by: opts.kind_set_by } : {}),

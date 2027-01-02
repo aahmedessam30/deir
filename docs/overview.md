@@ -262,8 +262,8 @@ What comes before the limits:
 
 - **Your written type rules.** When `.deir/design-notes.md`, the item's `brand.md`, a `DESIGN.md` or `design-system.md`, or the
   file `design.md` names (`Type rules: <file>`) gives sizes for headings or text, Deir only notes the differences in size.
-  The sizes must have been there when the item started. Ones written or changed since then, and an item's `brand.md`, count once you
-  approve that file; the question shows you its lines with sizes. Agents cannot approve it, and a later change of a size asks again.
+  That counts once you approved the file, one time for the project; the question shows you its lines with sizes. Deir cannot tell who
+  wrote a file, so none counts by itself. Agents cannot approve it, and a later change of a size asks again.
 - **A product that exists.** Its page or change is held against its current pages (`current-*`): nothing that is no worse
   than today is refused. When Deir could not measure them, it refuses nothing and says so.
 - **Your exception for one project:** `deir design allow heading --reason "<why>"`, at your own terminal (`--undo` takes it

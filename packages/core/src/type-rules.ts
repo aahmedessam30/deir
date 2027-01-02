@@ -1,10 +1,9 @@
-// The type rules a project or its owner really has: written before the item started, or approved by the owner. What an
-// agent writes during the item does not lift the limits it is held to (design-type.ts).
+// The type rules that win over Deir's size limits (design-type.ts): only ones the owner approved, with the sizes they
+// approved. Who wrote a file, and when, cannot be told, so no file lifts a limit by being there. The yes is kept with
+// the other approvals in Deir's database, which agents cannot write.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { listApprovals } from './approvals.js';
-import { gitOutput } from './git.js';
-import type { FeatureStatus } from './types.js';
 import { readText } from './util/fs.js';
 
 const RULE_FILES = ['.deir/design-notes.md', 'DESIGN.md', 'design-system.md', 'brand.md', 'docs/design-system.md', 'docs/design.md', 'docs/brand.md'];
@@ -18,12 +17,6 @@ const sizesOf = (text: string): string => {
 };
 const clean = (file: string) => file.replace(/\\/g, '/').replace(/^\.\//, '');
 
-/** What the project has when an item starts: git's commit, and the sizes of its rules files, which git may not know. */
-export function typeRulesNow(root: string): NonNullable<NonNullable<FeatureStatus['design']>['rules']> {
-  const commit = gitOutput(root, ['rev-parse', '--verify', '-q', 'HEAD'])?.trim();
-  return { ...(commit ? { commit } : {}), files: Object.fromEntries(RULE_FILES.map((f) => [f, sizesOf(readText(path.join(root, f)))]).filter(([, v]) => v)) };
-}
-
 /** What an approval of a rules file (kind "other", its path as the ref) is about: these sizes, which the owner reads in its title. */
 export function typeRulesAsked(root: string, ref: string, title: string): { ref: string; title: string; sizes: string } | null {
   const file = clean(ref);
@@ -33,17 +26,14 @@ export function typeRulesAsked(root: string, ref: string, title: string): { ref:
 }
 
 /** The file whose type rules decide for an item, and the ones that wait for the owner: known files, the item's brand.md, and the one design.md names. */
-export function typeRulesFor(root: string, feature: Pick<FeatureStatus, 'slug' | 'design'>, design: string): { rules?: string; waiting: string[] } {
-  const own = `.deir/features/${feature.slug}/`;
+export function typeRulesFor(root: string, slug: string, design: string): { rules?: string; waiting: string[] } {
   const named = /^[\s>#*_-]*Type rules[*_]*[ \t]*:[ \t*_`]*([^\s*`]+)/im.exec(design)?.[1];
-  const start = feature.design?.rules;
   const approved = listApprovals(root, { status: 'approved' });
   const waiting: string[] = [];
-  for (const file of new Set([...RULE_FILES, `${own}brand.md`, ...(named ? [clean(named)] : [])])) {
+  for (const file of new Set([...RULE_FILES, `.deir/features/${slug}/brand.md`, ...(named ? [clean(named)] : [])])) {
     const sizes = sizesOf(readText(path.join(root, file)));
     if (!sizes) continue;
-    const before = start?.files[file] === sizes || (!file.startsWith(own) && start?.commit && sizesOf(gitOutput(root, ['show', `${start.commit}:./${file}`]) ?? '') === sizes);
-    if (before || approved.some((a) => a.kind === 'other' && a.ref === file && a.data?.sizes === sizes)) return { rules: file, waiting: [] };
+    if (approved.some((a) => a.kind === 'other' && a.ref === file && a.data?.sizes === sizes)) return { rules: file, waiting: [] };
     waiting.push(file);
   }
   return { waiting };

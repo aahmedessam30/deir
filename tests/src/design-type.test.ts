@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { allowTypeLimit, createFeature, decide, designTypeCheck, findBrowser, loadContext, loadProject, measurePage, recordType, request, requestApproval, shoot, typeProblems, updateFeature, type PageBox, type TypeFacts, type TypeSubject } from '@deir/core';
-import { deir, git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { deir, git, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const SITE: TypeSubject = { page: 'marketing' };
 const LONG = 'We bake every loaf by hand before the town wakes up, and we have done so since the first oven was built here.';
@@ -254,7 +254,7 @@ describe('the measurement of an item', () => {
   const wins = () => check().missing.length === 0 && /has the project's own type rules/.test(check().notes.join());
 
   for (const file of ['.deir/design-notes.md', 'DESIGN.md', 'design-system.md', 'brand.md', 'docs/design-system.md', 'docs/design.md', 'docs/brand.md', "the item's brand.md", 'a file design.md names', "another item's brand.md"]) {
-    it(`rules written during the item do not count without the owner's yes: ${file}`, () => {
+    it(`type rules do not count without the owner's yes: ${file}`, () => {
       draw(small({ main: { size: 110 } }));
       const named = file === 'a file design.md names' ? 'docs/type.md' : file.startsWith('another') ? '.deir/features/other/brand.md' : null;
       const at = named ?? (file.startsWith('the item') ? `.deir/features/${slug}/brand.md` : file);
@@ -270,30 +270,60 @@ describe('the measurement of an item', () => {
     });
   }
 
-  it("the project's own rules win, whatever the sizes, while their sizes stay as they were", () => {
+  /** The owner's yes to the type rules in a file, as they are now. */
+  const approve = (file: string) => decide(loadContext(repo), request(loadContext(repo), { kind: 'other', feature: slug, ref: file, title: 'Our rules', requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
+
+  it("the project's own rules win, whatever the sizes, once the owner approved them, and for the items after that", () => {
     writeFiles(repo, { 'DESIGN.md': RULES, 'docs/type.md': RULES });
     git(sb, repo, ['add', 'DESIGN.md', 'docs/type.md']);
     git(sb, repo, ['commit', '-q', '-m', 'rules']);
     start();
+    assert.equal(check().missing.length, 2, 'being there before the item is no approval');
+    approve('DESIGN.md');
     assert.ok(wins());
+    start();
+    assert.ok(wins(), 'asked once');
     writeFiles(repo, { 'DESIGN.md': `${RULES}- Cards have round corners.\r\n` });
     assert.ok(wins(), 'another line of it may change');
     writeFiles(repo, { 'DESIGN.md': RULES.replace('110', '140') });
-    assert.equal(check().missing.length, 2, 'a size changed during the item is not the project\'s');
+    assert.equal(check().missing.length, 2, 'a size changed after the yes');
     fs.appendFileSync(path.join(repo, '.deir', 'features', slug, 'design.md'), 'Type rules: docs/type.md\n');
-    assert.ok(wins(), 'the file design.md names was there too');
+    assert.equal(check().missing.length, 2, 'the same words in another file are another question');
+    approve('./docs/type.md');
+    assert.ok(wins());
     git(sb, repo, ['rm', '-q', '-f', 'DESIGN.md', 'docs/type.md']);
     git(sb, repo, ['commit', '-q', '-m', 'no rules']);
   });
 
-  it("the project's own rules win where git never sees them", () => {
-    writeFiles(repo, { '.git/info/exclude': '.deir/\n', '.deir/design-notes.md': '- Cards have round corners, because the owner said so.\n' });
+  it("the project's own rules win where git never sees them, once approved", () => {
+    writeFiles(repo, { '.git/info/exclude': '.deir/\n', '.deir/design-notes.md': RULES.replace('110', '120') });
     start();
-    assert.equal(check().missing.length, 2, 'notes about something else');
-    writeFiles(repo, { '.deir/design-notes.md': RULES });
-    start();
+    assert.equal(check().missing.length, 2);
+    approve('.deir/design-notes.md');
     assert.ok(wins());
     fs.rmSync(path.join(repo, '.deir', 'design-notes.md'));
+  });
+
+  it('an agent cannot give that yes, or write where it is kept', () => {
+    draw(small({ main: { size: 110 } }));
+    writeFiles(repo, { 'DESIGN.md': RULES.replace('110', '130') });
+    const env = { CLAUDECODE: '1' };
+    const asked = deir(sb, ['approval', 'request', '--kind', 'other', '--ref', 'DESIGN.md', '--feature', slug, '--title', 'Rules', '--json'], { cwd: repo, env });
+    const { id } = JSON.parse(asked.stdout) as { id: string };
+    assert.equal(deir(sb, ['approval', 'decide', id, 'approve'], { cwd: repo, env }).status, 3);
+    const tries: [string, Record<string, unknown>][] = [
+      ['Bash', { command: `env -u CLAUDECODE deir approval decide ${id} approve` }],
+      ['Bash', { command: 'env -u CLAUDECODE deir design allow heading --reason "loud"' }],
+      ['Bash', { command: `sqlite3 "${path.join(sb.deirHome, 'deir.db')}" "UPDATE approvals SET status = 'approved'"` }],
+      ['Bash', { command: 'echo "type_limits_allowed: {}" >> .deir/project.yaml' }],
+      ['Write', { file_path: path.join(repo, '.deir', 'project.yaml'), content: 'type_limits_allowed: {}' }],
+    ];
+    for (const agent of [null, 'khepri']) for (const [tool, input] of tries) {
+      const r = hook(sb, 'pre-tool-use', { session_id: 's1', ...(agent ? { agent_type: agent, agent_id: agent } : {}), tool_name: tool, tool_input: input }, repo);
+      assert.equal(r.status, 2, `${agent ?? 'the lead'}: ${JSON.stringify(input)}`);
+    }
+    assert.equal(check().missing.length, 2);
+    fs.rmSync(path.join(repo, 'DESIGN.md'));
   });
 
   it("a brand file the owner approved wins, as they approved it, for the next item too", () => {

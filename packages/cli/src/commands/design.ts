@@ -1,5 +1,5 @@
 // deir design allow: the owner lets this project go over one of the limits for what is measured on a design, with a written reason.
-import { allowTypeLimit, loadContext, TYPE_LIMITS, type TypeLimit } from '@deir/core';
+import { allowTypeLimit, listApprovals, loadContext, takeBackLine, TYPE_LIMITS, type TypeLimit } from '@deir/core';
 import { err, isAgentSession, out, parse, UsageError } from '../args.js';
 
 const USAGE = `usage: deir design allow [<${TYPE_LIMITS.join('|')}> --reason "<why>" | <limit> --undo]`;
@@ -12,7 +12,11 @@ export function designCommand(argv: string[]): number {
   const limit = a.positionals[0];
   if (!limit) {
     const allowed = Object.entries(project.type_limits_allowed ?? {});
-    out(...(allowed.length ? allowed.map(([l, x]) => `${l}: allowed since ${x.at.slice(0, 10)}. ${x.reason}`) : ['No exception: every limit holds here.']));
+    const lines = [
+      ...allowed.map(([l, x]) => `${l}: allowed since ${x.at.slice(0, 10)}. ${x.reason}`),
+      ...listApprovals(project.root, { status: 'approved' }).flatMap((a) => (takeBackLine(a) ? [`${a.title}. ${takeBackLine(a)}`] : [])),
+    ];
+    out(...(lines.length ? lines : ['No exception: every limit holds here.']));
     return 0;
   }
   const reason = a.str('reason')?.trim();

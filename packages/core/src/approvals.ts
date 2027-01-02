@@ -25,6 +25,9 @@ export interface ApprovalRequest {
 /** Approval ids look like "ap-3f9c1a", easy to say in chat and hard to confuse with words. */
 export const APPROVAL_ID_RE = /\bap-[0-9a-f]{6}\b/gi;
 
+/** The ref of the one question about a project's size limits (type-rules.ts). Its answer may be changed later, by a person. */
+export const SIZES_REF = 'size-limits';
+
 /** True for a known approval kind. */
 export function isApprovalKind(v: string): v is ApprovalKind {
   return (APPROVAL_KINDS as readonly string[]).includes(v);
@@ -158,18 +161,20 @@ export function requestApproval(root: string, req: ApprovalRequest): Approval {
 
 /**
  * Record a decision. Low level: use `decide` in decisions.ts, which also applies the effects.
- * `by` is the id of the deciding person. Throws for an unknown id, an approval that is not pending, or a source other than chat, dashboard, cli or server.
+ * `by` is the id of the deciding person. Throws for an unknown id, an approval that is not pending (an answer about the
+ * size limits may be changed), or a source other than chat, dashboard, cli or server.
  */
 export function appendDecision(root: string, id: string, decision: Decision, source: DecisionSource, note = '', by = ''): Approval {
   if (!isDecisionSource(source)) throw new Error(`decision source must be one of ${DECISION_SOURCES.join(', ')}`);
   const { db, project } = scope(root);
   const a = getApproval(root, id);
   if (!a) throw new Error(`no approval with id ${id}`);
-  if (a.status !== 'pending') throw new Error(`approval ${id} is already ${a.status}`);
+  const changes = a.kind === 'other' && a.ref === SIZES_REF && (a.status === 'approved' || a.status === 'rejected') && a.status !== decision;
+  if (a.status !== 'pending' && !changes) throw new Error(`approval ${id} is already ${a.status}`);
   const at = nowIso();
   const changed = db.run(
-    "UPDATE approvals SET status = ?, source = ?, decided_by = ?, decided_at = ?, note = ? WHERE project = ? AND id = ? AND status = 'pending'",
-    decision, source, by || null, at, note || null, project, a.id,
+    'UPDATE approvals SET status = ?, source = ?, decided_by = ?, decided_at = ?, note = ? WHERE project = ? AND id = ? AND status = ?',
+    decision, source, by || null, at, note || null, project, a.id, a.status,
   );
   if (!changed) throw new Error(`approval ${id} is already ${getApproval(root, id)?.status ?? 'decided'}`);
   const done: Approval = { ...a, status: decision, source, decided_at: at };

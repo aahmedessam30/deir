@@ -1,7 +1,7 @@
 // deir approval request|list|decide. Agents request; humans decide in chat or on the dashboard.
 // "decide" exists for a human at a terminal only: it refuses to run inside an agent session, and the
 // PreToolUse guard blocks agents from calling it.
-import { APPROVAL_KINDS, decide, describeApproval, isApprovalKind, listApprovals, listFeatures, loadContext, loadFeature, loadLane, missingCriteria, request, type Approval, type ProjectContext } from '@deir/core';
+import { APPROVAL_KINDS, decide, describeApproval, isApprovalKind, listApprovals, listFeatures, loadContext, loadFeature, loadLane, missingCriteria, request, takeBackLine, type Approval, type ProjectContext } from '@deir/core';
 import { err, isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 
 /** A G1 or G2 on a lane that requires acceptance criteria: say so now when the item has none, not at the DoD. */
@@ -50,7 +50,8 @@ export function approvalCommand(argv: string[]): number {
       return 3;
     }
     const ap = decide(loadContext(), id, decision, 'cli', a.str('note') ?? '');
-    out(`recorded: ${describeApproval(ap)}`);
+    const back = takeBackLine(ap);
+    out(`recorded: ${describeApproval(ap)}`, ...(back ? [back] : []));
     return 0;
   }
   throw new UsageError('usage: deir approval request|list|decide');

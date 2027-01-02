@@ -20,6 +20,7 @@ export * from './ospath.js';
 export * from './classify.js';
 export * from './events.js';
 export * from './approvals.js';
+export { takeBackLine } from './type-rules.js';
 export * from './prompt-parser.js';
 export * from './decisions.js';
 export * from './features.js';

@@ -12,6 +12,7 @@ import { after, before, describe, it } from 'node:test';
 import {
   closeHomeDbs, createSession, createUser, decide, eventStore, getApproval, homeDb, linkLaptop, linkStatus, loadContext, outboxStatus, recordSpend,
   request, setMember, type Approval,
+  requestApproval,
 } from '@deir/core';
 import { createServerApp, ONLINE_WINDOW_MS, syncState, type ServerApp } from '@deir/server';
 import { tablesOf } from './databases.js';
@@ -243,6 +244,12 @@ describe('two laptops and one server', () => {
     await until('the request on the server', () => serverApproval(mine.id)?.status === 'pending');
     on(a, () => decide(loadContext(rootA, a.deirHome), mine.id, 'rejected', 'cli'));
     await until('the decision on the server', () => serverApproval(mine.id)?.status === 'rejected');
+
+    const sizes = on(a, () => requestApproval(rootA, { kind: 'other', ref: 'size-limits', title: 'This site exists', requested_by: 'chief-of-staff' }));
+    for (const said of ['approved', 'rejected'] as const) {
+      on(a, () => decide(loadContext(rootA, a.deirHome), sizes.id, said, 'cli'));
+      await until(`${said} on the server too`, () => serverApproval(sizes.id)?.status === said);
+    }
   });
 
   it('(3a) server down: laptop A keeps working and catches up when it is back, nothing lost or doubled', async () => {

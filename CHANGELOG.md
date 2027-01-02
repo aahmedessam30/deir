@@ -42,8 +42,9 @@ Every notable change to Deir is recorded here. The format follows
   the home page first, and rules for motion, speed, search and keyboard use. It is not for apps, dashboards or small changes.
 - **Designs are measured against published standards.** `deir shot` measures text sizes by kind of page (marketing, content,
   app), contrast, the size of targets, cut text, sideways scrolling, and Arabic letters and direction, with a script and no model. The critic
-  gets a design only when nothing breaks a limit, and then judges the hierarchy, the clarity and the look. A product's own type
-  rules win over the sizes once you approved them, and `deir design allow` opens one limit for a project. `docs/design-limits.md` names the sources.
+  gets a design only when nothing breaks a limit, and then judges the hierarchy, the clarity and the look. A product that
+  exists is held against its own pages, and its type rules win over the sizes, once you said so:
+  one question per project, and you can take a yes back later. `deir design allow` opens one limit for a project. `docs/design-limits.md` names the sources.
 - **Only the designer draws, and you see only what the critic accepted.** While a design is open, Deir refuses pages
   written by anyone else, in any folder and through the shell, and design skills loaded by the chief of staff. The critic's yes
   counts only for the pictures they saw: after any change they look again, and after three looks without a yes you decide.

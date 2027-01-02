@@ -1,8 +1,8 @@
 // The sizes of a design's text, measured from the rendered page: "deir shot" reads them, and the rest of design-page.ts,
 // when it pictures a page of an item's design. It says at once what breaks a limit, and the design goes to the critic
 // only when nothing does. The limits (data/dod.yaml "design.type") depend on the kind of page. A project's own type rules
-// win over the sizes, a page of an existing product is held against its current pages, and the owner may allow one limit
-// for a project.
+// win over the sizes and a page of an existing product is held against its current pages, once the owner confirmed them
+// (type-rules.ts), and the owner may allow one limit for a project.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +15,7 @@ import { projectPaths } from './paths.js';
 import { saveProject } from './project.js';
 import { findBrowser, type ShotView } from './shot.js';
 import { RunRefusedError } from './runner.js';
-import { typeRulesFor } from './type-rules.js';
+import { askOwner, ownerSaid } from './type-rules.js';
 import type { FeatureStatus, Project } from './types.js';
 import { nowIso, readText } from './util/fs.js';
 
@@ -324,7 +324,7 @@ export function recordType(picture: string, view: ShotView, facts: TypeFacts, pa
 }
 
 /** What the design of an item still needs because of what was measured, and what there is to say about them. */
-export function designTypeCheck(project: Project, slug: string): { missing: string[]; notes: string[]; waiting?: string[] } {
+export function designTypeCheck(project: Project, slug: string): { missing: string[]; notes: string[]; ask?: string } {
   const none = { missing: [], notes: [] };
   const { root } = project;
   const feature = hasFeature(root, slug) ? loadFeature(root, slug) : null;
@@ -349,8 +349,12 @@ export function designTypeCheck(project: Project, slug: string): { missing: stri
     for (const v of Object.keys(views)) if (!missing.some((m) => m.startsWith('new pictures')) && !drawn.some(([, m]) => m.view === v)) missing.push(`a ${v} picture taken with deir shot, which measures the page`);
   }
 
-  const existing = kind !== 'new product';
-  const { rules, waiting } = typeRulesFor(root, slug, design);
+  const { existing, rules, open } = ownerSaid(root, slug, design);
+  if (kind && kind !== 'new product' && !existing) {
+    // The limits depend on the kind of page; a confirmed site is its own measure.
+    if (!page && kind === 'change' && drawn.length) missing.push(`${file} ${PAGE_LINE}`);
+    notes.push('the owner has not confirmed that this site or app exists already, so the limits hold as for a new one');
+  }
   for (const [name, m] of drawn) {
     const current = existing ? loosest(all.filter(([n, c]) => isCurrent(n) && c.view === m.view).map(([, c]) => c.facts)) : null;
     if (existing && !current) notes.push(`${name}: it is not held against the limits, as the current page was not measured on a ${m.view} screen`);
@@ -366,15 +370,14 @@ export function designTypeCheck(project: Project, slug: string): { missing: stri
     const { unsure } = m.facts;
     if (unsure?.length) notes.push(`${name}: the contrast of ${unsure.slice(0, 6).map((t) => `"${t}"`).join(', ')}${unsure.length > 6 ? ` and ${unsure.length - 6} more` : ''} cannot be measured (a picture, a gradient or a veil behind it): the critic looks at it`);
   }
-  return { missing, notes: [...new Set(notes)], waiting };
+  return { missing, notes: [...new Set(notes)], ask: askOwner(root, slug, open) };
 }
 
 /** Why the critic does not get the design yet, or null. */
 export function typeWaits(project: Project, slug: string): string | null {
   // The human chose to see it as it is.
   if (shownAnyway(project.root, loadFeature(project.root, slug))) return null;
-  const { missing, waiting = [] } = designTypeCheck(project, slug);
-  const ask = waiting.length ? ` The type rules in ${waiting.join(', ')} count once the owner approved them: deir approval request --kind other --ref ${waiting[0]} --feature ${slug} --title "<why>".` : '';
+  const { missing, ask = '' } = designTypeCheck(project, slug);
   return missing.length ? `the design of ${slug} does not go to the critic before what Deir measures is right: ${missing.join('; ')}. The UI designer corrects the page and takes new pictures (deir shot). Only the owner may allow an exception for this project, in their own terminal: deir design allow <${TYPE_LIMITS.join('|')}> --reason "<why>".${ask}` : null;
 }
 

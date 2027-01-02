@@ -36,8 +36,8 @@ design:                       # an item that touches UI: what must exist before 
   # design.md for a new page or product, and "References: <what> from <whom>" for a new product; one version in design/; and the critic's own yes to the files that are
   # there now. A change after the critic's look needs another look. After three looks without a yes the human decides.
   # Measured by "deir shot" for items opened since these rules, with no model. The critic gets the design once nothing
-  # breaks a limit. A page of an existing product is held against its current pages, the project's own written type rules
-  # win over the sizes, and the owner may allow one limit for a project: deir design allow <limit> --reason "...".
+  # breaks a limit. Once the owner confirmed it, a page of an existing product is held against its current pages and the
+  # project's own written type rules win over the sizes. The owner may allow one limit for a project: deir design allow <limit> --reason "...".
   # Where the numbers come from: docs/design-limits.md. Change one only for a published source, never to let a page pass. "app" is a dashboard or a web app.
   type:
     heading:                  # the largest heading in pixels: [usual from, at most]; a wide typeface counts as larger

@@ -13,7 +13,7 @@ import { markMarketingDone, shipRelease } from './releases.js';
 import { applyStackDecision } from './stack-approval.js';
 import { LOCAL_USER_ID } from './permissions.js';
 import type { ProjectContext } from './project.js';
-import { typeRulesAsked } from './type-rules.js';
+import { sizesQuestion } from './type-rules.js';
 import type { Approval, Decision, DecisionSource } from './types.js';
 
 /**
@@ -56,8 +56,11 @@ export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
     }
     req = { ...req, data: { ...req.data, shown } };
   }
-  const rules = req.kind === 'other' && req.ref ? typeRulesAsked(root, req.ref, req.title) : null;
-  if (rules) req = { ...req, ref: rules.ref, title: rules.title, data: { ...req.data, sizes: rules.sizes } };
+  const sizes = sizesQuestion(root, req);
+  if (sizes) {
+    for (const old of sizes.older) withdraw(ctx, old.id, 'the question about the size limits changed', req.requested_by);
+    req = sizes.req;
+  }
   req = designRequest(ctx, req);
   const guess = known && notReproduced(root, known);
   const a = requestApproval(root, known ? { ...req, title: planTitle(root, known, req.title), ...(guess ? { data: { ...req.data, reproduced: 'no' } } : {}) } : req);

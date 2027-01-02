@@ -8,7 +8,7 @@ import {
   requestBudgetRaise, sessionContext, tryLoadContext, type ProjectContext, parseStaffIntent, setProjectDepartment, realPath, recordSession,
   loadSession, touchSession, worktreeFor, sessionRoleLines, parseMention, roleTitle, readPreferences, heavyCommandIn, heavyPatterns,
   type SessionKind, findProjectRoot, projectGuard, loadProject, noteSessionName, roleForAgentType, designPending, isUiFile, loadLane,
-  recordItemBase, runNext, runNextLine, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent, beginLook, designCall, designPromptNote, designStopNote, endLook,
+  recordItemBase, runNext, runNextLine, workingFeature, agentTool, handoffLine, recordAgentEnd, startsAgent, beginLook, designCall, designPromptNote, designStopNote, endLook, takeBackLine,
 } from '@deir/core';
 import { err, readStdin, UsageError } from '../args.js';
 import { deirCommand, syncProject } from '../render.js';
@@ -168,6 +168,8 @@ function userPromptSubmit(input: HookInput): number {
     const a = decide(ctx, verdict.approval.id, verdict.decision, 'chat', verdict.note);
     const what = `${a.kind}${a.feature ? ` for ${a.feature}` : a.ref ? ` (${a.ref})` : ''}`;
     notes.push(`Deir recorded the human's decision from this message: ${what} ${a.status} (approval ${a.id}, source chat)${a.note ? `, note: ${a.note}` : ''}. Continue the flow accordingly.`);
+    const back = takeBackLine(a);
+    if (back) notes.push(`Tell the human in one line: ${back}`);
     if (a.kind === 'stack' && a.status === 'approved') {
       // The approved stack is now in project.yaml: re-render the agents for it.
       syncProject(loadContext(ctx.project.root, ctx.home), { githooks: false });

@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { after, before, beforeEach, describe, it } from 'node:test';
-import { allowTypeLimit, createFeature, decide, designTypeCheck, findBrowser, loadContext, loadProject, measurePage, recordType, request, requestApproval, shoot, typeProblems, updateFeature, type PageBox, type TypeFacts, type TypeSubject } from '@deir/core';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import { allowTypeLimit, createFeature, decide, designTypeCheck, findBrowser, listApprovals, loadContext, loadProject, measurePage, recordType, request, requestApproval, shoot, typeProblems, updateFeature, type PageBox, type TypeFacts, type TypeSubject } from '@deir/core';
 import { deir, git, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const SITE: TypeSubject = { page: 'marketing' };
@@ -183,6 +183,8 @@ describe('the measurement of an item', () => {
   const check = () => designTypeCheck(loadProject(repo), slug);
   const handoff = () => deir(sb, ['handoff', '--feature', slug, '--from', 'khepri', '--to', 'bastet'], { cwd: repo });
   const small = (over: Parameters<typeof page>[0] = {}) => page({ main: { size: 38 }, section: { size: 26 }, ...over });
+  /** The one question about the limits, as deir names its command. */
+  const askSizes = () => request(loadContext(repo), { kind: 'other', feature: slug, ref: 'size-limits', title: 'The about page has larger headings', requested_by: 'chief-of-staff' });
 
   before(() => {
     sb = sandbox();
@@ -263,7 +265,7 @@ describe('the measurement of an item', () => {
       git(sb, repo, ['add', '-f', at]);
       try {
         assert.equal(check().missing.length, 2, 'the limit holds');
-        assert.match(handoff().stderr, new RegExp(`${at.replace(/\./g, '\\.')}.*owner.*deir approval request --kind other --ref ${at.replace(/\./g, '\\.')}`));
+        assert.match(handoff().stderr, new RegExp(`owner.*${at.replace(/\./g, '\\.')}.*deir approval request --kind other --ref size-limits --feature ${slug}`));
       } finally {
         git(sb, repo, ['rm', '-q', '-f', at]);
       }
@@ -336,8 +338,10 @@ describe('the measurement of an item', () => {
     assert.equal(check().missing.length, 2, 'asked is not approved');
     decide(loadContext(repo), asked.id, 'rejected', 'chat');
     assert.equal(check().missing.length, 2);
-    decide(loadContext(repo), ask().id, 'approved', 'chat');
-    assert.ok(wins());
+    assert.throws(ask, /already said no/, 'not asked again');
+    assert.doesNotMatch(handoff().stderr, /approval request/);
+    decide(loadContext(repo), asked.id, 'approved', 'cli');
+    assert.ok(wins(), 'the owner changed their mind');
     start();
     fs.appendFileSync(path.join(repo, '.deir', 'features', slug, 'design.md'), `Type rules: ${file}\n`);
     assert.ok(wins());
@@ -346,7 +350,10 @@ describe('the measurement of an item', () => {
   });
 
   it('a design that runs already with larger headings is not refused, with or without its picture measured', () => {
+    repo = initProject(sb, 'running');
+    createFeature(repo, { title: 'About page', kind: 'design', lane: 'design', slug });
     draw(small({ main: { size: 100 } }), 'new page', 'about');
+    decide(loadContext(repo), askSizes().id, 'approved', 'chat');
     assert.deepEqual(check().missing, []);
     assert.match(check().notes.join(), /current page/);
     files({ 'design/current-home-desktop.png': 'now', 'design/current-home-phone.png': 'now' });
@@ -354,6 +361,104 @@ describe('the measurement of an item', () => {
     assert.equal(check().missing.length, 2, 'larger than the site is today');
     for (const view of ['desktop', 'phone'] as const) recordType(at(`design/current-home-${view}.png`), view, small({ main: { size: 100 } }));
     assert.deepEqual(check().missing, []);
+    repo = path.join(sb.dir, 'repo');
+  });
+
+  describe('whether the site exists is for the owner to say', () => {
+    let main: string;
+    const big = (kind = 'new page') => draw(small({ main: { size: 100 } }), kind, 'about');
+    const item = (name: string) => {
+      slug = name;
+      createFeature(repo, { title: 'About page', kind: 'design', lane: 'design', slug });
+    };
+    const pending = () => listApprovals(repo, { status: 'pending' }).filter((a) => a.ref === 'size-limits');
+    const answer = (id: string, word: string, env: Record<string, string> = {}) => deir(sb, ['approval', 'decide', id, word], { cwd: repo, env });
+    beforeEach(() => {
+      main = repo;
+      repo = initProject(sb, `site-${n}`);
+      item(slug);
+      decide(loadContext(repo), requestApproval(repo, { kind: 'G1', feature: slug, title: 'Spec', requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
+    });
+    afterEach(() => void (repo = main));
+
+    for (const kind of ['new page', 'change']) {
+      it(`the limits hold when only the designer says so: ${kind}`, () => {
+        big(kind);
+        files({ 'design.md': `Kind: ${kind}\nReach: local\nSurface: website\nPage: marketing\n`, 'design/current-home-desktop.png': 'now', 'design/current-home-phone.png': 'now' });
+        for (const view of ['desktop', 'phone'] as const) recordType(at(`design/current-home-${view}.png`), view, small({ main: { size: 100 } }));
+        assert.equal(check().missing.length, 2, 'pictures called current prove nothing');
+        assert.match(handoff().stderr, /100 px.*owner.*--ref size-limits/);
+        draw(small(), kind, 'about');
+        assert.deepEqual(check().missing, [], 'the work goes on within the limits, with nobody asked');
+        assert.equal(handoff().status, 0);
+      });
+    }
+
+    it('a change with no confirmed site says what kind of page it is', () => {
+      big('change');
+      files({ 'design.md': 'Kind: change\nReach: local\n' });
+      assert.match(check().missing.join(), /line "Page:/);
+      decide(loadContext(repo), askSizes().id, 'approved', 'chat');
+      assert.deepEqual(check().missing, []);
+    });
+
+    it('asked once for a project, and waiting or a no keeps the limits without asking again', () => {
+      big();
+      const asked = askSizes();
+      assert.match(asked.title, /already exists.*today.*Until you answer.*take.*back.*Why/);
+      assert.equal(check().missing.length, 2, 'asked is not approved');
+      assert.match(handoff().stderr, new RegExp(`${asked.id}.*limits`), 'and it is not asked twice');
+      assert.doesNotMatch(handoff().stderr, /approval request/);
+      item(`${slug}-b`);
+      big();
+      assert.equal(askSizes().id, asked.id, 'another item has the same question');
+      decide(loadContext(repo), asked.id, 'rejected', 'chat');
+      assert.equal(check().missing.length, 2);
+      assert.throws(askSizes, /already said no/);
+      assert.doesNotMatch(handoff().stderr, /approval request/);
+    });
+
+    it('with type rules too there is one question, and one answer for both', () => {
+      big();
+      const first = askSizes();
+      writeFiles(repo, { 'DESIGN.md': RULES });
+      assert.match(handoff().stderr, /approval request/, 'the question grew');
+      const both = askSizes();
+      assert.notEqual(both.id, first.id);
+      assert.deepEqual(pending().map((a) => a.id), [both.id], 'the older one is withdrawn');
+      assert.match(both.title, /1\).*already exists.*2\).*DESIGN\.md.*110px.*one answer/i);
+      request(loadContext(repo), { kind: 'G2', feature: 'x', title: 'Plan', requested_by: 'chief-of-staff' });
+      hook(sb, 'user-prompt-submit', { session_id: 's1', prompt: 'موافق على المقاسات' }, repo);
+      assert.deepEqual(check().missing, []);
+      item(`${slug}-new`);
+      draw(small({ main: { size: 110 } }));
+      assert.ok(wins(), 'the rules count for a new product too');
+      writeFiles(repo, { 'DESIGN.md': RULES.replace('110', '140') });
+      assert.doesNotMatch(askSizes().title, /already exists/, 'what was answered is not asked again');
+    });
+
+    it('the owner takes the answer back in their own terminal; an agent cannot give it, or take it back', () => {
+      big();
+      const { id } = askSizes();
+      const agent = { CLAUDECODE: '1' };
+      assert.equal(answer(id, 'approve', agent).status, 3);
+      const said = hook(sb, 'user-prompt-submit', { session_id: 's1', prompt: `approve ${id}` }, repo);
+      assert.match(said.stdout, new RegExp(`deir approval decide ${id} reject`), 'they hear how to take it back');
+      assert.deepEqual(check().missing, []);
+      assert.match(deir(sb, ['design', 'allow'], { cwd: repo }).stdout, new RegExp(`already exists.*deir approval decide ${id} reject`));
+      assert.equal(answer(id, 'reject', agent).status, 3);
+      for (const word of ['approve', 'reject']) {
+        assert.equal(hook(sb, 'pre-tool-use', { session_id: 's1', tool_name: 'Bash', tool_input: { command: `env -u CLAUDECODE deir approval decide ${id} ${word}` } }, repo).status, 2);
+      }
+      assert.deepEqual(check().missing, []);
+      assert.equal(answer(id, 'reject').status, 0);
+      assert.equal(check().missing.length, 2, 'the limits are back');
+      assert.equal(answer(id, 'approve').status, 0);
+      assert.deepEqual(check().missing, []);
+      const other = request(loadContext(repo), { kind: 'GD', feature: 'x', title: 'Another', requested_by: 'chief-of-staff' });
+      decide(loadContext(repo), other.id, 'approved', 'chat');
+      assert.notEqual(answer(other.id, 'reject').status, 0, 'every other answer stays as it was');
+    });
   });
 
   it('the owner allows one limit for one project, with a reason; an agent cannot', () => {

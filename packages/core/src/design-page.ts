@@ -24,6 +24,8 @@ export interface PageReading {
   targets: (Place & { width: number; height: number; crowded: boolean })[];
   cut: (Place & { how: 'cut' | 'dots' | 'moved' })[];
   arabic: (Place & { how: 'spaced' | 'split' | 'left' })[];
+  /** The smallest field people type in. */
+  field: { size: number; text: string } | null;
 }
 
 /** Shared by the page scripts: whether an element flows inside a line, and whether a visitor sees it. */
@@ -44,10 +46,14 @@ export const READ_WIDTH = `(() => {
   const over = root.scrollWidth - root.clientWidth;
   if (over <= 1) return { over: 0 };
   const held = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false; };
-  const out = [...document.body.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > root.clientWidth + 1 || r.left < -1) && !held(e); });
+  // Only what stands past the end of the lines makes a page scroll: a menu that waits before their start does not.
+  const box = root.getBoundingClientRect();
+  const past = (r) => (getComputedStyle(root).direction === 'rtl' ? r.left < box.left - 1 : r.right > box.right + 1);
+  const out = [...document.body.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && past(r) && !e.parentElement.closest('svg') && !held(e); });
   const deepest = out.filter((e) => !out.some((o) => o !== e && e.contains(o)));
-  const first = deepest[0];
-  return { over, table: deepest.length > 0 && deepest.every((e) => e.closest('table,pre,iframe')), what: first ? '<' + first.tagName.toLowerCase() + (first.classList[0] ? '.' + first.classList[0] : '') + '>' : '' };
+  const first = deepest[0]?.closest('a,button') ?? deepest[0];
+  const name = (first?.getAttribute('aria-label') ?? first?.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 30);
+  return { over, table: deepest.length > 0 && deepest.every((e) => e.closest('table,pre,iframe')), what: first ? '<' + first.tagName.toLowerCase() + (first.classList[0] ? '.' + first.classList[0] : '') + '>' + (name ? ' "' + name + '"' : '') : '' };
 })()`;
 export interface PageWidth { over: number; table?: boolean; what?: string }
 
@@ -144,6 +150,9 @@ export const READ_PAGE = String.raw`(() => {
     if (text?.trim()) judge(f, text, f.getBoundingClientRect(), f.value ? css(f).color : getComputedStyle(f, '::placeholder').color);
   }
 
+  const typed = [...document.querySelectorAll('input,textarea')].filter((f) => shown(f) && !f.disabled && !/^(checkbox|radio|range|color|file|hidden|image|button|submit|reset)$/.test(f.type))
+    .map((f) => ({ size: parseFloat(css(f).fontSize), text: short(f.labels?.[0]?.textContent || f.getAttribute('aria-label') || f.placeholder || f.name || f.tagName.toLowerCase()) })).sort((a, b) => a.size - b.size);
+
   // Targets.
   const PRESS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=option]';
   const pressed = new Map();
@@ -179,7 +188,9 @@ export const READ_PAGE = String.raw`(() => {
       if ((rest.match(/\p{L}/gu) ?? []).length >= 3) continue;
     }
     const b = reach(e);
-    if (b) pressed.set(e, { e, text, b });
+    // A link over two lines is its lines, not the box around them.
+    const lines = inline(e) ? [...e.getClientRects()] : [];
+    if (b) pressed.set(e, { e, text, b, ...(lines.length > 1 ? { lines } : {}) });
   }
   const all = [...pressed.values()].map((t) => ({ ...t, w: t.b.right - t.b.left, h: t.b.bottom - t.b.top, x: (t.b.left + t.b.right) / 2, y: (t.b.top + t.b.bottom) / 2 }));
   const little = (t) => t.w < 23.5 || t.h < 23.5;
@@ -189,7 +200,7 @@ export const READ_PAGE = String.raw`(() => {
     crowded: little(t) && all.some((o) => {
       if (o === t || o.e.contains(t.e) || t.e.contains(o.e)) return false;
       if (little(o) && Math.hypot(o.x - t.x, o.y - t.y) < 24) return true;
-      return Math.hypot(Math.max(o.b.left - t.x, 0, t.x - o.b.right), Math.max(o.b.top - t.y, 0, t.y - o.b.bottom)) < 12;
+      return (o.lines ?? [o.b]).some((r) => Math.hypot(Math.max(r.left - t.x, 0, t.x - r.right), Math.max(r.top - t.y, 0, t.y - r.bottom)) < 12);
     }),
   }));
 
@@ -269,7 +280,7 @@ export const READ_PAGE = String.raw`(() => {
   if (css(document.body).direction === 'ltr' && mostly(plain([...blocks.values()].join(' ')), 40)) arabic.set('page', { text: 'the whole page', how: 'left' });
   else left.forEach(([, t], i) => arabic.set('l' + i, { text: short(t), how: 'left' }));
 
-  return { contrast, unsure: [...unsure], targets, cut: [...cut.values()], arabic: [...arabic.values()] };
+  return { contrast, unsure: [...unsure], targets, cut: [...cut.values()], arabic: [...arabic.values()], field: typed[0] ?? null };
 })()`;
 
 /** Only the worst few are told: one cause often has many places. */

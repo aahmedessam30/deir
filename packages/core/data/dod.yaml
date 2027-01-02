@@ -38,7 +38,7 @@ design:                       # an item that touches UI: what must exist before 
   # Measured by "deir shot" for items opened since these rules, with no model. The critic gets the design once nothing
   # breaks a limit. A page of an existing product is held against its current pages, the project's own written type rules
   # win over the sizes, and the owner may allow one limit for a project: deir design allow <limit> --reason "...".
-  # Where the numbers come from: docs/design-limits.md. "app" is a dashboard or a web app.
+  # Where the numbers come from: docs/design-limits.md. Change one only for a published source, never to let a page pass. "app" is a dashboard or a web app.
   type:
     heading:                  # the largest heading in pixels: [usual from, at most]; a wide typeface counts as larger
       marketing: { desktop: [56, 72], phone: [34, 42] }
@@ -49,10 +49,11 @@ design:                       # an item that touches UI: what must exist before 
     body:                     # the size most running text has, at least
       marketing: { desktop: 16, phone: 16 }
       content: { desktop: 16, phone: 16 }
-      app: { desktop: 14, phone: 16 }
+      app: { desktop: 14, phone: 14 }
       mobile app: { desktop: 14, phone: 16 }
-    line: { latin: 1.4, arabic: 1.5 }   # line height of running text, at least; headings are free
-    space: 2                  # the space above a heading, at least this many times the space below (not in an app)
+    app_phone: { field: 16, arabic: 16 }   # in a web app on a phone: a field to type in, at least; Arabic text under this is a note
+    line: { latin: 1.4, arabic: 1.5, tight: 1.3, small: 12, large: 18 }   # line height of running text, at least; headings are free; tight: Latin up to small and from large px
+    space: 2                  # the space above a heading, at least this many times the space below (a note on a content page, not in an app)
     share: 0.1                # how much of the page's height large headings fill; a note only
     contrast: { text: 4.5, large: 3 }   # WCAG 2.2 AA
     target: { least: 24, phone: 44 }    # pixels to press; under the second one on a phone is a note

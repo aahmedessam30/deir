@@ -100,12 +100,13 @@ worth a look. The critic does not get the design before every FIX is gone.
 | Largest heading, desktop | 56 to 72 px | 36 to 48 px | 24 to 32 px | 24 to 34 px |
 | Largest heading, phone | 34 to 42 px | 27 to 34 px | 24 to 28 px | 24 to 34 px |
 | Every later heading over 28 px, compared with the main one | 80% at most | 85% at most | 85% at most | 85% at most |
-| Body text | 16 px or more | 16 px or more | 14 px on a desktop, 16 on a phone | the same |
+| Body text | 16 px or more | 16 px or more | 14 px or more | 14 px on a desktop, 16 on a phone |
 
 - Arabic headings have the same sizes as Latin ones. The upper end is the limit, and a wide typeface counts as larger. Below the
   lower end is only a note.
-- Line height of body text: 1.4 or more, in Arabic 1.5 or more. Headings are free.
-- The space above a heading is twice the space below it, or more (not in an app).
+- In a web app on a phone: fields to type in are 16 px or more, or an iPhone zooms in. Arabic text under 16 px is a note.
+- Line height of running text: 1.4 or more, in Arabic 1.5 or more. Latin text up to 12 px and from 18 px: 1.3. Headings are free.
+- The space above a heading is twice the space below it, or more (a note on a content page, not in an app).
 - Contrast of text: 4.5:1, or 3:1 from 24 px, or from 18.66 px in bold.
 - Anything to press: 24 x 24 px, or that much room around it; aim for 44 x 44 on a phone. Links inside a sentence are free.
 - No sideways scrolling at 1440, 390 and 320 px wide. A wide table scrolls in a box of its own.

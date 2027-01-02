@@ -92,7 +92,7 @@ describe('the size of text in a new website', () => {
   it('every kind of page has its own limits', () => {
     const kinds: [TypeSubject['page'], 'desktop' | 'phone', number, number][] = [
       ['marketing', 'desktop', 72, 16], ['marketing', 'phone', 42, 16], ['content', 'desktop', 48, 16], ['content', 'phone', 34, 16],
-      ['app', 'desktop', 32, 14], ['app', 'phone', 28, 16], ['mobile app', 'phone', 34, 16],
+      ['app', 'desktop', 32, 14], ['app', 'phone', 28, 14], ['mobile app', 'phone', 34, 16],
     ];
     for (const [kind, view, most, body] of kinds) {
       const at = (size: number, text: number) => broken(page({ main: { size }, section: { size: 20 }, body: { size: text } }), view, { page: kind });
@@ -104,6 +104,47 @@ describe('the size of text in a new website', () => {
     assert.deepEqual(broken(close), ['section'], 'and too close on a marketing page');
     const tight = [heading('Orders', 24, 10), box({ y1: 60, y2: 100 }), heading('Late', 20, 110), box({ y1: 140, y2: 180 })];
     assert.deepEqual(broken(measurePage({ screen: 900, height: 900, boxes: tight }), 'desktop', { page: 'app' }), [], 'an app may be dense');
+  });
+
+  it('a web app on a phone: Arabic under 16 is a note, and a field to type in is 16', () => {
+    const app = (facts: TypeFacts, view: 'desktop' | 'phone' = 'phone') => typeProblems(facts, view, { page: 'app' }).filter((p) => p.limit === 'body').map((p) => Boolean(p.warning));
+    const body = (text: string, size: number) => page({ main: { size: 24 }, section: { size: 20 }, body: { text, size } });
+    assert.deepEqual([app(body(LONG, 14)), app(body(AR, 16)), app(body(AR, 14)), app(body(AR, 13))], [[], [], [true], [false]]);
+    assert.deepEqual(app(body(AR, 14), 'desktop'), [], 'not on a desktop');
+    const field = (size: number): TypeFacts => ({ ...body(LONG, 14), field: { size, text: 'Your name' } });
+    assert.deepEqual([app(field(16)), app(field(14)), app(field(14), 'desktop')], [[], [false], []]);
+    assert.match(typeProblems(field(14), 'phone', { page: 'app' }).at(-1)!.text, /field "Your name" is 14 px.*16 px.*zoom/);
+  });
+
+  it('small print and large text may have tighter lines in Latin, not in Arabic', () => {
+    const lines = (size: number, line: number, text = LONG) => broken(page({ rest: [box({ text, size, line, y1: 2000, y2: 2040 })] }));
+    assert.deepEqual([lines(12, 1.33), lines(19, 1.32), lines(18, 1.3)], [[], [], []]);
+    assert.deepEqual([lines(12, 1.2), lines(13, 1.33), lines(17, 1.33), lines(19, 1.2)], [['line'], ['line'], ['line'], ['line']]);
+    assert.deepEqual([lines(12, 1.4, AR), lines(19, 1.4, AR)], [['line'], ['line']]);
+    const both = page({ rest: [box({ size: 12, line: 1.31, y1: 2000, y2: 2040 }), box({ size: 16, line: 1.35, y1: 2100, y2: 2140 })] });
+    assert.deepEqual(broken(both), ['line'], 'small print that is fine hides no body text that is not');
+  });
+
+  it('on a content page the space above a heading is a note', () => {
+    const even = measurePage({ screen: 900, height: 3000, boxes: [heading('Bread', 40, 120), box({ y1: 300, y2: 400 }), heading('Flour', 24, 420), box({ y1: 464, y2: 560 })] });
+    assert.deepEqual(typeProblems(even, 'desktop', { page: 'content' }).map((p) => [p.limit, p.warning]), [['space', true]]);
+    assert.deepEqual(broken(even), ['space'], 'and a refusal on a marketing page');
+  });
+
+  it('a cookie notice above a long menu is not the main heading', () => {
+    const facts = measurePage({ screen: 844, height: 6000, boxes: [
+      heading('Cookies on this site', 21, 20), box({ y1: 60, y2: 400 }), heading('Style guide', 32, 1150, { title: true }), box({ y1: 1220, y2: 1300 }), heading('A', 27, 1670), box({ y1: 1710, y2: 1800 }),
+    ] });
+    assert.deepEqual(broken(facts, 'phone', { page: 'content' }), []);
+    const small = measurePage({ screen: 900, height: 4000, boxes: [heading('A bakery', 20, 60, { title: true }), heading('Bread by seven', 64, 120), heading('Visit', 48, 2000)] });
+    assert.equal(small.section?.part, 0.75, 'a small title above the large one does not lead');
+  });
+
+  it('the last item of a list is not a label of the heading after it', () => {
+    const facts = measurePage({ screen: 900, height: 3000, boxes: [
+      heading('Bread', 40, 120), ...['white', 'brown', 'rye'].map((text, i) => box({ text, lines: 1, y1: 300 + i * 27, y2: 325 + i * 27 })), heading('Flour', 24, 399), box({ y1: 438, y2: 520 }),
+    ] });
+    assert.deepEqual([facts.space?.above, facts.space?.below], [20, 15], 'the space up to the list, not inside it');
   });
 
   it('a heading smaller than usual is a note, and never more', () => {

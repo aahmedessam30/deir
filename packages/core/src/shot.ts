@@ -212,7 +212,7 @@ async function picture(browser: Browser, url: string, screen: { width: number; h
   return {
     file, parts, width: screen.width, height,
     ...(first ? { first } : {}), ...(screen.view ? { view: screen.view } : {}), ...(answered >= 400 ? { answered } : {}),
-    ...(boxes && screen.view ? { type: { ...measurePage({ screen: screen.height, height: pageHeight, boxes }), ...(reading ? { faults: pageFaults(reading, widths, screen.view), unsure: reading.unsure } : {}) } } : {}),
+    ...(boxes && screen.view ? { type: { ...measurePage({ screen: screen.height, height: pageHeight, boxes }), ...(reading ? { faults: pageFaults(reading, widths, screen.view), unsure: reading.unsure, ...(reading.field ? { field: reading.field } : {}) } : {}) } } : {}),
     ...(pageWidth > screen.width ? { overflow: pageWidth } : {}), ...(pageHeight > height ? { cutAt: pageHeight } : {}),
   };
 }

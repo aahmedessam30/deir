@@ -236,20 +236,20 @@ whether the page is clear, and the look. The `Page:` line (`marketing`, `content
 | Largest heading, desktop | 56 to 72 px | 36 to 48 px | 24 to 32 px | 24 to 34 px |
 | Largest heading, phone | 34 to 42 px | 27 to 34 px | 24 to 28 px | 24 to 34 px |
 | Every later heading over 28 px, compared with the main one | 80% at most | 85% at most | 85% at most | 85% at most |
-| Body text | 16 px or more | 16 px or more | 14 px on a desktop, 16 on a phone | the same |
+| Body text | 16 px or more | 16 px or more | 14 px or more | 14 px on a desktop, 16 on a phone |
 
 | Limit | What is refused |
 | --- | --- |
-| `heading`, `section`, `body` | the sizes above. Arabic has the same sizes, and a wide typeface counts as larger |
-| `line` | body text with a line height under 1.4, or 1.5 in Arabic. Headings are free |
-| `space` | a heading whose space above is less than twice the space below. Not in an app |
+| `heading`, `section`, `body` | the sizes above. Arabic has the same sizes, and a wide typeface counts as larger. In a web app on a phone also a field to type in under 16 px, as an iPhone zooms in on it |
+| `line` | running text with a line height under 1.4, or 1.5 in Arabic. Latin text up to 12 px and from 18 px may have 1.3. Headings are free |
+| `space` | a heading whose space above is less than twice the space below. A note on a content page; not in an app |
 | `contrast` | text under 4.5:1, or 3:1 from 24 px, or from 18.66 px in bold |
 | `target` | something to press under 24 x 24 px without that much room around it. Not for links inside a sentence |
 | `cut` | text cut off by the box around it |
 | `scroll` | a page that scrolls sideways at 1440, 390 or 320 px wide |
 | `arabic` | space between Arabic letters, a word whose letters no longer join, or Arabic that runs from the left |
 
-These are notes only: a largest heading under the usual sizes, targets under 44 px on a phone, a wide table that makes the
+These are notes only: a largest heading under the usual sizes, Arabic body text under 16 px in a web app on a phone, targets under 44 px on a phone, a wide table that makes the
 page scroll, large headings that fill more than 10% of the page, and a "…" whose full text Deir does not find in a title, a label,
 behind a link or elsewhere on the page. Deir lists the text whose contrast it cannot measure (over a picture, a gradient or a
 veil), and Bastet looks at it. It does not see words inside pictures, the contrast of icons and of the edges of fields, arrows,

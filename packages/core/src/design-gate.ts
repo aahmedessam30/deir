@@ -41,7 +41,10 @@ export interface DesignRules {
     heading: Record<PageKind, Record<ShotView, { usual: number; most: number }>>;
     section: Record<PageKind, number>;
     body: Record<PageKind, Record<ShotView, number>>;
-    line: { latin: number; arabic: number };
+    /** On a phone in a web app: fields to type in, and Arabic text below which is a note. */
+    appPhone: { field: number; arabic: number };
+    /** `tight`: Latin text up to `small` px and from `large` px on. */
+    line: { latin: number; arabic: number; tight: number; small: number; large: number };
     space: number;
     share: number;
     contrast: { text: number; large: number };
@@ -59,10 +62,9 @@ export function loadDesignRules(): DesignRules {
   const words = (v: unknown) => asStringList(v).map((s) => s.split('|').map((w) => w.trim().toLowerCase()).filter(Boolean));
   const ui = asRecord(d.ui_files);
   const type = asRecord(d.type);
-  const scripts = (v: unknown) => ({ latin: asNumber(asRecord(v).latin), arabic: asNumber(asRecord(v).arabic) });
   const views = <T>(v: unknown, of: (x: unknown) => T) => ({ desktop: of(asRecord(v).desktop), phone: of(asRecord(v).phone) });
   const byPage = <T>(v: unknown, of: (x: unknown) => T) => Object.fromEntries(PAGE_KINDS.map((k) => [k, of(asRecord(v)[k])])) as Record<PageKind, T>;
-  const [contrast, target] = [asRecord(type.contrast), asRecord(type.target)];
+  const [contrast, target, line, appPhone] = [asRecord(type.contrast), asRecord(type.target), asRecord(type.line), asRecord(type.app_phone)];
   return {
     file: asString(d.file, 'design.md'),
     sections: Object.fromEntries(DESIGN_KINDS.map((k) => [k, words(by[k])])) as Record<DesignKind, string[][]>,
@@ -77,7 +79,8 @@ export function loadDesignRules(): DesignRules {
       heading: byPage(type.heading, (v) => views(v, (x) => { const [usual, most] = x as [number, number]; return { usual: asNumber(usual), most: asNumber(most) }; })),
       section: byPage(type.section, (v) => asNumber(v)),
       body: byPage(type.body, (v) => views(v, (x) => asNumber(x))),
-      line: scripts(type.line),
+      appPhone: { field: asNumber(appPhone.field), arabic: asNumber(appPhone.arabic) },
+      line: { latin: asNumber(line.latin), arabic: asNumber(line.arabic), tight: asNumber(line.tight), small: asNumber(line.small), large: asNumber(line.large) },
       space: asNumber(type.space),
       share: asNumber(type.share),
       contrast: { text: asNumber(contrast.text), large: asNumber(contrast.large) },

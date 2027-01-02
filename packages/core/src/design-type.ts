@@ -29,6 +29,8 @@ export interface PageBox {
   text: string;
   /** A heading tag, or a role that says so. */
   heading?: boolean;
+  /** The page's own title (h1). */
+  title?: boolean;
   /** In a menu, a button, a footer or a caption: never the page's body text. */
   aside?: boolean;
   size: number;
@@ -50,8 +52,10 @@ export interface TypeFacts {
   /** The largest later heading as a part of the main one. */
   section?: { part: number; text: string };
   body?: { size: number; text: string };
-  /** The tightest lines of running text per script. */
-  line: Partial<Record<Script, { height: number; text: string }>>;
+  /** The smallest field people type in. */
+  field?: { size: number; text: string };
+  /** The lines of running text per script that are furthest under their limit. */
+  line: Partial<Record<Script, { height: number; size?: number; text: string }>>;
   /** The heading that stands furthest from its own text, compared with the text before it. */
   space?: { above: number; below: number; text: string };
   /** How much of the page's height its large headings fill. */
@@ -108,7 +112,7 @@ export const READ_BOXES = `(() => {
     if (!block) for (block = e; block !== document.body && inline(block); ) block = block.parentElement;
     const cs = getComputedStyle(e);
     const size = parseFloat(cs.fontSize);
-    const b = seen.get(block) ?? { kind: 'text', text: '', ...(heading ? { heading } : {}), ...(block.closest('nav,footer,button,label,figcaption,small,[role=button]') ? { aside: true } : {}), size: 0, rects: [] };
+    const b = seen.get(block) ?? { kind: 'text', text: '', ...(heading ? { heading } : {}), ...(block.tagName === 'H1' ? { title: true } : {}), ...(block.closest('nav,footer,button,label,figcaption,small,[role=button]') ? { aside: true } : {}), size: 0, rects: [] };
     if (size > b.size) Object.assign(b, { size, width: letter(e, cs), line: parseFloat(cs.lineHeight) / size });
     b.text += (b.text && !/^\\s/.test(n.textContent) ? '' : ' ') + n.textContent.trim();
     b.rects.push(...rects);
@@ -148,6 +152,11 @@ const QUIET = 28;
 /** Shorter texts are labels, not running text. */
 const RUNNING = 60;
 const short = (text: string) => (text.length > 40 ? `${text.slice(0, 40).trim()}...` : text);
+/** The least line height of a text: small print and large text may be tighter in Latin. */
+function leastLine(script: Script, size = 16): number {
+  const { line } = loadDesignRules().type;
+  return script === 'latin' && (size <= line.small || size >= line.large) ? line.tight : line[script];
+}
 const round = (n: number, by = 100) => Math.round(n * by) / by;
 const looksLike = (b: PageBox) => round(scriptOf(b.text) === 'latin' ? b.size * Math.max(1, b.width / LETTER) : b.size, 10);
 
@@ -160,10 +169,12 @@ function spaceAround(h: PageBox, boxes: PageBox[]): { above: number; below: numb
   const before = () => others.filter((b) => b.kind !== 'panel' && over(b) && b.y2 <= top + h.size * 0.3).sort((a, b) => b.y2 - a.y2)[0];
   let last = before();
   const below = next ? Math.max(0, next.y1 - h.y2) : 0;
-  // A short label right above is part of the heading.
+  // A short label right above is part of the heading, unless it stands closer to what comes before it: the end of a list.
   if (last?.kind === 'text' && !last.heading && last.lines === 1 && last.text.length <= 40 && last.size < h.size && top - last.y2 <= Math.max(below, 24)) {
-    top = last.y1;
+    const [label, gap] = [last, top - last.y2];
+    top = label.y1;
     last = before();
+    if (last && top - last.y2 < gap) [top, last] = [h.y1, label];
   }
   if (!next || next.heading || last?.kind !== 'text' || last.heading) return null;
   if (others.some((b) => !over(b) && b.y1 < next.y1 && b.y2 > top)) return null;
@@ -176,7 +187,9 @@ export function measurePage(page: { screen: number; height: number; boxes: PageB
   // A large amount with its unit is a figure, and works as a picture.
   const figure = (b: PageBox) => !b.heading && /\p{N}/u.test(b.text) && b.text.length <= 20;
   const headings = texts.filter((b) => b.heading || (b.size >= LARGE && !b.aside && !figure(b)));
-  const main = headings.filter((b) => b.y1 < page.screen).sort((a, b) => b.size - a.size)[0] ?? headings[0];
+  // The page's title leads even when a cookie notice or a long menu pushes it below the first screen.
+  const opening = Math.max(page.screen, (headings.find((b) => b.title)?.y1 ?? 0) + 1);
+  const main = headings.filter((b) => b.y1 < opening).sort((a, b) => b.size - a.size)[0] ?? headings[0];
   const facts: TypeFacts = { heading: {}, line: {}, share: 0 };
   for (const h of headings) {
     const script = scriptOf(h.text);
@@ -200,7 +213,8 @@ export function measurePage(page: { screen: number; height: number; boxes: PageB
   if (usual) facts.body = { size: round(usual, 10), text: short(running.find((b) => b.size === usual)!.text) };
   for (const b of running.filter((r) => r.lines > 1)) {
     const script = scriptOf(b.text);
-    if (b.line < (facts.line[script]?.height ?? Infinity)) facts.line[script] = { height: round(b.line), text: short(b.text) };
+    const so = facts.line[script];
+    if (!so || b.line - leastLine(script, b.size) < so.height - leastLine(script, so.size)) facts.line[script] = { height: round(b.line), size: round(b.size, 10), text: short(b.text) };
   }
   return facts;
 }
@@ -231,14 +245,21 @@ export function typeProblems(facts: TypeFacts, view: ShotView, subject: TypeSubj
     out.push({ limit: 'section', text: `the later heading "${facts.section.text}" is ${Math.round(facts.section.part * 100)}% of the main heading's size; at most ${Math.round(part * 100)}%${than}` });
   }
   const body = rules.body[subject.page][view];
+  const phoneApp = subject.page === 'app' && view === 'phone';
   if (facts.body && facts.body.size < Math.min(body, current?.body?.size ?? Infinity)) {
     out.push({ limit: 'body', text: `body text is ${facts.body.size} px ("${facts.body.text}"); at least ${body} px${than}` });
+  } else if (facts.body && phoneApp && scriptOf(facts.body.text) === 'arabic' && facts.body.size < rules.appPhone.arabic) {
+    out.push({ limit: 'body', warning: true, text: `Arabic body text is ${facts.body.size} px ("${facts.body.text}"); Arabic looks smaller than Latin of the same size, so ${rules.appPhone.arabic} px reads better` });
+  }
+  if (facts.field && phoneApp && facts.field.size < Math.min(rules.appPhone.field, current?.field?.size ?? Infinity)) {
+    out.push({ limit: 'body', text: `the field "${facts.field.text}" is ${facts.field.size} px; at least ${rules.appPhone.field} px on a phone, or an iPhone zooms in when people type${than}` });
   }
   for (const s of scripts) {
-    const [l, limit] = [facts.line[s], rules.line[s]];
+    const l = facts.line[s];
+    const limit = leastLine(s, l?.size);
     // A hair under the limit is rounding.
     if (l && l.height < Math.min(limit, tightest) - 0.02) {
-      out.push({ limit: 'line', text: `the line height of "${l.text}" is ${l.height}; at least ${limit} for ${s === 'arabic' ? 'Arabic' : 'Latin'} text${than}` });
+      out.push({ limit: 'line', text: `the line height of "${l.text}"${l.size ? ` (${l.size} px)` : ''} is ${l.height}; at least ${limit} for ${s === 'arabic' ? 'Arabic' : 'Latin'} text${than}` });
     }
   }
   for (const f of facts.faults ?? []) {
@@ -249,7 +270,7 @@ export function typeProblems(facts: TypeFacts, view: ShotView, subject: TypeSubj
   if (subject.page === 'app' || subject.page === 'mobile app') return out;
   const near = (s: TypeFacts['space']) => (s ? s.above / Math.max(s.below, 1) : Infinity);
   if (facts.space && near(facts.space) < Math.min(rules.space, near(current?.space)) * 0.95) {
-    out.push({ limit: 'space', text: `the heading "${facts.space.text}" has ${facts.space.above} px above and ${facts.space.below} px below; above is at least ${rules.space} times below${than}` });
+    out.push({ limit: 'space', ...(subject.page === 'content' ? { warning: true } : {}), text: `the heading "${facts.space.text}" has ${facts.space.above} px above and ${facts.space.below} px below; above is ${subject.page === 'content' ? 'mostly' : 'at least'} ${rules.space} times below${than}` });
   }
   if (facts.share > Math.max(rules.share, current?.share ?? 0)) {
     out.push({ limit: 'share', warning: true, text: `large headings fill ${Math.round(facts.share * 100)}% of the page's height, where most good sites stay under ${Math.round(rules.share * 100)}%` });
@@ -263,13 +284,13 @@ function loosest(all: TypeFacts[]): TypeFacts | null {
   const most = <T>(values: (T | undefined)[], of: (v: T) => number) => values.filter((v) => v !== undefined).sort((a, b) => of(b) - of(a))[0];
   const both = <T>(get: (f: TypeFacts, s: Script) => T | undefined, of: (v: T) => number) =>
     Object.fromEntries((['latin', 'arabic'] as const).map((s) => [s, most(all.map((f) => get(f, s)), of)]).filter(([, v]) => v)) as Partial<Record<Script, T>>;
-  const [section, body, space] = [most(all.map((f) => f.section), (v) => v.part), most(all.map((f) => f.body), (v) => -v.size), most(all.map((f) => f.space), (v) => -v.above / Math.max(v.below, 1))];
+  const [section, body, field, space] = [most(all.map((f) => f.section), (v) => v.part), most(all.map((f) => f.body), (v) => -v.size), most(all.map((f) => f.field), (v) => -v.size), most(all.map((f) => f.space), (v) => -v.above / Math.max(v.below, 1))];
   return {
     heading: both((f, s) => f.heading[s], (v) => v.looks),
     line: both((f, s) => f.line[s], (v) => -v.height),
     share: Math.max(...all.map((f) => f.share)),
     faults: all.flatMap((f) => f.faults ?? []),
-    ...(section ? { section } : {}), ...(body ? { body } : {}), ...(space ? { space } : {}),
+    ...(section ? { section } : {}), ...(body ? { body } : {}), ...(field ? { field } : {}), ...(space ? { space } : {}),
   };
 }
 

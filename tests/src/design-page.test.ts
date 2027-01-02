@@ -60,6 +60,8 @@ describe('what a page is measured for', { skip: !findBrowser() }, () => {
       <div style="display:flex;gap:2px;margin:40px">${icon('').replace('<button', '<button class="big"')}</div>
       <label style="display:block;padding:12px 0"><input type="checkbox"> I agree</label>`);
     assert.deepEqual(fine.faults, [], 'in a sentence, with room around it, with a larger hit area, with its label');
+    const wrapped = '<div style="width:260px;line-height:28px;font-size:14px"><a href="#">See it on the map</a> <span>|</span> <a href="#">Tell us about a problem with this bakery</a></div>';
+    assert.deepEqual(refused(await measure(wrapped)), [], 'a link over two lines is its lines, not the box around them');
     const phone = await measure('<button style="height:32px;width:120px">Book</button>', 'phone');
     assert.deepEqual([refused(phone), noted(phone)], [[], ['target']]);
     assert.deepEqual(noted(await measure('<button style="height:32px;width:120px">Book</button>')), [], 'not on a desktop');
@@ -91,6 +93,20 @@ describe('what a page is measured for', { skip: !findBrowser() }, () => {
     const table = await measure(`<table><tr>${'<td style="min-width:120px">100</td>'.repeat(6)}</tr></table>`, 'phone');
     assert.deepEqual([refused(table), noted(table)], [[], ['scroll']]);
     assert.deepEqual((await measure(`<div style="overflow-x:auto"><table><tr>${'<td style="min-width:120px">100</td>'.repeat(6)}</tr></table></div>`, 'phone')).faults, []);
+  });
+
+  it('names what sticks out, not a menu that waits beside the page', async () => {
+    const shop = '<nav style="position:fixed;top:0;inset-inline-start:0;width:200px;height:300px;transform:translateX(VAR)"><a href="#">Menu</a></nav><div style="display:flex;width:360px"><button class="theme" style="flex:none;width:340px;height:44px"><svg width="16" height="16"><path d="M0 0h16v16z"/></svg>Dark</button></div>';
+    for (const [html, away] of [['lang="en"', '-220px'], ['lang="ar" dir="rtl"', '220px']] as const) {
+      const { faults } = await measure(shop.replace('VAR', away), 'phone', html);
+      assert.match(faults.find((f) => f.limit === 'scroll')?.text ?? '', /<button\.theme> "Dark" sticks out/, html);
+    }
+  });
+
+  it('reads the smallest field people type in, not a box to tick', async () => {
+    writeFiles(sb.dir, { 'form.html': '<!doctype html><meta name="viewport" content="width=device-width"><body style="font:16px Arial"><input aria-label="Your name" style="font-size:14px"><textarea style="font-size:18px"></textarea><input type="checkbox" style="font-size:10px">' });
+    const [shot] = await shoot(path.join(sb.dir, 'form.html'), { out: path.join(sb.dir, 'out'), views: ['phone'] });
+    assert.deepEqual(shot?.type?.field, { size: 14, text: 'Your name' });
   });
 
   it('Arabic letters stay joined and run from the right; numbers, addresses and code do not have to', async () => {

@@ -4,7 +4,7 @@
 // well enough to pass: the gate then still wants the designer's files and the critic's look at them.
 import path from 'node:path';
 import { classifyRequest } from './classify.js';
-import { DESIGN_KINDS, designKind, designSurface, hasExamples, hasPhotos, isNewWebsite } from './design-files.js';
+import { DESIGN_KINDS, designKind, designSurface, hasPhotos, hasReferences, isNewWebsite, REFERENCES_LINE } from './design-files.js';
 import { designPending, designRequired, isUiFile, loadDesignRules } from './design-gate.js';
 import { askAboutLooks, beginLook, designFilesIn, endLook, firstScreen, firstScreensLeft, isJudged, lookProblem, looksUsedUp, noteFirstScreen, noteOpened } from './design-look.js';
 import { typeWaits } from './design-type.js';
@@ -176,11 +176,13 @@ function notReadyToDraw(ctx: ProjectContext, slug: string): string | null {
   if (kind !== 'new product') return null;
   const surface = designSurface(design);
   if (!surface) return 'before you draw, write the line "Surface: website | app" under Kind in design.md';
-  const brief = readText(path.join(dir, 'brief.md'));
-  const open = [...(hasExamples(brief) ? [] : ['"Examples: <sites>", or "Examples: none, go on without"']), ...(surface === 'website' && !hasPhotos(brief) ? ['"Photos: <folder>", or "Photos: none, go on without"'] : [])];
-  if (!open.length) return null;
-  return `brief.md does not have the human's answer yet: ${open.join('; ')}. ${hasExamples(brief) ? '' : 'Unless the brief names sites they like, find three strong examples yourself and picture each in evidence/examples/ (deir shot <url> --out <folder>); only one that opened properly counts. '}` +
-    'Then end with status blocked and one message for the human: these three or their own, their photos, and the facts that are missing. The chief of staff writes the answers in brief.md';
+  if (!hasReferences(design)) {
+    return `before you draw, look at strong references and write the ${REFERENCES_LINE} in design.md. Pick them yourself and ask nobody, unless the brief names some; picture each in evidence/examples/ (deir shot <url> --out <folder>), and count only one that opened properly`;
+  }
+  if (surface === 'website' && !hasPhotos(readText(path.join(dir, 'brief.md')))) {
+    return 'brief.md does not say which photos there are: "Photos: <folder>", or "Photos: none, go on without". End with status blocked and one message for the human: their photos, and the facts that are missing. The chief of staff writes the answers in brief.md';
+  }
+  return null;
 }
 
 /** Why a call may not go through because of a design, or null. Also keeps what the designer and the critic did. */
@@ -241,7 +243,7 @@ export function designPromptNote(ctx: ProjectContext, prompt: string): string | 
   const critic = staffed(ctx, 'design-critic');
   return (
     `A design: ${who(designer)} draws it with Deir's design skills, also when the message asks you to design or names a skill. Draw nothing yourself and load no design skill. ` +
-    `Put the message in brief.md as it is${named.length ? `, with ${named.join(', ')} as a reference` : ''}, and do not ask about sites or photos yet: for a new website the designer comes back once with three examples and every open question. Write the answers as "Examples: ..." and "Photos: ...". A page of a product that exists follows its look. ` +
+    `Put the message in brief.md as it is${named.length ? `, with ${named.join(', ')} as a reference` : ''}, and ask nothing about the look or the photos yet: the designer picks the references, and for a new website comes back once with every open question. Write the answer about photos as "Photos: ...". A page of a product that exists follows its look. ` +
     `Show the human only pictures that ${critic ? who(critic) : 'the design critic'} accepted.`
   );
 }

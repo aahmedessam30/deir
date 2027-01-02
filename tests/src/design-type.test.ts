@@ -1,5 +1,5 @@
-// The sizes of a design's text, measured from the rendered page ("deir shot"): what is too large or too small for a new
-// website, in Latin and Arabic, and when the project's own rules, its current pages or the owner decide instead.
+// The sizes of a design's text, measured from the rendered page ("deir shot"): what is too large or too small for its kind
+// of page, in Latin and Arabic, and when the project's own rules, its current pages or the owner decide instead.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { allowTypeLimit, createFeature, decide, designTypeCheck, findBrowser, loadContext, loadProject, measurePage, recordType, requestApproval, shoot, typeProblems, updateFeature, type PageBox, type TypeFacts, type TypeSubject } from '@deir/core';
 import { deir, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
-const SITE: TypeSubject = { website: true };
+const SITE: TypeSubject = { page: 'marketing' };
 const LONG = 'We bake every loaf by hand before the town wakes up, and we have done so since the first oven was built here.';
 const AR = 'نخبز كل رغيف بأيدينا قبل أن تستيقظ المدينة، ونفعل ذلك منذ بني أول فرن في هذا المكان قبل سنوات طويلة.';
 
@@ -31,7 +31,7 @@ const broken = (facts: TypeFacts, view: 'desktop' | 'phone' = 'desktop', subject
 describe('the size of text in a new website', () => {
   it('a calm page passes, in Latin and in Arabic', () => {
     assert.deepEqual(typeProblems(page(), 'desktop', SITE), []);
-    assert.deepEqual(typeProblems(page({ main: { text: 'خبز قبل السابعة', size: 78 }, section: { text: 'زورونا' }, body: { text: AR, line: 1.7 } }), 'desktop', SITE), []);
+    assert.deepEqual(typeProblems(page({ main: { text: 'خبز قبل السابعة', size: 64 }, section: { text: 'زورونا' }, body: { text: AR, line: 1.5 } }), 'desktop', SITE), []);
   });
 
   it('each limit names what broke it, and by how much', () => {
@@ -40,13 +40,13 @@ describe('the size of text in a new website', () => {
       ['72 itself', page({ main: { size: 72 } }), 'desktop', []],
       ['a wide face counts as bigger', page({ main: { size: 68, width: 0.68 } }), 'desktop', ['heading']],
       ['46 on a phone', page({ main: { size: 46 }, section: { size: 28 } }), 'phone', ['heading']],
-      ['an Arabic heading may be larger', page({ main: { text: 'خبز قبل السابعة', size: 80 } }), 'desktop', []],
-      ['up to its own limit', page({ main: { text: 'خبز قبل السابعة', size: 84 } }), 'desktop', ['heading']],
-      ['48 on a phone', page({ main: { text: 'خبز قبل السابعة', size: 48 }, section: { size: 30 } }), 'phone', []],
+      ['an Arabic heading has the same limit', page({ main: { text: 'خبز قبل السابعة', size: 74 } }), 'desktop', ['heading']],
+      ['42 on a phone', page({ main: { text: 'خبز قبل السابعة', size: 42 }, section: { size: 30 } }), 'phone', []],
+      ['headings may be tight', page({ main: { line: 0.95, lines: 2 }, section: { line: 1 } }), 'desktop', []],
       ['a section as loud as the opening', page({ section: { size: 60 } }), 'desktop', ['section']],
       ['small body text', page({ body: { size: 14 } }), 'desktop', ['body']],
       ['tight Latin lines', page({ body: { line: 1.3 } }), 'desktop', ['line']],
-      ['Arabic needs more', page({ body: { text: AR, line: 1.5 } }), 'desktop', ['line']],
+      ['Arabic needs more', page({ body: { text: AR, line: 1.45 } }), 'desktop', ['line']],
     ];
     for (const [what, facts, view, limits] of cases) assert.deepEqual(broken(facts, view), limits, what);
     assert.match(typeProblems(page({ main: { size: 80 } }), 'desktop', SITE)[0]!.text, /"Bread by seven".*80 px.*72 px/);
@@ -89,18 +89,40 @@ describe('the size of text in a new website', () => {
     assert.deepEqual(broken(page({ main: { size: 36 }, section: { size: 30 } })), ['section']);
   });
 
-  it("an app's screen has only the rules for body text", () => {
-    assert.deepEqual(broken(page({ main: { size: 90 }, section: { size: 88 }, body: { size: 13, line: 1.2 } }), 'desktop', { website: false }), ['body', 'line']);
+  it('every kind of page has its own limits', () => {
+    const kinds: [TypeSubject['page'], 'desktop' | 'phone', number, number][] = [
+      ['marketing', 'desktop', 72, 16], ['marketing', 'phone', 42, 16], ['content', 'desktop', 48, 16], ['content', 'phone', 34, 16],
+      ['app', 'desktop', 32, 14], ['app', 'phone', 28, 16], ['mobile app', 'phone', 34, 16],
+    ];
+    for (const [kind, view, most, body] of kinds) {
+      const at = (size: number, text: number) => broken(page({ main: { size }, section: { size: 20 }, body: { size: text } }), view, { page: kind });
+      assert.deepEqual(at(most, body), [], `${kind} on a ${view}`);
+      assert.deepEqual(at(most + 1, body - 1), ['heading', 'body'], `${kind} on a ${view}, one over`);
+    }
+    const close = page({ main: { size: 48 }, section: { size: 40 } });
+    assert.deepEqual(broken(close, 'desktop', { page: 'content' }), [], '40 on 48 is fine on a content page');
+    assert.deepEqual(broken(close), ['section'], 'and too close on a marketing page');
+    const tight = [heading('Orders', 24, 10), box({ y1: 60, y2: 100 }), heading('Late', 20, 110), box({ y1: 140, y2: 180 })];
+    assert.deepEqual(broken(measurePage({ screen: 900, height: 900, boxes: tight }), 'desktop', { page: 'app' }), [], 'an app may be dense');
+  });
+
+  it('a heading smaller than usual is a note, and never more', () => {
+    const calm = typeProblems(page({ main: { size: 40 }, section: { size: 28 } }), 'desktop', SITE);
+    assert.deepEqual(calm.map((p) => [p.limit, p.warning]), [['heading', true]]);
+    assert.match(calm[0]!.text, /40 px.*56 to 72 px/);
   });
 
   it('a page of an existing product is held against its current pages, never against the limits alone', () => {
     const now = page({ main: { size: 96 }, body: { size: 15, line: 1.35 } });
-    const existing = (current: TypeFacts | null): TypeSubject => ({ website: true, existing: true, current });
+    const existing = (current: TypeFacts | null): TypeSubject => ({ page: 'marketing', existing: true, current });
     assert.deepEqual(broken(now, 'desktop', existing(now)), [], 'the same sizes as today');
     assert.deepEqual(broken(page({ main: { size: 110 } }), 'desktop', existing(now)), ['heading'], 'larger than today and over the limit');
     assert.deepEqual(broken(page({ main: { size: 70 } }), 'desktop', existing(page({ main: { size: 40 }, section: { size: 30 } }))), [], 'larger than today but within the limit');
     assert.deepEqual(broken(page({ main: { size: 90 }, body: { line: 1.3 } }), 'desktop', existing(page({ main: { text: 'خبز قبل السابعة', size: 96 }, body: { text: AR, line: 1.3 } }))), [], 'the sizes the site has in its other language');
     assert.deepEqual(broken(now, 'desktop', existing(null)), [], 'nothing to compare with');
+    const pale = (worse: number) => ({ ...page(), faults: [{ limit: 'contrast' as const, text: 'pale', worse }] });
+    assert.deepEqual(broken(pale(17), 'desktop', existing(pale(17))), [], 'the grey the site has today');
+    assert.deepEqual(broken(pale(18), 'desktop', existing(pale(17))), ['contrast'], 'paler than today');
   });
 });
 
@@ -112,7 +134,7 @@ describe('the measurement of an item', () => {
   const files = (all: Record<string, string>) => writeFiles(repo, Object.fromEntries(Object.entries(all).map(([f, c]) => [`.deir/features/${slug}/${f}`, c])));
   const at = (f: string) => path.join(repo, '.deir', 'features', slug, ...f.split('/'));
   const draw = (facts: TypeFacts, kind = 'new product', name = 'home') => {
-    files({ 'design.md': `Kind: ${kind}\nSurface: website\n`, [`design/${name}.html`]: `<p>${name}</p>`, [`design/${name}-desktop.png`]: name, [`design/${name}-phone.png`]: name });
+    files({ 'design.md': `Kind: ${kind}\nSurface: website\nPage: marketing\n`, [`design/${name}.html`]: `<p>${name}</p>`, [`design/${name}-desktop.png`]: name, [`design/${name}-phone.png`]: name });
     for (const view of ['desktop', 'phone'] as const) recordType(at(`design/${name}-${view}.png`), view, facts, at(`design/${name}.html`));
   };
   const check = () => designTypeCheck(loadProject(repo), slug);
@@ -156,9 +178,26 @@ describe('the measurement of an item', () => {
   });
 
   it('pictures from a design tool have no page to measure: said, not refused', () => {
-    files({ 'design.md': 'Kind: new product\nSurface: website\n', 'design/home-desktop.png': 'a', 'design/home-phone.png': 'a' });
+    files({ 'design.md': 'Kind: new product\nSurface: website\nPage: marketing\n', 'design/home-desktop.png': 'a', 'design/home-phone.png': 'a' });
     assert.deepEqual(check().missing, []);
     assert.match(check().notes.join(), /not measured/);
+  });
+
+  it('a new page says what kind it is before the critic gets it', () => {
+    draw(small());
+    files({ 'design.md': 'Kind: new product\nSurface: website\n' });
+    assert.match(check().missing.join(), /line "Page: marketing \| content \| app \| mobile app"/);
+    assert.match(handoff().stderr, /Page: marketing/);
+  });
+
+  it('the rest that is measured holds whatever the type rules say, and the critic is told what was not measured', () => {
+    draw({ ...small({ main: { size: 110 } }), faults: [{ limit: 'contrast', text: '"Bread" is pale', worse: 18 }, { limit: 'target', text: 'small', worse: 0, note: true }], unsure: ['On a picture'] });
+    files({ 'brand.md': '## Type\nPage headings are 110px\n' });
+    assert.deepEqual(check().missing, ['home-desktop.png: "Bread" is pale', 'home-phone.png: "Bread" is pale']);
+    assert.match(check().notes.join(), /small \(a note only\).*"On a picture" cannot be measured/);
+    allowTypeLimit(loadProject(repo), 'contrast', 'The brand grey', 'me');
+    assert.deepEqual(check().missing, []);
+    allowTypeLimit(loadProject(repo), 'contrast', null, 'me');
   });
 
   it("the project's written type rules win, whatever the sizes", () => {
@@ -207,7 +246,7 @@ describe('the measurement of an item', () => {
 
   it('measures a real page, Latin and Arabic, and says it at once for a design only', { skip: !findBrowser() }, async () => {
     const html = (h1: number, dir: string, title: string, text: string) => `<!doctype html><html dir="${dir}"><meta name="viewport" content="width=device-width"><style>html{scroll-behavior:smooth}body{margin:40px;max-width:600px;font:16px/1.3 Arial}h1{font-size:${h1}px;margin:0}h2{font-size:24px;margin:160px 0 8px}.hid{position:absolute;width:1px;height:1px;overflow:hidden;font-size:300px}</style><span class="hid">Skip</span><h1>${title}</h1><p>${text}</p><h2>${title}</h2><p>${text}</p><div style="height:2000px"></div></html>`;
-    files({ 'design.md': 'Kind: new product\nSurface: website\n', 'design/latin.html': html(90, 'ltr', 'Bread by seven', `${LONG} ${LONG}`), 'design/arabic.html': html(70, 'rtl', 'خبز قبل السابعة', `${AR} ${AR}`) });
+    files({ 'design.md': 'Kind: new product\nSurface: website\nPage: marketing\n', 'design/latin.html': html(90, 'ltr', 'Bread by seven', `${LONG} ${LONG}`), 'design/arabic.html': html(70, 'rtl', 'خبز قبل السابعة', `${AR} ${AR}`) });
     // The browser does not start without the computer's own variables.
     const env = { ...process.env, DEIR_HOME: sb.env.DEIR_HOME };
     const latin = deir(sb, ['shot', at('design/latin.html'), '--view', 'desktop'], { cwd: repo, env });

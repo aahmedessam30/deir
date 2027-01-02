@@ -1,13 +1,15 @@
-// The sizes of a design's text, measured from the rendered page: "deir shot" reads them when it pictures a page of an
-// item's design, says at once what breaks a limit, and the design goes to the critic only when nothing does. The limits
-// (data/dod.yaml "design.type") are for new websites and for projects with no type rules of their own: written rules win,
-// a page of an existing product is held against its current pages, and the owner may allow one limit for a project.
+// The sizes of a design's text, measured from the rendered page: "deir shot" reads them, and the rest of design-page.ts,
+// when it pictures a page of an item's design. It says at once what breaks a limit, and the design goes to the critic
+// only when nothing does. The limits (data/dod.yaml "design.type") depend on the kind of page. A project's own type rules
+// win over the sizes, a page of an existing product is held against its current pages, and the owner may allow one limit
+// for a project.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { designKind, designSurface } from './design-files.js';
+import { designKind, PAGE_LINE, pageKind, type PageKind } from './design-files.js';
 import { loadDesignRules } from './design-gate.js';
 import { designFilesIn, isJudged, shownAnyway } from './design-look.js';
+import { PAGE_LIMITS, SEEN, type PageFault } from './design-page.js';
 import { hasFeature, loadFeature, updateFeature } from './features.js';
 import { gitOutput } from './git.js';
 import { projectPaths } from './paths.js';
@@ -17,7 +19,7 @@ import { RunRefusedError } from './runner.js';
 import type { FeatureStatus, Project } from './types.js';
 import { nowIso, readText } from './util/fs.js';
 
-export const TYPE_LIMITS = ['heading', 'section', 'body', 'line', 'space'] as const;
+export const TYPE_LIMITS = ['heading', 'section', 'body', 'line', 'space', ...PAGE_LIMITS] as const;
 export type TypeLimit = (typeof TYPE_LIMITS)[number];
 type Script = 'latin' | 'arabic';
 
@@ -54,11 +56,15 @@ export interface TypeFacts {
   space?: { above: number; below: number; text: string };
   /** How much of the page's height its large headings fill. */
   share: number;
+  /** What else breaks a limit on the page (design-page.ts). */
+  faults?: PageFault[];
+  /** Texts whose contrast cannot be measured: over a picture or a gradient. */
+  unsure?: string[];
 }
 
-/** What is measured: a website or an app's screen, and the product's current pages when it exists. */
+/** What is measured: the kind of page, and the product's current pages when it exists. */
 export interface TypeSubject {
-  website: boolean;
+  page: PageKind;
   existing?: boolean;
   current?: TypeFacts | null;
 }
@@ -66,12 +72,13 @@ export interface TypeSubject {
 export interface TypeProblem {
   limit: TypeLimit | 'share';
   text: string;
+  /** Said, never refused. */
   warning?: true;
 }
 
 /** Runs in the page, after it settled: every text, picture and field on it. */
 export const READ_BOXES = `(() => {
-  const inline = (e) => /^(inline|contents)/.test(getComputedStyle(e).display) && !/^inline-(block|flex|grid)/.test(getComputedStyle(e).display);
+  ${SEEN}
   const seen = new Map();
   const widths = new Map();
   const letter = (e, cs) => {
@@ -85,14 +92,6 @@ export const READ_BOXES = `(() => {
       s.remove();
     }
     return widths.get(key);
-  };
-  const shown = (e) => {
-    if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
-    for (let p = e; p && p !== document.body; p = p.parentElement) {
-      const r = p.getBoundingClientRect();
-      if ((r.width < 2 || r.height < 2) && getComputedStyle(p).overflow !== 'visible') return false;
-    }
-    return true;
   };
   const nodes = [];
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -217,19 +216,23 @@ export function typeProblems(facts: TypeFacts, view: ShotView, subject: TypeSubj
   const largest = Math.max(0, ...scripts.map((s) => current?.heading[s]?.looks ?? 0));
   const tightest = Math.min(Infinity, ...scripts.map((s) => current?.line[s]?.height ?? Infinity));
   const than = current ? ', and its current pages do better' : '';
-  if (subject.website) {
-    for (const s of scripts) {
-      const [h, limit] = [facts.heading[s], rules.heading[view][s]];
-      if (!h || h.looks <= Math.max(limit, largest)) continue;
-      const wide = h.looks > h.size ? ` in a wide typeface, as large as ${Math.round(h.looks)} px` : '';
-      out.push({ limit: 'heading', text: `the heading "${h.text}" is ${h.size} px${wide}; at most ${limit} px on a ${view} screen${than}` });
-    }
-    if (facts.section && facts.section.part > Math.max(rules.section, current?.section?.part ?? 0)) {
-      out.push({ limit: 'section', text: `the later heading "${facts.section.text}" is ${Math.round(facts.section.part * 100)}% of the main heading's size; at most ${Math.round(rules.section * 100)}%${than}` });
-    }
+  const kind = subject.page === 'content' ? 'content page' : subject.page === 'marketing' ? 'marketing page' : subject.page === 'app' ? 'web app' : 'mobile app';
+  const { usual, most } = rules.heading[subject.page][view];
+  for (const s of scripts) {
+    const h = facts.heading[s];
+    if (!h || h.looks <= Math.max(most, largest)) continue;
+    const wide = h.looks > h.size ? ` in a wide typeface, as large as ${Math.round(h.looks)} px` : '';
+    out.push({ limit: 'heading', text: `the heading "${h.text}" is ${h.size} px${wide}; at most ${most} px for a ${kind} on a ${view} screen${than}` });
   }
-  if (facts.body && facts.body.size < Math.min(rules.body, current?.body?.size ?? Infinity)) {
-    out.push({ limit: 'body', text: `body text is ${facts.body.size} px ("${facts.body.text}"); at least ${rules.body} px${than}` });
+  const top = Math.max(0, ...scripts.map((s) => facts.heading[s]?.looks ?? 0));
+  if (top && top < usual && !current) out.push({ limit: 'heading', warning: true, text: `the largest heading is ${top} px; a ${kind} mostly has ${usual} to ${most} px on a ${view} screen, and smaller is fine when it is meant` });
+  const part = rules.section[subject.page];
+  if (facts.section && facts.section.part > Math.max(part, current?.section?.part ?? 0)) {
+    out.push({ limit: 'section', text: `the later heading "${facts.section.text}" is ${Math.round(facts.section.part * 100)}% of the main heading's size; at most ${Math.round(part * 100)}%${than}` });
+  }
+  const body = rules.body[subject.page][view];
+  if (facts.body && facts.body.size < Math.min(body, current?.body?.size ?? Infinity)) {
+    out.push({ limit: 'body', text: `body text is ${facts.body.size} px ("${facts.body.text}"); at least ${body} px${than}` });
   }
   for (const s of scripts) {
     const [l, limit] = [facts.line[s], rules.line[s]];
@@ -238,7 +241,12 @@ export function typeProblems(facts: TypeFacts, view: ShotView, subject: TypeSubj
       out.push({ limit: 'line', text: `the line height of "${l.text}" is ${l.height}; at least ${limit} for ${s === 'arabic' ? 'Arabic' : 'Latin'} text${than}` });
     }
   }
-  if (!subject.website) return out;
+  for (const f of facts.faults ?? []) {
+    // What the product has today on its own pages is not this design's to put right.
+    const today = current?.faults?.some((c) => c.limit === f.limit && !c.note && c.worse >= f.worse);
+    out.push({ limit: f.limit, text: today ? `${f.text}; its current pages have this too` : f.text, ...(f.note || today ? { warning: true } : {}) });
+  }
+  if (subject.page === 'app' || subject.page === 'mobile app') return out;
   const near = (s: TypeFacts['space']) => (s ? s.above / Math.max(s.below, 1) : Infinity);
   if (facts.space && near(facts.space) < Math.min(rules.space, near(current?.space)) * 0.95) {
     out.push({ limit: 'space', text: `the heading "${facts.space.text}" has ${facts.space.above} px above and ${facts.space.below} px below; above is at least ${rules.space} times below${than}` });
@@ -260,6 +268,7 @@ function loosest(all: TypeFacts[]): TypeFacts | null {
     heading: both((f, s) => f.heading[s], (v) => v.looks),
     line: both((f, s) => f.line[s], (v) => -v.height),
     share: Math.max(...all.map((f) => f.share)),
+    faults: all.flatMap((f) => f.faults ?? []),
     ...(section ? { section } : {}), ...(body ? { body } : {}), ...(space ? { space } : {}),
   };
 }
@@ -294,7 +303,7 @@ function writtenRules(root: string, slug: string, design: string): string | null
   return [...RULE_FILES, `${item}brand.md`, ...(known ? [named] : [])].find((f) => readText(path.join(root, f)).split('\n').some((l) => SIZES.test(l))) ?? null;
 }
 
-/** What the design of an item still needs because of its text sizes, and what there is to say about them. */
+/** What the design of an item still needs because of what was measured, and what there is to say about them. */
 export function designTypeCheck(project: Project, slug: string): { missing: string[]; notes: string[] } {
   const none = { missing: [], notes: [] };
   const { root } = project;
@@ -310,26 +319,32 @@ export function designTypeCheck(project: Project, slug: string): { missing: stri
   const missing: string[] = [];
   const notes: string[] = [];
   if (!files.length) return none;
-  if (!pages.length && !drawn.length) return { missing, notes: ['the text sizes are not measured: these pictures come from a design tool, so the critic checks them by eye'] };
+  const design = readText(path.join(projectPaths(root).feature(slug), file));
+  const kind = designKind(design);
+  const page = pageKind(design);
+  if (!page && kind && kind !== 'change') missing.push(`${file} ${PAGE_LINE}`);
+  if (!pages.length && !drawn.length) return { missing, notes: ['not measured: these pictures come from a design tool, so the critic checks sizes, contrast and targets by eye'] };
   if (pages.length && findBrowser()) {
-    for (const p of pages) if (!drawn.some(([, m]) => m.page?.file === p)) missing.push(`new pictures of ${folder}/${p} as it is now (deir shot <file>: deir measures its text then)`);
-    for (const v of Object.keys(views)) if (!missing.length && !drawn.some(([, m]) => m.view === v)) missing.push(`a ${v} picture taken with deir shot, which measures the text`);
+    for (const p of pages) if (!drawn.some(([, m]) => m.page?.file === p)) missing.push(`new pictures of ${folder}/${p} as it is now (deir shot <file>: deir measures the page then)`);
+    for (const v of Object.keys(views)) if (!missing.some((m) => m.startsWith('new pictures')) && !drawn.some(([, m]) => m.view === v)) missing.push(`a ${v} picture taken with deir shot, which measures the page`);
   }
 
-  const design = readText(path.join(projectPaths(root).feature(slug), file));
-  const existing = designKind(design) !== 'new product';
+  const existing = kind !== 'new product';
   const rules = writtenRules(root, slug, design);
   for (const [name, m] of drawn) {
     const current = existing ? loosest(all.filter(([n, c]) => isCurrent(n) && c.view === m.view).map(([, c]) => c.facts)) : null;
-    if (existing && !current) notes.push(`${name}: the sizes are not held against the limits, as the current page was not measured on a ${m.view} screen`);
-    for (const p of typeProblems(m.facts, m.view, { website: designSurface(design) !== 'app', existing, current })) {
+    if (existing && !current) notes.push(`${name}: it is not held against the limits, as the current page was not measured on a ${m.view} screen`);
+    for (const p of typeProblems(m.facts, m.view, { page: page ?? 'marketing', existing, current })) {
       const allowed = p.limit === 'share' ? undefined : project.type_limits_allowed?.[p.limit];
       const text = `${name}: ${p.text}`;
-      if (rules) notes.push(`${text} (${rules} has the project's own type rules, and they decide)`);
+      const sized = !(PAGE_LIMITS as readonly string[]).includes(p.limit);
+      if (p.warning) notes.push(`${text} (a note only)`);
+      else if (rules && sized) notes.push(`${text} (${rules} has the project's own type rules, and they decide)`);
       else if (allowed) notes.push(`${text} (allowed for this project: ${allowed.reason})`);
-      else if (p.warning) notes.push(`${text} (a warning only)`);
       else missing.push(text);
     }
+    const { unsure } = m.facts;
+    if (unsure?.length) notes.push(`${name}: the contrast of ${unsure.slice(0, 6).map((t) => `"${t}"`).join(', ')}${unsure.length > 6 ? ` and ${unsure.length - 6} more` : ''} cannot be measured (a picture, a gradient or a veil behind it): the critic looks at it`);
   }
   return { missing, notes: [...new Set(notes)] };
 }
@@ -339,10 +354,10 @@ export function typeWaits(project: Project, slug: string): string | null {
   // The human chose to see it as it is.
   if (shownAnyway(project.root, loadFeature(project.root, slug))) return null;
   const { missing } = designTypeCheck(project, slug);
-  return missing.length ? `the design of ${slug} does not go to the critic before its text sizes fit: ${missing.join('; ')}. The UI designer corrects the page and takes new pictures (deir shot). Only the owner may allow an exception for this project, in their own terminal: deir design allow <${TYPE_LIMITS.join('|')}> --reason "<why>"` : null;
+  return missing.length ? `the design of ${slug} does not go to the critic before what Deir measures is right: ${missing.join('; ')}. The UI designer corrects the page and takes new pictures (deir shot). Only the owner may allow an exception for this project, in their own terminal: deir design allow <${TYPE_LIMITS.join('|')}> --reason "<why>"` : null;
 }
 
-/** Throws when a design would go to the critic with text sizes that break a limit. */
+/** Throws when a design would go to the critic while something measured breaks a limit. */
 export function assertTypeFits(project: Project, feature: Pick<FeatureStatus, 'slug'>): void {
   const why = typeWaits(project, feature.slug);
   if (why) throw new RunRefusedError(why);

@@ -64,8 +64,8 @@ Work (called by agents and hooks)
   deir shot <url|file> [--out <folder>] [--name <name>] [--view desktop|phone] [--json]   pictures of a page or a mockup,
                                     at 1440 and 390 pixels wide, with the browser on this computer (no logins)
   deir shot --side <example.png> <design.png> [--out <folder>] [--name <name>]   both pictures next to each other
-  deir design allow [<limit> --reason "<why>" | <limit> --undo]   let this project go over a limit for text sizes (heading, section,
-                                    body, line, space); humans at a terminal only, the reason is kept in project.yaml
+  deir design allow [<limit> --reason "<why>" | <limit> --undo]   let this project go over a limit for what is measured on a design
+                                    (heading, section, body, line, space, contrast, target, cut, scroll, arabic); humans at a terminal only, the reason is kept in project.yaml
   deir ac list|check|status [--feature <slug>] [--json] | ac check --file <path>
                                     the item's acceptance criteria ("- AC-1: <text>" in spec.md, plan.md in the fix lane);
                                     check: exit 1 on a bad format or none; status: exit 1 until each has a passing test

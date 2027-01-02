@@ -104,3 +104,4 @@ export * from './design-gate.js';
 export * from './design-look.js';
 export * from './design-guard.js';
 export * from './design-type.js';
+export * from './design-page.js';

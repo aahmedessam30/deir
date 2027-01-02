@@ -22,7 +22,7 @@ Find these in the brief and the client's files:
 | What | If it is missing |
 | --- | --- |
 | Who visits, and the one thing they should do | Ask |
-| Sites the owner likes, and what they like in them | Find three strong ones first, then ask: these, or your own? "You choose" is an answer |
+| Sites the owner likes, and what they like in them | Pick the references yourself; do not ask |
 | Photos of the real thing, the place, the people | Ask where they are. "None, go on without" is an answer, unless people must see the real thing to buy (food, rooms, property, clothes, a portfolio): then ask for phone photos |
 | Logo, colours, typefaces, slogan | Use what exists exactly as it is; never redraw a logo. With none, set the name in type |
 | Real content: work, people, numbers, quotes | List what exists. Only this can go on the site |
@@ -31,9 +31,10 @@ Find these in the brief and the client's files:
 Ask everything in one message, once, before the first drawing. A new page in a website that exists asks nothing about the
 look: it follows that website.
 
-## 2. Learn from the examples
+## 2. Learn from references
 
-Open the pictures of the chosen sites, on desktop and phone (evidence/examples/). Look at their first screen longest: what
+Choose strong ones for this kind of page: published design systems and sites known for good work. In design.md write one
+line, "References: <what you took> from <whom>". Open their pictures, on desktop and phone (evidence/examples/). Look at their first screen longest: what
 catches the eye, and how large is it? Write five to eight lines in design.md, each one something you can measure
 or point at: "the product fills two thirds of the first screen", not "clean and modern". Take the level of finish,
 never the layout or the look.
@@ -140,7 +141,7 @@ address, and the picture shown when it is shared.
 - The first stop is a "skip to content" link. An open menu or dialog holds the focus, closes with Escape and gives the
   focus back.
 - Whatever appears on hover also appears on focus and on touch.
-- Text contrast is at least 4.5:1, or 3:1 for large text and for the edges of controls. Touch targets are 44 pixels.
+- Text contrast is at least 4.5:1, or 3:1 for large text and for the edges of controls. Aim for touch targets of 44 pixels; under 24 is refused.
 - Colour is never the only sign. Pictures that carry meaning have a text alternative.
 
 ## 10. Before you hand over
@@ -153,7 +154,7 @@ Look at the pictures as a stranger would:
 3. Is every fact on the page in the brief?
 4. Go through the mockup with the keyboard rules, and turn motion off once.
 
-design.md then has these besides its usual headings: the idea in one sentence, what you took from the examples, the
+design.md then has these besides its usual headings: the idea in one sentence, what you took from whom, the
 sections with the content each one rests on, motion, speed limits, search, and what is needed from the owner.
 
 ## For the critic
@@ -161,7 +162,7 @@ sections with the content each one rests on, motion, speed limits, search, and w
 Judge the first screen first, then the look, from the pictures, as your card says. Then use sections 3 to 9 as the list of issues:
 
 - The first screen is not remembered, a competitor could use it, or the best moment is further down: reject.
-- It copies an example's layout or look: reject. An empty frame: an issue, always high.
+- It copies a reference's layout or look: reject. An empty frame: an issue, always high.
 - The competitor test fails, or the look comes from a list of fashionable parts: this is about the look, so reject.
 - A section with no real content behind it, or an invented fact: an issue, always high.
 - Motion, speed, search or keyboard rules broken or not written: an issue. Read the mockup's code for these, and say that

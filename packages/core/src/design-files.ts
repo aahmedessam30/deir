@@ -22,12 +22,19 @@ export const designReach = (text: string): DesignReach | undefined => lineValue(
 /** What a design is for: a website has its own way of working (its skill), an app's screens do not. */
 export const designSurface = (text: string): 'website' | 'app' | undefined => lineValue(text, 'Surface', ['website', 'app']);
 
+/** What a page is for decides how large its headings may be (data/dod.yaml "design.type"). An app is a dashboard or a web app. */
+export const PAGE_KINDS = ['marketing', 'content', 'app', 'mobile app'] as const;
+export type PageKind = (typeof PAGE_KINDS)[number];
+export const PAGE_LINE = `line "Page: ${PAGE_KINDS.join(' | ')}"`;
+export const pageKind = (text: string): PageKind | undefined => lineValue(text, 'Page', PAGE_KINDS);
+
 /** A new website: a new product, or a full redesign, that is a site. Only here does the designer choose the look. */
 export const isNewWebsite = (design: string): boolean => designKind(design) === 'new product' && designSurface(design) === 'website';
 
-const answered = (brief: string, name: string): boolean => new RegExp(`^[\\s>*_-]*${name}[*_]*[ \\t]*:[ \\t*_]*[^\\s*_]`, 'im').test(brief);
-/** Whether the brief names the example sites, or says to go on without. */
-export const hasExamples = (brief: string): boolean => answered(brief, 'Examples?');
+const answered = (text: string, name: string): boolean => new RegExp(`^[\\s>*_-]*${name}[*_]*[ \\t]*:[ \\t*_]*[^\\s*_]`, 'im').test(text);
+/** Whether design.md says what it took, and from whom: the designer picks the references, nobody is asked. */
+export const hasReferences = (design: string): boolean => answered(design, 'References?');
+export const REFERENCES_LINE = 'line "References: <what you took> from <whom>"';
 /** Whether the brief says where the human's photos are, or to go on without. */
 export const hasPhotos = (brief: string): boolean => answered(brief, 'Photos?');
 

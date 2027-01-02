@@ -6,11 +6,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { pageFaults, READ_PAGE, READ_WIDTH, type PageReading, type PageWidth } from './design-page.js';
 import { measurePage, READ_BOXES, type PageBox, type TypeFacts } from './design-type.js';
 
 /** The screens a page is pictured on. */
 export const SHOT_VIEWS = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
 export type ShotView = keyof typeof SHOT_VIEWS;
+
+/** The narrowest phone a page must fit (WCAG 1.4.10). */
+const NARROW = 320;
 
 /** Tallest picture; a longer page is cut there and the result says so. */
 const MAX_HEIGHT = 12000;
@@ -31,7 +35,7 @@ export interface Shot {
   cutAt?: number;
   /** What the site answered, when that is an error (403, 404). */
   answered?: number;
-  /** The sizes of its text. */
+  /** What was measured on it: the sizes of its text, and what else breaks a limit. */
   type?: TypeFacts;
 }
 
@@ -190,6 +194,8 @@ async function picture(browser: Browser, url: string, screen: { width: number; h
   // Before the whole page: that picture makes the screen as tall as the page.
   const first = screen.view && pageHeight > screen.height ? await capture(`${base}-first.png`) : undefined;
   const boxes = screen.view ? await read<PageBox[] | null>(READ_BOXES, null) : null;
+  const reading = screen.view ? await read<PageReading | null>(READ_PAGE, null) : null;
+  const widths = screen.view ? [{ at: screen.width, width: await read<PageWidth>(READ_WIDTH, { over: 0 }) }] : [];
   await save(file, 0, height);
   // Parts of an earlier, longer version of the page.
   for (let i = 1; fs.existsSync(`${base}-${i}.png`); i++) fs.rmSync(`${base}-${i}.png`);
@@ -197,11 +203,16 @@ async function picture(browser: Browser, url: string, screen: { width: number; h
   if (height > partHeight * 1.3) {
     for (let y = 0; y < height; y += partHeight) parts.push(await save(`${base}-${parts.length + 1}.png`, y, Math.min(partHeight, height - y)));
   }
+  if (screen.view === 'phone') {
+    await send('Emulation.setDeviceMetricsOverride', { width: NARROW, height: screen.height, deviceScaleFactor: 1, mobile: true });
+    await read('new Promise((r) => setTimeout(r, 200))', null);
+    widths.push({ at: NARROW, width: await read<PageWidth>(READ_WIDTH, { over: 0 }) });
+  }
   await browser.send('Target.closeTarget', { targetId });
   return {
     file, parts, width: screen.width, height,
     ...(first ? { first } : {}), ...(screen.view ? { view: screen.view } : {}), ...(answered >= 400 ? { answered } : {}),
-    ...(boxes ? { type: measurePage({ screen: screen.height, height: pageHeight, boxes }) } : {}),
+    ...(boxes && screen.view ? { type: { ...measurePage({ screen: screen.height, height: pageHeight, boxes }), ...(reading ? { faults: pageFaults(reading, widths, screen.view), unsure: reading.unsure } : {}) } } : {}),
     ...(pageWidth > screen.width ? { overflow: pageWidth } : {}), ...(pageHeight > height ? { cutAt: pageHeight } : {}),
   };
 }

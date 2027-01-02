@@ -205,7 +205,7 @@ export interface ProjectConfig {
    * discarding changes or deploys).
    */
   guard?: GuardConfig;
-  /** The limits for text sizes the owner lets this project go over, each with the reason ("deir design allow"). */
+  /** The limits for what is measured on a design that the owner lets this project go over, each with the reason ("deir design allow"). */
   type_limits_allowed?: Partial<Record<TypeLimit, { reason: string; by: string; at: string }>>;
   /**
    * Which flow the agents follow when the repo has its own (a feature flow, an issue flow): "deir" (Deir's
@@ -347,7 +347,7 @@ export interface FeatureStatus {
     /** The last look: what it was of, its review (hash), how many without a yes, and whether the design changed meanwhile. */
     seen?: { state: string; text: string; looks: number; moved?: true };
     opened?: Record<string, string[]>;
-    /** The text sizes of each picture in design/, for the picture and the page they were measured on (design-type.ts). */
+    /** What was measured on each picture in design/, for the picture and the page they were measured on (design-type.ts). */
     type?: Record<string, { view: 'desktop' | 'phone'; picture: string; page?: { file: string; hash: string }; facts: TypeFacts }>;
   };
   /** Where the item's change starts (item-base.ts); absent until its work has a branch, and on older items. */

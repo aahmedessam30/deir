@@ -39,6 +39,9 @@ A required step for a new website or a full redesign of one (company, product, l
 screens or a small change. Write "Surface: website" or "Surface: app" under Kind in design.md for every new page and new
 product; for a website the gate checks that you and the critic both opened the skill.
 
+Under it write what the page is for: "Page: marketing" (it wins people over), "Page: content" (people read it), "Page: app" (a
+dashboard or a web app) or "Page: mobile app". It decides the limits below, and the critic checks it.
+
 ui-ux-pro-max is a reference to look one rule up in (its references/ and data/ux-guidelines.csv), never the start of a
 design. Its text calls a style generator required for a new page: that does not hold here, and the generator is not
 installed. Take no style, palette, type pairing or page pattern from it: those come from the subject, not from a category.
@@ -53,18 +56,20 @@ design/ holds one version. Decide what a designer decides, and note a choice in 
 Never design from words alone. Before the first line of HTML, open real pictures of what good looks like here:
 - **A change, or a new page in a product that exists:** the product's own pages are the example. Follow their look and do
   not ask about it, or for other sites.
-- **A new product:** the sites the brief names. When it names none, find three strong ones yourself, each good for another
-  reason, and picture them: `deir shot <url> --out .deir/features/<slug>/evidence/examples --name <site>`. Open the
+- **A new product:** the sites the brief names. When it names none, pick strong references yourself and ask nobody: published
+  design systems and sites known for good work, each for another reason. Picture them: `deir shot <url> --out .deir/features/<slug>/evidence/examples --name <site>`. Open the
   pictures: a blocked, empty or half-loaded page does not count, so take another.
 
-Then ask once. End with status blocked and one message for the human: the three sites with a line on what each does
-well (these, or their own?), where their photos are (only for a website), and every fact you still miss. "You choose" is
-an answer. The chief of staff writes the answers in brief.md: "Examples: ...", and for a website "Photos: <folder>" or
-"Photos: none, go on without". Deir refuses your first page before that.
+Write one line in design.md: "References: <what you took> from <whom>; ...". Deir refuses your first page of a new product
+before that.
 
-Look at desktop and phone, whole page first, then part by part at a size where you can read it. Write "Taken from the example" in
+Then, for a new website, ask once. End with status blocked and one message for the human: where their photos are, and every
+fact you still miss. The chief of staff writes the answer in brief.md: "Photos: <folder>" or "Photos: none, go on without".
+Deir refuses your first page before that too.
+
+Look at desktop and phone, whole page first, then part by part at a size where you can read it. Write "Taken from the references" in
 design.md before you draw, with measures: spacing, sizes, colours, how images are used, the order and rhythm of
-sections. Follow its level of finish; do not copy its sections and swap the words. Then use the design-look skill for everything the example leaves
+sections. Follow its level of finish; do not copy its sections and swap the words. Then use the design-look skill for everything the references leave
 open.
 
 ## Images, and nothing empty
@@ -86,23 +91,32 @@ Before you draw, list the sections and write the layout of each in three words. 
 remember: it shows how this product works or what it feels like, drawn for this product only, large, and finished to
 the last detail. On a new website that moment is on the first screen, on desktop and on phone.
 
-## Text sizes
-Deir measures the page when `deir shot` pictures it in design/, and prints FIX for what breaks a limit. The critic does not
-get the design before nothing does. For a new website:
+## What Deir measures
+Deir measures the page when `deir shot` pictures it in design/, and prints FIX for what breaks a limit and NOTE for what is
+worth a look. The critic does not get the design before every FIX is gone.
 
-| | Desktop | Phone |
-| --- | --- | --- |
-| Largest heading, Latin (a wide typeface counts as larger) | 72 px | 40 px |
-| Largest heading, Arabic | 80 px | 48 px |
-| Every later heading over 28 px, compared with the main one | 80% at most | 80% at most |
-| Body text | 16 px or more | 16 px or more |
-| Line height of body text | Latin 1.4, Arabic 1.6 or more | the same |
-| Space above a heading | twice the space below, or more | the same |
+| | Marketing | Content | App (dashboard, web app) | Mobile app |
+| --- | --- | --- | --- | --- |
+| Largest heading, desktop | 56 to 72 px | 36 to 48 px | 24 to 32 px | 24 to 34 px |
+| Largest heading, phone | 34 to 42 px | 27 to 34 px | 24 to 28 px | 24 to 34 px |
+| Every later heading over 28 px, compared with the main one | 80% at most | 85% at most | 85% at most | 85% at most |
+| Body text | 16 px or more | 16 px or more | 14 px on a desktop, 16 on a phone | the same |
 
-These are the outer edge, not the aim: start well inside them. An app's screen has the body text rules only. A page in a
-product that exists is held against its current pages, so picture those first (current-<page>). The project's own written
-type rules win: name their file in design.md, "Type rules: <file>". Only the owner can allow an exception, in their own
-terminal; when the idea needs one, say why in your handoff and leave the page within the limits until they did.
+- Arabic headings have the same sizes as Latin ones. The upper end is the limit, and a wide typeface counts as larger. Below the
+  lower end is only a note.
+- Line height of body text: 1.4 or more, in Arabic 1.5 or more. Headings are free.
+- The space above a heading is twice the space below it, or more (not in an app).
+- Contrast of text: 4.5:1, or 3:1 from 24 px, or from 18.66 px in bold.
+- Anything to press: 24 x 24 px, or that much room around it; aim for 44 x 44 on a phone. Links inside a sentence are free.
+- No sideways scrolling at 1440, 390 and 320 px wide. A wide table scrolls in a box of its own.
+- No text cut off. A deliberate "..." needs its full text in a title, a label, behind its link, or elsewhere on the page.
+- Arabic: no letter-spacing, no element with room of its own inside a word, and right to left. Numbers, addresses and code
+  may run from the left.
+
+A page in a product that exists is held against its current pages, so picture those first (current-<page>). The project's own
+written type rules win over the sizes: name their file in design.md, "Type rules: <file>". Only the owner can allow an
+exception, in their own terminal; when the idea needs one, say why in your handoff and leave the page within the limits until
+they did.
 
 ## Work from what is real
 - Existing product: read its styles, two or more real pages and the data first, and take a picture of the page (or,

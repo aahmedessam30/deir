@@ -7,8 +7,8 @@ description: How a design should look and how to tell a professional designer's 
 
 A look the project's owner asked for, or the product's own approved style, always wins over this file.
 
-## Learn from a real example first
-A good example answers what rules cannot. From its pictures, take measures, not a mood: page width and side margins,
+## Learn from real references first
+A good reference answers what rules cannot. From its pictures, take measures, not a mood: page width and side margins,
 space between and inside sections, title and body sizes and weights, which colours fill whole areas and which only
 accent, corners and shadows, where photos, illustrations and product screens sit and how large they are, the order of
 the sections and how each one differs from the one before it.

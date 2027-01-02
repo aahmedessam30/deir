@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, projectPaths } from './paths.js';
 import { hasFeature, loadFeature } from './features.js';
-import { DESIGN_KINDS, designKind, designReach, designSurface, hasExamples, hasPhotos, lastTextLine, reviewParts, versionsAsked, versionsIn, type DesignKind } from './design-files.js';
+import { DESIGN_KINDS, designKind, designReach, designSurface, hasPhotos, hasReferences, lastTextLine, PAGE_KINDS, REFERENCES_LINE, reviewParts, versionsAsked, versionsIn, type DesignKind, type PageKind } from './design-files.js';
 import { designFilesIn, isJudged, lookProblem, NOT_ACCEPTED, shownAnyway } from './design-look.js';
 import { designTypeCheck } from './design-type.js';
 import { listedPictures } from './pictures.js';
@@ -35,14 +35,17 @@ export interface DesignRules {
   review: string;
   /** The skill a new website is designed and judged with. */
   website: string;
-  /** The limits for text sizes (design-type.ts). */
+  /** The limits for what is measured on a page: its text sizes by kind of page (design-type.ts), and the rest (design-page.ts). */
   type: {
-    heading: Record<ShotView, { latin: number; arabic: number }>;
-    section: number;
-    body: number;
+    /** The largest heading: what such pages use, and the most. */
+    heading: Record<PageKind, Record<ShotView, { usual: number; most: number }>>;
+    section: Record<PageKind, number>;
+    body: Record<PageKind, Record<ShotView, number>>;
     line: { latin: number; arabic: number };
     space: number;
     share: number;
+    contrast: { text: number; large: number };
+    target: { least: number; phone: number };
   };
   /** Files that hold UI, by the end of their name, and the folders where such files are not UI (emails, docs). */
   uiFiles: { types: string[]; except: string[] };
@@ -57,7 +60,9 @@ export function loadDesignRules(): DesignRules {
   const ui = asRecord(d.ui_files);
   const type = asRecord(d.type);
   const scripts = (v: unknown) => ({ latin: asNumber(asRecord(v).latin), arabic: asNumber(asRecord(v).arabic) });
-  const headingSizes = asRecord(type.heading);
+  const views = <T>(v: unknown, of: (x: unknown) => T) => ({ desktop: of(asRecord(v).desktop), phone: of(asRecord(v).phone) });
+  const byPage = <T>(v: unknown, of: (x: unknown) => T) => Object.fromEntries(PAGE_KINDS.map((k) => [k, of(asRecord(v)[k])])) as Record<PageKind, T>;
+  const [contrast, target] = [asRecord(type.contrast), asRecord(type.target)];
   return {
     file: asString(d.file, 'design.md'),
     sections: Object.fromEntries(DESIGN_KINDS.map((k) => [k, words(by[k])])) as Record<DesignKind, string[][]>,
@@ -69,12 +74,14 @@ export function loadDesignRules(): DesignRules {
     review: asString(d.review, 'design-review.md'),
     website: asString(asRecord(d.website).skill),
     type: {
-      heading: { desktop: scripts(headingSizes.desktop), phone: scripts(headingSizes.phone) },
-      section: asNumber(type.section),
-      body: asNumber(type.body),
+      heading: byPage(type.heading, (v) => views(v, (x) => { const [usual, most] = x as [number, number]; return { usual: asNumber(usual), most: asNumber(most) }; })),
+      section: byPage(type.section, (v) => asNumber(v)),
+      body: byPage(type.body, (v) => views(v, (x) => asNumber(x))),
       line: scripts(type.line),
       space: asNumber(type.space),
       share: asNumber(type.share),
+      contrast: { text: asNumber(contrast.text), large: asNumber(contrast.large) },
+      target: { least: asNumber(target.least), phone: asNumber(target.phone) },
     },
     uiFiles: { types: asStringList(ui.types).map((t) => t.toLowerCase()), except: asStringList(ui.except).map((t) => t.toLowerCase()) },
   };
@@ -181,15 +188,15 @@ export function checkDesign(root: string, slug: string, rules: DesignRules = loa
 
   if (!elsewhere && !shownAnyway(root, judged)) {
     const type = designTypeCheck(loadProject(root), slug);
-    for (const m of type.missing) fail(`text sizes: ${m}`, m);
-    for (const n of type.notes) pass(`text sizes: ${n}`);
+    for (const m of type.missing) fail(`measured: ${m}`, m);
+    for (const n of type.notes) pass(`measured: ${n}`);
   }
 
   const brief = readText(path.join(dir, 'brief.md'));
-  // A page of a product that exists follows its look, so only a new one starts from examples.
+  // A page of a product that exists follows its look, so only a new one starts from references.
   if (kind === 'new product') {
-    if (hasExamples(brief)) pass('brief.md names the examples');
-    else fail('brief.md does not name the example sites', 'brief.md line "Examples: <sites>", or "Examples: none, go on without"');
+    if (hasReferences(design)) pass(`${rules.file} names the references`);
+    else fail(`${rules.file} does not say what it took from whom`, `${rules.file} ${REFERENCES_LINE}`);
     if (designSurface(design) === 'website') {
       if (hasPhotos(brief)) pass('brief.md says which photos there are');
       else fail('brief.md does not say which photos there are', 'brief.md line "Photos: <folder>", or "Photos: none, go on without"');

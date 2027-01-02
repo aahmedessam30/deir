@@ -128,7 +128,7 @@ export function initProject(sb: Sandbox, name = 'repo', extra: string[] = [], op
 
 /** A design.md with every section the design gate asks for. */
 const sections = (names: string[]) => names.map((h) => `## ${h}\nSee the pictures.\n`).join('\n');
-export const DESIGN_MD = `Kind: new product\nSurface: app\n\n${sections(['The idea', 'Type', 'Colour', 'Spacing', 'Components and states', 'Motion', 'Phone', 'RTL'])}`;
+export const DESIGN_MD = `Kind: new product\nSurface: app\nPage: app\nReferences: the spacing from a public design system\n\n${sections(['The idea', 'Type', 'Colour', 'Spacing', 'Components and states', 'Motion', 'Phone', 'RTL'])}`;
 
 /** design.md of a change to a page that exists, and the pictures of that page as it was. */
 export const changeFiles = (reach: string): Record<string, string> => ({
@@ -150,10 +150,8 @@ export function designFiles(slug: string, over: Record<string, string | null> = 
   return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== null).map(([f, c]) => [`.deir/features/${slug}/${f}`, c]));
 }
 
-/** The critic's own look at the files that are there now, for a brief that names the examples. */
+/** The critic's own look at the files that are there now. */
 export function lookedAt(root: string, slug: string): void {
-  const brief = path.join(root, '.deir', 'features', slug, 'brief.md');
-  if (!/^Examples:/m.test(fs.readFileSync(brief, 'utf8'))) fs.appendFileSync(brief, '\nExamples: none, go on without\n');
   beginLook(root, slug, 'critic', true);
   endLook(root, slug);
 }

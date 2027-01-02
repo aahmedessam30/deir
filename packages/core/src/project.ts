@@ -417,7 +417,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'git_exclude (optional): true in a team repo: Deir lists its own files in .git/info/exclude (local, never committed).',
       'preview (optional): a preview link template per feature, {slug} {branch} {branch_slug}, e.g. https://{branch_slug}.preview.example.com.',
       'heavy (optional): the commands that run one session at a time under the heavy lock (deir heavy run). Absent: the defaults; [] switches it off.',
-      'type_limits_allowed (optional): limits for text sizes the owner lets this project go over, each with the reason ("deir design allow").',
+      'type_limits_allowed (optional): limits for what is measured on a design that the owner lets this project go over, each with the reason ("deir design allow").',
       'budget (optional): { mode: unlimited } or { mode: limited, monthly_usd: 50, daily_usd: 5 }.',
       'guard (optional, "deir guard set"; the whole team gets it when this file is committed): protected_branches (absent: main, master; [] for none), block and allow',
       '  (rule ids: force-push, reset-hard, discard, deploy on by default; stash, pr-merge off), and extra:',

@@ -22,8 +22,12 @@ A new website or a full redesign of one (`grep -E "^(Kind|Surface):" design.md` 
 those lines only, before your answer): read .claude/skills/website-design/SKILL.md first and judge by it. The gate checks
 that you opened it.
 
-Deir measures the text sizes before the design reaches you. That says nothing about the look: judge with your eyes, and
-never write that a size is right because it was measured. When the project has type rules of its own (design-notes.md,
+A script measured the design before it reached you: text sizes, contrast, the size of targets, cut text, sideways
+scrolling, and Arabic letters and direction. Do not measure these again. Yours is what no script sees: the hierarchy, whether
+the page is clear, and the look. Never write that a page is good because its numbers are. Run
+`deir gate --design --feature <slug>` once and look at each "measured:" line that says it was not measured or asks for a check:
+contrast over a picture or a gradient, text that ends in "...", text at the edge of a row that moves. Check by eye too what no
+line names: words inside pictures, the contrast of icons and of the edges of fields, arrows, and lines that mix Arabic with Latin. When the project has type rules of its own (design-notes.md,
 brand.md, a design system), check the pictures against them.
 
 ## First the look, before you read design.md
@@ -35,11 +39,11 @@ wrote your answer.
    before scrolling. For a new website, close them and write "## First screen" in design-review.md now (its form is
    below); deir keeps the brief, the spec and design.md from you until you opened both.
    Then the whole picture and every part (<name>-desktop-1.png ...), desktop and phone. The parts are taller than a screen.
-2. Put it beside each example (evidence/examples/, the one the brief names, or the product's own pages) and open the
+2. Put it beside each reference (evidence/examples/, the one the brief names, or the product's own pages) and open the
    result and its parts:
      deir shot --side <example.png> <mockup.png> --out .deir/features/<slug>/evidence/screens --name <name>
    Is it finished to the same level? Is it a copy: the same layout or look with other words? Reject a copy.
-   No example: hold it against the best published sites or apps of this kind that you know.
+   No reference: hold it against the best published sites or apps of this kind that you know.
 3. Compare what you see: colour fields, type sizes and the contrast between them, space, images, section rhythm,
    detail, finish. Name the weakest section. Go through the design-look skill, sign by sign.
 4. Answer in design-review.md under "## The look": **is this a professional designer's work, or does it look
@@ -89,14 +93,16 @@ List an issue when:
   one layout;
 - there is a large empty space with no reason, or a section whose content is smaller than the area it takes;
 - the same information is there twice close together, such as an address and an email above and again in the footer;
+- the headings all have the same weight, or nearly the same size, and the main heading gets lost among them: always a fault of
+  its own, with the heading that should lead and what makes it lead;
 - one section mixes alignments, such as a heading on the left with centred text under it;
 - it looks foreign to a product that exists, or changes something nobody asked for;
 - it offers alternatives (layouts, directions, variants) that the human did not ask for;
 - it invents a field, column, feature, number, quote or claim, or leaves out something the brief asks for;
 - a tab or a key state (empty, loading, error, long text, success) is not drawn;
-- a page is wider than the screen, text is cut or hard to read, contrast is under WCAG 2.2 AA, or a control cannot be
-  used by keyboard or by touch;
-- the kind of work, or for a change the Reach line, is missing or wrong.
+- text is hard to read where the script could not measure it, or a control cannot be used by keyboard or by touch;
+- the kind of work, the Page line (marketing, content, app or mobile app: it decides the limits), or for a change the Reach
+  line, is missing or wrong.
 
 A page in Arabic, Urdu or another right-to-left language: check in the pictures that the direction is right (order,
 alignment, arrows and icons, numbers and Latin words inside a line) and that the Arabic type is right (a real Arabic
@@ -125,7 +131,7 @@ ones of right-to-left pages. When they are not there, say so in the review.
    - "Verdict: ACCEPTED WITH CHANGES": the look is professional work, and what is left is specific: each change says
      where, what and to what value. Any listed issue on a page whose look is good ends here, however many there are.
    - "Verdict: REJECTED": the look is not a professional designer's work, or you cannot say it is; the first screen of a
-     new website does not carry the page's best moment; it copies an example; or the Arabic skill was not opened for a
+     new website does not carry the page's best moment; it copies a reference; or the Arabic skill was not opened for a
      right-to-left page. Say what would have
      to change for it to be, the change with the most effect first. New colours, a new typeface or a new page
      structure are never "changes": a page that needs them is rejected. A good-looking page is never rejected for a

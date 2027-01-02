@@ -40,11 +40,15 @@ Every notable change to Deir is recorded here. The format follows
 - **A way of working for new websites.** The `website-design` skill comes with Deir. The designer and the design critic must
   open it for a new website or a full redesign: one idea taken from the client, sections chosen by real content, one version,
   the home page first, and rules for motion, speed, search and keyboard use. It is not for apps, dashboards or small changes.
+- **Designs are measured against published standards.** `deir shot` measures text sizes by kind of page (marketing, content,
+  app), contrast, the size of targets, cut text, sideways scrolling, and Arabic letters and direction, with a script and no model. The critic
+  gets a design only when nothing breaks a limit, and then judges the hierarchy, the clarity and the look. A product's own type
+  rules win over the sizes, and `deir design allow` opens one limit for a project. `docs/design-limits.md` names the sources.
 - **Only the designer draws, and you see only what the critic accepted.** While a design is open, Deir refuses pages
   written by anyone else, in any folder and through the shell, and design skills loaded by the chief of staff. The critic's yes
   counts only for the pictures they saw: after any change they look again, and after three looks without a yes you decide.
-  Until then the approval request and sending the pictures are refused. The designer asks for one or two sites you like
-  before drawing. A new project has the designer and the critic from the start, before its stack is chosen. Items
+  Until then the approval request and sending the pictures are refused. The designer picks the references and writes what
+  came from whom; you are asked only for photos and missing facts. A new project has the designer and the critic from the start, before its stack is chosen. Items
   already open keep the checks they started with.
 - **Every session knows the heavy lock from its start.** One line says to run heavy steps through `deir heavy run`, to stop
   the containers it started and to leave other sessions' alone. Before, a session learned it when the guard stopped it.

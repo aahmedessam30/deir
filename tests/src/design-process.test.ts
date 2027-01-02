@@ -9,7 +9,7 @@ import { deir, gitRepo, hook, initProject, sandbox, writeFiles, type Sandbox } f
 
 const PAGE = '<!doctype html><html><body><section>Bread</section></body></html>';
 const heads = (names: string[]) => names.map((h) => `## ${h}\nSee the pictures.\n`).join('\n');
-const design = (surface: string) => `Kind: new product\nSurface: ${surface}\n\n${heads(['Idea', 'Type', 'Colour', 'Spacing', 'Components and states', 'Motion', 'Phone', 'RTL'])}`;
+const design = (surface: string) => `Kind: new product\nSurface: ${surface}\nPage: marketing\nReferences: the calm spacing from a public design system\n\n${heads(['Idea', 'Type', 'Colour', 'Spacing', 'Components and states', 'Motion', 'Phone', 'RTL'])}`;
 /** The critic's answers about the first screen. */
 const FIRST = '## First screen\nA competitor could use it: no\nBest moment here, desktop: yes\nBest moment here, phone: yes\n';
 const BRIEF = '# Site\nA site for a bakery.\n';
@@ -36,7 +36,7 @@ describe('the design process', () => {
     const m = checkDesign(repo, slug).missing;
     return m.length ? `Design not ready. Missing: ${m.join('; ')}` : 'Design ready';
   };
-  /** What "deir shot" writes down for the page and its pictures: their text sizes, all within the limits. */
+  /** What "deir shot" writes down for the page and its pictures: all of it within the limits. */
   const measured = () => {
     for (const view of ['desktop', 'phone'] as const) recordType(at(`design/home-${view}.png`), view, { heading: {}, line: {}, share: 0 }, at('design/home.html'));
   };
@@ -73,7 +73,7 @@ describe('the design process', () => {
   beforeEach(() => {
     slug = `site-${++n}`;
     createFeature(repo, { title: 'Bakery site', kind: 'design', lane: 'design', slug });
-    files({ 'brief.md': `${BRIEF}Examples: https://example.com\n` });
+    files({ 'brief.md': `${BRIEF}` });
   });
   after(() => sb.cleanup());
 
@@ -308,18 +308,18 @@ describe('the design process', () => {
   });
 
   describe('the brief', () => {
-    it('the designer asks for a site you like, and cannot draw before the answer is in the brief', () => {
-      files({ 'brief.md': BRIEF });
+    it('the designer picks the references, asks nobody, and writes what came from whom before drawing', () => {
       const mockup = () => write('khepri', `.deir/features/${slug}/design/home.html`);
       assert.match(mockup().stderr, /Kind:/, 'the kind of work first');
-      files({ 'design.md': design('app') });
-      assert.equal(mockup().status, 2);
-      assert.match(mockup().stderr, /find three strong examples/);
-      assert.match(bash('khepri', `cat > .deir/features/${slug}/design/home.html <<'EOF'\n${PAGE}\nEOF`).stderr, /find three strong examples/);
+      const without = design('app').replace(/References:.*\n/, '');
+      files({ 'design.md': without });
+      assert.match(mockup().stderr, /line "References: .*ask nobody/);
+      assert.match(bash('khepri', `cat > .deir/features/${slug}/design/home.html <<'EOF'\n${PAGE}\nEOF`).stderr, /References/);
       draw();
+      files({ 'design.md': without });
       review('ACCEPTED');
-      assert.match(missing(), /brief\.md line "Examples:/);
-      files({ 'brief.md': `${BRIEF}- **Examples:** none, go on without\n` });
+      assert.match(missing(), /design\.md line "References:/);
+      files({ 'design.md': design('app') });
       assert.equal(mockup().status, 0);
       assert.match(missing(), /Design ready/);
     });
@@ -332,16 +332,16 @@ describe('the design process', () => {
       assert.match(mockup().stderr, /"Photos:/);
       files({ 'design.md': design('app') });
       assert.equal(mockup().status, 0);
-      files({ 'design.md': design('website'), 'brief.md': `${BRIEF}Examples: https://example.com\n**Photos:** none, go on without\n` });
+      files({ 'design.md': design('website'), 'brief.md': `${BRIEF}**Photos:** none, go on without\n` });
       assert.equal(mockup().status, 0);
-      files({ 'brief.md': `${BRIEF}Examples: https://example.com\n` });
+      files({ 'brief.md': `${BRIEF}` });
       assert.match(missing(), /brief\.md line "Photos:/);
     });
 
-    it('a page of a product that exists follows its look: nobody is asked for examples', () => {
-      files({ 'brief.md': BRIEF, 'design.md': `Kind: new page\nSurface: website\n\n${heads(['New and reused', 'States', 'Phone', 'RTL'])}` });
+    it('a page of a product that exists follows its look: no references are asked for', () => {
+      files({ 'brief.md': BRIEF, 'design.md': `Kind: new page\nSurface: website\nPage: marketing\n\n${heads(['New and reused', 'States', 'Phone', 'RTL'])}` });
       assert.equal(write('khepri', `.deir/features/${slug}/design/about.html`).status, 0);
-      assert.doesNotMatch(missing(), /Examples|Photos/);
+      assert.doesNotMatch(missing(), /References|Photos/);
     });
 
     it('one version, unless the brief says you asked for more', () => {
@@ -350,9 +350,9 @@ describe('the design process', () => {
       two('option-a', 'option-b');
       review('ACCEPTED');
       assert.match(missing(), /one version/);
-      files({ 'brief.md': `${BRIEF}Examples: none\nVersions: 2\n` });
+      files({ 'brief.md': `${BRIEF}Versions: 2\n` });
       assert.match(missing(), /Design ready/);
-      files({ 'brief.md': `${BRIEF}Examples: none\n` });
+      files({ 'brief.md': BRIEF });
       fs.rmSync(at('design'), { recursive: true });
       two('home', 'about', 'home-menu');
       review('ACCEPTED');
@@ -380,7 +380,7 @@ describe('the design process', () => {
     });
 
     it('a website needs it opened by both; an app does not', () => {
-      files({ 'brief.md': `${BRIEF}Examples: https://example.com\nPhotos: none, go on without\n` });
+      files({ 'brief.md': `${BRIEF}Photos: none, go on without\n` });
       draw('one', 'website');
       review('ACCEPTED', undefined, FIRST);
       assert.match(missing(), /website-design skill, opened by the UI designer/);
@@ -395,7 +395,7 @@ describe('the design process', () => {
 
   describe('the first screen of a new website', () => {
     const ready = () => {
-      files({ 'brief.md': `${BRIEF}Examples: https://example.com\nPhotos: photos/\n` });
+      files({ 'brief.md': `${BRIEF}Photos: photos/\n` });
       draw('one', 'website');
       open('khepri', 'website-design');
       open('bastet', 'website-design');
@@ -415,7 +415,7 @@ describe('the design process', () => {
     });
 
     it('a page of a website that runs, and an app, are not asked', () => {
-      files({ 'design.md': `Kind: new page\nSurface: website\n\n${heads(['New and reused', 'States', 'Phone', 'RTL'])}`, 'design/current-home-desktop.png': 'x', 'design/current-home-phone.png': 'x', 'design/about-desktop.png': 'x', 'design/about-phone.png': 'x' });
+      files({ 'design.md': `Kind: new page\nSurface: website\nPage: marketing\n\n${heads(['New and reused', 'States', 'Phone', 'RTL'])}`, 'design/current-home-desktop.png': 'x', 'design/current-home-phone.png': 'x', 'design/about-desktop.png': 'x', 'design/about-phone.png': 'x' });
       for (const agent of ['khepri', 'bastet']) open(agent, 'website-design');
       review('ACCEPTED');
       assert.equal(missing(), 'Design ready');
@@ -439,7 +439,7 @@ describe('the design process', () => {
     });
   });
 
-  it('the critic is not started on a design whose text sizes break a limit', () => {
+  it('the critic is not started on a design that breaks a limit', () => {
     draw();
     recordType(at('design/home-desktop.png'), 'desktop', { heading: {}, line: { latin: { height: 1.1, text: 'Bread' } }, share: 0 }, at('design/home.html'));
     const start = () => call(null, 'Agent', { subagent_type: 'bastet', prompt: 'look' });

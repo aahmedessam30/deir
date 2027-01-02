@@ -15,8 +15,8 @@ function describe(s: Shot): string[] {
   ];
 }
 
-/** Keep the text sizes of pictures of a design, and say what breaks a limit. Says nothing about other pictures: the critic judges by eye. */
-function textSizes(shots: Shot[], target: string): string[] {
+/** Keep what was measured on pictures of a design, and say what breaks a limit. Says nothing about other pictures: the critic judges by eye. */
+function measured(shots: Shot[], target: string): string[] {
   const items = shots.map((s) => (s.view && s.type ? recordType(s.file, s.view, s.type, target.replace(/[?#].*$/, '')) : null));
   const item = items.find((i) => i !== null);
   if (!item) return [];
@@ -36,7 +36,7 @@ export async function shotCommand(argv: string[]): Promise<number> {
   if (view && !(view in SHOT_VIEWS)) throw new UsageError(`--view is ${Object.keys(SHOT_VIEWS).join(' or ')}`);
   try {
     const shots = a.bool('side') ? [await shootSide(target, design ?? '', place)] : await shoot(target, { ...place, ...(view ? { views: [view as ShotView] } : {}) });
-    const sizes = a.bool('side') ? [] : textSizes(shots, target);
+    const sizes = a.bool('side') ? [] : measured(shots, target);
     if (a.bool('json')) outJson(shots);
     else out(...shots.flatMap(describe), ...sizes);
     return 0;

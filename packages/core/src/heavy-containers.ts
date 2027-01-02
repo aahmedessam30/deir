@@ -6,7 +6,6 @@ import path from 'node:path';
 import type { HeavyWho } from './heavy-lock.js';
 import { samePath } from './ospath.js';
 import { projectPaths } from './paths.js';
-import { asRecord, asString } from './util/coerce.js';
 import { readJson, writeJson } from './util/fs.js';
 
 export interface RunningContainer {
@@ -27,11 +26,12 @@ const file = (root: string) => path.join(projectPaths(root).local, 'heavy-contai
 /** The containers running on this computer; null when Docker does not answer. */
 export function runningContainers(): RunningContainer[] | null {
   try {
-    const out = execSync('docker ps --no-trunc --format "{{json .}}"', { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    // Only the fields needed: for "{{json .}}" Docker works out every container's size on disk, which takes too long.
+    const out = execSync('docker ps --no-trunc --format "{{.ID}}|{{.Names}}|{{.Labels}}"', { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
     return out.split(/\r?\n/).filter(Boolean).map((line) => {
-      const c = asRecord(JSON.parse(line));
-      const folder = /(?:^|,)com\.docker\.compose\.project\.working_dir=([^,]*)/.exec(asString(c.Labels))?.[1];
-      return { id: asString(c.ID), name: asString(c.Names), ...(folder ? { folder } : {}) };
+      const [id = '', name = '', ...labels] = line.split('|');
+      const folder = /(?:^|,)com\.docker\.compose\.project\.working_dir=([^,]*)/.exec(labels.join('|'))?.[1];
+      return { id, name, ...(folder ? { folder } : {}) };
     });
   } catch {
     return null;

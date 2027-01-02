@@ -107,9 +107,12 @@ export function startBranchInstall(project: Project, home: string): BranchWork {
   if (block) throw new Error(BLOCK_MESSAGE[block]);
   const root = project.root;
   const base = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  const branch = `deir/skills-${stamp()}`;
+  // Two installs in the same second: the next one gets a number.
+  const name = `deir/skills-${stamp()}`;
+  let branch = name;
+  for (let n = 2; git(root, ['branch', '--list', branch]); n += 1) branch = `${name}-${n}`;
   // Absolute: git makes the worktree from the repo's folder, so a relative home would land inside it.
-  const worktree = path.resolve(home, 'cache', 'skills-branches', `${project.id}-${Date.now()}`);
+  const worktree = path.resolve(home, 'cache', 'skills-branches', `${project.id}-${path.posix.basename(branch)}`);
   fs.mkdirSync(path.dirname(worktree), { recursive: true });
   git(root, ['worktree', 'add', '--quiet', '-b', branch, worktree, base]);
   return { root, worktree, branch, base };

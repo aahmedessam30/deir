@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { type Fetcher } from '@deir/core';
+import { loadProject, startBranchInstall, type Fetcher } from '@deir/core';
 import { isApiRoute, PHONE_ROUTES, type ProjectUpdates } from '@deir/server';
 import { officeApp, type OfficeTestApp } from './office-app.js';
 import { CLI, git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
@@ -265,6 +265,17 @@ describe('installing skills on a branch with a pull request', () => {
     const c = await card(app);
     assert.equal(c.install.items.find((i) => i.id === id)?.status, 'in-pr');
     assert.equal(c.install.pr?.url, 'https://github.example/northwind/willow-studio/pull/7');
+  });
+
+  it('two installs in the same second each get a branch of their own', (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-02T06:00:00Z') });
+    const works = [1, 2, 3].map(() => startBranchInstall(loadProject(root), sb.deirHome));
+    for (const w of works) {
+      git(sb, root, ['worktree', 'remove', '--force', w.worktree]);
+      git(sb, root, ['branch', '-D', w.branch]);
+    }
+    assert.equal(new Set(works.map((w) => w.branch)).size, 3);
+    assert.ok(works.every((w) => w.branch.startsWith('deir/skills-')));
   });
 
   it('a commit git refuses is a failed install with the reason: nothing counts as installed, and no branch stays', async () => {

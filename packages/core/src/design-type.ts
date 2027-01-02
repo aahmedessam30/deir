@@ -68,10 +68,9 @@ export interface TypeFacts {
   unsure?: string[];
 }
 
-/** What is measured: the kind of page, and the product's current pages when it exists. */
+/** What is measured: the kind of page, and the product's current pages when they are the measure. */
 export interface TypeSubject {
   page: PageKind;
-  existing?: boolean;
   current?: TypeFacts | null;
 }
 
@@ -232,7 +231,6 @@ const places = (b: NonNullable<TypeFacts['body']>) => ((b.texts ?? 1) > 1 ? `${b
 /** What breaks a limit. */
 export function typeProblems(facts: TypeFacts, view: ShotView, subject: TypeSubject): TypeProblem[] {
   const { current } = subject;
-  if (subject.existing && !current) return [];
   const rules = loadDesignRules().type;
   const out: TypeProblem[] = [];
   const scripts: Script[] = ['latin', 'arabic'];
@@ -350,15 +348,17 @@ export function designTypeCheck(project: Project, slug: string): { missing: stri
   }
 
   const { existing, rules, open } = ownerSaid(root, slug, design);
-  if (kind && kind !== 'new product' && !existing) {
-    // The limits depend on the kind of page; a confirmed site is its own measure.
-    if (!page && kind === 'change' && drawn.length) missing.push(`${file} ${PAGE_LINE}`);
-    notes.push('the owner has not confirmed that this site or app exists already, so the limits hold as for a new one');
-  }
+  const today = (view: ShotView) => (existing ? loosest(all.filter(([n, c]) => isCurrent(n) && c.view === view).map(([, c]) => c.facts)) : null);
+  const unseen = [...new Set(drawn.map(([, m]) => m.view))].filter((v) => !today(v));
+  // The limits depend on the kind of page, where the page of today is not the measure.
+  if (!page && kind === 'change' && unseen.length) missing.push(`${file} ${PAGE_LINE}`);
+  const picture = existing && unseen.length
+    ? `The page as it is now was not measured on a ${unseen.join(' and ')} screen, so the limits hold there. Take its picture: deir shot <its address or file> --name current-<page> --out ${path.posix.join('.deir/features', slug, folder)}. If it cannot be measured, only the owner can allow an exception, with deir design allow.`
+    : '';
+  if (picture) notes.push(picture);
+  else if (kind && kind !== 'new product' && !existing) notes.push('the owner has not confirmed that this site or app exists already, so the limits hold as for a new one');
   for (const [name, m] of drawn) {
-    const current = existing ? loosest(all.filter(([n, c]) => isCurrent(n) && c.view === m.view).map(([, c]) => c.facts)) : null;
-    if (existing && !current) notes.push(`${name}: it is not held against the limits, as the current page was not measured on a ${m.view} screen`);
-    for (const p of typeProblems(m.facts, m.view, { page: page ?? 'marketing', existing, current })) {
+    for (const p of typeProblems(m.facts, m.view, { page: page ?? 'marketing', current: today(m.view) })) {
       const allowed = p.limit === 'share' ? undefined : project.type_limits_allowed?.[p.limit];
       const text = `${name}: ${p.text}`;
       const sized = !(PAGE_LIMITS as readonly string[]).includes(p.limit);
@@ -370,7 +370,7 @@ export function designTypeCheck(project: Project, slug: string): { missing: stri
     const { unsure } = m.facts;
     if (unsure?.length) notes.push(`${name}: the contrast of ${unsure.slice(0, 6).map((t) => `"${t}"`).join(', ')}${unsure.length > 6 ? ` and ${unsure.length - 6} more` : ''} cannot be measured (a picture, a gradient or a veil behind it): the critic looks at it`);
   }
-  return { missing, notes: [...new Set(notes)], ask: askOwner(root, slug, open) };
+  return { missing, notes: [...new Set(notes)], ask: `${picture && ` ${picture}`}${askOwner(slug, open)}` };
 }
 
 /** Why the critic does not get the design yet, or null. */

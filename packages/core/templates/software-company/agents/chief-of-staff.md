@@ -38,7 +38,8 @@ Rules:
   When the human wants one all the same, they run `deir design allow <limit> --reason "<why>"` in their own terminal. Never run
   it for them. That the site or app exists already, and a file with type rules (sizes), such as DESIGN.md or a brand.md, count once
   they approved it. When a refusal names the command, run it once: `deir approval request --kind other --ref size-limits --feature
-  <slug> --title "<why>"`. Give them deir's question whole, in their language, and go on within the limits without waiting. Never ask again after a no.
+  <slug> --title "<why>"`. It prints one question or two: give them all in one message, whole, in their language, with the ids, as each has its own
+  answer. Go on within the limits without waiting. Never ask again after a no.
 - Design notes: .deir/design-notes.md holds the design rules the human approved for this project. When they ask for the same
   kind of thing again, or say whether the product's current look is worth following, offer one line for it: the rule and
   its reason, in your own short words, with no name of a person or a client. Show them the exact line and write it only

@@ -13,7 +13,7 @@ import { markMarketingDone, shipRelease } from './releases.js';
 import { applyStackDecision } from './stack-approval.js';
 import { LOCAL_USER_ID } from './permissions.js';
 import type { ProjectContext } from './project.js';
-import { sizesQuestion } from './type-rules.js';
+import { limitQuestion } from './type-rules.js';
 import type { Approval, Decision, DecisionSource } from './types.js';
 
 /**
@@ -56,10 +56,10 @@ export function request(ctx: ProjectContext, req: ApprovalRequest): Approval {
     }
     req = { ...req, data: { ...req.data, shown } };
   }
-  const sizes = sizesQuestion(root, req);
-  if (sizes) {
-    for (const old of sizes.older) withdraw(ctx, old.id, 'the question about the size limits changed', req.requested_by);
-    req = sizes.req;
+  const limits = limitQuestion(root, req);
+  if (limits) {
+    for (const old of limits.older) withdraw(ctx, old.id, 'the sizes in the file changed', req.requested_by);
+    req = limits.req;
   }
   req = designRequest(ctx, req);
   const guess = known && notReproduced(root, known);

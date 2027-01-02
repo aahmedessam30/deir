@@ -25,8 +25,10 @@ export interface ApprovalRequest {
 /** Approval ids look like "ap-3f9c1a", easy to say in chat and hard to confuse with words. */
 export const APPROVAL_ID_RE = /\bap-[0-9a-f]{6}\b/gi;
 
-/** The ref of the one question about a project's size limits (type-rules.ts). Its answer may be changed later, by a person. */
-export const SIZES_REF = 'size-limits';
+/** The ref of the question whether the project's site or app exists already (type-rules.ts). */
+export const EXISTING_REF = 'existing-site';
+/** Whether an approval is about the size limits: that question, or one about a file's sizes. Its answer may be changed later, by a person. */
+export const aboutLimits = (a: Approval): boolean => a.kind === 'other' && (a.ref === EXISTING_REF || typeof a.data?.sizes === 'string');
 
 /** True for a known approval kind. */
 export function isApprovalKind(v: string): v is ApprovalKind {
@@ -169,7 +171,7 @@ export function appendDecision(root: string, id: string, decision: Decision, sou
   const { db, project } = scope(root);
   const a = getApproval(root, id);
   if (!a) throw new Error(`no approval with id ${id}`);
-  const changes = a.kind === 'other' && a.ref === SIZES_REF && (a.status === 'approved' || a.status === 'rejected') && a.status !== decision;
+  const changes = aboutLimits(a) && (a.status === 'approved' || a.status === 'rejected') && a.status !== decision;
   if (a.status !== 'pending' && !changes) throw new Error(`approval ${id} is already ${a.status}`);
   const at = nowIso();
   const changed = db.run(

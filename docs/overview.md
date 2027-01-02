@@ -204,7 +204,7 @@ and Bastet work without because they are not installed. It asks for:
 
 | Kind | `design.md` | Pictures (PNG, JPG or WebP) |
 | --- | --- | --- |
-| change | `Kind:` and `Reach:` lines, and `Page:` until you confirmed that the product exists; New and reused, States, Phone, RTL | the page as it is now (`current-*`) and the design, desktop and phone |
+| change | `Kind:` and `Reach:` lines, and `Page:` until the page as it is now is the measure; New and reused, States, Phone, RTL | the page as it is now (`current-*`) and the design, desktop and phone |
 | new page | `Kind:`, `Surface: website` or `app`, and `Page:` lines; the same sections | the closest page as it is now (`current-*`) and the design, desktop and phone |
 | new product | `Kind:`, `Surface:`, `Page:` and `References:` lines; Idea, Type, Colour, Spacing, Components and states, Motion, Phone, RTL | the design, desktop and phone |
 
@@ -260,17 +260,18 @@ or the order inside a line that mixes languages: Bastet checks those by eye too.
 
 What comes before the limits:
 
-Two of these need your yes, as agents write the files that claim them. Deir asks in one question, once per project, and only
-when a design breaks a limit. The work goes on while it waits, within the limits, and a no is not asked again. Agents cannot
-answer it. To change your answer later, run `deir approval decide <id> reject` (or `approve`) at your own terminal; `deir design allow`
+Two of these need your yes, as agents write the files that claim them. Deir asks once per project, and only
+when a design breaks a limit. When both are needed they come together, and each has its own answer. The work goes on meanwhile,
+within the limits, and a no is not asked again. Agents cannot answer. To change one answer later, run `deir approval decide <id> reject` (or `approve`) at your own terminal; `deir design allow`
 shows what you approved, with its command, and `deir approval list` shows every answer.
 
 - **Your written type rules.** When `.deir/design-notes.md`, the item's `brand.md`, a `DESIGN.md` or `design-system.md`, or the
   file `design.md` names (`Type rules: <file>`) gives sizes for headings or text, Deir only notes the differences in size.
   That counts once you approved the file; the question shows you its lines with sizes, and a later change of a size asks again.
 - **A product that exists.** Once you confirmed that it does, its page or change is held against its current pages (`current-*`):
-  nothing that is no worse than today is refused. When Deir could not measure them, it refuses nothing and says so. Until
-  then the limits hold as for a new one.
+  nothing that is no worse than today is refused. That counts per screen size, desktop or phone, once Deir measured a page of
+  today there (`deir shot <address or file> --name current-<page>`). Until then the limits hold as for a new one. When it cannot be measured,
+  you can still allow an exception, as below.
 - **Your exception for one project:** `deir design allow heading --reason "<why>"`, at your own terminal (`--undo` takes it
   back). The limit's name and your reason stay in `.deir/project.yaml`. Agents cannot run it.
 

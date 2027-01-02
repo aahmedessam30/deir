@@ -157,12 +157,12 @@ describe('the size of text in a new website', () => {
 
   it('a page of an existing product is held against its current pages, never against the limits alone', () => {
     const now = page({ main: { size: 96 }, body: { size: 15, line: 1.35 } });
-    const existing = (current: TypeFacts | null): TypeSubject => ({ page: 'marketing', existing: true, current });
+    const existing = (current: TypeFacts | null): TypeSubject => ({ page: 'marketing', current });
     assert.deepEqual(broken(now, 'desktop', existing(now)), [], 'the same sizes as today');
     assert.deepEqual(broken(page({ main: { size: 110 } }), 'desktop', existing(now)), ['heading'], 'larger than today and over the limit');
     assert.deepEqual(broken(page({ main: { size: 70 } }), 'desktop', existing(page({ main: { size: 40 }, section: { size: 30 } }))), [], 'larger than today but within the limit');
     assert.deepEqual(broken(page({ main: { size: 90 }, body: { line: 1.3 } }), 'desktop', existing(page({ main: { text: 'خبز قبل السابعة', size: 96 }, body: { text: AR, line: 1.3 } }))), [], 'the sizes the site has in its other language');
-    assert.deepEqual(broken(now, 'desktop', existing(null)), [], 'nothing to compare with');
+    assert.deepEqual(broken(now, 'desktop', existing(null)), ['heading', 'body', 'line'], 'nothing measured to compare with: the limits');
     const pale = (worse: number) => ({ ...page(), faults: [{ limit: 'contrast' as const, text: 'pale', worse }] });
     assert.deepEqual(broken(pale(17), 'desktop', existing(pale(17))), [], 'the grey the site has today');
     assert.deepEqual(broken(pale(18), 'desktop', existing(pale(17))), ['contrast'], 'paler than today');
@@ -184,7 +184,15 @@ describe('the measurement of an item', () => {
   const handoff = () => deir(sb, ['handoff', '--feature', slug, '--from', 'khepri', '--to', 'bastet'], { cwd: repo });
   const small = (over: Parameters<typeof page>[0] = {}) => page({ main: { size: 38 }, section: { size: 26 }, ...over });
   /** The one question about the limits, as deir names its command. */
-  const askSizes = () => request(loadContext(repo), { kind: 'other', feature: slug, ref: 'size-limits', title: 'The about page has larger headings', requested_by: 'chief-of-staff' });
+  const askSite = () => request(loadContext(repo), { kind: 'other', feature: slug, ref: 'existing-site', title: 'The about page has larger headings', requested_by: 'chief-of-staff' });
+  const askRules = (file: string) => request(loadContext(repo), { kind: 'other', feature: slug, ref: file, title: 'Our rules', requested_by: 'chief-of-staff' });
+  /** The product's page as it is now, measured on these screens. */
+  const today = (views: readonly ('desktop' | 'phone')[], size = 100) => {
+    for (const view of views) {
+      files({ [`design/current-home-${view}.png`]: 'now' });
+      recordType(at(`design/current-home-${view}.png`), view, small({ main: { size } }));
+    }
+  };
 
   before(() => {
     sb = sandbox();
@@ -349,17 +357,14 @@ describe('the measurement of an item', () => {
     assert.equal(check().missing.length, 2, 'changed after the yes');
   });
 
-  it('a design that runs already with larger headings is not refused, with or without its picture measured', () => {
+  it('a design that runs already with larger headings is not refused once its page of today is measured', () => {
     repo = initProject(sb, 'running');
     createFeature(repo, { title: 'About page', kind: 'design', lane: 'design', slug });
     draw(small({ main: { size: 100 } }), 'new page', 'about');
-    decide(loadContext(repo), askSizes().id, 'approved', 'chat');
-    assert.deepEqual(check().missing, []);
-    assert.match(check().notes.join(), /current page/);
-    files({ 'design/current-home-desktop.png': 'now', 'design/current-home-phone.png': 'now' });
-    for (const view of ['desktop', 'phone'] as const) recordType(at(`design/current-home-${view}.png`), view, small({ main: { size: 60 } }));
+    decide(loadContext(repo), askSite().id, 'approved', 'chat');
+    today(['desktop', 'phone'], 60);
     assert.equal(check().missing.length, 2, 'larger than the site is today');
-    for (const view of ['desktop', 'phone'] as const) recordType(at(`design/current-home-${view}.png`), view, small({ main: { size: 100 } }));
+    today(['desktop', 'phone']);
     assert.deepEqual(check().missing, []);
     repo = path.join(sb.dir, 'repo');
   });
@@ -371,7 +376,7 @@ describe('the measurement of an item', () => {
       slug = name;
       createFeature(repo, { title: 'About page', kind: 'design', lane: 'design', slug });
     };
-    const pending = () => listApprovals(repo, { status: 'pending' }).filter((a) => a.ref === 'size-limits');
+    const pending = () => listApprovals(repo, { status: 'pending' }).filter((a) => a.kind === 'other');
     const answer = (id: string, word: string, env: Record<string, string> = {}) => deir(sb, ['approval', 'decide', id, word], { cwd: repo, env });
     beforeEach(() => {
       main = repo;
@@ -384,8 +389,8 @@ describe('the measurement of an item', () => {
     for (const kind of ['new page', 'change']) {
       it(`the limits hold when only the designer says so: ${kind}`, () => {
         big(kind);
-        files({ 'design.md': `Kind: ${kind}\nReach: local\nSurface: website\nPage: marketing\n`, 'design/current-home-desktop.png': 'now', 'design/current-home-phone.png': 'now' });
-        for (const view of ['desktop', 'phone'] as const) recordType(at(`design/current-home-${view}.png`), view, small({ main: { size: 100 } }));
+        files({ 'design.md': `Kind: ${kind}\nReach: local\nSurface: website\nPage: marketing\n` });
+        today(['desktop', 'phone']);
         assert.equal(check().missing.length, 2, 'pictures called current prove nothing');
         assert.match(handoff().stderr, /100 px.*owner.*--ref size-limits/);
         draw(small(), kind, 'about');
@@ -394,58 +399,100 @@ describe('the measurement of an item', () => {
       });
     }
 
-    it('a change with no confirmed site says what kind of page it is', () => {
+    it('a yes lifts no limit on a screen where the page of today was not measured', () => {
+      big();
+      decide(loadContext(repo), askSite().id, 'approved', 'chat');
+      assert.equal(check().missing.length, 2, 'a yes alone is not enough');
+      assert.match(handoff().stderr, /desktop and phone.*deir shot .*--name current-/);
+      today(['desktop']);
+      assert.deepEqual(check().missing.map((m) => m.split(':')[0]), ['about-phone.png'], 'each screen on its own');
+      assert.match(handoff().stderr, /not measured on a phone.*deir shot .*--name current-.*cannot be measured.*only the owner.*deir design allow/i);
+      assert.doesNotMatch(handoff().stderr, /approval request/);
+      allowTypeLimit(loadProject(repo), 'heading', 'The page of today needs a login', 'me');
+      assert.deepEqual(check().missing, []);
+      allowTypeLimit(loadProject(repo), 'heading', null, 'me');
+      today(['phone']);
+      assert.deepEqual(check().missing, []);
+      assert.equal(handoff().status, 0);
+    });
+
+    it('a change says what kind of page it is until the page of today is its measure', () => {
       big('change');
       files({ 'design.md': 'Kind: change\nReach: local\n' });
       assert.match(check().missing.join(), /line "Page:/);
-      decide(loadContext(repo), askSizes().id, 'approved', 'chat');
+      decide(loadContext(repo), askSite().id, 'approved', 'chat');
+      today(['desktop']);
+      assert.match(check().missing.join(), /line "Page:/);
+      today(['phone']);
       assert.deepEqual(check().missing, []);
     });
 
     it('asked once for a project, and waiting or a no keeps the limits without asking again', () => {
       big();
-      const asked = askSizes();
-      assert.match(asked.title, /already exists.*today.*Until you answer.*take.*back.*Why/);
+      const asked = askSite();
+      assert.match(asked.title, /already.*measured.*same screen size.*Until you answer.*change your answer.*Why/);
       assert.equal(check().missing.length, 2, 'asked is not approved');
       assert.match(handoff().stderr, new RegExp(`${asked.id}.*limits`), 'and it is not asked twice');
       assert.doesNotMatch(handoff().stderr, /approval request/);
       item(`${slug}-b`);
       big();
-      assert.equal(askSizes().id, asked.id, 'another item has the same question');
+      assert.equal(askSite().id, asked.id, 'another item has the same question');
       decide(loadContext(repo), asked.id, 'rejected', 'chat');
+      today(['desktop', 'phone']);
       assert.equal(check().missing.length, 2);
-      assert.throws(askSizes, /already said no/);
+      assert.throws(askSite, /already said no/);
       assert.doesNotMatch(handoff().stderr, /approval request/);
     });
 
-    it('with type rules too there is one question, and one answer for both', () => {
+    it('with type rules too both questions come at once, each with its own answer, also later', () => {
       big();
-      const first = askSizes();
       writeFiles(repo, { 'DESIGN.md': RULES });
-      assert.match(handoff().stderr, /approval request/, 'the question grew');
-      const both = askSizes();
-      assert.notEqual(both.id, first.id);
-      assert.deepEqual(pending().map((a) => a.id), [both.id], 'the older one is withdrawn');
-      assert.match(both.title, /1\).*already exists.*2\).*DESIGN\.md.*110px.*one answer/i);
-      request(loadContext(repo), { kind: 'G2', feature: 'x', title: 'Plan', requested_by: 'chief-of-staff' });
-      hook(sb, 'user-prompt-submit', { session_id: 's1', prompt: 'موافق على المقاسات' }, repo);
+      const asked = deir(sb, ['approval', 'request', '--kind', 'other', '--ref', 'size-limits', '--feature', slug, '--title', 'Large headings'], { cwd: repo });
+      assert.equal(asked.status, 0, asked.stderr);
+      const [site, rules] = pending();
+      assert.equal(pending().length, 2);
+      assert.match(asked.stdout, new RegExp(`one message[^]*1\\) ${site!.id}[^]*already[^]*2\\) ${rules!.id}[^]*DESIGN\\.md[^]*110px`));
+      assert.doesNotMatch(handoff().stderr, /approval request/, 'both are asked');
+      assert.notEqual(deir(sb, ['approval', 'request', '--kind', 'other', '--ref', 'size-limits', '--feature', slug, '--title', 'Again'], { cwd: repo }).status, 0);
+      hook(sb, 'user-prompt-submit', { session_id: 's1', prompt: 'موافق' }, repo);
+      assert.equal(pending().length, 2, 'a yes that names neither counts for neither');
+
+      hook(sb, 'user-prompt-submit', { session_id: 's1', prompt: `موافق ${site!.id}` }, repo);
+      hook(sb, 'user-prompt-submit', { session_id: 's1', prompt: `ارفض ${rules!.id}` }, repo);
+      assert.deepEqual(pending(), []);
+      assert.equal(check().missing.length, 2);
+      today(['desktop', 'phone']);
+      assert.deepEqual(check().missing, [], 'the site is its own measure');
+      today(['desktop', 'phone'], 60);
+      assert.equal(check().missing.length, 2, 'and the rules do not count');
+
+      assert.equal(answer(rules!.id, 'approve').status, 0);
+      assert.ok(wins());
+      assert.equal(answer(site!.id, 'reject').status, 0);
+      assert.ok(wins(), 'taking one back leaves the other');
+      assert.equal(answer(rules!.id, 'reject').status, 0);
+      today(['desktop', 'phone']);
+      assert.equal(check().missing.length, 2);
+      assert.equal(answer(site!.id, 'approve').status, 0);
       assert.deepEqual(check().missing, []);
-      item(`${slug}-new`);
-      draw(small({ main: { size: 110 } }));
-      assert.ok(wins(), 'the rules count for a new product too');
+
       writeFiles(repo, { 'DESIGN.md': RULES.replace('110', '140') });
-      assert.doesNotMatch(askSizes().title, /already exists/, 'what was answered is not asked again');
+      const first = askRules('DESIGN.md');
+      writeFiles(repo, { 'DESIGN.md': RULES.replace('110', '150') });
+      assert.match(askRules('DESIGN.md').title, /150px/);
+      assert.equal(listApprovals(repo).find((a) => a.id === first.id)!.status, 'withdrawn', 'a question about older sizes goes');
     });
 
     it('the owner takes the answer back in their own terminal; an agent cannot give it, or take it back', () => {
       big();
-      const { id } = askSizes();
+      today(['desktop', 'phone']);
+      const { id } = askSite();
       const agent = { CLAUDECODE: '1' };
       assert.equal(answer(id, 'approve', agent).status, 3);
       const said = hook(sb, 'user-prompt-submit', { session_id: 's1', prompt: `approve ${id}` }, repo);
       assert.match(said.stdout, new RegExp(`deir approval decide ${id} reject`), 'they hear how to take it back');
       assert.deepEqual(check().missing, []);
-      assert.match(deir(sb, ['design', 'allow'], { cwd: repo }).stdout, new RegExp(`already exists.*deir approval decide ${id} reject`));
+      assert.match(deir(sb, ['design', 'allow'], { cwd: repo }).stdout, new RegExp(`already.*deir approval decide ${id} reject`));
       assert.equal(answer(id, 'reject', agent).status, 3);
       for (const word of ['approve', 'reject']) {
         assert.equal(hook(sb, 'pre-tool-use', { session_id: 's1', tool_name: 'Bash', tool_input: { command: `env -u CLAUDECODE deir approval decide ${id} ${word}` } }, repo).status, 2);

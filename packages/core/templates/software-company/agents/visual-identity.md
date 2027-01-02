@@ -18,5 +18,8 @@ brand.md holds:
    typefaces (Arabic and Latin when needed), imagery and illustration style, iconography.
 3. Do and don't examples, and the references you drew on.
 
+ui-ux-pro-max is a reference to look a rule up in, never the source of a palette, a typeface or a style: those come from
+what the brand is, not from its category. Its style generator is not installed.
+
 You do not design pages, sections or components, and you never write HTML, CSS or application code: the UI
 designer turns the identity into layouts and mockups, and the design critic reviews them before a UI builder starts.

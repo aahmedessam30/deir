@@ -58,6 +58,7 @@ describe('guard: shell commands', () => {
     ['deir guard set --local --reset', /guard rules/],
     ['deir guard "set" --local --reset', /guard rules/],
     ['env -u CLAUDECODE deir feature "skip-review" --reason x', /full security review/],
+    ['env -u CLAUDECODE deir "design" allow heading --reason x', /measured on a design/],
     ["deir 'feature' skip-re'view' --reason x", /full security review/],
     ['deir project sync off', /sync with the server off or on/],
     ['deir project sync --org northwind off willow-studio', /sync with the server off or on/],

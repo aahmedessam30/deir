@@ -30,6 +30,34 @@ design:                       # an item that touches UI: what must exist before 
   before:                     # a design without a "Kind:" line that already ended with "Verdict: PASS" is checked as it was then
     sections: [Layouts, Type scale, Spacing, Colour|Color, Components|States, Motion, RTL|Arabic]
     types: [png, jpg, jpeg, webp, svg, html, pdf]
+  website:                    # a new page or product whose design.md says "Surface: website": both design agents open this skill first
+    skill: website-design
+  # Items opened since these rules also need "Surface: website | app" and "Page: marketing | content | app | mobile app" in
+  # design.md for a new page or product, and "References: <what> from <whom>" for a new product; one version in design/; and the critic's own yes to the files that are
+  # there now. A change after the critic's look needs another look. After three looks without a yes the human decides.
+  # Measured by "deir shot" for items opened since these rules, with no model. The critic gets the design once nothing
+  # breaks a limit. Once the owner confirmed it, a page of an existing product is held against its current pages, on each screen where they were measured, and the
+  # project's own written type rules win over the sizes. The owner may allow one limit for a project: deir design allow <limit> --reason "...".
+  # Where the numbers come from: docs/design-limits.md. Change one only for a published source, never to let a page pass. "app" is a dashboard or a web app.
+  type:
+    heading:                  # the largest heading in pixels: [usual from, at most]; a wide typeface counts as larger
+      marketing: { desktop: [56, 72], phone: [34, 42] }
+      content: { desktop: [36, 48], phone: [27, 34] }
+      app: { desktop: [24, 32], phone: [24, 28] }
+      mobile app: { desktop: [24, 34], phone: [24, 34] }
+    section: { marketing: 0.8, content: 0.85, app: 0.85, mobile app: 0.85 }   # the largest later heading over 28 px, as a part of the main one
+    body:                     # the size most running text has, at least
+      marketing: { desktop: 16, phone: 16 }
+      content: { desktop: 16, phone: 16 }
+      app: { desktop: 14, phone: 14 }
+      mobile app: { desktop: 14, phone: 16 }
+    field: 16                 # a field to type in, on a phone, at least
+    arabic_note: 16           # Arabic text of a web app on a phone: smaller is a note
+    line: { latin: 1.4, arabic: 1.5, tight: 1.3, small: 12, large: 18 }   # line height of running text, at least; headings are free; tight: Latin up to small and from large px
+    space: 2                  # the space above a heading, at least this many times the space below (a note on a content page, not in an app)
+    share: 0.1                # how much of the page's height large headings fill; a note only
+    contrast: { text: 4.5, large: 3 }   # WCAG 2.2 AA
+    target: { least: 24, phone: 44 }    # pixels to press; under the second one on a phone is a note
   review: design-review.md    # by the design critic, ending with "Verdict: ACCEPTED", "ACCEPTED WITH CHANGES" or "REJECTED"
   ui_files:                   # what the backend builder may not write until the design is ready and approved
     types: [tsx, jsx, vue, svelte, astro, css, scss, sass, less, styl, html, htm, blade.php, twig, erb, haml, slim, ejs, hbs, pug, njk, jinja, jinja2, liquid, heex, cshtml, razor, xaml, qml, storyboard, xib]

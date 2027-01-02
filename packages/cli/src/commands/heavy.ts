@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import {
   beatHeavyLock, gitHead, HEAVY_HEARTBEAT_MS, heavyLine, heavyStatus, joinHeavyLine, leaveHeavyLine, listSessions, loadContext,
-  realPath, releaseHeavyLock, tryTakeHeavyLock, worktreeFor, type HeavyHolder, type HeavyWho, type ProjectContext,
+  heavyContainers, noteHeavyContainers, othersContainers, realPath, releaseHeavyLock, runningContainers, startsContainers, tryTakeHeavyLock, worktreeFor, type HeavyContainer, type HeavyHolder, type HeavyWho, type ProjectContext,
 } from '@deir/core';
 import { isAgentSession, out, outJson, parse, UsageError } from '../args.js';
 
@@ -20,6 +20,13 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: 
 
 function describe(h: HeavyHolder): string {
   return `${h.label}${h.sha ? ` @ ${h.sha}` : ''} since ${hhmm(h.since)}${h.command ? ` (${h.command})` : ''}`;
+}
+
+/** Whose containers still run, a line per session; nobody waits for them. */
+function containerLines(containers: HeavyContainer[]): string[] {
+  const by = new Map<string, HeavyContainer[]>();
+  for (const c of containers) by.set(c.session ?? c.label, [...(by.get(c.session ?? c.label) ?? []), c]);
+  return [...by.values()].map((l) => `Containers of ${l[0]!.label} still run since ${hhmm(l[0]!.since)} and use memory; they are that session's to stop: ${l.map((c) => c.name).join(', ')}.`);
 }
 
 /** Who runs this: the session of this directory (its worktree's feature), the branch and the commit. */
@@ -112,6 +119,8 @@ async function run(argv: string[]): Promise<number> {
   }
 
   out(`Heavy lock taken (${who.label}${who.sha ? ` @ ${who.sha}` : ''}): ${command}`);
+  containerLines(othersContainers(root, who)).forEach((l) => out(l));
+  const before = startsContainers(command) ? runningContainers() : null;
   const child = spawn(command, { cwd, stdio: 'inherit', shell: true, windowsHide: true });
   const heart = setInterval(() => {
     if (!beatHeavyLock(root)) out('Note: the heavy lock was taken away from this run.');
@@ -129,6 +138,7 @@ async function run(argv: string[]): Promise<number> {
   clearInterval(heart);
   process.removeListener('SIGINT', stop);
   process.removeListener('SIGTERM', stop);
+  if (before) noteHeavyContainers(root, who, cwd, before);
   cleanup();
   out(`Heavy lock released (exit ${code}).`);
   return code;
@@ -137,13 +147,14 @@ async function run(argv: string[]): Promise<number> {
 function status(argv: string[]): number {
   const a = parse(argv, { json: { type: 'boolean' }, repo: { type: 'string' } });
   const ctx = loadContext(a.str('repo') ? path.resolve(a.str('repo')!) : process.cwd());
-  const s = heavyStatus(ctx.project.root);
+  const s = { ...heavyStatus(ctx.project.root), containers: heavyContainers(ctx.project.root) };
   if (a.bool('json')) {
     outJson(s);
     return 0;
   }
   out(s.holder ? `Held by ${describe(s.holder)}${s.holder.stale ? `; dead (${s.holder.stale}), the next run takes it over` : ''}` : 'Free');
   s.waiting.forEach((w, i) => out(`  ${i + 1}. ${w.label} waits since ${hhmm(w.since)} (${w.command})`));
+  containerLines(s.containers).forEach((l) => out(l));
   return 0;
 }
 

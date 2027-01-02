@@ -18,6 +18,12 @@ function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
+/** What git itself said, in one line: its error output without the hints. */
+function gitReason(e: unknown): string {
+  const said = String((e as { stderr?: unknown }).stderr ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('hint:'));
+  return said.slice(0, 4).join(' ') || (e as Error).message.split('\n')[0]!;
+}
+
 /** Default opener: "gh pr create"; null when gh is missing or refuses (not signed in, no GitHub remote). */
 export const ghOpenPullRequest: PullRequestOpener = (cwd, branch, base, title, body) => {
   try {
@@ -55,10 +61,11 @@ function stamp(d = new Date()): string {
 }
 
 /** Why a project cannot install on a branch, or null when it can. */
-export type BranchBlock = 'git_exclude' | 'no_commit' | 'detached' | 'no_remote';
+export type BranchBlock = 'git_exclude' | 'ignored' | 'no_commit' | 'detached' | 'no_remote';
 
 const BLOCK_MESSAGE: Record<BranchBlock, string> = {
   git_exclude: 'this repo keeps Deir’s files out of git: install in place',
+  ignored: 'git ignores .claude/skills or .deir in this repo, so there is nothing to commit: install in place, or take them out of .gitignore',
   no_commit: 'the repo has no commit yet: install in place, or commit and push first',
   detached: 'the repo is not on a branch: install in place',
   no_remote: 'the repo has no "origin" remote to push to: install in place',
@@ -80,6 +87,13 @@ export function branchInstallBlock(project: Project): BranchBlock | null {
   }
   if (!base || base === 'HEAD') return 'detached';
   try {
+    // Answers 0 when one of these paths is ignored; the skill is a new one, so it stands for any.
+    git(project.root, ['check-ignore', '--', '.claude/skills/a-new-skill/SKILL.md', '.deir/skills.lock.json']);
+    return 'ignored';
+  } catch {
+    // none is ignored
+  }
+  try {
     git(project.root, ['remote', 'get-url', 'origin']);
   } catch {
     return 'no_remote';
@@ -93,9 +107,12 @@ export function startBranchInstall(project: Project, home: string): BranchWork {
   if (block) throw new Error(BLOCK_MESSAGE[block]);
   const root = project.root;
   const base = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  const branch = `deir/skills-${stamp()}`;
+  // Two installs in the same second: the next one gets a number.
+  const name = `deir/skills-${stamp()}`;
+  let branch = name;
+  for (let n = 2; git(root, ['branch', '--list', branch]); n += 1) branch = `${name}-${n}`;
   // Absolute: git makes the worktree from the repo's folder, so a relative home would land inside it.
-  const worktree = path.resolve(home, 'cache', 'skills-branches', `${project.id}-${Date.now()}`);
+  const worktree = path.resolve(home, 'cache', 'skills-branches', `${project.id}-${path.posix.basename(branch)}`);
   fs.mkdirSync(path.dirname(worktree), { recursive: true });
   git(root, ['worktree', 'add', '--quiet', '-b', branch, worktree, base]);
   return { root, worktree, branch, base };
@@ -110,11 +127,18 @@ export function installOnBranch(work: BranchWork, project: Project, company: Com
 export function finishBranchInstall(work: BranchWork, opts: { open?: PullRequestOpener; skills?: string[]; files?: string[] } = {}): BranchInstall {
   const out: BranchInstall = { branch: work.branch, base: work.base, committed: false, pushed: false, pr_url: null, compare_url: null };
   try {
+    const save = (args: string[]): void => {
+      try {
+        git(work.worktree, args);
+      } catch (e) {
+        throw new Error(`git did not save the skills on a branch, so nothing was installed: ${gitReason(e)}. Fix that and try again, or install in place`);
+      }
+    };
     const paths = ['.claude/skills', '.deir'].filter((p) => fs.existsSync(path.join(work.worktree, p)));
-    if (paths.length) git(work.worktree, ['add', '-A', '--', ...paths]);
+    if (paths.length) save(['add', '-A', '--', ...paths]);
     // The agent files written with the new skills, where the team keeps such files in git.
     const kept = (opts.files ?? []).filter((f) => !!git(work.worktree, ['ls-files', '--', f]) || (f.startsWith('.') && fs.existsSync(path.join(work.worktree, f)) && !!git(work.worktree, ['ls-files', '--', f.split('/').slice(0, 2).join('/')])));
-    if (kept.length) git(work.worktree, ['add', '-A', '--', ...kept]);
+    if (kept.length) save(['add', '-A', '--', ...kept]);
     const staged = git(work.worktree, ['diff', '--cached', '--name-only']);
     if (!staged) {
       out.message = 'nothing changed: the skills were already there';
@@ -122,7 +146,7 @@ export function finishBranchInstall(work: BranchWork, opts: { open?: PullRequest
     }
     const names = opts.skills?.length ? opts.skills.join(', ') : 'agent skills';
     const title = `Install agent skills: ${names}`.slice(0, 120);
-    git(work.worktree, ['commit', '--quiet', '-m', title, '-m', 'Installed from the Deir dashboard. Each source is pinned to one commit in .deir/skills.lock.json.']);
+    save(['commit', '--quiet', '-m', title, '-m', 'Installed from the Deir dashboard. Each source is pinned to one commit in .deir/skills.lock.json.']);
     out.committed = true;
     let remote = '';
     try {
@@ -130,7 +154,7 @@ export function finishBranchInstall(work: BranchWork, opts: { open?: PullRequest
       git(work.worktree, ['push', '--quiet', '-u', 'origin', work.branch]);
       out.pushed = true;
     } catch (e) {
-      out.message = remote ? `could not push the branch: ${(e as Error).message.split('\n')[0]}` : 'the repo has no remote named origin: the branch is kept here';
+      out.message = remote ? `could not push the branch: ${gitReason(e)}` : 'the repo has no remote named origin: the branch is kept here';
       return out;
     }
     const body = ['Skills installed from the Deir dashboard:', '', ...(opts.skills ?? []).map((s) => `- ${s}`), '', 'Each source is pinned to one commit, with a content hash per skill, in .deir/skills.lock.json.'].join('\n');

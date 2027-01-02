@@ -273,6 +273,9 @@ export function loadProject(root: string): Project {
   if (heavyLock && path.isAbsolute(heavyLock)) project.heavy_lock = heavyLock;
   if (cfg.tests === 'none' || cfg.tests === 'present') project.tests = cfg.tests;
   if (isRecord(cfg.guard)) project.guard = parseGuard(cfg.guard);
+  // Without a reason it is no exception.
+  const allowed = Object.entries(asRecord(cfg.type_limits_allowed)).map(([k, v]) => [k, asRecord(v)] as const).filter(([, v]) => optString(v.reason)?.trim());
+  if (allowed.length) project.type_limits_allowed = Object.fromEntries(allowed.map(([k, v]) => [k, { reason: asString(v.reason).trim(), by: asString(v.by), at: asString(v.at) }]));
   if (asRecord(cfg.stack).proposed_by === 'architect') project.stack_proposed_by = 'architect';
   if (isRecord(cfg.budget)) {
     const b = parseBudgetPolicy(cfg.budget);
@@ -390,6 +393,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
   saveLocalConfig(root, { heavy_lock: cfg.heavy_lock });
   if (cfg.tests) data.tests = cfg.tests;
   if (cfg.guard) data.guard = cfg.guard;
+  if (cfg.type_limits_allowed && Object.keys(cfg.type_limits_allowed).length) data.type_limits_allowed = cfg.type_limits_allowed;
   if (cfg.budget) data.budget = budgetToYaml(cfg.budget);
   writeYaml(
     projectPaths(root).config,
@@ -413,6 +417,7 @@ export function saveProject(project: ProjectConfig & { root: string }): void {
       'git_exclude (optional): true in a team repo: Deir lists its own files in .git/info/exclude (local, never committed).',
       'preview (optional): a preview link template per feature, {slug} {branch} {branch_slug}, e.g. https://{branch_slug}.preview.example.com.',
       'heavy (optional): the commands that run one session at a time under the heavy lock (deir heavy run). Absent: the defaults; [] switches it off.',
+      'type_limits_allowed (optional): limits for what is measured on a design that the owner lets this project go over, each with the reason ("deir design allow").',
       'budget (optional): { mode: unlimited } or { mode: limited, monthly_usd: 50, daily_usd: 5 }.',
       'guard (optional, "deir guard set"; the whole team gets it when this file is committed): protected_branches (absent: main, master; [] for none), block and allow',
       '  (rule ids: force-push, reset-hard, discard, deploy on by default; stash, pr-merge off), and extra:',

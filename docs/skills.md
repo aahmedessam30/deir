@@ -53,15 +53,23 @@ skill whose name fits no area is on call for the architect and the builders, and
 
 | Agent | Starts with | On call |
 | --- | --- | --- |
-| Khepri (UI designer) | `impeccable`, `design-look`, and `arabic-rtl` when a screen language is right to left and a place is left | `ui-ux-pro-max`, `frontend-design` |
-| Bastet (design critic) | `design-look`, `design-critique`, `accessibility-review` | `unslop` (its lists of signs), `webapp-testing` |
+| Khepri (UI designer) | `impeccable`, `design-look`, and `arabic-rtl` when a screen language is right to left and a place is left | `website-design`, `ui-ux-pro-max`, `frontend-design` |
+| Bastet (design critic) | `design-look`, `design-critique`, `accessibility-review` | `website-design`, `unslop` (its lists of signs), `webapp-testing` |
 | Sekhmet (security) | `differential-review`, `code-review-security`: they review a change | the audits of a whole project: before a first release, or when you ask |
 
 For a page in Arabic, Urdu or another right-to-left language, Khepri must open the Arabic skill before drawing, the
 project's own first, and writes it in the handoff. Bastet checks the direction and the Arabic type in the pictures, and
 sends the design back when the skill was not opened.
 
-`design-look` comes with Deir; `deir sync` writes it, and never over a skill folder of that name you made.
+For a new website or a full redesign of one, both must open `website-design` first, and `deir gate --design` checks that they
+did. It gives the order of the work: know the client, one idea that fits no competitor, sections chosen by the content there
+is, then motion, speed, search and keyboard use. The idea stands on the first screen, and no frame stays empty. `impeccable` helps with the details and `design-look` decides the look. It is not
+for dashboards, app screens or small changes.
+
+`ui-ux-pro-max` is a reference for single rules, for Khepri and for Hathor (brand): it never chooses a style, a palette or a page
+pattern. Deir installs it without its scripts, its style generator included, and without its notes per framework.
+
+`design-look` and `website-design` come with Deir; `deir sync` writes them, and never over a skill folder of that name you made.
 
 ### A project's own skills and Deir's
 
@@ -122,7 +130,9 @@ the ones to install. It saves them one of two ways:
 - **Leave the changes in the repo**: Deir installs them in your checkout, not committed, at the computer only.
 
 A branch needs a commit to start from and an `origin` remote to push to: a new repo with neither installs in
-place only, and the panel says why. A repo that keeps Deir's files out of git (`git_exclude: true`) installs in
+place only, and the panel says why. The same goes for a repo whose git ignores `.claude/skills` or `.deir`. When git refuses
+the commit, the install failed: nothing is installed, and you read git's reason. When only the push fails, the branch stays
+on this computer and the message says so. A repo that keeps Deir's files out of git (`git_exclude: true`) installs in
 place only too, and the skills join the block in `.git/info/exclude`. The **Skills** page lists the same skills per project, installed or not,
 with the same panel; open a row for its capability, pinned version, content hash, scan and **Swap**. Only
 the owner or an admin installs; `deir skills install --yes` does the same from a terminal.

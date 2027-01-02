@@ -36,6 +36,8 @@ interface InstallJob {
   /** Items that did not install, with why. */
   problems: ({ id: string } & InstallProblem)[];
   branch: string | null;
+  /** The branch reached the remote. */
+  pushed: boolean;
   pr_url: string | null;
   compare_url: string | null;
   message: string | null;
@@ -423,6 +425,7 @@ export class SkillsController {
       installed: [],
       problems: [],
       branch: null,
+      pushed: false,
       pr_url: null,
       compare_url: null,
       message: null,
@@ -460,6 +463,7 @@ export class SkillsController {
         const files = this.options.projectUpdates?.renderInto?.(ctx, work.worktree) ?? [];
         const done = finishBranchInstall(work, { skills: job.installed, files, ...(this.options.openPullRequest ? { open: this.options.openPullRequest } : {}) });
         work = null;
+        job.pushed = done.pushed;
         job.pr_url = done.pr_url;
         job.compare_url = done.compare_url;
         job.message = done.message ?? null;
@@ -475,6 +479,12 @@ export class SkillsController {
       job.status = 'failed';
       job.current = null;
       job.message = messageOf(e);
+      if (job.mode === 'branch') {
+        // What was downloaded went with the branch: none of it is in the project.
+        job.installed = [];
+        job.done = 0;
+        job.branch = null;
+      }
       if (work) abandonBranchInstall(work);
     } finally {
       busyProjects.delete(job.key);

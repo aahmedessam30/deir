@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { decide, loadContext, parseAcceptanceCriteria, requestApproval, updateFeature } from '@deir/core';
-import { deir, designFiles, gitRepo, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
+import { deir, designFiles, gitRepo, lookedAt, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
 
 describe('numbered acceptance criteria', () => {
   it('parses "- AC-<n>: <text>" lines and reports each format problem', () => {
@@ -47,6 +47,7 @@ describe('acceptance criteria in the CLI and the Definition of Done', () => {
       [`${dir}/docs.md`]: 'Docs updated: README.md\n',
       [`${dir}/qa.md`]: '# QA\nBuilt pages: not pictured: no browser in these tests\n## Test evidence\n| suite | command | result |\n| --- | --- | --- |\n| build | npm run build | PASS |\n| lint | npm run lint | N/A |\n| typecheck | npx tsc | N/A |\n\nVerdict: PASS\n',
     });
+    lookedAt(repo, slug);
   });
   after(() => sb.cleanup());
 

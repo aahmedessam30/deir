@@ -13,6 +13,7 @@ import { errorMessage } from '../../lib/api';
 import { formatNumber, t, tp } from '../../lib/i18n';
 import type { ToastInput } from '../../lib/toast';
 import { cn } from '../../lib/cn';
+import { installOutcome } from '../../lib/install-outcome';
 
 type Mode = 'branch' | 'local';
 
@@ -65,6 +66,7 @@ function saveLine(mode: Mode, gitExclude: boolean, project: string, block: Skill
 export function branchBlockText(block: SkillBranchBlock): string {
   if (block === 'no_commit') return t('No pull request: this repo has no commit yet.');
   if (block === 'detached') return t('No pull request: this repo is not on a branch.');
+  if (block === 'ignored') return t('No pull request: git ignores .claude/skills or .deir in this repo.');
   if (block === 'no_remote') return t('No pull request: this repo has no remote to push to.');
   return t('Stays on this computer: this repo keeps Deir’s files out of git.');
 }
@@ -320,14 +322,17 @@ export function InstallSkillsPanel({
 export function installToast(job: SkillInstallJob, project: string): ToastInput {
   const n = job.installed.length;
   const link = job.pr_url ?? job.compare_url;
+  const outcome = installOutcome(job);
   let text: string;
   const why = problemSummary(job.problems);
-  if (job.status === 'failed' && !n) text = why || job.message || t('Nothing was installed.');
-  else if (job.mode === 'branch' && job.pr_url) text = tp(n, 'Installed {n} skill · pull request opened in {project}', 'Installed {n} skills · pull request opened in {project}', { project });
-  else if (job.mode === 'branch' && link) text = tp(n, 'Installed {n} skill on a branch · open its pull request on GitHub', 'Installed {n} skills on a branch · open its pull request on GitHub');
+  if (outcome === 'failed') text = job.message || why || t('Nothing was installed.');
+  else if (outcome === 'not-pushed') text = `${t('Saved on the branch {branch} on this computer only: push it yourself.', { branch: job.branch ?? '' })} ${job.message ?? ''}`.trim();
+  else if (outcome === 'nothing-new') text = why || t('Nothing new: these skills were already there.');
+  else if (outcome === 'pull-request') text = tp(n, 'Installed {n} skill · pull request opened in {project}', 'Installed {n} skills · pull request opened in {project}', { project });
+  else if (outcome === 'pushed') text = tp(n, 'Installed {n} skill on a branch · open its pull request on GitHub', 'Installed {n} skills on a branch · open its pull request on GitHub');
   else text = tp(n, 'Installed {n} skill', 'Installed {n} skills');
-  if (why && n) text += ` · ${why}`;
-  return { kind: job.status === 'failed' && !n ? 'error' : 'success', text, ...(link ? { link: { href: link, label: t('Open') } } : {}) };
+  if (why && !text.includes(why)) text += ` · ${why}`;
+  return { kind: outcome === 'failed' || outcome === 'not-pushed' ? 'error' : 'success', text, ...(link ? { link: { href: link, label: t('Open') } } : {}) };
 }
 
 /** The problems of an install, one line each, for the card under the list. */

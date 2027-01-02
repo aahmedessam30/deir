@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { eventStore, listApprovals, loadContext, request, updateFeature } from '@deir/core';
 import { officeApp } from './office-app.js';
-import { deir, initProject, sandbox, type Sandbox } from './helpers.js';
+import { deir, designFiles, initProject, lookedAt, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const token = 'local-token-0123456789';
 const P = '/api/companies/northwind/projects/willow-studio';
@@ -32,6 +32,8 @@ describe('the Features page on a laptop', () => {
     assert.equal(deir(sb, ['feature', 'new', 'Contact form'], { cwd: repo, env: { CLAUDECODE: '1' } }).status, 0);
     assert.equal(deir(sb, ['feature', 'new', 'Checkout'], { cwd: repo, env: { CLAUDECODE: '' } }).status, 0);
     fs.writeFileSync(path.join(repo, '.deir/features/contact-form/spec.md'), '# Spec\n\nA visitor writes to the studio.\n\n- AC-1: A visitor can send a message\n- AC-2: The studio gets it by email\n');
+    writeFiles(repo, designFiles('contact-form'));
+    lookedAt(repo, 'contact-form');
     const ctx = loadContext(repo, sb.deirHome);
     for (const kind of ['G1', 'G2', 'GD'] as const) request(ctx, { kind, title: `${kind} of the contact form`, feature: 'contact-form', requested_by: 'architect' });
   });

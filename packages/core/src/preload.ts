@@ -93,10 +93,10 @@ export function hasRtlUi(project: Pick<Project, 'languages'>, company: Pick<Comp
   return (project.languages?.ui ?? company.languages.ui).some((l) => RTL_LANGUAGES.has(l.toLowerCase().split(/[-_]/)[0] ?? ''));
 }
 
-/** Skills that ship with Deir (the template's skills/ folder), by the agents that load them from the start. */
+/** Skills that ship with Deir (the template's skills/ folder), by the agents that start with them or have them on call. */
 export function shippedSkills(agents: Pick<AgentDef, 'role'>[], company: Pick<Company, 'template'>): { name: string; dir: string }[] {
   const { roles } = loadSkillOrder(company.template);
-  const names = new Set(agents.flatMap((a) => roles[a.role]?.start ?? []).flatMap((p) => p.skill ?? []));
+  const names = new Set(agents.flatMap((a) => [...(roles[a.role]?.start ?? []).flatMap((p) => p.skill ?? []), ...(roles[a.role]?.on_call ?? [])]));
   return [...names].map((name) => ({ name, dir: path.join(templateDir(company.template), 'skills', name) })).filter((s) => fs.existsSync(path.join(s.dir, 'SKILL.md')));
 }
 

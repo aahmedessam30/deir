@@ -1,7 +1,10 @@
 // "deir shot": pictures of a page at 1440 and 390 pixels wide with the browser on this computer, for the design
 // agents. Without a browser the command says so, and that a person can give a screenshot instead.
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findBrowser, shoot, shootSide } from '@deir/core';
@@ -41,6 +44,17 @@ describe('deir shot', () => {
     if (!fs.existsSync('/Applications/Google Chrome.app')) assert.equal(findBrowser({ HOME: at('mac') }, 'darwin'), at('mac/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'));
   });
 
+  it('says when a site answers with an error page', { skip: !findBrowser() }, async () => {
+    const site = http.createServer((_q, res) => void res.writeHead(403, { 'content-type': 'text/html' }).end('<p>Blocked</p>')).listen(0, '127.0.0.1');
+    await once(site, 'listening');
+    try {
+      const [shot] = await shoot(`http://127.0.0.1:${(site.address() as AddressInfo).port}/`, { out: path.join(sb.dir, 'site'), views: ['phone'] });
+      assert.equal(shot?.answered, 403);
+    } finally {
+      site.close();
+    }
+  });
+
   it('says what to do when there is no browser, and refuses a file that is not there', () => {
     const none = deir(sb, ['shot', 'page.html'], { cwd: sb.dir, env: { DEIR_BROWSER: path.join(sb.dir, 'missing') } });
     assert.equal(none.status, 2);
@@ -60,6 +74,10 @@ describe('deir shot', () => {
     assert.ok(!fs.existsSync(path.join(out, 'page-phone-4.png')), 'a part of an older, longer page is gone');
     const [wide] = await shoot(path.join(sb.dir, 'wide.html'), { out, views: ['phone'] });
     assert.equal(wide?.overflow, 700);
+
+    assert.deepEqual([desktop, phone].map((s) => [path.basename(s.first ?? ''), ...size(s.first ?? '')]), [['page-desktop-first.png', 1440, 900], ['page-phone-first.png', 390, 844]], 'what a visitor sees before they scroll');
+    const [onScreen] = await shoot(path.join(sb.dir, 'wide.html'), { out, views: ['desktop'] });
+    assert.equal(onScreen?.first, undefined, 'a page of one screen has no other first screen');
 
     const side = await shootSide(desktop.file, phone.file, { out, name: 'home' });
     assert.equal(path.basename(side.file), 'side-home.png');

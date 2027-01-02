@@ -7,6 +7,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { agentTool, toolEnv, toolLimits, toolRefuses, type AgentTool, type ToolUsage } from './agent-tools.js';
 import { aiToolFile, checkAiChoice } from './ai-tools.js';
 import { checkBudget, recordSpend, requestBudgetRaise } from './budget.js';
+import { beginLook, endLook } from './design-look.js';
 import { eventStore } from './events.js';
 import { workingFeature } from './feature-spend.js';
 import { hasFeature, loadFeature, updateFeature } from './features.js';
@@ -179,6 +180,8 @@ export async function runAgent(ctx: ProjectContext, agent: AgentDef, run: AgentR
   for (const dir of writable) fs.mkdirSync(dir, { recursive: true });
   const args = tool.args({ model: agent.tier, ...(agent.effort ? { effort: agent.effort } : {}), ...limits, commands: true, git: isGitRepo(run.cwd), writable, secret: secrets(ctx, run.cwd) });
   const before = protectedFiles([run.cwd, root]);
+  const looks = run.feature && !run.question && agent.role === 'design-critic' ? run.feature : null;
+  if (looks) beginLook(root, looks, 'run', true);
 
   const events = eventStore(root, ctx.home);
   const session = run.session && loadSession(root, run.session) ? run.session : undefined;
@@ -233,6 +236,7 @@ export async function runAgent(ctx: ProjectContext, agent: AgentDef, run: AgentR
   });
   if (session) touchSession(root, session);
 
+  if (looks) endLook(root, looks);
   if (run.feature && !run.question) {
     if (result.problem) updateFeature(root, run.feature, (s) => void (s.agents[agent.role] = { status: 'failed', at: nowIso(), note: result.problem! }));
     else result.notes = recordAgentEnd(ctx, run.feature, agent.role, handoffLine(text));

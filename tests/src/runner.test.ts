@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { decide, loadContext, requestApproval, updateFeature } from '@deir/core';
-import { deir, designFiles, hook, initProject, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
+import { deir, designFiles, hook, initProject, lookedAt, sandbox, startWork, writeFiles, type Sandbox } from './helpers.js';
 
 // The runner of one item, driven through the CLI as the agents drive it: tests first (RED), build until green,
 // per-criterion review, at most 3 failed rounds.
@@ -30,6 +30,7 @@ describe('the runner: tests first, green before review, per-criterion verdicts, 
       [`${dir}/spec.md`]: '# Spec\n- AC-1: Sends the message\n- AC-2: Shows a thank-you note\n',
       [testFile]: "<?php\nit('sends the message', fn () => expect(true)->toBeFalse());\n",
     });
+    lookedAt(repo, slug);
   });
   after(() => sb.cleanup());
 

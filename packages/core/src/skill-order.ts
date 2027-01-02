@@ -21,6 +21,8 @@ export interface RoleOrder {
   start: StartEntry[];
   /** Keeps a place whatever the project's own skills are. */
   essential?: string;
+  /** Ships with Deir for this role, and is read when its work calls for it. */
+  on_call?: string[];
 }
 
 export interface SkillOrder {
@@ -68,7 +70,8 @@ export function loadSkillOrder(template: string = DEFAULT_TEMPLATE): SkillOrder 
       Object.entries(asRecord(raw.roles)).map(([role, v]) => {
         const r = asRecord(v);
         const essential = asString(r.essential);
-        return [role, { start: parseStart(r.start), ...(essential ? { essential } : {}) }];
+        const onCall = asStringList(r.on_call);
+        return [role, { start: parseStart(r.start), ...(essential ? { essential } : {}), ...(onCall.length ? { on_call: onCall } : {}) }];
       }),
     ),
     areas: Object.fromEntries(

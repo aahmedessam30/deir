@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { buildGraph, builtPagesCheck, checkDesign, decide, isUiFile, laneApprovalGates, listApprovals, loadContext, loadFeature, loadLane, requestApproval } from '@deir/core';
-import { changeFiles, deir, DESIGN_MD, designFiles, hook, initProject, sandbox, testsFirst, writeFiles, type Sandbox } from './helpers.js';
+import { changeFiles, deir, DESIGN_MD, designFiles, hook, initProject, lookedAt, sandbox, testsFirst, writeFiles, type Sandbox } from './helpers.js';
 
 describe('design gate', () => {
   let sb: Sandbox;
@@ -85,6 +85,7 @@ describe('design gate', () => {
   it('deir gate --design names the design skills the agents work without', () => {
     assert.equal(run(['feature', 'new', 'Without skills', '--slug', 'without-skills']).status, 0);
     writeFiles(repo, designFiles('without-skills'));
+    lookedAt(repo, 'without-skills');
     const r = run(['gate', '--design', 'without-skills']);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /NOTE {2}Khepri \(ui-designer\) works without these skills, which are not installed: impeccable/);
@@ -102,6 +103,7 @@ describe('design gate', () => {
     assert.equal(run(['handoff', '--feature', 'invoice-total', '--from', 'horus', '--to', 'ptah']).status, 0, 'no UI, no design step');
 
     writeFiles(repo, designFiles('button-colour', changeFiles('local')));
+    lookedAt(repo, 'button-colour');
     const ok = run(['handoff', '--feature', 'button-colour', '--from', 'bastet', '--to', 'neith', '--files', 'design-review.md']);
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(listApprovals(repo).filter((a) => a.feature === 'button-colour').length, 0, 'a local change needs no GD');
@@ -113,6 +115,7 @@ describe('design gate', () => {
     const ctx = loadContext(repo);
     for (const kind of ['G1', 'G2'] as const) decide(ctx, requestApproval(repo, { kind, feature: slug, title: kind, requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
     writeFiles(repo, designFiles(slug));
+    lookedAt(repo, slug);
     testsFirst(repo, slug);
     const refused = run(['handoff', '--feature', slug, '--from', 'imhotep', '--to', 'neith']);
     assert.equal(refused.status, 1);
@@ -159,6 +162,7 @@ describe('design gate', () => {
     assert.match(write('ptah', files[0]![1]).stderr, /is a UI file, and the design of booking-page is not ready/);
 
     writeFiles(repo, designFiles(slug));
+    lookedAt(repo, slug);
     assert.match(stop(), /design-review is written and waits for GD.*Planning and backend work go on/);
     assert.equal(write('ptah', files[0]![1]).status, 2, 'GD still holds it');
     approve('GD');

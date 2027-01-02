@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { listApprovals } from './approvals.js';
 import { designNeedsApproval, lastTextLine, reviewParts } from './design-files.js';
-import { designRequired, isUiFile, loadDesignRules } from './design-gate.js';
+import { buildsUi, isUiFile, loadDesignRules } from './design-gate.js';
 import { hasFeature, loadFeature, updateFeature } from './features.js';
 import { itemChange } from './item-base.js';
 import { projectPaths } from './paths.js';
@@ -78,7 +78,7 @@ function uiState(project: Project, slug: string): string | undefined {
 const notPictured = (project: Project, slug: string) =>
   /^[\s>*_-]*Built pages[*_]*[ \t]*:[ \t*_]*not pictured[ \t]*:[ \t]*(\S.*?)\s*$/im.exec(readText(path.join(itemDir(project, slug), 'qa.md')))?.[1];
 
-const applies = (project: Project, feature: FeatureStatus) => Boolean(feature.rules) && designRequired(project, feature);
+const applies = (project: Project, feature: FeatureStatus) => Boolean(feature.rules) && buildsUi(project, feature);
 
 /** The UI is not as it was when QA took the pictures. */
 function changedSince(project: Project, feature: FeatureStatus): boolean {

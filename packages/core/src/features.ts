@@ -72,6 +72,16 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
       ...(seen.shown ? { seen: { shown: asString(seen.shown), looks: asNumber(seen.looks), text: asString(seen.text) } } : {}),
     };
   }
+  if (isRecord(r.design)) {
+    const [look, seen] = [asRecord(r.design.look), asRecord(r.design.seen)];
+    const opened = Object.entries(asRecord(r.design.opened)).map(([role, v]) => [role, asStringList(v)] as const);
+    s.design = {
+      ...(look.state ? { look: { state: asString(look.state), agent: asString(look.agent), ...(asStringList(look.first).length ? { first: asStringList(look.first) } : {}) } } : {}),
+      ...(seen.state ? { seen: { state: asString(seen.state), text: asString(seen.text), looks: asNumber(seen.looks), ...(seen.moved === true ? { moved: true as const } : {}) } } : {}),
+      ...(opened.length ? { opened: Object.fromEntries(opened) } : {}),
+      ...(isRecord(r.design.type) ? { type: r.design.type as NonNullable<FeatureStatus['design']>['type'] } : {}),
+    };
+  }
   const b = asRecord(r.base);
   if (/^[0-9a-f]{40,64}$/.test(asString(b.commit))) {
     const branch = optString(b.branch);
@@ -220,8 +230,8 @@ export function setFeatureBudget(root: string, slug: string, maxUsd: number | un
   });
 }
 
-/** The checks a new item starts with. 1: a fix is reproduced first, and the built pages are pictured. An item from before has none of them. */
-export const ITEM_RULES = 1;
+/** The checks a new item starts with. 1: a fix is reproduced first, and the built pages are pictured. 2: who draws, judges and shows a design (design-look.ts). An item keeps the ones it started with. */
+export const ITEM_RULES = 2;
 
 /** Options for a new feature. */
 export interface NewFeature {

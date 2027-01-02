@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { findBrowser, shoot, type PageFault, type ShotView } from '@deir/core';
+import { findBrowser, shoot, typeProblems, type PageFault, type ShotView } from '@deir/core';
 import { sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 describe('what a page is measured for', { skip: !findBrowser() }, () => {
@@ -99,14 +99,44 @@ describe('what a page is measured for', { skip: !findBrowser() }, () => {
     const shop = '<nav style="position:fixed;top:0;inset-inline-start:0;width:200px;height:300px;transform:translateX(VAR)"><a href="#">Menu</a></nav><div style="display:flex;width:360px"><button class="theme" style="flex:none;width:340px;height:44px"><svg width="16" height="16"><path d="M0 0h16v16z"/></svg>Dark</button></div>';
     for (const [html, away] of [['lang="en"', '-220px'], ['lang="ar" dir="rtl"', '220px']] as const) {
       const { faults } = await measure(shop.replace('VAR', away), 'phone', html);
-      assert.match(faults.find((f) => f.limit === 'scroll')?.text ?? '', /<button\.theme> "Dark" sticks out/, html);
+      assert.match(faults.find((f) => f.limit === 'scroll')?.text ?? '', /"Dark" \(button\.theme, \d+ px down\) sticks out/, html);
     }
   });
 
   it('reads the smallest field people type in, not a box to tick', async () => {
     writeFiles(sb.dir, { 'form.html': '<!doctype html><meta name="viewport" content="width=device-width"><body style="font:16px Arial"><input aria-label="Your name" style="font-size:14px"><textarea style="font-size:18px"></textarea><input type="checkbox" style="font-size:10px">' });
     const [shot] = await shoot(path.join(sb.dir, 'form.html'), { out: path.join(sb.dir, 'out'), views: ['phone'] });
-    assert.deepEqual(shot?.type?.field, { size: 14, text: 'Your name' });
+    assert.deepEqual([shot?.type?.field?.size, shot?.type?.field?.text], [14, 'Your name']);
+  });
+
+  it('every refusal says which element, where it is, what was found and what is needed', async () => {
+    const said = async (name: string, body: string, view: ShotView = 'desktop', html = 'lang="en"') => {
+      writeFiles(sb.dir, { [`${name}.html`]: `<!doctype html><html ${html}><meta name="viewport" content="width=device-width"><style>*{margin:0}body{font:16px/1.6 Arial;color:#111;background:#fff}</style><body>${body}</body></html>` });
+      const [shot] = await shoot(path.join(sb.dir, `${name}.html`), { out: path.join(sb.dir, 'out'), views: [view] });
+      return typeProblems(shot!.type!, view, { page: 'marketing' }).filter((p) => !p.warning).map((p) => `${p.limit}: ${p.text}`).join('\n');
+    };
+    const LONG = 'We bake every loaf by hand before the town wakes up, and we have done so since the first oven was built here.';
+    const sizes = await said('sizes', `<h1 class="top" style="font-size:80px;line-height:80px">Bread</h1><p style="padding-top:20px;font-size:14px;line-height:16px;width:400px">${LONG}</p><section id="visit"><h2 style="font-size:72px;line-height:72px;padding-top:10px">Visit</h2><p style="padding-top:20px;font-size:14px;width:400px">${LONG}</p></section>`);
+    assert.match(sizes, /^heading: .*"Bread" \(h1\.top, 0 px down\) is 80 px; at most 72 px/m);
+    assert.match(sizes, /^section: .*"Visit" \(#visit h2, \d+ px down\) is 72 px, 90% of the main heading's 80 px; at most 80%, 64 px/m);
+    assert.match(sizes, /^body: .*14 px.*\(p, \d+ px down\); at least 16 px/m);
+    assert.match(sizes, /^line: .*\(p, \d+ px down, 14 px\) is 1\.14; at least 1\.4/m);
+    assert.match(sizes, /^space: .*"Visit" \(#visit h2, \d+ px down\) has \d+ px above and \d+ px below; .*at least \d+ px/m);
+    const rest = await said('rest', `
+      <p class="pale" style="padding-top:100px;color:#999">Pale bread</p><p class="pale" style="padding-top:100px;color:#999">Pale flour</p>
+      <div style="display:flex;gap:2px"><button class="x" aria-label="Close" style="padding:0;border:0;width:16px;height:16px"></button><button aria-label="Open" style="padding:0;border:0;width:40px;height:40px"></button></div>
+      <div id="name" style="width:120px;overflow:hidden;white-space:nowrap">A long name that does not fit here</div>
+      <div class="wide" style="width:1500px;height:20px"></div>`);
+    assert.match(rest, /^contrast: "Pale bread" \(p\.pale, \d+ px down\) and 1 more like it \(\d+ px down\).*2\.84:1.*at least 4\.5:1/m);
+    assert.match(rest, /^target: "Close" \(button\.x, \d+ px down\) is 16 x 16 px.*at least 24 x 24/m);
+    assert.match(rest, /^cut: .*\(#name, \d+ px down\).* \d+ px.*at most 0 px/m);
+    assert.match(rest, /^scroll: .*div\.wide, \d+ px down.* 1500 px wide; at most 1440 px/m);
+    const arabic = await said('arabic', `
+      <p class="a" style="letter-spacing:.5px">نخبز كل رغيف بأيدينا</p><p class="b">خب<span style="padding:0 4px">ز</span> المدينة القديمة</p><p class="c" dir="ltr">نخبز كل رغيف بأيدينا كل يوم</p>`, 'desktop', 'lang="ar" dir="rtl"');
+    assert.match(arabic, /\(p\.a, 0 px down\).*0\.5 px.*0 px/);
+    assert.match(arabic, /\(p\.b, \d+ px down\).*4 px.*0 px/);
+    assert.match(arabic, /\(p\.c, \d+ px down\).*left.*dir="rtl"/);
+    assert.match(await said('field', '<form id="book"><input placeholder="Your name" style="font-size:14px;height:44px"></form>', 'phone'), /^body: the field "Your name" \(#book input, \d+ px down\) is 14 px; at least 16 px/m);
   });
 
   it('Arabic letters stay joined and run from the right; numbers, addresses and code do not have to', async () => {

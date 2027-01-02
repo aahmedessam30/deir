@@ -16,19 +16,20 @@ export interface PageFault {
   note?: true;
 }
 
-interface Place { text: string }
+/** `at`: which element, and how far down the page: "#visit h2, 1240 px down". */
+interface Place { text: string; at: string }
 /** What READ_PAGE returns. */
 export interface PageReading {
   contrast: (Place & { ratio: number; large: boolean; ink: string; ground: string })[];
   unsure: string[];
   targets: (Place & { width: number; height: number; crowded: boolean })[];
-  cut: (Place & { how: 'cut' | 'dots' | 'moved' })[];
-  arabic: (Place & { how: 'spaced' | 'split' | 'left' })[];
+  cut: (Place & { how: 'cut' | 'dots' | 'moved'; off?: number })[];
+  arabic: (Place & { how: 'spaced' | 'split' | 'left'; room?: number })[];
   /** The smallest field people type in. */
-  field: { size: number; text: string } | null;
+  field: { size: number; text: string; at: string } | null;
 }
 
-/** Shared by the page scripts: whether an element flows inside a line, and whether a visitor sees it. */
+/** Shared by the page scripts: whether an element flows inside a line, whether a visitor sees it, and where it is. */
 export const SEEN = `
   const inline = (e) => /^(inline|contents)/.test(getComputedStyle(e).display) && !/^inline-(block|flex|grid)/.test(getComputedStyle(e).display);
   const shown = (e) => {
@@ -38,10 +39,15 @@ export const SEEN = `
       if ((r.width < 2 || r.height < 2) && getComputedStyle(p).overflow !== 'visible') return false;
     }
     return true;
+  };
+  const where = (e) => {
+    const up = e.id ? null : e.parentElement?.closest('[id]');
+    return (up ? '#' + up.id + ' ' : '') + (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.classList[0] ? '.' + e.classList[0] : '')) + ', ' + Math.round(e.getBoundingClientRect().top + scrollY) + ' px down';
   };`;
 
 /** Runs in the page: what sticks out sideways, and whether that is only a table, a map or code, which may. */
 export const READ_WIDTH = `(() => {
+  ${SEEN}
   const root = document.documentElement;
   const over = root.scrollWidth - root.clientWidth;
   if (over <= 1) return { over: 0 };
@@ -53,7 +59,7 @@ export const READ_WIDTH = `(() => {
   const deepest = out.filter((e) => !out.some((o) => o !== e && e.contains(o)));
   const first = deepest[0]?.closest('a,button') ?? deepest[0];
   const name = (first?.getAttribute('aria-label') ?? first?.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 30);
-  return { over, table: deepest.length > 0 && deepest.every((e) => e.closest('table,pre,iframe')), what: first ? '<' + first.tagName.toLowerCase() + (first.classList[0] ? '.' + first.classList[0] : '') + '>' + (name ? ' "' + name + '"' : '') : '' };
+  return { over, table: deepest.length > 0 && deepest.every((e) => e.closest('table,pre,iframe')), what: first ? (name ? '"' + name + '" ' : 'an element ') + '(' + where(first) + ')' : '' };
 })()`;
 export interface PageWidth { over: number; table?: boolean; what?: string }
 
@@ -141,7 +147,7 @@ export const READ_PAGE = String.raw`(() => {
     const s = css(e);
     const size = parseFloat(s.fontSize);
     const seen = over([c[0], c[1], c[2], c[3] * b.fade], b.ground);
-    contrast.push({ text: short(text), ratio: ratio(seen, b.ground), large: size >= 24 || (size >= 18.66 && +s.fontWeight >= 700), ink: hex(seen), ground: hex(b.ground) });
+    contrast.push({ text: short(text), at: where(e), ratio: ratio(seen, b.ground), large: size >= 24 || (size >= 18.66 && +s.fontWeight >= 700), ink: hex(seen), ground: hex(b.ground) });
   };
   for (const t of texts) if (/[\p{L}\p{N}]/u.test(t.text)) judge(t.e, t.text, around(t.rects), css(t.e).webkitTextFillColor || css(t.e).color);
   for (const f of document.querySelectorAll('input,textarea,select')) {
@@ -151,7 +157,7 @@ export const READ_PAGE = String.raw`(() => {
   }
 
   const typed = [...document.querySelectorAll('input,textarea')].filter((f) => shown(f) && !f.disabled && !/^(checkbox|radio|range|color|file|hidden|image|button|submit|reset)$/.test(f.type))
-    .map((f) => ({ size: parseFloat(css(f).fontSize), text: short(f.labels?.[0]?.textContent || f.getAttribute('aria-label') || f.placeholder || f.name || f.tagName.toLowerCase()) })).sort((a, b) => a.size - b.size);
+    .map((f) => ({ at: where(f), size: parseFloat(css(f).fontSize), text: short(f.labels?.[0]?.textContent || f.getAttribute('aria-label') || f.placeholder || f.name || f.tagName.toLowerCase()) })).sort((a, b) => a.size - b.size);
 
   // Targets.
   const PRESS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=option]';
@@ -195,7 +201,7 @@ export const READ_PAGE = String.raw`(() => {
   const all = [...pressed.values()].map((t) => ({ ...t, w: t.b.right - t.b.left, h: t.b.bottom - t.b.top, x: (t.b.left + t.b.right) / 2, y: (t.b.top + t.b.bottom) / 2 }));
   const little = (t) => t.w < 23.5 || t.h < 23.5;
   const targets = all.map((t) => ({
-    text: short(t.text), width: Math.round(t.w), height: Math.round(t.h),
+    text: short(t.text), at: where(t.e), width: Math.round(t.w), height: Math.round(t.h),
     // A small one is fine with room around it: a circle of 24 on it touches no other target.
     crowded: little(t) && all.some((o) => {
       if (o === t || o.e.contains(t.e) || t.e.contains(o.e)) return false;
@@ -224,7 +230,7 @@ export const READ_PAGE = String.raw`(() => {
         const told = [...document.querySelectorAll('[title],[aria-label]')].some((e) => (e.contains(p) || p.contains(e)) && [e.title, e.getAttribute('aria-label') ?? ''].some((v) => whole(v).includes(full)));
         const opens = p.closest('a[href],summary') || p.querySelector('a[href]');
         const again = texts.some((o) => !p.contains(o.e) && whole(blockOf(o.e).textContent).includes(full) && !/ellipsis/.test(css(blockOf(o.e)).textOverflow) && css(blockOf(o.e)).webkitLineClamp === 'none');
-        if (!told && !opens && !again) cut.set(p, { text: short(full), how: 'dots' });
+        if (!told && !opens && !again) cut.set(p, { text: short(full), at: where(p), how: 'dots' });
         x = y = false;
         break;
       }
@@ -242,43 +248,45 @@ export const READ_PAGE = String.raw`(() => {
         // An item of a row that moves, or text with a button that opens it.
         const moved = side && block !== p && (b.left < box.left - 2 || b.right > box.right + 2) && (p.children.length > 1 || p.firstElementChild?.children.length > 1);
         const folded = down && p.parentElement.querySelector('[aria-expanded=false]');
-        cut.set(p, { text: short(t.text), how: moved || folded ? 'moved' : 'cut' });
+        const off = side ? Math.max(...seen.map((q) => Math.max(box.left - q.left, q.right - box.right))) : Math.max(...t.rects.map((q) => Math.max(box.top - q.top, q.bottom - box.bottom)));
+        cut.set(p, { text: short(t.text), at: where(p), off: Math.round(off), how: moved || folded ? 'moved' : 'cut' });
         x = y = false;
         break;
       }
       if (s.position === 'fixed') break;
     }
-    if (x && !scrolls && t.rects.some((q) => (q.left < -2 && q.right > 2) || (q.right > wide + 2 && q.left < wide - 2))) cut.set(block, { text: short(t.text), how: 'cut' });
+    if (x && !scrolls && t.rects.some((q) => (q.left < -2 && q.right > 2) || (q.right > wide + 2 && q.left < wide - 2))) cut.set(block, { text: short(t.text), at: where(block), off: Math.round(Math.max(...t.rects.map((q) => Math.max(-q.left, q.right - wide)))), how: 'cut' });
   }
 
   // Arabic.
   const arabic = new Map();
   const ENDS = /[\u0621-\u0625\u0627\u0629\u062f-\u0632\u0648\u0649\u0671-\u0673\u0675-\u0677\u0688-\u0699\u06c0-\u06cb\u06cf\u06d2\u06d3\u06d5]$/;
   const bare = (t) => t.replace(/[\u064b-\u065f\u0670]/g, '');
-  const apart = (e) => { const s = css(e); return !inline(e) || ['paddingLeft', 'paddingRight', 'marginLeft', 'marginRight', 'borderLeftWidth', 'borderRightWidth'].some((k) => parseFloat(s[k])); };
+  const room = (e) => Math.max(...['paddingLeft', 'paddingRight', 'marginLeft', 'marginRight', 'borderLeftWidth', 'borderRightWidth'].map((k) => parseFloat(css(e)[k]) || 0));
+  const apart = (e) => !inline(e) || room(e) > 0;
   const blocks = new Map();
   let run = [];
   texts.forEach((t, i) => {
     const block = blockOf(t.e);
-    if (arabicIn(t.text) >= 2 && Math.abs(parseFloat(css(t.e).letterSpacing) || 0) > 0.01) arabic.set('s' + texts.findIndex((o) => blockOf(o.e) === block), { text: short(t.text), how: 'spaced' });
+    if (arabicIn(t.text) >= 2 && Math.abs(parseFloat(css(t.e).letterSpacing) || 0) > 0.01) arabic.set('s' + texts.findIndex((o) => blockOf(o.e) === block), { text: short(t.text), at: where(block), room: parseFloat(css(t.e).letterSpacing), how: 'spaced' });
     if (!t.e.closest('code,pre,kbd,samp')) blocks.set(block, (blocks.get(block) ?? '') + ' ' + t.text);
     const next = texts[i + 1];
     const [a, b] = [bare(t.text), bare(next?.text ?? '')];
     const joins = next && arabicIn(a.slice(-1)) && arabicIn(b.slice(0, 1)) && !ENDS.test(a);
     // One element inside a word, with room of its own; a row of links has none of its text beside them.
     const [inside, outside] = next ? (next.e.contains(t.e) ? [t.e, next.e] : t.e.contains(next.e) ? [next.e, t.e] : []) : [];
-    if (joins && inside && inside !== outside) for (let p = inside; p !== outside; p = p.parentElement) if (apart(p)) { arabic.set('j' + i, { text: short(blockOf(outside).textContent), how: 'split' }); break; }
+    if (joins && inside && inside !== outside) for (let p = inside; p !== outside; p = p.parentElement) if (apart(p)) { arabic.set('j' + i, { text: short(blockOf(outside).textContent), at: where(blockOf(outside)), room: room(p), how: 'split' }); break; }
     // Every letter in an element of its own.
     if (arabicIn(a) === 1 && a.trim().length === 1 && apart(t.e)) run.push(t);
     else run = [];
-    if (run.length === 3) arabic.set('r' + i, { text: short(t.e.parentElement.textContent), how: 'split' });
+    if (run.length === 3) arabic.set('r' + i, { text: short(t.e.parentElement.textContent), at: where(t.e.parentElement), room: room(t.e), how: 'split' });
   });
   const plain = (t) => t.replace(/\S+@\S+|(https?:|www\.)\S+/g, ' ');
   const count = (t) => [arabicIn(t), (t.match(/\p{L}/gu) ?? []).length];
   const mostly = (t, least) => { const [a, l] = count(t); return a >= least && a * 2 > l; };
   const left = [...blocks].filter(([e, t]) => css(e).direction === 'ltr' && mostly(plain(t), 10));
-  if (css(document.body).direction === 'ltr' && mostly(plain([...blocks.values()].join(' ')), 40)) arabic.set('page', { text: 'the whole page', how: 'left' });
-  else left.forEach(([, t], i) => arabic.set('l' + i, { text: short(t), how: 'left' }));
+  if (css(document.body).direction === 'ltr' && mostly(plain([...blocks.values()].join(' ')), 40)) arabic.set('page', { text: 'the whole page', at: 'html, 0 px down', how: 'left' });
+  else left.forEach(([e, t], i) => arabic.set('l' + i, { text: short(t), at: where(e), how: 'left' }));
 
   return { contrast, unsure: [...unsure], targets, cut: [...cut.values()], arabic: [...arabic.values()], field: typed[0] ?? null };
 })()`;
@@ -286,6 +294,10 @@ export const READ_PAGE = String.raw`(() => {
 /** Only the worst few are told: one cause often has many places. */
 const TOLD = 6;
 const more = (n: number) => (n > 1 ? ` (and ${n - 1} more like it)` : '');
+/** The worst few, and on the last of them how many more there are. */
+const told = <T>(all: T[], tell: (x: T) => PageFault): PageFault[] =>
+  all.slice(0, TOLD).map(tell).map((f, i) => (i === TOLD - 1 && all.length > TOLD ? { ...f, text: `${f.text}; ${all.length - TOLD} more of this kind` } : f));
+const named = (p: Place) => `"${p.text}" (${p.at})`;
 
 /** What breaks a limit on a page, and what is worth a look. */
 export function pageFaults(page: PageReading, widths: { at: number; width: PageWidth }[], view: ShotView): PageFault[] {
@@ -297,21 +309,30 @@ export function pageFaults(page: PageReading, widths: { at: number; width: PageW
     const key = `${c.ink} ${c.ground} ${c.large}`;
     pairs.set(key, [...(pairs.get(key) ?? []), c]);
   }
-  for (const [c, ...same] of [...pairs.values()].sort((a, b) => a[0]!.ratio - b[0]!.ratio).slice(0, TOLD)) {
+  out.push(...told([...pairs.values()].sort((a, b) => a[0]!.ratio - b[0]!.ratio), ([c, ...same]) => {
+    const others = same.map((x) => /(\d+) px down$/.exec(x.at)?.[1]);
+    const like = same.length ? ` and ${same.length} more like it (${others.slice(0, 8).join(', ')}${others.length > 8 ? ', ...' : ''} px down)` : '';
     // Cut, not rounded: 4.496 is not 4.5.
-    out.push({ limit: 'contrast', worse: 21 - c!.ratio, text: `"${c!.text}"${more(same.length + 1)} has a contrast of ${Math.floor(c!.ratio * 100) / 100}:1 (${c!.ink} on ${c!.ground}); at least ${c!.large ? contrast.large : contrast.text}:1${c!.large ? ' for large text' : ''}` });
-  }
+    return { limit: 'contrast', worse: 21 - c!.ratio, text: `${named(c!)}${like} has a contrast of ${Math.floor(c!.ratio * 100) / 100}:1 (${c!.ink} on ${c!.ground}); at least ${c!.large ? contrast.large : contrast.text}:1${c!.large ? ' for large text' : ''}` };
+  }));
   const least = (t: { width: number; height: number }) => Math.min(t.width, t.height);
-  for (const t of page.targets.filter((x) => x.crowded).sort((a, b) => least(a) - least(b)).slice(0, TOLD)) {
-    out.push({ limit: 'target', worse: target.least - least(t), text: `"${t.text}" is ${t.width} x ${t.height} px to press, with another target beside it; at least ${target.least} x ${target.least}` });
-  }
+  out.push(...told(page.targets.filter((x) => x.crowded).sort((a, b) => least(a) - least(b)), (t) => (
+    { limit: 'target', worse: target.least - least(t), text: `${named(t)} is ${t.width} x ${t.height} px to press, with another target beside it; at least ${target.least} x ${target.least}, or that much room around it` })));
   const small = view === 'phone' ? page.targets.filter((t) => !t.crowded && least(t) < target.phone).sort((a, b) => least(a) - least(b)) : [];
-  if (small[0]) out.push({ limit: 'target', worse: 0, note: true, text: `"${small[0].text}"${more(small.length)} is ${small[0].width} x ${small[0].height} px to press; ${target.phone} x ${target.phone} is better for a thumb` });
-  const CUT = { cut: 'is cut off by the box around it', dots: 'ends in "…" and the full text was not found elsewhere on the page: check that people can reach it', moved: 'is cut at the edge of a row that moves or a part that opens: check that it is meant' };
-  for (const c of page.cut.slice(0, TOLD)) out.push({ limit: 'cut', worse: 1, text: `"${c.text}" ${CUT[c.how]}`, ...(c.how === 'cut' ? {} : { note: true }) });
+  if (small[0]) out.push({ limit: 'target', worse: 0, note: true, text: `${named(small[0])}${more(small.length)} is ${small[0].width} x ${small[0].height} px to press; ${target.phone} x ${target.phone} is better for a thumb` });
+  const CUT = {
+    cut: (c: { off?: number }) => `is cut off by ${c.off} px; at most 0 px`,
+    dots: () => 'ends in "…" and the full text was not found elsewhere on the page: check that people can reach it',
+    moved: () => 'is cut at the edge of a row that moves or a part that opens: check that it is meant',
+  };
+  out.push(...told(page.cut, (c) => ({ limit: 'cut', worse: c.off ?? 1, text: `${named(c)} ${CUT[c.how](c)}`, ...(c.how === 'cut' ? {} : { note: true }) })));
   const { at, width } = widths.find((w) => w.width.over > 0) ?? {};
-  if (at && width) out.push({ limit: 'scroll', worse: width.over, text: `the page scrolls sideways by ${width.over} px on a screen ${at} px wide${width.what ? ` (${width.what} sticks out)` : ''}`, ...(width.table ? { note: true } : {}) });
-  const ARABIC = { spaced: 'has space between its Arabic letters, which breaks their joins: letter-spacing 0', split: 'has an Arabic word whose letters do not join any more: no element with room of its own inside a word', left: 'is Arabic that runs from the left: dir="rtl"' };
-  for (const a of page.arabic.slice(0, TOLD)) out.push({ limit: 'arabic', worse: 1, text: `"${a.text}" ${ARABIC[a.how]}` });
+  if (at && width) out.push({ limit: 'scroll', worse: width.over, text: `${width.what ? `${width.what} sticks out, so the page scrolls sideways: it` : 'the page scrolls sideways: it'} is ${at + width.over} px wide; at most ${at} px on this screen`, ...(width.table ? { note: true } : {}) });
+  const ARABIC = {
+    spaced: (a: { room?: number }) => `has a letter-spacing of ${a.room} px, which breaks the joins of Arabic; it must be 0 px`,
+    split: (a: { room?: number }) => `has an element with ${a.room ? `${a.room} px of room` : 'a box'} of its own inside an Arabic word, so the letters do not join; it must be ${a.room ? '0 px' : 'inline'}`,
+    left: () => 'is Arabic that runs from the left; it must have dir="rtl"',
+  };
+  out.push(...told(page.arabic, (a) => ({ limit: 'arabic', worse: 1, text: `${named(a)} ${ARABIC[a.how](a)}` })));
   return out;
 }

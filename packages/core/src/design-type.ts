@@ -27,6 +27,8 @@ type Script = 'latin' | 'arabic';
 export interface PageBox {
   kind: 'text' | 'media' | 'control' | 'panel';
   text: string;
+  /** Which element it is, and how far down the page. */
+  at?: string;
   /** A heading tag, or a role that says so. */
   heading?: boolean;
   /** The page's own title (h1). */
@@ -48,16 +50,16 @@ export interface PageBox {
 /** What the limits are about, as measured. */
 export interface TypeFacts {
   /** The largest heading per script; `looks`: how large it looks, for a wide typeface. */
-  heading: Partial<Record<Script, { size: number; looks: number; text: string }>>;
+  heading: Partial<Record<Script, { size: number; looks: number; text: string; at?: string }>>;
   /** The largest later heading as a part of the main one. */
-  section?: { part: number; text: string };
-  body?: { size: number; text: string };
+  section?: { part: number; text: string; at?: string; size?: number; main?: number };
+  body?: { size: number; text: string; at?: string; texts?: number };
   /** The smallest field people type in. */
-  field?: { size: number; text: string };
+  field?: { size: number; text: string; at?: string };
   /** The lines of running text per script that are furthest under their limit. */
-  line: Partial<Record<Script, { height: number; size?: number; text: string }>>;
+  line: Partial<Record<Script, { height: number; size?: number; text: string; at?: string }>>;
   /** The heading that stands furthest from its own text, compared with the text before it. */
-  space?: { above: number; below: number; text: string };
+  space?: { above: number; below: number; text: string; at?: string };
   /** How much of the page's height its large headings fill. */
   share: number;
   /** What else breaks a limit on the page (design-page.ts). */
@@ -112,7 +114,7 @@ export const READ_BOXES = `(() => {
     if (!block) for (block = e; block !== document.body && inline(block); ) block = block.parentElement;
     const cs = getComputedStyle(e);
     const size = parseFloat(cs.fontSize);
-    const b = seen.get(block) ?? { kind: 'text', text: '', ...(heading ? { heading } : {}), ...(block.tagName === 'H1' ? { title: true } : {}), ...(block.closest('nav,footer,button,label,figcaption,small,[role=button]') ? { aside: true } : {}), size: 0, rects: [] };
+    const b = seen.get(block) ?? { kind: 'text', text: '', at: where(block), ...(heading ? { heading } : {}), ...(block.tagName === 'H1' ? { title: true } : {}), ...(block.closest('nav,footer,button,label,figcaption,small,[role=button]') ? { aside: true } : {}), size: 0, rects: [] };
     if (size > b.size) Object.assign(b, { size, width: letter(e, cs), line: parseFloat(cs.lineHeight) / size });
     b.text += (b.text && !/^\\s/.test(n.textContent) ? '' : ' ') + n.textContent.trim();
     b.rects.push(...rects);
@@ -158,6 +160,10 @@ function leastLine(script: Script, size = 16): number {
   return script === 'latin' && (size <= line.small || size >= line.large) ? line.tight : line[script];
 }
 const round = (n: number, by = 100) => Math.round(n * by) / by;
+/** A text and its place, as the facts keep them. */
+const named = (b: PageBox) => ({ text: short(b.text), ...(b.at ? { at: b.at } : {}) });
+/** A text as a message names it. */
+const called = (p: { text: string; at?: string }, ...more: string[]) => `"${p.text}"${p.at || more.length ? ` (${[...(p.at ? [p.at] : []), ...more].join(', ')})` : ''}`;
 const looksLike = (b: PageBox) => round(scriptOf(b.text) === 'latin' ? b.size * Math.max(1, b.width / LETTER) : b.size, 10);
 
 /** The space above and below a heading, or null where it cannot be told: other things beside it, or no text on a side. */
@@ -193,31 +199,35 @@ export function measurePage(page: { screen: number; height: number; boxes: PageB
   const facts: TypeFacts = { heading: {}, line: {}, share: 0 };
   for (const h of headings) {
     const script = scriptOf(h.text);
-    if (looksLike(h) > (facts.heading[script]?.looks ?? 0)) facts.heading[script] = { size: round(h.size, 10), looks: looksLike(h), text: short(h.text) };
+    if (looksLike(h) > (facts.heading[script]?.looks ?? 0)) facts.heading[script] = { size: round(h.size, 10), looks: looksLike(h), ...named(h) };
   }
   if (main) {
     const later = headings.filter((h) => h !== main && h.size > QUIET).sort((a, b) => b.size - a.size)[0];
-    if (later) facts.section = { part: round(later.size / main.size), text: short(later.text) };
+    if (later) facts.section = { part: round(later.size / main.size), size: round(later.size, 10), main: round(main.size, 10), ...named(later) };
     facts.share = round(headings.filter((h) => h.size >= main.size * 0.6).reduce((sum, h) => sum + h.y2 - h.y1, 0) / Math.max(page.height, 1), 1000);
     // One screen is mostly its heading: that says nothing.
     if (page.height < page.screen * 2) facts.share = 0;
     for (const h of headings) {
       const s = h === main || !h.heading ? null : spaceAround(h, page.boxes);
-      if (s && s.below > 0 && (!facts.space || s.above / s.below < facts.space.above / facts.space.below)) facts.space = { ...s, text: short(h.text) };
+      if (s && s.below > 0 && (!facts.space || s.above / s.below < facts.space.above / facts.space.below)) facts.space = { ...s, ...named(h) };
     }
   }
   const running = texts.filter((b) => !headings.includes(b) && !b.aside && b.text.length >= RUNNING);
   const bySize = new Map<number, number>();
   for (const b of running) bySize.set(b.size, (bySize.get(b.size) ?? 0) + b.text.length);
   const usual = [...bySize].sort((a, b) => b[1] - a[1])[0]?.[0];
-  if (usual) facts.body = { size: round(usual, 10), text: short(running.find((b) => b.size === usual)!.text) };
+  const usually = running.filter((b) => b.size === usual);
+  if (usual) facts.body = { size: round(usual, 10), texts: usually.length, ...named(usually[0]!) };
   for (const b of running.filter((r) => r.lines > 1)) {
     const script = scriptOf(b.text);
     const so = facts.line[script];
-    if (!so || b.line - leastLine(script, b.size) < so.height - leastLine(script, so.size)) facts.line[script] = { height: round(b.line), size: round(b.size, 10), text: short(b.text) };
+    if (!so || b.line - leastLine(script, b.size) < so.height - leastLine(script, so.size)) facts.line[script] = { height: round(b.line), size: round(b.size, 10), ...named(b) };
   }
   return facts;
 }
+
+/** Where body text is: the first place, and how many there are. */
+const places = (b: NonNullable<TypeFacts['body']>) => ((b.texts ?? 1) > 1 ? `${b.texts} texts, the first ${called(b)}` : called(b));
 
 /** What breaks a limit. */
 export function typeProblems(facts: TypeFacts, view: ShotView, subject: TypeSubject): TypeProblem[] {
@@ -236,30 +246,31 @@ export function typeProblems(facts: TypeFacts, view: ShotView, subject: TypeSubj
     const h = facts.heading[s];
     if (!h || h.looks <= Math.max(most, largest)) continue;
     const wide = h.looks > h.size ? ` in a wide typeface, as large as ${Math.round(h.looks)} px` : '';
-    out.push({ limit: 'heading', text: `the heading "${h.text}" is ${h.size} px${wide}; at most ${most} px for a ${kind} on a ${view} screen${than}` });
+    out.push({ limit: 'heading', text: `the heading ${called(h)} is ${h.size} px${wide}; at most ${most} px for a ${kind} on a ${view} screen${than}` });
   }
   const top = Math.max(0, ...scripts.map((s) => facts.heading[s]?.looks ?? 0));
   if (top && top < usual && !current) out.push({ limit: 'heading', warning: true, text: `the largest heading is ${top} px; a ${kind} mostly has ${usual} to ${most} px on a ${view} screen, and smaller is fine when it is meant` });
   const part = rules.section[subject.page];
   if (facts.section && facts.section.part > Math.max(part, current?.section?.part ?? 0)) {
-    out.push({ limit: 'section', text: `the later heading "${facts.section.text}" is ${Math.round(facts.section.part * 100)}% of the main heading's size; at most ${Math.round(part * 100)}%${than}` });
+    const { size, main } = facts.section;
+    out.push({ limit: 'section', text: `the later heading ${called(facts.section)} is ${size ? `${size} px, ` : ''}${Math.round(facts.section.part * 100)}% of the main heading's ${main ? `${main} px` : 'size'}; at most ${Math.round(part * 100)}%${main ? `, ${Math.floor(main * part)} px` : ''}${than}` });
   }
   const body = rules.body[subject.page][view];
   const phoneApp = subject.page === 'app' && view === 'phone';
   if (facts.body && facts.body.size < Math.min(body, current?.body?.size ?? Infinity)) {
-    out.push({ limit: 'body', text: `body text is ${facts.body.size} px ("${facts.body.text}"); at least ${body} px${than}` });
-  } else if (facts.body && phoneApp && scriptOf(facts.body.text) === 'arabic' && facts.body.size < rules.appPhone.arabic) {
-    out.push({ limit: 'body', warning: true, text: `Arabic body text is ${facts.body.size} px ("${facts.body.text}"); Arabic looks smaller than Latin of the same size, so ${rules.appPhone.arabic} px reads better` });
+    out.push({ limit: 'body', text: `body text is ${facts.body.size} px in ${places(facts.body)}; at least ${body} px${than}` });
+  } else if (facts.body && phoneApp && scriptOf(facts.body.text) === 'arabic' && facts.body.size < rules.arabicNote) {
+    out.push({ limit: 'body', warning: true, text: `Arabic body text is ${facts.body.size} px in ${places(facts.body)}; Arabic looks smaller than Latin of the same size, so ${rules.arabicNote} px reads better` });
   }
-  if (facts.field && phoneApp && facts.field.size < Math.min(rules.appPhone.field, current?.field?.size ?? Infinity)) {
-    out.push({ limit: 'body', text: `the field "${facts.field.text}" is ${facts.field.size} px; at least ${rules.appPhone.field} px on a phone, or an iPhone zooms in when people type${than}` });
+  if (facts.field && view === 'phone' && facts.field.size < Math.min(rules.field, current?.field?.size ?? Infinity)) {
+    out.push({ limit: 'body', text: `the field ${called(facts.field)} is ${facts.field.size} px; at least ${rules.field} px on a phone, or an iPhone zooms in when people type${than}` });
   }
   for (const s of scripts) {
     const l = facts.line[s];
     const limit = leastLine(s, l?.size);
     // A hair under the limit is rounding.
     if (l && l.height < Math.min(limit, tightest) - 0.02) {
-      out.push({ limit: 'line', text: `the line height of "${l.text}"${l.size ? ` (${l.size} px)` : ''} is ${l.height}; at least ${limit} for ${s === 'arabic' ? 'Arabic' : 'Latin'} text${than}` });
+      out.push({ limit: 'line', text: `the line height of ${called(l, ...(l.size ? [`${l.size} px`] : []))} is ${l.height}; at least ${limit} for ${s === 'arabic' ? 'Arabic' : 'Latin'} text${than}` });
     }
   }
   for (const f of facts.faults ?? []) {
@@ -270,7 +281,7 @@ export function typeProblems(facts: TypeFacts, view: ShotView, subject: TypeSubj
   if (subject.page === 'app' || subject.page === 'mobile app') return out;
   const near = (s: TypeFacts['space']) => (s ? s.above / Math.max(s.below, 1) : Infinity);
   if (facts.space && near(facts.space) < Math.min(rules.space, near(current?.space)) * 0.95) {
-    out.push({ limit: 'space', ...(subject.page === 'content' ? { warning: true } : {}), text: `the heading "${facts.space.text}" has ${facts.space.above} px above and ${facts.space.below} px below; above is ${subject.page === 'content' ? 'mostly' : 'at least'} ${rules.space} times below${than}` });
+    out.push({ limit: 'space', ...(subject.page === 'content' ? { warning: true } : {}), text: `the heading ${called(facts.space)} has ${facts.space.above} px above and ${facts.space.below} px below; above is ${subject.page === 'content' ? 'mostly' : 'at least'} ${rules.space * facts.space.below} px, ${rules.space} times the space below${than}` });
   }
   if (facts.share > Math.max(rules.share, current?.share ?? 0)) {
     out.push({ limit: 'share', warning: true, text: `large headings fill ${Math.round(facts.share * 100)}% of the page's height, where most good sites stay under ${Math.round(rules.share * 100)}%` });

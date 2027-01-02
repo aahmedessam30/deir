@@ -93,7 +93,8 @@ the last detail. On a new website that moment is on the first screen, on desktop
 
 ## What Deir measures
 Deir measures the page when `deir shot` pictures it in design/, and prints FIX for what breaks a limit and NOTE for what is
-worth a look. The critic does not get the design before every FIX is gone.
+worth a look. Each names the element, how far down the page it is, what was found and the limit: change that element, not the
+page. The critic does not get the design before every FIX is gone.
 
 | | Marketing | Content | App (dashboard, web app) | Mobile app |
 | --- | --- | --- | --- | --- |
@@ -104,7 +105,8 @@ worth a look. The critic does not get the design before every FIX is gone.
 
 - Arabic headings have the same sizes as Latin ones. The upper end is the limit, and a wide typeface counts as larger. Below the
   lower end is only a note.
-- In a web app on a phone: fields to type in are 16 px or more, or an iPhone zooms in. Arabic text under 16 px is a note.
+- On a phone, fields to type in are 16 px or more on every kind of page, or an iPhone zooms in. Arabic text of a web app under
+  16 px is a note.
 - Line height of running text: 1.4 or more, in Arabic 1.5 or more. Latin text up to 12 px and from 18 px: 1.3. Headings are free.
 - The space above a heading is twice the space below it, or more (a note on a content page, not in an app).
 - Contrast of text: 4.5:1, or 3:1 from 24 px, or from 18.66 px in bold.

@@ -240,7 +240,7 @@ whether the page is clear, and the look. The `Page:` line (`marketing`, `content
 
 | Limit | What is refused |
 | --- | --- |
-| `heading`, `section`, `body` | the sizes above. Arabic has the same sizes, and a wide typeface counts as larger. In a web app on a phone also a field to type in under 16 px, as an iPhone zooms in on it |
+| `heading`, `section`, `body` | the sizes above. Arabic has the same sizes, and a wide typeface counts as larger. On a phone also a field to type in under 16 px, on every kind of page, as an iPhone zooms in on it |
 | `line` | running text with a line height under 1.4, or 1.5 in Arabic. Latin text up to 12 px and from 18 px may have 1.3. Headings are free |
 | `space` | a heading whose space above is less than twice the space below. A note on a content page; not in an app |
 | `contrast` | text under 4.5:1, or 3:1 from 24 px, or from 18.66 px in bold |
@@ -248,6 +248,9 @@ whether the page is clear, and the look. The `Page:` line (`marketing`, `content
 | `cut` | text cut off by the box around it |
 | `scroll` | a page that scrolls sideways at 1440, 390 or 320 px wide |
 | `arabic` | space between Arabic letters, a word whose letters no longer join, or Arabic that runs from the left |
+
+Every refusal names the element, how far down the page it is, what was found and the limit, so only that element needs a
+change.
 
 These are notes only: a largest heading under the usual sizes, Arabic body text under 16 px in a web app on a phone, targets under 44 px on a phone, a wide table that makes the
 page scroll, large headings that fill more than 10% of the page, and a "…" whose full text Deir does not find in a title, a label,

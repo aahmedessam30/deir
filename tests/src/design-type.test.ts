@@ -106,13 +106,15 @@ describe('the size of text in a new website', () => {
     assert.deepEqual(broken(measurePage({ screen: 900, height: 900, boxes: tight }), 'desktop', { page: 'app' }), [], 'an app may be dense');
   });
 
-  it('a web app on a phone: Arabic under 16 is a note, and a field to type in is 16', () => {
+  it('on a phone: Arabic under 16 in a web app is a note, and a field to type in is 16 on every page', () => {
     const app = (facts: TypeFacts, view: 'desktop' | 'phone' = 'phone') => typeProblems(facts, view, { page: 'app' }).filter((p) => p.limit === 'body').map((p) => Boolean(p.warning));
     const body = (text: string, size: number) => page({ main: { size: 24 }, section: { size: 20 }, body: { text, size } });
     assert.deepEqual([app(body(LONG, 14)), app(body(AR, 16)), app(body(AR, 14)), app(body(AR, 13))], [[], [], [true], [false]]);
     assert.deepEqual(app(body(AR, 14), 'desktop'), [], 'not on a desktop');
     const field = (size: number): TypeFacts => ({ ...body(LONG, 14), field: { size, text: 'Your name' } });
     assert.deepEqual([app(field(16)), app(field(14)), app(field(14), 'desktop')], [[], [false], []]);
+    const site = (kind: TypeSubject['page'], size: number, view: 'desktop' | 'phone') => broken({ ...page({ main: { size: 30 }, section: { size: 20 } }), field: { size, text: 'Your name' } }, view, { page: kind });
+    for (const kind of ['marketing', 'content', 'mobile app'] as const) assert.deepEqual([site(kind, 14, 'phone'), site(kind, 16, 'phone'), site(kind, 14, 'desktop')], [['body'], [], []], kind);
     assert.match(typeProblems(field(14), 'phone', { page: 'app' }).at(-1)!.text, /field "Your name" is 14 px.*16 px.*zoom/);
   });
 

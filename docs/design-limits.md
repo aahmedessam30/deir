@@ -12,7 +12,7 @@ from one person's taste. The numbers are in `packages/core/data/dod.yaml` (`desi
 | Targets of 24 x 24 px, with room around a smaller one, links in a sentence and the browser's own controls free | [WCAG 2.2, 2.5.8](https://www.w3.org/TR/WCAG22/#target-size-minimum) |
 | 44 x 44 px on a phone (a note) | [WCAG 2.2, 2.5.5](https://www.w3.org/TR/WCAG22/#target-size-enhanced), and Apple's guidelines |
 | No sideways scrolling at 320 px, tables apart | [WCAG 2.2, 1.4.10](https://www.w3.org/TR/WCAG22/#reflow) |
-| Fields to type in of 16 px in a web app on a phone | [WebKit's source](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/API/ios/WKWebViewIOS.mm): on an iPhone it zooms in on a focused field until its text is 16 px |
+| Fields to type in of 16 px on a phone | [WebKit's source](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/API/ios/WKWebViewIOS.mm): on an iPhone it zooms in on a focused field until its text is 16 px |
 | No space between Arabic letters | [CSS Text 3](https://www.w3.org/TR/css-text-3/#letter-spacing-property), on cursive scripts; the UAE design system |
 
 ## Text sizes

@@ -43,7 +43,7 @@ design:                       # an item that touches UI: what must exist before 
     heading:                  # the largest heading, in pixels; a wide typeface counts as larger
       desktop: { latin: 72, arabic: 80 }
       phone: { latin: 40, arabic: 48 }
-    section: 0.75             # the largest later heading over 28 px, as a part of the main one
+    section: 0.8              # the largest later heading over 28 px, as a part of the main one
     body: 16                  # the size most running text has, at least
     line: { latin: 1.4, arabic: 1.6 }   # line height of running text, at least
     space: 2                  # the space above a heading, at least this many times the space below

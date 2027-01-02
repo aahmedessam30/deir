@@ -84,6 +84,8 @@ describe('the size of text in a new website', () => {
     const links = ['Bread', 'Cakes', 'Visit'].map((text, i) => box({ text, size: 34, lines: 1, aside: true, y1: 100 + i * 70, y2: 140 + i * 70 }));
     assert.deepEqual(typeProblems(measurePage({ screen: 844, height: 844, boxes: [...links, box({ y1: 600, y2: 640 })] }), 'phone', SITE), [], 'large links of a menu');
     assert.deepEqual(broken(page({ main: { size: 32 }, section: { size: 28 } })), [], 'a later heading of 28 px is calm beside any main one');
+    assert.deepEqual(broken(page({ main: { size: 60 }, section: { size: 48 } })), [], '80% of the main one is the most');
+    assert.deepEqual(broken(page({ main: { size: 60 }, section: { size: 49 } })), ['section']);
     assert.deepEqual(broken(page({ main: { size: 36 }, section: { size: 30 } })), ['section']);
   });
 

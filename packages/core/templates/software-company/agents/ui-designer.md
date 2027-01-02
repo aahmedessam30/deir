@@ -94,7 +94,7 @@ get the design before nothing does. For a new website:
 | --- | --- | --- |
 | Largest heading, Latin (a wide typeface counts as larger) | 72 px | 40 px |
 | Largest heading, Arabic | 80 px | 48 px |
-| Every later heading over 28 px, compared with the main one | 75% at most | 75% at most |
+| Every later heading over 28 px, compared with the main one | 80% at most | 80% at most |
 | Body text | 16 px or more | 16 px or more |
 | Line height of body text | Latin 1.4, Arabic 1.6 or more | the same |
 | Space above a heading | twice the space below, or more | the same |

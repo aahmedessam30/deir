@@ -232,7 +232,7 @@ The design goes to Bastet only when nothing does. The limits for a new website:
 | | Desktop | Phone |
 | --- | --- | --- |
 | Largest heading (a wide typeface counts as larger) | Latin 72 px, Arabic 80 px | Latin 40 px, Arabic 48 px |
-| `section`: every later heading over 28 px, compared with the main one | 75% at most | 75% at most |
+| `section`: every later heading over 28 px, compared with the main one | 80% at most | 80% at most |
 | `body`: body text | 16 px or more | 16 px or more |
 | `line`: its line height | Latin 1.4, Arabic 1.6 or more | the same |
 | `space`: the space above a heading | at least twice the space below | the same |

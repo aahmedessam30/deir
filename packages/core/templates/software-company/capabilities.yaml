@@ -36,7 +36,8 @@ capabilities:
     description: Design systems, layouts and tokens that do not look generic.
     default:
       skills:
-        - { skill: ui-ux-pro-max, source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill, ref: 80fd422b1306cf0f0680810561858a2c22d9f877, license: MIT }
+        # ui-ux-pro-max: a reference for rules, without its style generator (scripts) and its notes per framework.
+        - { skill: ui-ux-pro-max, source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill, ref: 80fd422b1306cf0f0680810561858a2c22d9f877, license: MIT, omit: [scripts, data/stacks] }
         - { skill: "anthropic-skills:frontend-design", source: https://github.com/anthropics/skills, ref: c82f95bc9d46711013adb11f692bcd915f559ce0, license: Apache-2.0 }
         # impeccable: its Claude Code copy, without its launcher, hooks and live mode, and without the guides that
         # make several versions to choose from (the designer makes one). Its license and notice are installed with it.

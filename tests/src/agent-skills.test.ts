@@ -190,7 +190,13 @@ describe('the skills the design agents load', () => {
   let repo: string;
   const SOURCES: Record<string, Record<string, string>> = {
     'pbakaus/impeccable': { '.claude/skills/impeccable/SKILL.md': skill('impeccable'), '.claude/skills/impeccable/scripts/run.mjs': 'x\n', LICENSE: 'Apache License 2.0\n' },
-    'nextlevelbuilder/ui-ux-pro-max-skill': { 'skills/ui-ux-pro-max/SKILL.md': skill('ui-ux-pro-max') },
+    'nextlevelbuilder/ui-ux-pro-max-skill': {
+      LICENSE: 'MIT License',
+      'skills/ui-ux-pro-max/SKILL.md': skill('ui-ux-pro-max'),
+      'skills/ui-ux-pro-max/data/ux-guidelines.csv': 'rule',
+      'skills/ui-ux-pro-max/data/stacks/web.csv': 'Use .env.local for secrets',
+      'skills/ui-ux-pro-max/scripts/search.py': 'print(1)',
+    },
     'anthropics/skills': { 'skills/frontend-design/SKILL.md': skill('frontend-design') },
     'knowledge-work-plugins': Object.fromEntries(['design-critique', 'accessibility-review', 'ux-copy'].map((n) => [`design/skills/${n}/SKILL.md`, skill(n)])),
     'heydamir/unslop': { 'skills/unslop/SKILL.md': skill('unslop'), LICENSE: 'CC BY 4.0\n' },
@@ -217,7 +223,10 @@ describe('the skills the design agents load', () => {
     install();
     assert.deepEqual(skillsOf('ui-designer'), ['impeccable', 'design-look']);
     assert.deepEqual(skillsOf('design-critic'), ['design-look', 'design-critique', 'accessibility-review']);
-    assert.deepEqual(skillsOf('visual-identity'), ['ui-ux-pro-max', 'frontend-design']);
+    assert.deepEqual(skillsOf('visual-identity'), ['frontend-design']);
+    const rules = path.join(repo, '.claude', 'skills', 'ui-ux-pro-max');
+    assert.ok(fs.existsSync(path.join(rules, 'data', 'ux-guidelines.csv')), 'a reference, on call');
+    for (const left of ['scripts', 'data/stacks']) assert.ok(!fs.existsSync(path.join(rules, left)), `${left} is not installed`);
     const look = path.join(repo, '.claude', 'skills', 'design-look');
     assert.match(fs.readFileSync(path.join(look, 'SKILL.md'), 'utf8'), /^---\nname: design-look\n[\s\S]*Impeccable/);
     assert.match(fs.readFileSync(path.join(look, 'LICENSE.md'), 'utf8'), /Apache License/);

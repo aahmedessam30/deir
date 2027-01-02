@@ -15,7 +15,7 @@ roles:
   architect: { essential: codebase-design, start: [codebase-design, api-and-interface-design, domain-modeling] }
   ui-designer: { essential: design-look, start: [impeccable, design-look, { skill: arabic-rtl, when: rtl_ui }], on_call: [website-design] }
   design-critic: { essential: design-look, start: [design-look, design-critique, accessibility-review], on_call: [website-design] }
-  visual-identity: { essential: ui-ux-pro-max, start: [ui-ux-pro-max, frontend-design] }
+  visual-identity: { essential: frontend-design, start: [frontend-design] }
   backend-builder: { essential: test-driven-development, start: [{ area: backend-build }, test-driven-development, ponytail] }
   frontend-builder: { essential: test-driven-development, start: [{ area: frontend-build }, test-driven-development, ponytail] }
   mobile-builder: { essential: test-driven-development, start: [{ area: mobile-build }, test-driven-development, ponytail] }

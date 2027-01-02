@@ -92,9 +92,11 @@ describe('the design process', () => {
     files({ 'design/home-desktop.png': 'changed', 'design-review.md': 'Good.\nVerdict: ACCEPTED\n' });
     real('subagent-stop', 'bastet');
     assert.match(missing(), /changed while the critic looked/);
+    measured();
     real('subagent-start', 'bastet');
     files({ 'design-review.md': 'Good.\nVerdict: ACCEPTED\n\n## Round 2\nStill good.\nVerdict: ACCEPTED\n' });
     real('subagent-stop', 'bastet');
+    assert.match(missing(), /Design ready/);
     assert.match(run(['gate', '--design', slug]).stdout, /Design ready/);
     assert.equal(pre(null, 'SendUserFile', { files: [at('design/home-desktop.png')] }).status, 0);
   });

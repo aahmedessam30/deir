@@ -207,11 +207,14 @@ describe('heavy lock: containers a run leaves running', () => {
     // it works out the size on disk of every container when it is asked for everything, and that takes too long.
     const bin = path.join(sb.dir, 'bin');
     list = path.join(bin, 'running');
+    // The same folder by another name, as a temporary folder is on macOS.
+    const linked = path.join(sb.dir, 'linked');
+    fs.symlinkSync(repo, linked, 'junction');
     writeFiles(bin, {
       'docker.cjs': "const fs = require('fs'); const f = __dirname + '/running'; if (process.argv[2] === 'ps') { const format = process.argv.at(-1); if (/json \\.\\}|\\.Size/.test(format)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8000); for (const l of fs.readFileSync(f, 'utf8').split('\\n').filter(Boolean)) console.log(format.replace(/\\{\\{json \\.\\}\\}/, l).replace(/\\{\\{\\.(\\w+)\\}\\}/g, (_, k) => JSON.parse(l)[k])); } else fs.appendFileSync(f, '\\n' + fs.readFileSync(__dirname + '/starts', 'utf8'));",
       'docker.cmd': '@node "%~dp0docker.cjs" %*\r\n',
       docker: '#!/bin/sh\nexec node "$(dirname "$0")/docker.cjs" "$@"\n',
-      starts: [container('web', repo), container('db', repo), container('stranger', path.join(sb.dir, 'another-project'))].join('\n'),
+      starts: [container('web', repo), container('db', linked), container('stranger', path.join(sb.dir, 'another-project'))].join('\n'),
     });
     fs.chmodSync(path.join(bin, 'docker'), 0o755);
     const key = Object.keys(sb.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';

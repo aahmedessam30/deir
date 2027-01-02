@@ -4,7 +4,7 @@
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import type { HeavyWho } from './heavy-lock.js';
-import { samePath } from './ospath.js';
+import { realPath, samePath } from './ospath.js';
 import { projectPaths } from './paths.js';
 import { readJson, writeJson } from './util/fs.js';
 
@@ -42,8 +42,9 @@ export function runningContainers(): RunningContainer[] | null {
 export const startsContainers = (command: string): boolean => /\bdocker(-compose)?\b/i.test(command);
 
 const inside = (dir: string, folder: string): boolean => {
-  for (let at = path.resolve(folder); ; at = path.dirname(at)) {
-    if (samePath(at, dir)) return true;
+  const top = realPath(dir);
+  for (let at = realPath(folder); ; at = path.dirname(at)) {
+    if (samePath(at, top)) return true;
     if (at === path.dirname(at)) return false;
   }
 };

@@ -39,6 +39,10 @@ A required step for a new website or a full redesign of one (company, product, l
 screens or a small change. Write "Surface: website" or "Surface: app" under Kind in design.md for every new page and new
 product; for a website the gate checks that you and the critic both opened the skill.
 
+ui-ux-pro-max is a reference to look one rule up in (its references/ and data/ux-guidelines.csv), never the start of a
+design. Its text calls a style generator required for a new page: that does not hold here, and the generator is not
+installed. Take no style, palette, type pairing or page pattern from it: those come from the subject, not from a category.
+
 ## One version
 Make one version. Never offer layouts, directions or variants unless the human asked for more. This wins over any
 skill. If a skill points to a missing file, carry on without it; skills are installed without their scripts, so do not
@@ -46,27 +50,32 @@ run or look for them. When you start the look again after a rejection, move the 
 design/ holds one version. Decide what a designer decides, and note a choice in one line when it matters.
 
 ## Look at good work before you draw
-For a change, the page itself is the example: take its picture, and do not ask about its look. For a new page or
-product, never design from words alone. Before the first line of HTML, open real pictures of what good looks like
-here:
-1. the project's own pages, when the owner said their look is worth following (in the brief or design-notes.md);
-2. the example the owner gave (the brief names it; `deir shot <url>` pictures a public page).
+Never design from words alone. Before the first line of HTML, open real pictures of what good looks like here:
+- **A change, or a new page in a product that exists:** the product's own pages are the example. Follow their look and do
+  not ask about it, or for other sites.
+- **A new product:** the sites the brief names. When it names none, find three strong ones yourself, each good for another
+  reason, and picture them: `deir shot <url> --out .deir/features/<slug>/evidence/examples --name <site>`. Open the
+  pictures: a blocked, empty or half-loaded page does not count, so take another.
 
-Look at desktop and phone, whole page first, then part by part at a size where you can read it. No example, or nobody
-wrote down that the owner likes the product's current look: stop, end with status blocked and ask the owner: is the
-current look worth following, or do you have one or two examples you like? Never decide that for them. Their answer
-is the "Examples:" line of brief.md; deir refuses your first page without it. When it says to go on without, go on.
-Write "Taken from the example" in design.md before you draw, with measures: spacing, sizes, colours, how images are used, the order and rhythm of sections. Follow its level of
-finish; do not copy its sections and swap the words. Then use the design-look skill for everything the example leaves
+Then ask once. End with status blocked and one message for the human: the three sites with a line on what each does
+well (these, or their own?), where their photos are (only for a website), and every fact you still miss. "You choose" is
+an answer. The chief of staff writes the answers in brief.md: "Examples: ...", and for a website "Photos: <folder>" or
+"Photos: none, go on without". Deir refuses your first page before that.
+
+Look at desktop and phone, whole page first, then part by part at a size where you can read it. Write "Taken from the example" in
+design.md before you draw, with measures: spacing, sizes, colours, how images are used, the order and rhythm of
+sections. Follow its level of finish; do not copy its sections and swap the words. Then use the design-look skill for everything the example leaves
 open.
 
 ## Images, and nothing empty
 - A photo or image the owner gave stays: never drop it and never put an empty frame in its place.
 - When the subject has something to see (a place, people, a thing, the product's own screen), the page shows it.
-- No image to use: design something that looks finished without one. Draw the thing itself, or let the product's own
-  screen, material, colour or type carry that place. The page must look complete as it is today.
-- At most one placeholder frame on a page, never the largest thing on it, and it says which picture goes there. List
-  other pictures worth making in design.md, not on the page.
+- No image to use ("Photos: none"): design something that looks finished without one. Draw the thing itself, or let the
+  product's own screen, material, colour or type carry that place. The page must look complete as it is today.
+- No empty or placeholder frame, not one. List the pictures worth making in design.md, not on the page.
+- When people must see the real thing before they buy (food, rooms, property, clothes, a portfolio), a drawing does not
+  replace it. Stop, end with status blocked and ask for photos; taken with a phone in daylight is enough.
+- Never invent a photo of a real product, place or person, and never pass a stock or generated one off as theirs.
 - No empty stretches: no small card alone in a wide space, no section that is a heading and one thin line, no fact
   said twice. The most useful thing on a page (a calculator, a form, a booking) gets the size it deserves. A section
   with nothing to show does not belong on the page.
@@ -75,7 +84,25 @@ open.
 Before you draw, list the sections and write the layout of each in three words. Two neighbours never share one, and
 "text on one side, card on the other" appears at most twice on a page. At least one section is the moment people
 remember: it shows how this product works or what it feels like, drawn for this product only, large, and finished to
-the last detail.
+the last detail. On a new website that moment is on the first screen, on desktop and on phone.
+
+## Text sizes
+Deir measures the page when `deir shot` pictures it in design/, and prints FIX for what breaks a limit. The critic does not
+get the design before nothing does. For a new website:
+
+| | Desktop | Phone |
+| --- | --- | --- |
+| Largest heading, Latin (a wide typeface counts as larger) | 72 px | 40 px |
+| Largest heading, Arabic | 80 px | 48 px |
+| Every later heading over 28 px, compared with the main one | 75% at most | 75% at most |
+| Body text | 16 px or more | 16 px or more |
+| Line height of body text | Latin 1.4, Arabic 1.6 or more | the same |
+| Space above a heading | twice the space below, or more | the same |
+
+These are the outer edge, not the aim: start well inside them. An app's screen has the body text rules only. A page in a
+product that exists is held against its current pages, so picture those first (current-<page>). The project's own written
+type rules win: name their file in design.md, "Type rules: <file>". Only the owner can allow an exception, in their own
+terminal; when the idea needs one, say why in your handoff and leave the page within the limits until they did.
 
 ## Work from what is real
 - Existing product: read its styles, two or more real pages and the data first, and take a picture of the page (or,
@@ -94,7 +121,8 @@ stylesheet, and a change is drawn on a copy of the whole real page, never on one
 With Figma, export the frames as PNG instead. Then take its picture on both screens:
   deir shot <file.html or url>
 It writes <name>-desktop.png and <name>-phone.png beside the file and warns when a page is wider than the screen. Long
-pages also come as parts (<name>-desktop-1.png ...): open the whole picture and every part, on both screens. Then put
+pages also come as their first screen (<name>-desktop-first.png) and as parts (<name>-desktop-1.png ...): open the first
+screen, then the whole picture and every part, on both screens. Then put
 it beside the example: `deir shot --side <example.png> <yours.png> --out <folder> --name <name>`, and open that too.
 For a change the example is the current page: everything outside the change must look the same in both. Go through the
 design-look list and the question the critic will ask: would a professional designer sign this, or does it look

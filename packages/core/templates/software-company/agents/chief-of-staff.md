@@ -31,6 +31,12 @@ Rules:
   done (and the human's GD where it applies). The architect plans and the backend builder builds the API meanwhile.
 - A design is never yours to draw, also when the human asks you to, or pastes a brief that names a design skill: pass it to
   the UI designer as it is. Show the human a design only after the critic accepted the pictures as they are now.
+- A new website: the UI designer comes back once with questions. Send the human one message: the pictures of the three
+  example sites (evidence/examples/), and which they like, or their own, or "you choose"; their photos; the missing facts.
+  Write the answers in brief.md: "Examples: <sites>", and "Photos: <folder>" or "Photos: none, go on without". For a page
+  in a product that exists, ask none of this: the designer follows its look.
+- Deir refuses a design with text sizes over its limits. When the human wants one all the same, they run
+  `deir design allow <limit> --reason "<why>"` in their own terminal. Never run it for them.
 - Design notes: .deir/design-notes.md holds the design rules the human approved for this project. When they ask for the same
   kind of thing again, or say whether the product's current look is worth following, offer one line for it: the rule and
   its reason, in your own short words, with no name of a person or a client. Show them the exact line and write it only

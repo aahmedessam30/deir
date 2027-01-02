@@ -22,8 +22,30 @@ export const designReach = (text: string): DesignReach | undefined => lineValue(
 /** What a design is for: a website has its own way of working (its skill), an app's screens do not. */
 export const designSurface = (text: string): 'website' | 'app' | undefined => lineValue(text, 'Surface', ['website', 'app']);
 
-/** Whether the brief names the sites the human likes, or says to go on without. */
-export const hasExamples = (brief: string): boolean => /^[\s>*_-]*Examples?[*_]*[ \t]*:[ \t*_]*[^\s*_]/im.test(brief);
+/** A new website: a new product, or a full redesign, that is a site. Only here does the designer choose the look. */
+export const isNewWebsite = (design: string): boolean => designKind(design) === 'new product' && designSurface(design) === 'website';
+
+const answered = (brief: string, name: string): boolean => new RegExp(`^[\\s>*_-]*${name}[*_]*[ \\t]*:[ \\t*_]*[^\\s*_]`, 'im').test(brief);
+/** Whether the brief names the example sites, or says to go on without. */
+export const hasExamples = (brief: string): boolean => answered(brief, 'Examples?');
+/** Whether the brief says where the human's photos are, or to go on without. */
+export const hasPhotos = (brief: string): boolean => answered(brief, 'Photos?');
+
+/** What the critic writes about the first screen of a new website, each with the answer that lets it pass. */
+const FIRST_SCREEN = [
+  { line: 'A competitor could use it', good: 'no', problem: 'a first screen that only this product could have (the critic says a competitor could use it)' },
+  { line: 'Best moment here, desktop', good: 'yes', problem: "the page's best moment on the first screen of a desktop (the critic says it is not there)" },
+  { line: 'Best moment here, phone', good: 'yes', problem: "the page's best moment on the first screen of a phone (the critic says it is not there)" },
+] as const;
+
+/** Why the critic's answers about the first screen are no yes, or null. The last round's answers count. */
+export function firstScreenProblem(review: string): string | null {
+  const last = review.slice(Math.max(0, review.search(/^#+\s*First screen\b(?![\s\S]*^#+\s*First screen\b)/im)));
+  const answers = FIRST_SCREEN.map((q) => ({ ...q, answer: lineValue(last, q.line, ['yes', 'no']) }));
+  const open = answers.filter((a) => !a.answer);
+  if (open.length) return `the critic's answers about the first screen in design-review.md: ${open.map((a) => `"${a.line}: yes | no"`).join(', ')}`;
+  return answers.filter((a) => a.answer !== a.good).map((a) => a.problem).join('; ') || null;
+}
 
 /**
  * The versions among a design's files, by their names: option-a and option-b, home-v1 and home-v2, a-home and b-home.

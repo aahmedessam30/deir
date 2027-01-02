@@ -35,6 +35,19 @@ design:                       # an item that touches UI: what must exist before 
   # Items opened since these rules also need: "Examples: ..." in brief.md (or "none, go on without") and "Surface: website
   # | app" in design.md for a new page or product; one version in design/; and the critic's own yes to the files that are
   # there now. A change after the critic's look needs another look. After three looks without a yes the human decides.
+  # Text sizes, measured by "deir shot" for items opened since these rules. The critic gets the design once nothing breaks
+  # a limit (share only warns). For new websites: an app's screen has body and line only, a page of an existing product is
+  # held against its current pages, and the project's own written type rules win. The owner may allow one limit for a
+  # project: deir design allow <limit> --reason "...".
+  type:
+    heading:                  # the largest heading, in pixels; a wide typeface counts as larger
+      desktop: { latin: 72, arabic: 80 }
+      phone: { latin: 40, arabic: 48 }
+    section: 0.75             # the largest later heading over 28 px, as a part of the main one
+    body: 16                  # the size most running text has, at least
+    line: { latin: 1.4, arabic: 1.6 }   # line height of running text, at least
+    space: 2                  # the space above a heading, at least this many times the space below
+    share: 0.1                # how much of the page's height large headings fill
   review: design-review.md    # by the design critic, ending with "Verdict: ACCEPTED", "ACCEPTED WITH CHANGES" or "REJECTED"
   ui_files:                   # what the backend builder may not write until the design is ready and approved
     types: [tsx, jsx, vue, svelte, astro, css, scss, sass, less, styl, html, htm, blade.php, twig, erb, haml, slim, ejs, hbs, pug, njk, jinja, jinja2, liquid, heex, cshtml, razor, xaml, qml, storyboard, xib]

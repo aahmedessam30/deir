@@ -27,6 +27,7 @@ const DEIR = String.raw`(?:\bdeir|main\.js)["']?(?:\s+-{1,2}[\w-]*(?:=\S+)?)*\s+
 
 const GUARD_SET = new RegExp(DEIR + String.raw`guard\s+set\b`, 'i');
 const SKIP_REVIEW = new RegExp(DEIR + String.raw`feature\s+skip-review\b`, 'i');
+const TYPE_ALLOW = new RegExp(DEIR + String.raw`design\s+allow\s+\S`, 'i');
 /** Quotes do not hide a command: `deir guard "set"`. */
 const quotedToo = (pattern: RegExp) => (c: string) => pattern.test(c) || pattern.test(c.replace(/["'`\\]/g, ''));
 
@@ -62,6 +63,7 @@ export const COMMAND_RULES: readonly CommandRule[] = [
   re('changing a budget or setting a stack (the human decides: "deir budget set" and "deir stack set" are theirs; agents use "deir stack propose")', new RegExp(DEIR + String.raw`(?:budget|stack)\s+set\b`, 'i')),
   re('resuming paused work (the human runs "deir feature resume" in their own terminal, or approves the gate)', new RegExp(DEIR + String.raw`feature\s+resume\b`, 'i')),
   { why: 'letting a sensitive change through without its full security review (only the human, in their own terminal)', test: quotedToo(SKIP_REVIEW) },
+  { why: 'letting this project go over a limit for text sizes (only the owner, in their own terminal)', test: quotedToo(TYPE_ALLOW) },
   re('changing the kind of a work item (the human says it in chat, uses the item\'s page, or runs "deir feature kind" in their own terminal)', new RegExp(DEIR + String.raw`feature\s+kind\b`, 'i')),
   re('resuming a runner that stopped at its limit of failed rounds (the human runs "deir run resume" in their own terminal)', new RegExp(DEIR + String.raw`run\s+resume\b`, 'i')),
   { why: 'changing the guard rules (the human runs "deir guard set" in their own terminal)', test: quotedToo(GUARD_SET) },

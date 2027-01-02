@@ -7,14 +7,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, projectPaths } from './paths.js';
 import { hasFeature, loadFeature } from './features.js';
-import { DESIGN_KINDS, designKind, designReach, designSurface, hasExamples, lastTextLine, reviewParts, versionsAsked, versionsIn, type DesignKind } from './design-files.js';
+import { DESIGN_KINDS, designKind, designReach, designSurface, hasExamples, hasPhotos, lastTextLine, reviewParts, versionsAsked, versionsIn, type DesignKind } from './design-files.js';
 import { designFilesIn, isJudged, lookProblem, NOT_ACCEPTED, shownAnyway } from './design-look.js';
+import { designTypeCheck } from './design-type.js';
 import { listedPictures } from './pictures.js';
 import { laneApprovalGates, loadLane, stepApplies, touchesUi } from './pipelines.js';
 import { loadProject } from './project.js';
 import { gateApproved } from './reproduce.js';
 import { readText, readYaml } from './util/fs.js';
-import { asRecord, asString, asStringList } from './util/coerce.js';
+import { asNumber, asRecord, asString, asStringList } from './util/coerce.js';
+import type { ShotView } from './shot.js';
 import type { FeatureStatus, GateLine, Project } from './types.js';
 
 /** What design.md and the mockups must hold (data/dod.yaml "design"). */
@@ -33,6 +35,15 @@ export interface DesignRules {
   review: string;
   /** The skill a new website is designed and judged with. */
   website: string;
+  /** The limits for text sizes (design-type.ts). */
+  type: {
+    heading: Record<ShotView, { latin: number; arabic: number }>;
+    section: number;
+    body: number;
+    line: { latin: number; arabic: number };
+    space: number;
+    share: number;
+  };
   /** Files that hold UI, by the end of their name, and the folders where such files are not UI (emails, docs). */
   uiFiles: { types: string[]; except: string[] };
 }
@@ -44,6 +55,9 @@ export function loadDesignRules(): DesignRules {
   const before = asRecord(d.before);
   const words = (v: unknown) => asStringList(v).map((s) => s.split('|').map((w) => w.trim().toLowerCase()).filter(Boolean));
   const ui = asRecord(d.ui_files);
+  const type = asRecord(d.type);
+  const scripts = (v: unknown) => ({ latin: asNumber(asRecord(v).latin), arabic: asNumber(asRecord(v).arabic) });
+  const headingSizes = asRecord(type.heading);
   return {
     file: asString(d.file, 'design.md'),
     sections: Object.fromEntries(DESIGN_KINDS.map((k) => [k, words(by[k])])) as Record<DesignKind, string[][]>,
@@ -54,6 +68,14 @@ export function loadDesignRules(): DesignRules {
     views: Object.fromEntries(Object.entries(asRecord(m.views)).map(([v, words]) => [v, asStringList(words).map((w) => w.toLowerCase())])),
     review: asString(d.review, 'design-review.md'),
     website: asString(asRecord(d.website).skill),
+    type: {
+      heading: { desktop: scripts(headingSizes.desktop), phone: scripts(headingSizes.phone) },
+      section: asNumber(type.section),
+      body: asNumber(type.body),
+      line: scripts(type.line),
+      space: asNumber(type.space),
+      share: asNumber(type.share),
+    },
     uiFiles: { types: asStringList(ui.types).map((t) => t.toLowerCase()), except: asStringList(ui.except).map((t) => t.toLowerCase()) },
   };
 }
@@ -157,10 +179,23 @@ export function checkDesign(root: string, slug: string, rules: DesignRules = loa
   }
   if (!judged) return { lines, missing };
 
+  if (!elsewhere && !shownAnyway(root, judged)) {
+    const type = designTypeCheck(loadProject(root), slug);
+    for (const m of type.missing) fail(`text sizes: ${m}`, m);
+    for (const n of type.notes) pass(`text sizes: ${n}`);
+  }
+
   const brief = readText(path.join(dir, 'brief.md'));
-  if (kind && kind !== 'change') {
+  // A page of a product that exists follows its look, so only a new one starts from examples.
+  if (kind === 'new product') {
     if (hasExamples(brief)) pass('brief.md names the examples');
-    else fail('brief.md does not name the sites the human likes', 'brief.md line "Examples: <one or two sites>", or "Examples: none, go on without"');
+    else fail('brief.md does not name the example sites', 'brief.md line "Examples: <sites>", or "Examples: none, go on without"');
+    if (designSurface(design) === 'website') {
+      if (hasPhotos(brief)) pass('brief.md says which photos there are');
+      else fail('brief.md does not say which photos there are', 'brief.md line "Photos: <folder>", or "Photos: none, go on without"');
+    }
+  }
+  if (kind && kind !== 'change') {
     const surface = designSurface(design);
     if (!surface) fail(`${rules.file} does not say whether this is a website`, `${rules.file} line "Surface: website | app"`);
     else if (surface === 'website' && rules.website && !elsewhere && !loadProject(root).skills_declined?.includes(rules.website)) {

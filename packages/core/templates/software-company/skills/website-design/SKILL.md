@@ -22,16 +22,19 @@ Find these in the brief and the client's files:
 | What | If it is missing |
 | --- | --- |
 | Who visits, and the one thing they should do | Ask |
-| One or two sites the owner likes, and what they like in them | Ask. "Go on without" is an answer |
+| Sites the owner likes, and what they like in them | Find three strong ones first, then ask: these, or your own? "You choose" is an answer |
+| Photos of the real thing, the place, the people | Ask where they are. "None, go on without" is an answer, unless people must see the real thing to buy (food, rooms, property, clothes, a portfolio): then ask for phone photos |
 | Logo, colours, typefaces, slogan | Use what exists exactly as it is; never redraw a logo. With none, set the name in type |
-| Real content: work, people, numbers, photos, quotes | List what exists. Only this can go on the site |
+| Real content: work, people, numbers, quotes | List what exists. Only this can go on the site |
 | Languages, and what must not be said or shown | Ask when the brief hints at either |
 
-Ask everything in one message, once, before the first drawing.
+Ask everything in one message, once, before the first drawing. A new page in a website that exists asks nothing about the
+look: it follows that website.
 
 ## 2. Learn from the examples
 
-Open the owner's sites on desktop and phone. Write five to eight lines in design.md, each one something you can measure
+Open the pictures of the chosen sites, on desktop and phone (evidence/examples/). Look at their first screen longest: what
+catches the eye, and how large is it? Write five to eight lines in design.md, each one something you can measure
 or point at: "the product fills two thirds of the first screen", not "clean and modern". Take the level of finish,
 never the layout or the look.
 
@@ -42,8 +45,9 @@ make, how they work, where they are, their material, tools, name or mark.
 
 Test it: put a competitor's name in the sentence. If it still works, find another one.
 
-The idea decides the colours, the type, the pictures and the motion. Show it strongly in one place and quietly in two or
-three more. An idea repeated in every section becomes a theme park.
+The idea decides the colours, the type, the pictures and the motion. Show it strongly in one place, **on the first screen of
+the desktop and of the phone**, and quietly in two or three more. A visitor who never scrolls has seen it. It is a thing to
+look at or to use, not a large heading. When the strongest thing you drew is further down, move it up. An idea repeated in every section becomes a theme park.
 
 Three examples of how an idea becomes a look. They show the reasoning; do not reuse the looks:
 
@@ -78,8 +82,8 @@ Missing facts never go on the page: no invented quote, number, logo, name or dat
 design.md under "Needed from the owner", with what each would add. Product screens you draw show only what the product
 really does.
 
-A missing picture may leave at most one empty frame on a page. Its label says which picture goes there, and it is never
-the largest thing on the page. A photo the owner gave always stays: never remove it or swap it for another.
+No empty frame, not one. Without photos the page looks finished by drawing, material, colour or type, and the photos worth
+taking are listed in design.md. Never invent a photo of a real product, place or person. A photo the owner gave always stays: never remove it or swap it for another.
 
 ## 5. Draw the first round
 
@@ -87,7 +91,8 @@ the largest thing on the page. A photo the owner gave always stays: never remove
    does in words a customer would use.
 2. Draw the home page, on desktop and phone, in every language of the brief. Draw the phone page as its own layout, not the
    desktop page in one column.
-3. Spend the most time on the opening and on the one moment people will remember.
+3. Spend the most time on the first screen and its one moment. Keep the headings calm beside it: the page gets its strength
+   from that moment, not from the size of every heading. The limits are on your card, and `deir shot` measures them.
 4. Draw the menu open on the phone, the form with an error and after sending, and every control in its hover and
    keyboard-focus state.
 
@@ -142,7 +147,8 @@ address, and the picture shown when it is shared.
 
 Look at the pictures as a stranger would:
 
-1. Cover the logo. Could this be another company's site? Then the idea is not on the page yet.
+1. Open only the two first-screen pictures (-desktop-first.png, -phone-first.png). Close them. What do you remember? Could a
+   competitor use it? The critic answers the same, and sends the page back when its best moment is further down.
 2. Which section would you be embarrassed to show a famous studio? Fix it, take new pictures and look again.
 3. Is every fact on the page in the brief?
 4. Go through the mockup with the keyboard rules, and turn motion off once.
@@ -152,8 +158,10 @@ sections with the content each one rests on, motion, speed limits, search, and w
 
 ## For the critic
 
-Judge the look first, from the pictures, as always. Then use sections 3 to 9 as the list of issues:
+Judge the first screen first, then the look, from the pictures, as your card says. Then use sections 3 to 9 as the list of issues:
 
+- The first screen is not remembered, a competitor could use it, or the best moment is further down: reject.
+- It copies an example's layout or look: reject. An empty frame: an issue, always high.
 - The competitor test fails, or the look comes from a list of fashionable parts: this is about the look, so reject.
 - A section with no real content behind it, or an invented fact: an issue, always high.
 - Motion, speed, search or keyboard rules broken or not written: an issue. Read the mockup's code for these, and say that

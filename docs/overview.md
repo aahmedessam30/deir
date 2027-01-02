@@ -184,9 +184,9 @@ lane (also before the project has a stack):
 
 1. **Khepri, the UI designer**, names the kind of work first: a **change** to a page that exists, a **new page**, or a
    **new product**. For a change, only what you asked for changes; another problem Khepri sees is written down, not fixed. For a
-   new page or product the design starts from a real example: the product's own pages when you said their look is worth
-   following, or a page or picture you give. With neither, Khepri stops and Horus asks you once for one or two sites you
-   like; "go on without" is an answer. You get one version, unless you ask for more, and a new website starts with its home page. Khepri looks at each mockup on a desktop and a phone screen, fixes the weakest part, and hands over
+   new page in a product that exists, Khepri follows that product's look and asks you nothing about it. A new product starts from
+   real examples: the sites you named, or three strong ones Khepri finds. Horus then sends you one message: these sites or
+   your own, where your photos are, and the facts that are missing. "You choose" and "go on without" are answers. You get one version, unless you ask for more, and a new website starts with its home page. Khepri looks at each mockup on a desktop and a phone screen, fixes the weakest part, and hands over
    the pictures in `.deir/features/<slug>/design/` with a short `design.md`.
 2. **Bastet, the design critic**, takes the pictures again and judges the look before reading the designer's reasons:
    professional work, or AI-made? Then the issues. `design-review.md` ends with `Verdict: ACCEPTED`,
@@ -217,9 +217,39 @@ and Bastet work without because they are not installed. It asks for:
   during the look, or a review somebody else wrote needs another look.
 - Until then Deir refuses the request for GD, and sending you the pictures through a tool. Your approval covers the
   pictures you were asked about; newer ones are asked about again.
-- For a new page or product, `brief.md` has the line `Examples:` with your sites or "none, go on without", and `design/` holds one
-  version (`Versions: 2` in `brief.md` when you asked for two). Deir knows versions by their file names.
+- For a new product, `brief.md` has the line `Examples:` with the sites or "none, go on without", and for a new website also
+  `Photos:` with their folder or "none, go on without". Without photos the page has to look finished all the same: an empty frame
+  is not accepted. `design/` holds one version (`Versions: 2` in `brief.md` when you asked for two). Deir knows versions by their file names.
 - A new website needs the `website-design` skill, opened by both of them.
+- On a new website the first screen carries the page's best moment, on a desktop and on a phone. Bastet opens the pictures of it
+  before the brief, and answers in `design-review.md` what stays in mind, whether a competitor could use it, and whether the best
+  moment is there. Deir does not count a yes to the design when one of these answers is a no.
+- The text sizes fit (below).
+
+**Text sizes.** `deir shot` measures the text of a page when it pictures it in `design/`, and says at once what breaks a limit.
+The design goes to Bastet only when nothing does. The limits for a new website:
+
+| | Desktop | Phone |
+| --- | --- | --- |
+| Largest heading (a wide typeface counts as larger) | Latin 72 px, Arabic 80 px | Latin 40 px, Arabic 48 px |
+| `section`: every later heading over 28 px, compared with the main one | 75% at most | 75% at most |
+| `body`: body text | 16 px or more | 16 px or more |
+| `line`: its line height | Latin 1.4, Arabic 1.6 or more | the same |
+| `space`: the space above a heading | at least twice the space below | the same |
+
+Large headings that fill more than 10% of the page's height are a warning only. They are limits against loud pages; they do
+not say that a page is good. What comes before them:
+
+- **Your written type rules.** When `.deir/design-notes.md`, the item's `brand.md`, a `DESIGN.md` or `design-system.md`, or the
+  file `design.md` names (`Type rules: <file>`) gives sizes for headings or text, Deir only notes the differences.
+- **A product that exists.** Its page or change is held against its current pages (`current-*`): nothing that is no larger or
+  tighter than today is refused. When Deir could not measure them, it refuses nothing and says so.
+- **An app's screen** has `body` and `line` only.
+- **Your exception for one project:** `deir design allow heading --reason "<why>"`, at your own terminal (`--undo` takes it
+  back). The limit's name and your reason stay in `.deir/project.yaml`. Agents cannot run it.
+
+Pictures from a design tool, and a computer with no browser, cannot be measured: Bastet then checks the sizes by eye.
+Work that was open before these rules goes on without them.
 
 A script can hide a page well enough to pass the first check, and nothing stops an agent from describing a design in words.
 The other checks still hold: without Khepri's files and Bastet's look, nothing is ready.
@@ -227,7 +257,8 @@ The other checks still hold: without Khepri's files and Bastet's look, nothing i
 A design that already passed under the earlier rules (no `Kind:` line, `Verdict: PASS`) stays passed.
 
 **Pictures.** `deir shot <url|file>` pictures a page at 1440 and 390 pixels wide with the Chrome, Edge or Chromium on this
-computer (`DEIR_BROWSER` names another), in parts when it is long, and warns when the page is wider than the screen.
+computer (`DEIR_BROWSER` names another). For a long page it adds the first screen as a visitor sees it (`-first.png`) and parts. It warns when the page
+is wider than the screen, or when the site answered with an error.
 `deir shot --side <example.png> <design.png>` puts two pictures next to each other. The browser starts with an empty
 profile: it has no logins, and it cannot open a phone or desktop app. For those, or with no browser, the agents ask you for a
 screenshot.

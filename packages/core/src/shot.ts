@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { measurePage, READ_BOXES, type PageBox, type TypeFacts } from './design-type.js';
 
 /** The screens a page is pictured on. */
 export const SHOT_VIEWS = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
@@ -18,6 +19,9 @@ const PART_HEIGHT = 1500;
 /** One picture of a page, and of its parts when it is long. */
 export interface Shot {
   file: string;
+  /** Exactly what a visitor sees before they scroll, when the page is longer than the screen. */
+  first?: string;
+  view?: ShotView;
   parts: string[];
   width: number;
   height: number;
@@ -25,6 +29,10 @@ export interface Shot {
   overflow?: number;
   /** The page's own height when the picture stops before its end. */
   cutAt?: number;
+  /** What the site answered, when that is an error (403, 404). */
+  answered?: number;
+  /** The sizes of its text. */
+  type?: TypeFacts;
 }
 
 /** Thrown when no browser is installed: the agent asks the human for a screenshot instead. */
@@ -143,36 +151,46 @@ async function stop(child: ChildProcess, profile: string): Promise<void> {
 /** Runs in the page: scrolls it once so pictures that load on scroll are there, then waits for fonts and images. */
 const SETTLE = `(async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A page that scrolls softly would still be on its way back.
+  document.documentElement.style.scrollBehavior = 'auto';
   for (let y = 0; y < Math.min(document.documentElement.scrollHeight, ${MAX_HEIGHT}); y += innerHeight) { scrollTo(0, y); await wait(60); }
   scrollTo(0, 0);
   const images = [...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => { i.onload = i.onerror = r; }));
   await Promise.race([Promise.all([document.fonts.ready, ...images]), wait(8000)]);
   await wait(300);
-  return JSON.stringify([document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
+  return [document.documentElement.scrollWidth, document.documentElement.scrollHeight, performance.getEntriesByType('navigation')[0]?.responseStatus ?? 0];
 })()`;
 
-async function picture(browser: Browser, url: string, screen: { width: number; height: number; phone: boolean }, file: string, partHeight: number): Promise<Shot> {
+async function picture(browser: Browser, url: string, screen: { width: number; height: number; view?: ShotView }, file: string, partHeight: number): Promise<Shot> {
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
   const session = String((await browser.send('Target.attachToTarget', { targetId, flatten: true })).sessionId);
   const send = (method: string, params?: Record<string, unknown>) => browser.send(method, params, session);
   await send('Page.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: screen.width, height: screen.height, deviceScaleFactor: 1, mobile: screen.phone });
+  await send('Emulation.setDeviceMetricsOverride', { width: screen.width, height: screen.height, deviceScaleFactor: 1, mobile: screen.view === 'phone' });
   // Motion is off, so nothing is caught half way through its entrance.
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const loaded = browser.once('Page.loadEventFired', session, 20000);
   const { errorText } = await send('Page.navigate', { url });
   if (errorText) throw new Error(`${url} did not open (${String(errorText)})`);
   await loaded;
-  const { result } = (await send('Runtime.evaluate', { expression: SETTLE, awaitPromise: true, returnByValue: true })) as { result?: { value?: string } };
-  const [pageWidth = screen.width, pageHeight = screen.height] = JSON.parse(result?.value ?? '[]') as number[];
+  const read = async <T>(expression: string, none: T): Promise<T> => {
+    const { result } = (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })) as { result?: { value?: T } };
+    return result?.value ?? none;
+  };
+  const [pageWidth = screen.width, pageHeight = screen.height, answered = 0] = await read<number[]>(SETTLE, []);
   const height = Math.min(pageHeight, MAX_HEIGHT);
-  const save = async (to: string, y: number, h: number) => {
-    const { data } = await send('Page.captureScreenshot', { captureBeyondViewport: true, clip: { x: 0, y, width: screen.width, height: h, scale: 1 } });
+  const capture = async (to: string, how: Record<string, unknown> = {}) => {
+    const { data } = await send('Page.captureScreenshot', how);
     fs.writeFileSync(to, Buffer.from(String(data), 'base64'));
     return to;
   };
-  await save(file, 0, height);
+  const save = (to: string, y: number, h: number) => capture(to, { captureBeyondViewport: true, clip: { x: 0, y, width: screen.width, height: h, scale: 1 } });
   const base = file.replace(/\.png$/, '');
+  fs.rmSync(`${base}-first.png`, { force: true });
+  // Before the whole page: that picture makes the screen as tall as the page.
+  const first = screen.view && pageHeight > screen.height ? await capture(`${base}-first.png`) : undefined;
+  const boxes = screen.view ? await read<PageBox[] | null>(READ_BOXES, null) : null;
+  await save(file, 0, height);
   // Parts of an earlier, longer version of the page.
   for (let i = 1; fs.existsSync(`${base}-${i}.png`); i++) fs.rmSync(`${base}-${i}.png`);
   const parts: string[] = [];
@@ -180,7 +198,12 @@ async function picture(browser: Browser, url: string, screen: { width: number; h
     for (let y = 0; y < height; y += partHeight) parts.push(await save(`${base}-${parts.length + 1}.png`, y, Math.min(partHeight, height - y)));
   }
   await browser.send('Target.closeTarget', { targetId });
-  return { file, parts, width: screen.width, height, ...(pageWidth > screen.width ? { overflow: pageWidth } : {}), ...(pageHeight > height ? { cutAt: pageHeight } : {}) };
+  return {
+    file, parts, width: screen.width, height,
+    ...(first ? { first } : {}), ...(screen.view ? { view: screen.view } : {}), ...(answered >= 400 ? { answered } : {}),
+    ...(boxes ? { type: measurePage({ screen: screen.height, height: pageHeight, boxes }) } : {}),
+    ...(pageWidth > screen.width ? { overflow: pageWidth } : {}), ...(pageHeight > height ? { cutAt: pageHeight } : {}),
+  };
 }
 
 /** The address of what to picture: a web address, or a file of this computer (with its own ?query and #hash). */
@@ -207,7 +230,7 @@ export async function shoot(target: string, opts: { out?: string; name?: string;
   try {
     const shots: Shot[] = [];
     for (const view of opts.views ?? (Object.keys(SHOT_VIEWS) as ShotView[])) {
-      shots.push(await picture(browser, url, { ...SHOT_VIEWS[view], phone: view === 'phone' }, `${base}-${view}.png`, PART_HEIGHT));
+      shots.push(await picture(browser, url, { ...SHOT_VIEWS[view], view }, `${base}-${view}.png`, PART_HEIGHT));
     }
     return shots;
   } finally {
@@ -227,7 +250,7 @@ export async function shootSide(example: string, design: string, opts: { out?: s
     throw e;
   });
   try {
-    return await picture(browser, pathToFileURL(page).href, { ...SHOT_VIEWS.desktop, phone: false }, `${base}.png`, 1300);
+    return await picture(browser, pathToFileURL(page).href, SHOT_VIEWS.desktop, `${base}.png`, 1300);
   } finally {
     fs.rmSync(page);
     await browser.close();

@@ -76,9 +76,10 @@ function parseStatus(v: unknown, slug: string): FeatureStatus {
     const [look, seen] = [asRecord(r.design.look), asRecord(r.design.seen)];
     const opened = Object.entries(asRecord(r.design.opened)).map(([role, v]) => [role, asStringList(v)] as const);
     s.design = {
-      ...(look.state ? { look: { state: asString(look.state), agent: asString(look.agent) } } : {}),
+      ...(look.state ? { look: { state: asString(look.state), agent: asString(look.agent), ...(asStringList(look.first).length ? { first: asStringList(look.first) } : {}) } } : {}),
       ...(seen.state ? { seen: { state: asString(seen.state), text: asString(seen.text), looks: asNumber(seen.looks), ...(seen.moved === true ? { moved: true as const } : {}) } } : {}),
       ...(opened.length ? { opened: Object.fromEntries(opened) } : {}),
+      ...(isRecord(r.design.type) ? { type: r.design.type as NonNullable<FeatureStatus['design']>['type'] } : {}),
     };
   }
   const b = asRecord(r.base);

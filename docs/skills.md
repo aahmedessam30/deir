@@ -63,8 +63,11 @@ sends the design back when the skill was not opened.
 
 For a new website or a full redesign of one, both must open `website-design` first, and `deir gate --design` checks that they
 did. It gives the order of the work: know the client, one idea that fits no competitor, sections chosen by the content there
-is, then motion, speed, search and keyboard use. `impeccable` helps with the details and `design-look` decides the look. It is not
+is, then motion, speed, search and keyboard use. The idea stands on the first screen, and no frame stays empty. `impeccable` helps with the details and `design-look` decides the look. It is not
 for dashboards, app screens or small changes.
+
+`ui-ux-pro-max` is a reference for single rules, for Khepri and for Hathor (brand): it never chooses a style, a palette or a page
+pattern. Deir installs it without its scripts, its style generator included, and without its notes per framework.
 
 `design-look` and `website-design` come with Deir; `deir sync` writes them, and never over a skill folder of that name you made.
 

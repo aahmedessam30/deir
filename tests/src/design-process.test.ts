@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { agentSkills, checkDesign, createFeature, decide, designPending, designCall, designPromptNote, designStopNote, endLook, findAgent, listApprovals, loadContext, loadFeature, preloadSource, request, updateFeature, type ProjectContext } from '@deir/core';
+import { agentSkills, checkDesign, createFeature, decide, designPending, designCall, designPromptNote, designStopNote, endLook, findAgent, listApprovals, loadContext, recordType, loadFeature, preloadSource, request, typeWaits, updateFeature, type ProjectContext } from '@deir/core';
 import { deir, gitRepo, hook, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const PAGE = '<!doctype html><html><body><section>Bread</section></body></html>';
 const heads = (names: string[]) => names.map((h) => `## ${h}\nSee the pictures.\n`).join('\n');
 const design = (surface: string) => `Kind: new product\nSurface: ${surface}\n\n${heads(['Idea', 'Type', 'Colour', 'Spacing', 'Components and states', 'Motion', 'Phone', 'RTL'])}`;
+/** The critic's answers about the first screen. */
+const FIRST = '## First screen\nA competitor could use it: no\nBest moment here, desktop: yes\nBest moment here, phone: yes\n';
 const BRIEF = '# Site\nA site for a bakery.\n';
 
 describe('the design process', () => {
@@ -34,14 +36,21 @@ describe('the design process', () => {
     const m = checkDesign(repo, slug).missing;
     return m.length ? `Design not ready. Missing: ${m.join('; ')}` : 'Design ready';
   };
-  const draw = (look = 'one', surface = 'app') => files({ 'design.md': design(surface), 'design/home.html': PAGE, 'design/home-desktop.png': look, 'design/home-phone.png': look });
+  /** What "deir shot" writes down for the page and its pictures: their text sizes, all within the limits. */
+  const measured = () => {
+    for (const view of ['desktop', 'phone'] as const) recordType(at(`design/home-${view}.png`), view, { heading: {}, line: {}, share: 0 }, at('design/home.html'));
+  };
+  const draw = (look = 'one', surface = 'app') => {
+    files({ 'design.md': design(surface), 'design/home.html': PAGE, 'design/home-desktop.png': look, 'design/home-phone.png': look });
+    measured();
+  };
   /** The critic's turn: it starts, looks, writes its review and ends. `during` happens while it looks. */
-  const review = (verdict: string, during?: () => void) => {
+  const review = (verdict: string, during?: () => void, answers = '') => {
     call('bastet', 'Read', { file_path: at('design/home-desktop.png') });
     during?.();
     const before = fs.existsSync(at('design-review.md')) ? fs.readFileSync(at('design-review.md'), 'utf8') : '';
     const round = (before.match(/^Verdict:/gm) ?? []).length + 1;
-    files({ 'design-review.md': `${before}\n## Round ${round}\nLook ${round}.\nVerdict: ${verdict}\n` });
+    files({ 'design-review.md': `${before}\n## Round ${round}\nLook ${round}.\n${answers}Verdict: ${verdict}\n` });
     endLook(repo, slug);
   };
   const attempt = (what: () => unknown) => {
@@ -153,6 +162,7 @@ describe('the design process', () => {
       assert.match(missing(), /Design ready/);
       files({ 'design/home-desktop.png': 'two' });
       assert.match(missing(), /changed after the critic's look/);
+      measured();
       review('ACCEPTED');
       assert.match(missing(), /Design ready/);
       files({ 'design/home.html': `${PAGE}<!-- bigger -->` });
@@ -163,6 +173,7 @@ describe('the design process', () => {
       draw();
       review('ACCEPTED', () => files({ 'design/home-phone.png': 'changed' }));
       assert.match(missing(), /changed (while|after)/);
+      measured();
       review('ACCEPTED');
       assert.match(missing(), /Design ready/);
       files({ 'design-review.md': 'Fine.\nVerdict: ACCEPTED\n' });
@@ -175,6 +186,7 @@ describe('the design process', () => {
       draw('two');
       review('ACCEPTED WITH CHANGES');
       files({ 'design.md': `${design('app')}\nLast changes: made\n`, 'design/home-desktop.png': 'three' });
+      measured();
       assert.match(missing(), /Design not ready/);
       review('ACCEPTED');
       assert.match(missing(), /Design ready/);
@@ -230,6 +242,7 @@ describe('the design process', () => {
       assert.match(early.stderr, /critic/);
       assert.equal(listApprovals(repo, { feature: slug }).length, 0);
       assert.equal(call(null, 'SendUserFile', { files: [at('design/current-home-desktop.png')] }).status, 0, 'the page as it is now may be shown');
+      assert.equal(call(null, 'SendUserFile', { files: [at('evidence/examples/site-desktop.png')] }).status, 0, 'and the examples you choose from');
       review('ACCEPTED');
       assert.deepEqual(show(), [0, 0]);
       assert.equal(askGd().status, 0);
@@ -276,6 +289,9 @@ describe('the design process', () => {
       assert.match(asked.title, /^Not accepted by the design critic/);
       decide(loadContext(repo), asked.id, 'approved', 'chat');
       assert.deepEqual(show(), [0, 0]);
+      recordType(at('design/home-desktop.png'), 'desktop', { heading: { latin: { size: 90, looks: 90, text: 'Bread' } }, line: {}, share: 0 }, at('design/home.html'));
+      files({ 'design.md': design('website') });
+      assert.equal(typeWaits(ctx.project, slug), null, 'you chose to see it as it is');
       askGd();
       assert.match(listApprovals(repo, { feature: slug }).at(-1)!.title, /^Not accepted by the design critic/);
     });
@@ -298,14 +314,34 @@ describe('the design process', () => {
       assert.match(mockup().stderr, /Kind:/, 'the kind of work first');
       files({ 'design.md': design('app') });
       assert.equal(mockup().status, 2);
-      assert.match(mockup().stderr, /one or two sites/);
-      assert.match(bash('khepri', `cat > .deir/features/${slug}/design/home.html <<'EOF'\n${PAGE}\nEOF`).stderr, /one or two sites/);
+      assert.match(mockup().stderr, /find three strong examples/);
+      assert.match(bash('khepri', `cat > .deir/features/${slug}/design/home.html <<'EOF'\n${PAGE}\nEOF`).stderr, /find three strong examples/);
       draw();
       review('ACCEPTED');
       assert.match(missing(), /brief\.md line "Examples:/);
       files({ 'brief.md': `${BRIEF}- **Examples:** none, go on without\n` });
       assert.equal(mockup().status, 0);
       assert.match(missing(), /Design ready/);
+    });
+
+    it('a new website also says which photos there are; an app does not', () => {
+      const mockup = () => write('khepri', `.deir/features/${slug}/design/home.html`);
+      files({ 'design.md': design('').replace('Surface: \n', '') });
+      assert.match(mockup().stderr, /Surface: website \| app/);
+      files({ 'design.md': design('website') });
+      assert.match(mockup().stderr, /"Photos:/);
+      files({ 'design.md': design('app') });
+      assert.equal(mockup().status, 0);
+      files({ 'design.md': design('website'), 'brief.md': `${BRIEF}Examples: https://example.com\n**Photos:** none, go on without\n` });
+      assert.equal(mockup().status, 0);
+      files({ 'brief.md': `${BRIEF}Examples: https://example.com\n` });
+      assert.match(missing(), /brief\.md line "Photos:/);
+    });
+
+    it('a page of a product that exists follows its look: nobody is asked for examples', () => {
+      files({ 'brief.md': BRIEF, 'design.md': `Kind: new page\nSurface: website\n\n${heads(['New and reused', 'States', 'Phone', 'RTL'])}` });
+      assert.equal(write('khepri', `.deir/features/${slug}/design/about.html`).status, 0);
+      assert.doesNotMatch(missing(), /Examples|Photos/);
     });
 
     it('one version, unless the brief says you asked for more', () => {
@@ -344,8 +380,9 @@ describe('the design process', () => {
     });
 
     it('a website needs it opened by both; an app does not', () => {
+      files({ 'brief.md': `${BRIEF}Examples: https://example.com\nPhotos: none, go on without\n` });
       draw('one', 'website');
-      review('ACCEPTED');
+      review('ACCEPTED', undefined, FIRST);
       assert.match(missing(), /website-design skill, opened by the UI designer/);
       assert.match(missing(), /website-design skill, opened by the design critic/);
       open('khepri', 'website-design');
@@ -354,6 +391,62 @@ describe('the design process', () => {
       files({ 'design.md': design('').replace('Surface: \n', '') });
       assert.match(missing(), /line "Surface: website \| app"/);
     });
+  });
+
+  describe('the first screen of a new website', () => {
+    const ready = () => {
+      files({ 'brief.md': `${BRIEF}Examples: https://example.com\nPhotos: photos/\n` });
+      draw('one', 'website');
+      open('khepri', 'website-design');
+      open('bastet', 'website-design');
+    };
+
+    it('the critic answers what a visitor remembers of it; a no, or no answer, is no yes to the design', () => {
+      ready();
+      review('ACCEPTED');
+      assert.match(missing(), /"A competitor could use it: yes \| no".*"Best moment here, desktop: yes \| no"/);
+      review('ACCEPTED', undefined, FIRST.replace('phone: yes', 'phone: no'));
+      assert.match(missing(), /best moment.*phone/);
+      assert.equal(askGd().status, 1, 'and you do not see it');
+      review('ACCEPTED', undefined, FIRST.replace('use it: no', 'use it: yes'));
+      assert.match(missing(), /a competitor could use/);
+      review('ACCEPTED', undefined, FIRST);
+      assert.equal(missing(), 'Design ready');
+    });
+
+    it('a page of a website that runs, and an app, are not asked', () => {
+      files({ 'design.md': `Kind: new page\nSurface: website\n\n${heads(['New and reused', 'States', 'Phone', 'RTL'])}`, 'design/current-home-desktop.png': 'x', 'design/current-home-phone.png': 'x', 'design/about-desktop.png': 'x', 'design/about-phone.png': 'x' });
+      for (const agent of ['khepri', 'bastet']) open(agent, 'website-design');
+      review('ACCEPTED');
+      assert.equal(missing(), 'Design ready');
+    });
+
+    it('the critic opens the picture of each first screen before the brief and the design', () => {
+      ready();
+      files({ 'design/home-desktop-first.png': 'a', 'design/home-phone-first.png': 'a' });
+      const read = (file: string) => call('bastet', 'Read', { file_path: at(file) });
+      assert.equal(read('design/home-desktop.png').status, 0);
+      for (const file of ['brief.md', 'design.md', 'spec.md']) assert.match(read(file).stderr, /first screen.*desktop.*phone/, file);
+      assert.equal(bash('bastet', `cat .deir/features/${slug}/brief.md`).status, 2);
+      assert.equal(bash('bastet', `grep -m1 "^Surface:" .deir/features/${slug}/design.md`).status, 0, 'the one line that says how to judge');
+      read('design/home-desktop-first.png');
+      assert.match(read('brief.md').stderr, /phone/);
+      read('evidence/screens/home-phone-first.png');
+      assert.equal(read('brief.md').status, 0);
+      assert.equal(call('khepri', 'Read', { file_path: at('brief.md') }).status, 0, 'the critic only');
+      endLook(repo, slug);
+      assert.equal(read('brief.md').status, 2, 'every look starts so');
+    });
+  });
+
+  it('the critic is not started on a design whose text sizes break a limit', () => {
+    draw();
+    recordType(at('design/home-desktop.png'), 'desktop', { heading: {}, line: { latin: { height: 1.1, text: 'Bread' } }, share: 0 }, at('design/home.html'));
+    const start = () => call(null, 'Agent', { subagent_type: 'bastet', prompt: 'look' });
+    assert.match(start().stderr, /line height of "Bread" is 1\.1/);
+    assert.match(missing(), /line height of "Bread"/);
+    measured();
+    assert.equal(start().status, 0);
   });
 
   it('a review in the words of the earlier rules does not pass a new item', () => {

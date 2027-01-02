@@ -6,13 +6,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { listApprovals } from './approvals.js';
-import { lastTextLine, reviewParts } from './design-files.js';
+import { firstScreenProblem, isNewWebsite, lastTextLine, reviewParts } from './design-files.js';
 import { loadDesignRules } from './design-gate.js';
 import { loadFeature, updateFeature } from './features.js';
 import { projectPaths } from './paths.js';
 import type { Approval, FeatureStatus } from './types.js';
 import { readText } from './util/fs.js';
-import { sha256 } from './util/hash.js';
+import { listFilesRecursive, sha256 } from './util/hash.js';
 
 /** How often the critic looks at a design without accepting it before the human decides. */
 export const DESIGN_LOOKS = 3;
@@ -33,6 +33,23 @@ export function designFilesIn(root: string, slug: string): string[] {
     .filter((e) => e.isFile() && ![not.current, not.side].some((p) => e.name.toLowerCase().startsWith(p)))
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
     .sort();
+}
+
+/** The screens whose first-screen picture is there and was not opened in this look. The critic sees them before they read anything. */
+export function firstScreensLeft(root: string, slug: string): string[] {
+  const dir = projectPaths(root).feature(slug);
+  const shots = [...designFilesIn(root, slug), ...listFilesRecursive(path.join(dir, 'evidence', 'screens'))].map((f) => firstScreen(f));
+  const opened = loadFeature(root, slug).design?.look?.first ?? [];
+  return [...new Set(shots)].filter((v) => v !== undefined).filter((v) => !opened.includes(v)).sort();
+}
+
+/** The screen a picture shows the first screen of: home-phone-first.png. */
+export const firstScreen = (file: string): string | undefined => /-(desktop|phone)-first\.png$/i.exec(file)?.[1]?.toLowerCase();
+
+/** The critic opened a picture of a first screen. */
+export function noteFirstScreen(root: string, slug: string, view: string): void {
+  if (loadFeature(root, slug).design?.look?.first?.includes(view)) return;
+  updateFeature(root, slug, (s) => void (s.design?.look && (s.design.look.first = [...(s.design.look.first ?? []), view])));
 }
 
 /** What the design shows now, as one hash, or "none". */
@@ -100,7 +117,7 @@ export function lookProblem(root: string, feature: FeatureStatus): string | null
   if (seen?.text !== sha256(written)) return 'a look by the design critic (this review was not written by the design critic in their own turn)';
   if (seen.moved) return 'another look by the design critic (the design changed while the critic looked)';
   if (seen.state !== designState(root, slug)) return "another look by the design critic (the design changed after the critic's look)";
-  return null;
+  return isNewWebsite(readText(path.join(projectPaths(root).feature(slug), loadDesignRules().file))) ? firstScreenProblem(written) : null;
 }
 
 /** The critic looked three times without a yes, and the human has not decided yet. */

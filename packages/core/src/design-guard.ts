@@ -4,9 +4,10 @@
 // well enough to pass: the gate then still wants the designer's files and the critic's look at them.
 import path from 'node:path';
 import { classifyRequest } from './classify.js';
-import { DESIGN_KINDS, designKind, hasExamples } from './design-files.js';
+import { DESIGN_KINDS, designKind, designSurface, hasExamples, hasPhotos, isNewWebsite } from './design-files.js';
 import { designPending, designRequired, isUiFile, loadDesignRules } from './design-gate.js';
-import { askAboutLooks, beginLook, designFilesIn, endLook, isJudged, lookProblem, looksUsedUp, noteOpened } from './design-look.js';
+import { askAboutLooks, beginLook, designFilesIn, endLook, firstScreen, firstScreensLeft, isJudged, lookProblem, looksUsedUp, noteFirstScreen, noteOpened } from './design-look.js';
+import { typeWaits } from './design-type.js';
 import { loadFeature } from './features.js';
 import { projectPaths } from './paths.js';
 import { isUiBuilder } from './pipelines.js';
@@ -153,18 +154,33 @@ function follow(ctx: ProjectContext, slug: string, call: DesignCall): void {
   for (const m of text.replace(/\\/g, '/').matchAll(/skills\/([\w.-]+)\/SKILL\.md/gi)) noteOpened(root, slug, call.role, m[1]!.toLowerCase());
   if (call.role !== 'design-critic') return;
   beginLook(root, slug, call.agent);
+  const first = call.tool === 'Read' ? firstScreen(asString(call.input.file_path)) : undefined;
+  if (first) noteFirstScreen(root, slug, first);
   if (/\bhandoff\b/.test(command)) endLook(root, slug, false);
+}
+
+/** The critic opens the brief, the spec or design.md as a whole; a search for one line of them is free. */
+function readsWords(call: DesignCall): boolean {
+  const words = /(^|[\\/\s"'])(brief|spec|design)\.md\b/i;
+  if (call.tool === 'Read') return words.test(asString(call.input.file_path));
+  return SHELLS.includes(call.tool) && asString(call.input.command).split(/&&|\|\||[;|\n]/).some((c) => /^\s*(cat|head|tail|less|more|sed|awk|type|gc|get-content)\b/i.test(c) && words.test(c));
 }
 
 /** Why the designer may not draw yet, or null. */
 function notReadyToDraw(ctx: ProjectContext, slug: string): string | null {
   const dir = projectPaths(ctx.project.root).feature(slug);
-  const kind = designKind(readText(path.join(dir, loadDesignRules().file)));
+  const design = readText(path.join(dir, loadDesignRules().file));
+  const kind = designKind(design);
   if (!kind) return `before you draw, write design.md with its first line "Kind: ${DESIGN_KINDS.join(' | ')}"`;
-  if (kind !== 'change' && !hasExamples(readText(path.join(dir, 'brief.md')))) {
-    return 'brief.md has no "Examples:" line. End with status blocked and ask the human for one or two sites they like. The chief of staff writes their answer in brief.md: "Examples: <sites>", or "Examples: none, go on without"';
-  }
-  return null;
+  // A page of a product that exists follows its look: there is nothing to ask.
+  if (kind !== 'new product') return null;
+  const surface = designSurface(design);
+  if (!surface) return 'before you draw, write the line "Surface: website | app" under Kind in design.md';
+  const brief = readText(path.join(dir, 'brief.md'));
+  const open = [...(hasExamples(brief) ? [] : ['"Examples: <sites>", or "Examples: none, go on without"']), ...(surface === 'website' && !hasPhotos(brief) ? ['"Photos: <folder>", or "Photos: none, go on without"'] : [])];
+  if (!open.length) return null;
+  return `brief.md does not have the human's answer yet: ${open.join('; ')}. ${hasExamples(brief) ? '' : 'Unless the brief names sites they like, find three strong examples yourself and picture each in evidence/examples/ (deir shot <url> --out <folder>); only one that opened properly counts. '}` +
+    'Then end with status blocked and one message for the human: these three or their own, their photos, and the facts that are missing. The chief of staff writes the answers in brief.md';
 }
 
 /** Why a call may not go through because of a design, or null. Also keeps what the designer and the critic did. */
@@ -182,10 +198,16 @@ export function designCall(ctx: ProjectContext, call: DesignCall): string | null
   const feature = loadFeature(ctx.project.root, slug);
   if (!isJudged(feature) || !designRequired(ctx.project, feature)) return null;
   follow(ctx, slug, call);
+  if (call.role === 'design-critic' && readsWords(call) && isNewWebsite(readText(path.join(projectPaths(ctx.project.root).feature(slug), loadDesignRules().file)))) {
+    const left = firstScreensLeft(ctx.project.root, slug);
+    if (left.length) return `look first: open the picture of the first screen on ${left.join(' and ')} (<page>-<screen>-first.png) and write down what you remember, then read the brief and the design`;
+  }
 
   if (call.tool === 'Agent' || call.tool === 'Task') {
     const role = roleForAgentType(ctx.company, call.input.subagent_type);
-    return (role === 'ui-designer' || role === 'design-critic') && looksUsedUp(feature) ? askAboutLooks(feature) : null;
+    if ((role === 'ui-designer' || role === 'design-critic') && looksUsedUp(feature)) return askAboutLooks(feature);
+    // A look at the built pages is no look at the design.
+    return role === 'design-critic' && designPending(ctx.project, feature).length ? typeWaits(ctx.project, slug) : null;
   }
   if (!INSIDE.has(call.tool)) {
     if (!lead || !showsDesign(slug, call.input)) return null;
@@ -219,7 +241,7 @@ export function designPromptNote(ctx: ProjectContext, prompt: string): string | 
   const critic = staffed(ctx, 'design-critic');
   return (
     `A design: ${who(designer)} draws it with Deir's design skills, also when the message asks you to design or names a skill. Draw nothing yourself and load no design skill. ` +
-    `Put the message in brief.md as it is${named.length ? `, with ${named.join(', ')} as a reference` : ''}, ask once for one or two sites they like when it names none, and write the answer as "Examples: ...". ` +
+    `Put the message in brief.md as it is${named.length ? `, with ${named.join(', ')} as a reference` : ''}, and do not ask about sites or photos yet: for a new website the designer comes back once with three examples and every open question. Write the answers as "Examples: ..." and "Photos: ...". A page of a product that exists follows its look. ` +
     `Show the human only pictures that ${critic ? who(critic) : 'the design critic'} accepted.`
   );
 }

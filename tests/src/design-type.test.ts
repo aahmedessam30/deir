@@ -1,0 +1,222 @@
+// The sizes of a design's text, measured from the rendered page ("deir shot"): what is too large or too small for a new
+// website, in Latin and Arabic, and when the project's own rules, its current pages or the owner decide instead.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { allowTypeLimit, createFeature, decide, designTypeCheck, findBrowser, loadContext, loadProject, measurePage, recordType, requestApproval, shoot, typeProblems, updateFeature, type PageBox, type TypeFacts, type TypeSubject } from '@deir/core';
+import { deir, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+
+const SITE: TypeSubject = { website: true };
+const LONG = 'We bake every loaf by hand before the town wakes up, and we have done so since the first oven was built here.';
+const AR = 'نخبز كل رغيف بأيدينا قبل أن تستيقظ المدينة، ونفعل ذلك منذ بني أول فرن في هذا المكان قبل سنوات طويلة.';
+
+const box = (over: Partial<PageBox>): PageBox => ({ kind: 'text', text: LONG, size: 16, width: 0.5, line: 1.6, lines: 2, x1: 100, x2: 900, y1: 0, y2: 50, ...over });
+const heading = (text: string, size: number, y: number, over: Partial<PageBox> = {}) => box({ heading: true, text, size, line: 1.1, lines: 1, y1: y, y2: y + size, ...over });
+/** A calm page: a main heading, text, a section heading with more room above than below, text. */
+const page = (over: { main?: Partial<PageBox>; section?: Partial<PageBox>; body?: Partial<PageBox>; rest?: PageBox[]; height?: number } = {}) =>
+  measurePage({
+    screen: 900,
+    height: over.height ?? 4000,
+    boxes: [
+      heading('Bread by seven', 64, 120, over.main),
+      box({ y1: 220, y2: 270, ...over.body }),
+      heading('Come and see us', 40, 1000, over.section),
+      box({ y1: 1060, y2: 1110, ...over.body }),
+      ...(over.rest ?? []),
+    ],
+  });
+const broken = (facts: TypeFacts, view: 'desktop' | 'phone' = 'desktop', subject = SITE) => typeProblems(facts, view, subject).filter((p) => !p.warning).map((p) => p.limit);
+
+describe('the size of text in a new website', () => {
+  it('a calm page passes, in Latin and in Arabic', () => {
+    assert.deepEqual(typeProblems(page(), 'desktop', SITE), []);
+    assert.deepEqual(typeProblems(page({ main: { text: 'خبز قبل السابعة', size: 78 }, section: { text: 'زورونا' }, body: { text: AR, line: 1.7 } }), 'desktop', SITE), []);
+  });
+
+  it('each limit names what broke it, and by how much', () => {
+    const cases: [string, TypeFacts, 'desktop' | 'phone', string[]][] = [
+      ['a Latin heading over 72', page({ main: { size: 80 } }), 'desktop', ['heading']],
+      ['72 itself', page({ main: { size: 72 } }), 'desktop', []],
+      ['a wide face counts as bigger', page({ main: { size: 68, width: 0.68 } }), 'desktop', ['heading']],
+      ['46 on a phone', page({ main: { size: 46 }, section: { size: 28 } }), 'phone', ['heading']],
+      ['an Arabic heading may be larger', page({ main: { text: 'خبز قبل السابعة', size: 80 } }), 'desktop', []],
+      ['up to its own limit', page({ main: { text: 'خبز قبل السابعة', size: 84 } }), 'desktop', ['heading']],
+      ['48 on a phone', page({ main: { text: 'خبز قبل السابعة', size: 48 }, section: { size: 30 } }), 'phone', []],
+      ['a section as loud as the opening', page({ section: { size: 60 } }), 'desktop', ['section']],
+      ['small body text', page({ body: { size: 14 } }), 'desktop', ['body']],
+      ['tight Latin lines', page({ body: { line: 1.3 } }), 'desktop', ['line']],
+      ['Arabic needs more', page({ body: { text: AR, line: 1.5 } }), 'desktop', ['line']],
+    ];
+    for (const [what, facts, view, limits] of cases) assert.deepEqual(broken(facts, view), limits, what);
+    assert.match(typeProblems(page({ main: { size: 80 } }), 'desktop', SITE)[0]!.text, /"Bread by seven".*80 px.*72 px/);
+  });
+
+  it('a heading sits closer to its own text than to the text before it', () => {
+    const at = (y1: number, y2: number, more: PageBox[] = []) => measurePage({ screen: 900, height: 3000, boxes: [
+      heading('Bread by seven', 64, 120), box({ y1: 300, y2: 400 }), heading('Come and see us', 40, 0, { y1, y2 }), box({ y1: 560, y2: 660 }), ...more,
+    ] });
+    assert.deepEqual(broken(at(460, 500)), ['space'], '60 above, 60 below');
+    assert.deepEqual(broken(at(500, 540)), [], '100 above, 20 below');
+    assert.deepEqual(broken(at(460, 500, [box({ x1: 950, x2: 1300, y1: 460, y2: 640 })])), [], 'something beside it: another layout');
+    const card: PageBox = box({ kind: 'panel', text: '', y1: 560, y2: 800 });
+    assert.deepEqual(broken(measurePage({ screen: 900, height: 3000, boxes: [
+      heading('Bread by seven', 64, 120), box({ y1: 300, y2: 400 }), heading('Come and see us', 40, 480, { y2: 520 }), card, box({ x1: 140, y1: 600, y2: 700 }),
+    ] })), [], 'up to the edge of the card below, not to the text inside it');
+    const label = measurePage({ screen: 900, height: 3000, boxes: [
+      heading('Bread by seven', 64, 120), box({ y1: 300, y2: 400 }), box({ text: 'Visit', lines: 1, size: 14, y1: 480, y2: 496 }), heading('Come and see us', 40, 504), box({ y1: 560, y2: 660 }),
+    ] });
+    assert.deepEqual(broken(label), [], 'a small label above belongs to the heading');
+  });
+
+  it('a page of loud headings is a warning only', () => {
+    const loud = page({ height: 2000, rest: [1400, 1600].map((y) => heading('Again', 48, y, { y2: y + 100 })) });
+    assert.deepEqual(typeProblems(loud, 'desktop', SITE).map((p) => [p.limit, p.warning]), [['share', true]]);
+  });
+
+  it('numbers alone and large text that is no heading tag', () => {
+    assert.deepEqual(broken(page({ rest: [box({ text: '07:00', size: 200, lines: 1, y1: 2000, y2: 2200 })] })), [], 'a number may be a picture');
+    assert.deepEqual(broken(page({ rest: ['٣٢ رغيفًا', '120 loaves'].map((text) => box({ text, size: 90, lines: 1, y1: 2000, y2: 2090 })) })), [], 'an amount with its unit too');
+    assert.deepEqual(broken(page({ rest: [box({ text: 'Warm bread', size: 120, lines: 1, y1: 2000, y2: 2120 })] })), ['heading', 'section'], 'a div is no way around');
+  });
+
+  it('side pages are not loud pages: an open menu, a board of states', () => {
+    const links = ['Bread', 'Cakes', 'Visit'].map((text, i) => box({ text, size: 34, lines: 1, aside: true, y1: 100 + i * 70, y2: 140 + i * 70 }));
+    assert.deepEqual(typeProblems(measurePage({ screen: 844, height: 844, boxes: [...links, box({ y1: 600, y2: 640 })] }), 'phone', SITE), [], 'large links of a menu');
+    assert.deepEqual(broken(page({ main: { size: 32 }, section: { size: 28 } })), [], 'a later heading of 28 px is calm beside any main one');
+    assert.deepEqual(broken(page({ main: { size: 36 }, section: { size: 30 } })), ['section']);
+  });
+
+  it("an app's screen has only the rules for body text", () => {
+    assert.deepEqual(broken(page({ main: { size: 90 }, section: { size: 88 }, body: { size: 13, line: 1.2 } }), 'desktop', { website: false }), ['body', 'line']);
+  });
+
+  it('a page of an existing product is held against its current pages, never against the limits alone', () => {
+    const now = page({ main: { size: 96 }, body: { size: 15, line: 1.35 } });
+    const existing = (current: TypeFacts | null): TypeSubject => ({ website: true, existing: true, current });
+    assert.deepEqual(broken(now, 'desktop', existing(now)), [], 'the same sizes as today');
+    assert.deepEqual(broken(page({ main: { size: 110 } }), 'desktop', existing(now)), ['heading'], 'larger than today and over the limit');
+    assert.deepEqual(broken(page({ main: { size: 70 } }), 'desktop', existing(page({ main: { size: 40 }, section: { size: 30 } }))), [], 'larger than today but within the limit');
+    assert.deepEqual(broken(page({ main: { size: 90 }, body: { line: 1.3 } }), 'desktop', existing(page({ main: { text: 'خبز قبل السابعة', size: 96 }, body: { text: AR, line: 1.3 } }))), [], 'the sizes the site has in its other language');
+    assert.deepEqual(broken(now, 'desktop', existing(null)), [], 'nothing to compare with');
+  });
+});
+
+describe('the measurement of an item', () => {
+  let sb: Sandbox;
+  let repo: string;
+  let slug = '';
+  let n = 0;
+  const files = (all: Record<string, string>) => writeFiles(repo, Object.fromEntries(Object.entries(all).map(([f, c]) => [`.deir/features/${slug}/${f}`, c])));
+  const at = (f: string) => path.join(repo, '.deir', 'features', slug, ...f.split('/'));
+  const draw = (facts: TypeFacts, kind = 'new product', name = 'home') => {
+    files({ 'design.md': `Kind: ${kind}\nSurface: website\n`, [`design/${name}.html`]: `<p>${name}</p>`, [`design/${name}-desktop.png`]: name, [`design/${name}-phone.png`]: name });
+    for (const view of ['desktop', 'phone'] as const) recordType(at(`design/${name}-${view}.png`), view, facts, at(`design/${name}.html`));
+  };
+  const check = () => designTypeCheck(loadProject(repo), slug);
+  const handoff = () => deir(sb, ['handoff', '--feature', slug, '--from', 'khepri', '--to', 'bastet'], { cwd: repo });
+  const small = (over: Parameters<typeof page>[0] = {}) => page({ main: { size: 38 }, section: { size: 26 }, ...over });
+
+  before(() => {
+    sb = sandbox();
+    repo = initProject(sb);
+  });
+  beforeEach(() => {
+    slug = `type-${++n}`;
+    createFeature(repo, { title: 'Bakery site', kind: 'design', lane: 'design', slug });
+    decide(loadContext(repo), requestApproval(repo, { kind: 'G1', feature: slug, title: 'Spec', requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
+  });
+  after(() => sb.cleanup());
+
+  it('the critic does not get a design that breaks a limit; the corrected one goes on', () => {
+    draw(small({ main: { size: 80 } }));
+    const refused = handoff();
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /home-desktop\.png.*80 px/);
+    draw(small());
+    assert.deepEqual(check().missing, []);
+    assert.equal(handoff().status, 0);
+  });
+
+  it('work that was open before the rule goes on without it', () => {
+    updateFeature(repo, slug, (s) => void (s.rules = 1));
+    draw(small({ main: { size: 80 } }));
+    assert.equal(handoff().status, 0);
+  });
+
+  it('a page changed after its pictures, or pictured another way, is measured again', { skip: !findBrowser() }, () => {
+    draw(small());
+    files({ 'design/home.html': '<p>later</p>' });
+    assert.match(check().missing.join(), /design\/home\.html.*deir shot/);
+    draw(small());
+    files({ 'design/home-desktop.png': 'from another tool' });
+    assert.match(check().missing.join(), /desktop.*deir shot/);
+  });
+
+  it('pictures from a design tool have no page to measure: said, not refused', () => {
+    files({ 'design.md': 'Kind: new product\nSurface: website\n', 'design/home-desktop.png': 'a', 'design/home-phone.png': 'a' });
+    assert.deepEqual(check().missing, []);
+    assert.match(check().notes.join(), /not measured/);
+  });
+
+  it("the project's written type rules win, whatever the sizes", () => {
+    draw(small({ main: { size: 110 } }));
+    assert.equal(check().missing.length, 2);
+    writeFiles(repo, { '.deir/design-notes.md': '# Design notes\n- Cards have round corners, because the owner said so.\n' });
+    assert.equal(check().missing.length, 2, 'notes about something else');
+    writeFiles(repo, { '.deir/design-notes.md': '# Design notes\n- Page headings are 110px on every screen, because the brand is loud.\n' });
+    assert.deepEqual(check().missing, []);
+    assert.match(check().notes.join(), /design-notes\.md.*decide/);
+    fs.rmSync(path.join(repo, '.deir', 'design-notes.md'));
+    files({ 'brand.md': '## Type\nعناوين الصفحات 110px\n' });
+    assert.deepEqual(check().missing, [], "the item's brand file");
+  });
+
+  it('a design that runs already with larger headings is not refused, with or without its picture measured', () => {
+    draw(small({ main: { size: 100 } }), 'new page', 'about');
+    assert.deepEqual(check().missing, []);
+    assert.match(check().notes.join(), /current page/);
+    files({ 'design/current-home-desktop.png': 'now', 'design/current-home-phone.png': 'now' });
+    for (const view of ['desktop', 'phone'] as const) recordType(at(`design/current-home-${view}.png`), view, small({ main: { size: 60 } }));
+    assert.equal(check().missing.length, 2, 'larger than the site is today');
+    for (const view of ['desktop', 'phone'] as const) recordType(at(`design/current-home-${view}.png`), view, small({ main: { size: 100 } }));
+    assert.deepEqual(check().missing, []);
+  });
+
+  it('the owner allows one limit for one project, with a reason; an agent cannot', () => {
+    draw(small({ main: { size: 110 }, body: { line: 1.2 } }));
+    const allow = (args: string[], env: Record<string, string> = {}) => deir(sb, ['design', 'allow', ...args], { cwd: repo, env });
+    assert.equal(allow(['heading']).status, 64, 'no reason');
+    assert.equal(allow(['colour', '--reason', 'x']).status, 64, 'no such limit');
+    assert.equal(allow(['heading', '--reason', 'x'], { CLAUDECODE: '1' }).status, 3, 'an agent session');
+    const ok = allow(['heading', '--reason', 'The name is the logo']);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(fs.readFileSync(path.join(repo, '.deir', 'project.yaml'), 'utf8'), /The name is the logo/);
+    assert.ok(check().missing.every((m) => !/110 px/.test(m)) && check().missing.length === 2, 'the other limit stays');
+    assert.match(check().notes.join(), /allowed.*The name is the logo/);
+    assert.match(allow([]).stdout, /heading.*The name is the logo/);
+    // Another change of the project's settings keeps it.
+    assert.equal(deir(sb, ['cap', 'off', 'lean-build'], { cwd: repo }).status, 0);
+    assert.equal(loadProject(repo).type_limits_allowed?.heading?.reason, 'The name is the logo');
+    assert.equal(allow(['heading', '--undo']).status, 0);
+    assert.match(check().missing.join(), /110 px/);
+    assert.throws(() => allowTypeLimit(loadProject(repo), 'heading', '  ', 'me'), /reason/);
+  });
+
+  it('measures a real page, Latin and Arabic, and says it at once for a design only', { skip: !findBrowser() }, async () => {
+    const html = (h1: number, dir: string, title: string, text: string) => `<!doctype html><html dir="${dir}"><meta name="viewport" content="width=device-width"><style>html{scroll-behavior:smooth}body{margin:40px;max-width:600px;font:16px/1.3 Arial}h1{font-size:${h1}px;margin:0}h2{font-size:24px;margin:160px 0 8px}.hid{position:absolute;width:1px;height:1px;overflow:hidden;font-size:300px}</style><span class="hid">Skip</span><h1>${title}</h1><p>${text}</p><h2>${title}</h2><p>${text}</p><div style="height:2000px"></div></html>`;
+    files({ 'design.md': 'Kind: new product\nSurface: website\n', 'design/latin.html': html(90, 'ltr', 'Bread by seven', `${LONG} ${LONG}`), 'design/arabic.html': html(70, 'rtl', 'خبز قبل السابعة', `${AR} ${AR}`) });
+    // The browser does not start without the computer's own variables.
+    const env = { ...process.env, DEIR_HOME: sb.env.DEIR_HOME };
+    const latin = deir(sb, ['shot', at('design/latin.html'), '--view', 'desktop'], { cwd: repo, env });
+    assert.equal(latin.status, 0, latin.stderr);
+    assert.match(latin.stdout, /90 px/);
+    assert.match(latin.stdout, /line height.*1\.3/);
+    const [shot] = await shoot(at('design/arabic.html'), { out: path.join(sb.dir, 'else'), views: ['desktop'] });
+    assert.equal(shot?.type?.heading.arabic?.size, 70);
+    assert.deepEqual(shot?.type && broken(shot.type), ['line']);
+    const elsewhere = deir(sb, ['shot', at('design/latin.html'), '--out', path.join(sb.dir, 'critic'), '--view', 'desktop'], { cwd: repo, env });
+    assert.equal(elsewhere.status, 0, elsewhere.stderr);
+    assert.doesNotMatch(elsewhere.stdout, /90 px/, "the critic's own pictures say nothing about it");
+  });
+});

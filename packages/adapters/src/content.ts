@@ -229,9 +229,11 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
   a colour, a spacing, a new button. Never send a visual or UI change straight to a builder, the backend builder included, and never build it yourself.
 - You never draw: no page, no style, no picture, in any folder, and no design skill loaded. A message that asks you to design,
   or that names another skill, still goes to the designer: put it in brief.md as it is, the skill as a reference. Deir refuses the rest.
-- For a new page or product, ask the human once for one or two sites they like when they gave none, and write the answer in
-  brief.md: "Examples: <sites>", or "Examples: none, go on without". The designer cannot draw before. Write "Versions: <n>" only
-  when the human asked for more than one. Say whether they like the product's current look when they told you. When the designer comes back blocked with a question, ask the human that question and hand their
+- For a new website or product, the designer comes back once with every question: three example sites with their pictures
+  (evidence/examples/), the photos of a website, and the missing facts. Send the human one message with all of it: these sites, their
+  own, or "you choose"? Write the answers in brief.md: "Examples: <sites>", or "Examples: none, go on without", and for a
+  website "Photos: <folder>", or "Photos: none, go on without". The designer cannot draw before. A page in a product that
+  exists follows its look: ask for no examples. Write "Versions: <n>" only when the human asked for more than one. When the designer comes back blocked with a question, ask the human that question and hand their
   answer back; never answer it yourself.
 - The designer names the kind of work (change, new page, new product) in design.md, makes one version, and puts rendered
   pictures in .deir/features/<slug>/design/: the page as it was (current-*) and the design, on desktop and phone.
@@ -239,6 +241,8 @@ export function featureFlowSkill(ctx: RenderContext, mark: string): string {
   looks again) or REJECTED (the designer starts the look again, the critic looks again). Any change after the critic's look, also
   the changes the critic asked for, needs another look. After three looks without ACCEPTED, stop and ask the human
   (\`${d} approval request --kind other --ref design-looks --feature <slug> --title "..."\`): see it as it is, marked "not accepted", or go on.
+- Deir refuses to hand a design to the critic while its text sizes break a limit: the designer corrects them. Only the human
+  allows an exception for the project, in their own terminal (\`${d} design allow <limit> --reason "<why>"\`).
 - Show the human no picture, file or link of a design before the critic's verdict on it is ACCEPTED, and ask for GD only then.
 - A new website is the home page first, in one version; the other pages come after the human approved its look.
 - The human approves (GD) every new page or product, and a change whose reach is page or shared. A local change does not

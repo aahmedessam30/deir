@@ -347,6 +347,8 @@ export interface FeatureStatus {
     /** The last look: what it was of, its review (hash), how many without a yes, and whether the design changed meanwhile. */
     seen?: { state: string; text: string; looks: number; moved?: true };
     opened?: Record<string, string[]>;
+    /** The project's type rules when the item started (type-rules.ts). */
+    rules?: { commit?: string; files: Record<string, string> };
     /** What was measured on each picture in design/, for the picture and the page they were measured on (design-type.ts). */
     type?: Record<string, { view: 'desktop' | 'phone'; picture: string; page?: { file: string; hash: string }; facts: TypeFacts }>;
   };

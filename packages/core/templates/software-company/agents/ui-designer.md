@@ -117,7 +117,7 @@ page. The critic does not get the design before every FIX is gone.
   may run from the left.
 
 A page in a product that exists is held against its current pages, so picture those first (current-<page>). The project's own
-written type rules win over the sizes: name their file in design.md, "Type rules: <file>". Only the owner can allow an
+written type rules win over the sizes: name their file in design.md, "Type rules: <file>". They count when they were there before the item, or the owner approved them. Only the owner can allow an
 exception, in their own terminal; when the idea needs one, say why in your handoff and leave the page within the limits until
 they did.
 

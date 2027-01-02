@@ -36,7 +36,8 @@ Rules:
   the look: the designer picks the references, and for a page in a product that exists follows its look.
 - Deir refuses a design that breaks a measured limit (text sizes, contrast, targets, cut text, scrolling, Arabic letters).
   When the human wants one all the same, they run `deir design allow <limit> --reason "<why>"` in their own terminal. Never run
-  it for them.
+  it for them. A file with type rules (sizes) written during an item, such as its brand.md or a new design note, counts once they
+  approve it: `deir approval request --kind other --ref <file> --feature <slug> --title "<why>"`.
 - Design notes: .deir/design-notes.md holds the design rules the human approved for this project. When they ask for the same
   kind of thing again, or say whether the product's current look is worth following, offer one line for it: the rule and
   its reason, in your own short words, with no name of a person or a client. Show them the exact line and write it only

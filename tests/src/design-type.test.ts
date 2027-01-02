@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { allowTypeLimit, createFeature, decide, designTypeCheck, findBrowser, loadContext, loadProject, measurePage, recordType, requestApproval, shoot, typeProblems, updateFeature, type PageBox, type TypeFacts, type TypeSubject } from '@deir/core';
-import { deir, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
+import { allowTypeLimit, createFeature, decide, designTypeCheck, findBrowser, loadContext, loadProject, measurePage, recordType, request, requestApproval, shoot, typeProblems, updateFeature, type PageBox, type TypeFacts, type TypeSubject } from '@deir/core';
+import { deir, git, initProject, sandbox, writeFiles, type Sandbox } from './helpers.js';
 
 const SITE: TypeSubject = { page: 'marketing' };
 const LONG = 'We bake every loaf by hand before the town wakes up, and we have done so since the first oven was built here.';
@@ -236,6 +236,7 @@ describe('the measurement of an item', () => {
   it('the rest that is measured holds whatever the type rules say, and the critic is told what was not measured', () => {
     draw({ ...small({ main: { size: 110 } }), faults: [{ limit: 'contrast', text: '"Bread" is pale', worse: 18 }, { limit: 'target', text: 'small', worse: 0, note: true }], unsure: ['On a picture'] });
     files({ 'brand.md': '## Type\nPage headings are 110px\n' });
+    decide(loadContext(repo), request(loadContext(repo), { kind: 'other', feature: slug, ref: `.deir/features/${slug}/brand.md`, title: 'The brand', requested_by: 'chief-of-staff' }).id, 'approved', 'chat');
     assert.deepEqual(check().missing, ['home-desktop.png: "Bread" is pale', 'home-phone.png: "Bread" is pale']);
     assert.match(check().notes.join(), /small \(a note only\).*"On a picture" cannot be measured/);
     allowTypeLimit(loadProject(repo), 'contrast', 'The brand grey', 'me');
@@ -243,17 +244,75 @@ describe('the measurement of an item', () => {
     allowTypeLimit(loadProject(repo), 'contrast', null, 'me');
   });
 
-  it("the project's written type rules win, whatever the sizes", () => {
+  /** A new item, started with the repo as it is now. */
+  const start = () => {
+    slug = `type-${++n}`;
+    createFeature(repo, { title: 'Bakery site', kind: 'design', lane: 'design', slug });
     draw(small({ main: { size: 110 } }));
-    assert.equal(check().missing.length, 2);
-    writeFiles(repo, { '.deir/design-notes.md': '# Design notes\n- Cards have round corners, because the owner said so.\n' });
+  };
+  const RULES = '# Type\n- Page headings are 110px on every screen, because the brand is loud.\n';
+  const wins = () => check().missing.length === 0 && /has the project's own type rules/.test(check().notes.join());
+
+  for (const file of ['.deir/design-notes.md', 'DESIGN.md', 'design-system.md', 'brand.md', 'docs/design-system.md', 'docs/design.md', 'docs/brand.md', "the item's brand.md", 'a file design.md names', "another item's brand.md"]) {
+    it(`rules written during the item do not count without the owner's yes: ${file}`, () => {
+      draw(small({ main: { size: 110 } }));
+      const named = file === 'a file design.md names' ? 'docs/type.md' : file.startsWith('another') ? '.deir/features/other/brand.md' : null;
+      const at = named ?? (file.startsWith('the item') ? `.deir/features/${slug}/brand.md` : file);
+      writeFiles(repo, { [at]: RULES });
+      if (named) fs.appendFileSync(path.join(repo, '.deir', 'features', slug, 'design.md'), `Type rules: ${named}\n`);
+      git(sb, repo, ['add', '-f', at]);
+      try {
+        assert.equal(check().missing.length, 2, 'the limit holds');
+        assert.match(handoff().stderr, new RegExp(`${at.replace(/\./g, '\\.')}.*owner.*deir approval request --kind other --ref ${at.replace(/\./g, '\\.')}`));
+      } finally {
+        git(sb, repo, ['rm', '-q', '-f', at]);
+      }
+    });
+  }
+
+  it("the project's own rules win, whatever the sizes, while their sizes stay as they were", () => {
+    writeFiles(repo, { 'DESIGN.md': RULES, 'docs/type.md': RULES });
+    git(sb, repo, ['add', 'DESIGN.md', 'docs/type.md']);
+    git(sb, repo, ['commit', '-q', '-m', 'rules']);
+    start();
+    assert.ok(wins());
+    writeFiles(repo, { 'DESIGN.md': `${RULES}- Cards have round corners.\r\n` });
+    assert.ok(wins(), 'another line of it may change');
+    writeFiles(repo, { 'DESIGN.md': RULES.replace('110', '140') });
+    assert.equal(check().missing.length, 2, 'a size changed during the item is not the project\'s');
+    fs.appendFileSync(path.join(repo, '.deir', 'features', slug, 'design.md'), 'Type rules: docs/type.md\n');
+    assert.ok(wins(), 'the file design.md names was there too');
+    git(sb, repo, ['rm', '-q', '-f', 'DESIGN.md', 'docs/type.md']);
+    git(sb, repo, ['commit', '-q', '-m', 'no rules']);
+  });
+
+  it("the project's own rules win where git never sees them", () => {
+    writeFiles(repo, { '.git/info/exclude': '.deir/\n', '.deir/design-notes.md': '- Cards have round corners, because the owner said so.\n' });
+    start();
     assert.equal(check().missing.length, 2, 'notes about something else');
-    writeFiles(repo, { '.deir/design-notes.md': '# Design notes\n- Page headings are 110px on every screen, because the brand is loud.\n' });
-    assert.deepEqual(check().missing, []);
-    assert.match(check().notes.join(), /design-notes\.md.*decide/);
+    writeFiles(repo, { '.deir/design-notes.md': RULES });
+    start();
+    assert.ok(wins());
     fs.rmSync(path.join(repo, '.deir', 'design-notes.md'));
+  });
+
+  it("a brand file the owner approved wins, as they approved it, for the next item too", () => {
+    draw(small({ main: { size: 110 } }));
+    const file = `.deir/features/${slug}/brand.md`;
     files({ 'brand.md': '## Type\nعناوين الصفحات 110px\n' });
-    assert.deepEqual(check().missing, [], "the item's brand file");
+    const ask = () => request(loadContext(repo), { kind: 'other', feature: slug, ref: file, title: 'The brand', requested_by: 'chief-of-staff' });
+    const asked = ask();
+    assert.match(asked.title, /brand\.md.*size limits.*عناوين الصفحات 110px.*The brand/, 'they read what they allow');
+    assert.equal(check().missing.length, 2, 'asked is not approved');
+    decide(loadContext(repo), asked.id, 'rejected', 'chat');
+    assert.equal(check().missing.length, 2);
+    decide(loadContext(repo), ask().id, 'approved', 'chat');
+    assert.ok(wins());
+    start();
+    fs.appendFileSync(path.join(repo, '.deir', 'features', slug, 'design.md'), `Type rules: ${file}\n`);
+    assert.ok(wins());
+    writeFiles(repo, { [file]: '## Type\nعناوين الصفحات 160px\n' });
+    assert.equal(check().missing.length, 2, 'changed after the yes');
   });
 
   it('a design that runs already with larger headings is not refused, with or without its picture measured', () => {

@@ -11,11 +11,11 @@ import { loadDesignRules } from './design-gate.js';
 import { designFilesIn, isJudged, shownAnyway } from './design-look.js';
 import { PAGE_LIMITS, SEEN, type PageFault } from './design-page.js';
 import { hasFeature, loadFeature, updateFeature } from './features.js';
-import { gitOutput } from './git.js';
 import { projectPaths } from './paths.js';
 import { saveProject } from './project.js';
 import { findBrowser, type ShotView } from './shot.js';
 import { RunRefusedError } from './runner.js';
+import { typeRulesFor } from './type-rules.js';
 import type { FeatureStatus, Project } from './types.js';
 import { nowIso, readText } from './util/fs.js';
 
@@ -323,20 +323,8 @@ export function recordType(picture: string, view: ShotView, facts: TypeFacts, pa
   return at;
 }
 
-const RULE_FILES = ['.deir/design-notes.md', 'DESIGN.md', 'design-system.md', 'brand.md', 'docs/design-system.md', 'docs/design.md', 'docs/brand.md'];
-const SIZES = /(heading|headline|title|display|\bh[1-3]\b|type scale|body text|عنوان|عناوين).*\d\s*(px|rem|em|pt|sp|بكسل)/i;
-
-/** The file with the project's own type rules: a known one, the item's brand.md, or the one design.md names. */
-function writtenRules(root: string, slug: string, design: string): string | null {
-  const item = `.deir/features/${slug}/`;
-  const named = /^[\s>#*_-]*Type rules[*_]*[ \t]*:[ \t*_`]*([^\s*`]+)/im.exec(design)?.[1]?.replace(/\\/g, '/').replace(/^\.\//, '');
-  // A file the designer wrote for this item is not the project's.
-  const known = named && !named.startsWith(item) && (/^\.deir\/features\/[^/]+\/brand\.md$/.test(named) || gitOutput(root, ['ls-files', '--', named])?.trim());
-  return [...RULE_FILES, `${item}brand.md`, ...(known ? [named] : [])].find((f) => readText(path.join(root, f)).split('\n').some((l) => SIZES.test(l))) ?? null;
-}
-
 /** What the design of an item still needs because of what was measured, and what there is to say about them. */
-export function designTypeCheck(project: Project, slug: string): { missing: string[]; notes: string[] } {
+export function designTypeCheck(project: Project, slug: string): { missing: string[]; notes: string[]; waiting?: string[] } {
   const none = { missing: [], notes: [] };
   const { root } = project;
   const feature = hasFeature(root, slug) ? loadFeature(root, slug) : null;
@@ -362,7 +350,7 @@ export function designTypeCheck(project: Project, slug: string): { missing: stri
   }
 
   const existing = kind !== 'new product';
-  const rules = writtenRules(root, slug, design);
+  const { rules, waiting } = typeRulesFor(root, feature, design);
   for (const [name, m] of drawn) {
     const current = existing ? loosest(all.filter(([n, c]) => isCurrent(n) && c.view === m.view).map(([, c]) => c.facts)) : null;
     if (existing && !current) notes.push(`${name}: it is not held against the limits, as the current page was not measured on a ${m.view} screen`);
@@ -378,15 +366,16 @@ export function designTypeCheck(project: Project, slug: string): { missing: stri
     const { unsure } = m.facts;
     if (unsure?.length) notes.push(`${name}: the contrast of ${unsure.slice(0, 6).map((t) => `"${t}"`).join(', ')}${unsure.length > 6 ? ` and ${unsure.length - 6} more` : ''} cannot be measured (a picture, a gradient or a veil behind it): the critic looks at it`);
   }
-  return { missing, notes: [...new Set(notes)] };
+  return { missing, notes: [...new Set(notes)], waiting };
 }
 
 /** Why the critic does not get the design yet, or null. */
 export function typeWaits(project: Project, slug: string): string | null {
   // The human chose to see it as it is.
   if (shownAnyway(project.root, loadFeature(project.root, slug))) return null;
-  const { missing } = designTypeCheck(project, slug);
-  return missing.length ? `the design of ${slug} does not go to the critic before what Deir measures is right: ${missing.join('; ')}. The UI designer corrects the page and takes new pictures (deir shot). Only the owner may allow an exception for this project, in their own terminal: deir design allow <${TYPE_LIMITS.join('|')}> --reason "<why>"` : null;
+  const { missing, waiting = [] } = designTypeCheck(project, slug);
+  const ask = waiting.length ? ` The type rules in ${waiting.join(', ')} were written during this item, so they count once the owner approves them: deir approval request --kind other --ref ${waiting[0]} --feature ${slug} --title "<why>".` : '';
+  return missing.length ? `the design of ${slug} does not go to the critic before what Deir measures is right: ${missing.join('; ')}. The UI designer corrects the page and takes new pictures (deir shot). Only the owner may allow an exception for this project, in their own terminal: deir design allow <${TYPE_LIMITS.join('|')}> --reason "<why>".${ask}` : null;
 }
 
 /** Throws when a design would go to the critic while something measured breaks a limit. */
